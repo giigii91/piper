@@ -1,0 +1,471 @@
+"""Command line entry points for the spectral research laboratory."""
+
+import argparse
+import json
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+
+from . import __version__
+from .ast import OPERATORS
+from .config import INITIAL_WINDOWS, ResearchConfig, number_grid, window_order
+from .dataset import DatasetError, load_dataset, make_synthetic_dataset, read_audio, resample_audio
+from .export import export_model, load_model
+from .fourier import SpectralEngine, WindowSpec, forward_fft, reconstruction_report, window_values
+from .hardware import benchmark, inventory
+from .recognize import RecognizerModel, StreamingRecognizer
+from .research import calibrate, discover, independent_test
+from .state import Journal, digest, json_text, write_json
+
+
+def _positive(text):
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("Este necesar un întreg pozitiv.")
+    return value
+
+
+def _csv(text, convert=str):
+    return tuple(dict.fromkeys(convert(item.strip()) for item in text.split(",") if item.strip()))
+
+
+def _operators(text):
+    output = []
+    for value in _csv(text):
+        name, sep, index = value.partition(":")
+        if name not in OPERATORS:
+            raise ValueError(f"Operator necunoscut: {name}")
+        output.append((name, int(index)) if sep else name)
+    return tuple(output)
+
+
+def _mapping(text):
+    result = json.loads(text)
+    if not isinstance(result, dict):
+        raise argparse.ArgumentTypeError("Valoarea trebuie să fie un obiect JSON.")
+    return result
+
+
+def _augmentation(text):
+    return _mapping(text) if text.lstrip().startswith("{") else text
+
+
+def _hardware(args):
+    return {"device": args.device, "max_memory": None if args.memory_mb is None else args.memory_mb * 1024**2,
+            "gpu_count": args.gpu_count, "workers": args.workers}
+
+
+def _add_hardware(parser, device="auto"):
+    parser.add_argument("--device", default=device, help="auto, cpu, gpu, cuda sau cuda:INDEX")
+    parser.add_argument("--memory-mb", type=_positive, help="bugetul laboratorului, în MiB")
+    parser.add_argument("--gpu-count", type=_positive)
+    parser.add_argument("--workers", type=_positive, default=1, help="firele SciPy FFT pentru CPU")
+
+
+def _add_run(parser, *, hardware=True):
+    parser.add_argument("--results", type=Path, default=Path("runs/default"))
+    if hardware:
+        _add_hardware(parser)
+
+
+def _add_discovery(parser):
+    _add_run(parser)
+    parser.add_argument("--experiments", type=_positive, default=64, help="formule noi în această invocare")
+    parser.add_argument("--batch-size", type=_positive, default=8, help="formule per checkpoint atomic")
+    parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--autotune", action="store_true", help="măsoară loturile FFT și folosește dimensiunea aleasă")
+    parser.add_argument("--fft-algorithm", choices=("batched", "sliding"), default="batched")
+
+
+def _add_source(parser, *, required=False):
+    parser.add_argument("--dataset", type=Path, action="append", required=required,
+                        help="directorul foneme; opțiunea se poate repeta")
+
+
+def parser():
+    main = argparse.ArgumentParser(prog="phonolab", description="Laborator spectral de cercetare a fonemelor")
+    main.add_argument("--version", action="version", version=__version__)
+    commands = main.add_subparsers(dest="command", required=True)
+
+    search = commands.add_parser("discover", aliases=["train"], help="antrenează și evaluează formule pe TRAIN și VALIDATION")
+    _add_discovery(search)
+    _add_source(search, required=True)
+    search.add_argument("--inherit-results", type=Path, help="reutilizează rezultatele comune dintr-un domeniu anterior")
+    search.add_argument("--sample-rate", type=_positive, help="implicit rata nativă; resamplingul poate pierde informație")
+    search.add_argument("--hop", type=_positive, default=1, help="hop rapid în eșantioane")
+    search.add_argument("--slow-ms", type=float, default=30)
+    search.add_argument("--decision-ms", type=float, default=30)
+    analysis = search.add_mutually_exclusive_group()
+    analysis.add_argument("--analysis-hop", type=_positive, help="pas matematic în eșantioane; 1 acoperă fiecare poziție")
+    analysis.add_argument("--analysis-ms", type=float)
+    search.add_argument("--training-mode", choices=("none", "classifier", "formula", "alignment", "joint", "joint-symbolic"))
+    search.add_argument("--joint", type=_mapping, default={}, help="configurația optimizării reverse-mode")
+    search.add_argument("--target", help="evaluează o singură etichetă împotriva tuturor negativelor")
+    search.add_argument("--no-background-controls", action="store_true")
+    search.add_argument("--windows", default="128,480", help="dimensiuni separate prin virgulă sau initial")
+    search.add_argument("--window-min", type=_positive)
+    search.add_argument("--window-max", type=_positive)
+    search.add_argument("--window-order", choices=("all", "progressive"), default="progressive")
+    search.add_argument("--window-types", default="rectangular")
+    search.add_argument("--flows", default="fast,slow")
+    search.add_argument("--properties", default="amplitude,phase,real,imag,observed_frequency,complex")
+    search.add_argument("--channels", default="0")
+    search.add_argument("--lags", default="0")
+    search.add_argument("--histories", default="1")
+    search.add_argument("--frequencies", default="", help="selectori fizici suplimentari, în Hz")
+    search.add_argument("--bin-stride", type=_positive, default=1)
+    search.add_argument("--scalars-only", action="store_true")
+    search.add_argument("--full-spectra-only", action="store_true")
+    search.add_argument("--alignment", action="store_true", help="adaugă traiectorii complexe aliniate, cu istoric peste o fereastră")
+    search.add_argument("--operators", default="add,sub,mul,div,abs", help="operatori separați prin virgulă, indexați opțional ca take:0")
+    search.add_argument("--constant-grid", help="grilă zecimală exactă MIN:MAX:PAS")
+    search.add_argument("--parameters", type=int, default=0, help="numărul coeficienților AST ajustabili")
+    search.add_argument("--max-components", type=_positive, default=4)
+    search.add_argument("--max-nodes", type=_positive, default=7)
+    search.add_argument("--depth", type=int, default=1)
+    search.add_argument("--max-cost", type=_positive, default=1_000_000)
+    search.add_argument("--max-ast-mb", type=_positive, default=16)
+    search.add_argument("--mode", choices=("exhaustive", "adaptive", "free"), default="exhaustive")
+    search.add_argument("--strategy", choices=("hybrid", "gradient", "projected-gradient", "powell"), default="hybrid")
+    search.add_argument("--precision", choices=("float32", "float64"), default="float64")
+    search.add_argument("--seed", type=int, default=0)
+    search.add_argument("--label-aliases", type=_mapping, default={})
+    search.add_argument("--augment", type=_augmentation, action="append", default=[])
+    search.add_argument("--objective", type=_mapping, default={})
+    search.add_argument("--acceptance", type=_mapping, default={})
+
+    resume = commands.add_parser("resume", help="reia de la cursorul comis")
+    _add_discovery(resume)
+    _add_source(resume)
+    resume.add_argument("--from-results", type=Path, help="reevaluează structurile arhivate în noul corpus și jurnal")
+
+    test = commands.add_parser("test", help="evaluează o formulă fixată pe TEST, în Float64")
+    _add_run(test)
+    _add_source(test)
+    test.add_argument("--external", action="store_true", help="folosește întreg corpusul independent furnizat")
+    test.add_argument("--signature")
+
+    permutation = commands.add_parser("calibrate", help="controlează statistic descoperirile din VALIDATION")
+    _add_run(permutation)
+    _add_source(permutation)
+    permutation.add_argument("--permutations", type=_positive, default=999)
+    permutation.add_argument("--unit", choices=("within-speaker", "record", "source-block"), default="within-speaker")
+    permutation.add_argument("--all-formulas", action="store_true", help="calculează statistica maximă a tuturor formulelor evaluate")
+    permutation.add_argument("--folds", action="store_true", help="reface coeficienții leave-one-speaker/source-out")
+    permutation.add_argument("--signature")
+
+    compare = commands.add_parser("ablate", help="compară configurațiile A–F cu același corpus și buget")
+    _add_discovery(compare)
+    _add_source(compare)
+    compare.add_argument("--source-results", type=Path, required=True)
+
+    cross = commands.add_parser("nested", help="reia căutarea structurală în fiecare pli de dezvoltare")
+    _add_run(cross)
+    _add_source(cross)
+    cross.add_argument("--group", choices=("speaker", "source"), default="speaker")
+    cross.add_argument("--experiments", type=_positive, default=8)
+    cross.add_argument("--max-folds", type=_positive)
+
+    distill = commands.add_parser("distill", help="extrage un AST compact din scorurile unui profesor")
+    _add_run(distill)
+    _add_source(distill)
+    distill.add_argument("--signature")
+    distill.add_argument("--max-candidates", type=_positive, default=512)
+    distill.add_argument("--max-terms", type=_positive, default=4)
+    distill.add_argument("--output-model", type=Path)
+    distill.add_argument("--experimental", action="store_true")
+
+    bench = commands.add_parser("benchmark", help="detectează hardware și măsoară FFT batched")
+    _add_hardware(bench)
+    bench.add_argument("--size", type=_positive, default=512)
+    bench.add_argument("--precision", choices=("float32", "float64"), default="float64")
+    bench.add_argument("--repeats", type=_positive, default=3)
+    bench.add_argument("--inventory-only", action="store_true")
+    bench.add_argument("--pipeline", action="store_true", help="măsoară și observabilele Fourier cu AST grupat")
+    bench.add_argument("--output", type=Path)
+
+    verify = commands.add_parser("verify", help="verifică numeric FFT și STFT reconstructibile")
+    _add_hardware(verify)
+    verify.add_argument("--wav", type=Path)
+    verify.add_argument("--sample-rate", type=_positive)
+    verify.add_argument("--size", type=_positive, default=480)
+    verify.add_argument("--hop", type=_positive)
+    verify.add_argument("--window", default="hann")
+    verify.add_argument("--output", type=Path)
+
+    inspect = commands.add_parser("spectrum", help="salvează o reprezentare Fourier complexă reconstructibilă")
+    _add_hardware(inspect)
+    inspect.add_argument("--wav", type=Path, required=True)
+    inspect.add_argument("--output", type=Path, required=True)
+    inspect.add_argument("--size", type=_positive, default=480)
+    inspect.add_argument("--hop", type=_positive, default=120)
+    inspect.add_argument("--window", default="rectangular")
+    inspect.add_argument("--precision", choices=("float32", "float64"), default="float64")
+
+    export = commands.add_parser("export", help="exportă motorul matematic selectat")
+    _add_run(export, hardware=False)
+    export.add_argument("--signature")
+    export.add_argument("--experimental", action="store_true", help="export diagnostic cu statutul candidatului")
+    _add_source(export)
+    export.add_argument("--format", choices=("json", "python", "c", "cpp", "bin", "fixed"), default="json")
+    export.add_argument("--output", type=Path, required=True)
+    export.add_argument("--fixed-bits", choices=(16, 24, 32), type=int, default=16)
+    export.add_argument("--fixed-logit-error", type=float, default=1e-3)
+
+    report = commands.add_parser("report", help="regenerează CSV, JSON și Markdown din jurnal")
+    _add_run(report, hardware=False)
+
+    stream = commands.add_parser("stream", help="inferență cauzală din WAV, microfon sau PCM16 pe stdin")
+    stream.add_argument("--model", type=Path, required=True)
+    inputs = stream.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--wav", type=Path)
+    inputs.add_argument("--stdin-pcm16", action="store_true")
+    inputs.add_argument("--microphone", action="store_true")
+    stream.add_argument("--sample-rate", type=_positive)
+    stream.add_argument("--channels", type=_positive, default=1)
+    stream.add_argument("--chunk", type=_positive, default=512)
+    stream.add_argument("--multilabel", action="store_true")
+
+    synthetic = commands.add_parser("synth", help="generează corpusul sintetic cu raport de amplitudine cunoscut")
+    synthetic.add_argument("--output", type=Path, required=True)
+    synthetic.add_argument("--speakers", type=_positive, default=9)
+    synthetic.add_argument("--repeats", type=_positive, default=2)
+    synthetic.add_argument("--sample-rate", type=_positive, default=16000)
+    synthetic.add_argument("--seed", type=int, default=0)
+    synthetic.add_argument("--labels", help="etichete Unicode separate prin virgulă sau listă JSON")
+    return main
+
+
+def _config(args):
+    sizes = INITIAL_WINDOWS if args.windows == "initial" else _csv(args.windows, int)
+    sizes = window_order(sizes, args.window_min, args.window_max, args.window_order)
+    constants = number_grid(args.constant_grid) if args.constant_grid else (0.0, 1.0, -1.0)
+    return ResearchConfig(
+        sizes=sizes, windows=_csv(args.window_types), flows=_csv(args.flows), properties=_csv(args.properties),
+        channels=_csv(args.channels, int), lags=_csv(args.lags, int), histories=_csv(args.histories, int),
+        frequencies=_csv(args.frequencies, float), include_vectors=not args.scalars_only,
+        bin_stride=args.bin_stride, full_spectra_only=args.full_spectra_only, operators=_operators(args.operators), constants=constants, parameters=args.parameters,
+        max_components=args.max_components, depth=args.depth, max_nodes=args.max_nodes, max_cost=args.max_cost,
+        max_ast_bytes=args.max_ast_mb * 1024**2, mode=args.mode, strategy=args.strategy, sample_rate=args.sample_rate,
+        fast_hop=args.hop, slow_ms=args.slow_ms, decision_ms=args.decision_ms, precision=args.precision,
+        seed=args.seed, label_aliases=args.label_aliases, augmentations=tuple(args.augment),
+        training_mode=args.training_mode or ("joint" if args.command == "train" else "formula"),
+        joint=args.joint, analysis_hop=args.analysis_hop, analysis_ms=args.analysis_ms,
+        target=args.target, background_controls=not args.no_background_controls,
+        objective=args.objective, acceptance=args.acceptance, alignment=args.alignment,
+    )
+
+
+def _print(value, file=sys.stdout):
+    print(json_text(value), file=file, flush=True)
+
+
+def _verify(args):
+    rate = args.sample_rate or 16000
+    if args.wav:
+        audio = resample_audio(read_audio(args.wav), args.sample_rate)
+        rate, samples, pcm = audio.sample_rate, audio.samples, audio.pcm
+        loss = audio.nyquist_loss_hz
+    else:
+        pcm = np.random.default_rng(42).integers(-32768, 32768, (rate // 3, 2), dtype=np.int16)
+        samples = pcm.astype(np.float64)
+        loss = None
+    hw = _hardware(args)
+    result = reconstruction_report(samples, rate, pcm=pcm, size=args.size, hop=args.hop, window=args.window)
+    result["discarded_band_hz"] = loss
+    fft_size = max(2, args.size)
+    hop = args.hop or max(1, args.size // 4)
+    spec = WindowSpec(fft_size, hop, args.window)
+    engine = SpectralEngine(**hw)
+    result["backend"] = engine.backend.name
+    if engine.backend.devices:
+        anchors = np.arange(0, min(len(samples), fft_size * 4), hop)
+        actual = engine.at(samples, rate, spec, anchors).coefficients
+        expected = SpectralEngine(device="cpu").at(samples, rate, spec, anchors).coefficients
+        result["cpu_gpu_max_absolute_difference"] = float(np.max(np.abs(actual - expected)))
+    if args.output:
+        write_json(args.output, result)
+    _print(result)
+
+
+def _spectrum(args):
+    audio = read_audio(args.wav)
+    spec = WindowSpec(args.size, args.hop, args.window)
+    engine = SpectralEngine(precision=args.precision, **_hardware(args))
+    tensor = engine.stft(audio.samples, audio.sample_rate, spec)
+    tensor.istft()
+    full = forward_fft(audio.samples, audio.sample_rate, args.precision)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with args.output.open("wb") as file:
+        np.savez_compressed(file, fft=full.coefficients, stft=tensor.coefficients, anchors=tensor.anchors,
+                            starts=tensor.anchors - spec.offset, frequencies=tensor.frequencies,
+                            sample_rate=audio.sample_rate, window=tensor.spec.window,
+                            window_values=window_values(spec, args.precision), size=spec.size, hop=spec.hop,
+                            alignment=spec.alignment, frames=audio.frames, channels=audio.channels,
+                            bits=audio.bits, encoding=audio.encoding, precision=args.precision)
+    _print({"output": str(args.output), "frames": audio.frames, "sample_rate": audio.sample_rate})
+
+
+def _stream(args):
+    model = load_model(args.model)
+    if args.wav:
+        from dataclasses import replace
+        audio = resample_audio(read_audio(args.wav), model.sample_rate)
+        if args.multilabel:
+            model = replace(model, multilabel=True)
+        session = StreamingRecognizer(model, audio.sample_rate, audio.channels)
+        for start in range(0, audio.frames, args.chunk):
+            for item in session.push(audio.samples[start:start + args.chunk]):
+                _print(item)
+    else:
+        from dataclasses import replace
+        if args.multilabel:
+            model = replace(model, multilabel=True)
+        rate = args.sample_rate or model.sample_rate or 16000
+        session = StreamingRecognizer(model, rate, args.channels)
+        if args.microphone:
+            try:
+                import sounddevice as sd
+            except ImportError as exc:
+                raise RuntimeError("Intrarea de microfon necesită pachetul opțional sounddevice.") from exc
+            try:
+                with sd.RawInputStream(samplerate=rate, channels=args.channels, dtype="int16",
+                                       blocksize=args.chunk) as source:
+                    while True:
+                        block, overflowed = source.read(args.chunk)
+                        if overflowed:
+                            raise RuntimeError("Microfonul a pierdut eșantioane. Fluxul temporal a fost întrerupt.")
+                        for item in session.push(np.frombuffer(block, "<i2").reshape(-1, args.channels)):
+                            _print(item)
+            except KeyboardInterrupt:
+                pass
+        else:
+            width = 2 * args.channels
+            while block := sys.stdin.buffer.read(args.chunk * width):
+                if len(block) % width:
+                    raise ValueError("Ultimul bloc PCM16 este incomplet.")
+                for item in session.push(np.frombuffer(block, "<i2").reshape(-1, args.channels)):
+                    _print(item)
+    _print({"metrics": session.metrics()}, file=sys.stderr)
+
+
+def main(argv=None):
+    command = parser()
+    args = command.parse_args(argv)
+    try:
+        if args.command in {"discover", "train", "resume"}:
+            replay = getattr(args, "from_results", None)
+            config = None
+            if args.command != "resume":
+                config = _config(args)
+            elif replay:
+                if not args.dataset:
+                    raise ValueError("Reevaluarea necesită --dataset cu inventarul extins.")
+                with Journal(replay / "research.sqlite3") as previous:
+                    config = ResearchConfig.from_saved(previous.get("config"))
+            result = discover(args.dataset, args.results, config, experiments=args.experiments, batch_size=args.batch_size,
+                              resume=args.command == "resume" and replay is None, replay=replay,
+                              progress=None if args.quiet else lambda status: _print(status, file=sys.stderr),
+                              inherit=getattr(args, "inherit_results", None), autotune=args.autotune,
+                              fft_algorithm=args.fft_algorithm, **_hardware(args))
+            _print({key: value for key, value in result.items() if key != "best"})
+        elif args.command == "test":
+            if args.external and not args.dataset:
+                raise ValueError("Testul extern necesită --dataset.")
+            result = independent_test(args.results, roots=args.dataset, external=args.external,
+                                      signature=args.signature, **_hardware(args))
+            _print({"status": result["status"], "synthetic_only": result["synthetic_only"],
+                    "record_f1": result["report"]["per_record"]["macro_f1"], "audit": str(args.results / "independent.json")})
+        elif args.command == "calibrate":
+            hw = _hardware(args)
+            result = calibrate(args.results, roots=args.dataset, permutations=args.permutations, unit=args.unit,
+                               all_formulas=args.all_formulas, folds=args.folds, signature=args.signature, **hw)
+            _print({key: value for key, value in result.items() if key != "cross_validation"})
+        elif args.command == "ablate":
+            from .experiments import ablate
+            result = ablate(args.source_results, args.results, roots=args.dataset, experiments=args.experiments,
+                            batch_size=args.batch_size, fft_algorithm=args.fft_algorithm,
+                            autotune=args.autotune, **_hardware(args))
+            _print({"variants": [{"variant": row["variant"], "attempts": row["attempts"],
+                                  "evaluated": row["evaluated"]} for row in result["variants"]],
+                    "audit": str(args.results / "ablation.json")})
+        elif args.command == "nested":
+            from .experiments import nested
+            result = nested(args.results, roots=args.dataset, group=args.group, experiments=args.experiments,
+                            max_folds=args.max_folds, **_hardware(args))
+            _print({"folds": len(result["folds"]), "group": args.group,
+                    "audit": str(args.results / f"nested-{args.group}.json")})
+        elif args.command == "distill":
+            if args.output_model and not args.experimental:
+                raise ValueError("Exportul studentului cere --experimental.")
+            from .experiments import extract_student
+            result = extract_student(args.results, roots=args.dataset, signature=args.signature,
+                                     max_candidates=args.max_candidates, max_terms=args.max_terms,
+                                     output_model=args.output_model, **_hardware(args))
+            _print({"status": result["status"], "audit": str(args.results / "distillation.json")})
+        elif args.command == "benchmark":
+            result = inventory() if args.inventory_only else benchmark(size=args.size, precision=args.precision,
+                                                                        repeats=args.repeats, **_hardware(args))
+            if args.pipeline and not args.inventory_only:
+                from .tuning import tune_pipeline
+                result["pipeline"] = tune_pipeline(size=args.size, precision=args.precision, **_hardware(args))
+            if args.output:
+                write_json(args.output, result)
+            _print(result)
+        elif args.command == "verify":
+            _verify(args)
+        elif args.command == "spectrum":
+            _spectrum(args)
+        elif args.command == "export":
+            with Journal(args.results / "research.sqlite3") as journal:
+                held = journal.get("holdout_lock", {})
+                signature = args.signature or held.get("signature")
+                candidate = journal.best(signature, production=not args.experimental)
+                independent = journal.get("independent", {})
+                if not candidate or "model" not in candidate:
+                    raise ValueError("Exportul de producție cere o formulă validată independent. Folosește --experimental pentru audit.")
+                status = candidate["status"]
+                artifact = {"status": status, "signature": candidate["signature"], "mode": "experimental",
+                            "vocabulary_digest": digest(candidate.get("vocabulary", candidate["model"]["classifier"]["labels"]))}
+                if not args.experimental:
+                    if (not independent.get("production_eligible") or independent.get("signature") != candidate["signature"]
+                            or independent.get("model_digest") != digest(candidate["model"])):
+                        raise ValueError("Dovada independentă lipsește sau se referă la alți coeficienți.")
+                    config = ResearchConfig.from_saved(journal.get("config"))
+                    if not held.get("external") or args.dataset:
+                        dataset = load_dataset(args.dataset or journal.get("input_roots"),
+                                               label_aliases=config.label_aliases, seed=config.seed)
+                        declared = set(dataset.labels)
+                        previous_vocabulary = (set(candidate["vocabulary"]) if held.get("external")
+                                               else set(journal.get("provenance")["declared_vocabulary"]))
+                        if declared != previous_vocabulary:
+                            raise ValueError("Inventarul s-a modificat. Reevaluează formulele cu resume --from-results.")
+                    artifact.update(mode="production", vocabulary_digest=independent["vocabulary_digest"],
+                                    holdout_digest=independent["holdout_digest"])
+                model = replace(RecognizerModel.from_dict(candidate["model"]), artifact=artifact,
+                                precision="float64" if not args.experimental else candidate["model"]["precision"])
+            destination = export_model(model, args.output, args.format, experimental=args.experimental,
+                                       fixed_bits=args.fixed_bits, fixed_logit_error=args.fixed_logit_error)
+            _print({"output": str(destination), "signature": artifact["signature"], "status": status, "mode": artifact["mode"]})
+        elif args.command == "report":
+            with Journal(args.results / "research.sqlite3") as journal:
+                result = journal.write_reports(args.results)
+            _print({key: value for key, value in result.items() if key != "best"})
+        elif args.command == "stream":
+            _stream(args)
+        elif args.command == "synth":
+            labels = None
+            if args.labels:
+                labels = json.loads(args.labels) if args.labels.lstrip().startswith("[") else _csv(args.labels)
+            path = make_synthetic_dataset(args.output, speakers=args.speakers, repeats=args.repeats,
+                                          sample_rate=args.sample_rate, seed=args.seed, labels=labels)
+            _print({"output": str(path), "synthetic": True})
+    except DatasetError as exc:
+        for issue in exc.issues:
+            _print(vars(issue), file=sys.stderr)
+        command.exit(2, f"phonolab: {exc}\n")
+    except (ValueError, RuntimeError, ArithmeticError, MemoryError, OSError) as exc:
+        command.exit(2, f"phonolab: {exc}\n")
+    return 0

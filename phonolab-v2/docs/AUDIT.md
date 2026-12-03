@@ -1,0 +1,65 @@
+# Audit Phonolab 2
+
+## Rezultat
+
+Inventarul, ponderile clasificatorului și validarea sunt dimensionate din etichete. Testele au parcurs 40, 100 și 200 de clase, au reantrenat structuri existente după extinderea cu o etichetă IPA și au verificat respingerea unei cereri de export de producție pentru un candidat sintetic. Exemplul anterior cu șapte vocale rămâne un corpus de test.
+
+Rezultatul Common Voice raportat de utilizator a fost de 27,78% pe 18 fragmente pentru candidatul anterior, cu 12 fals pozitive și specificitate 7,69% pentru clasa analizată. Aceste înregistrări și jurnalul experimentului nu au fost furnizate în spațiul de lucru. Valorile sunt referința utilizatorului, nu o măsurătoare repetată în această livrare.
+
+## Gradient prin reprezentarea spectrală
+
+Testul controlat cu 16 observații din două identități sintetice ținute separat a executat alternanța parametrilor temporali, spectrali și de decizie. Pierderea a scăzut de la 0,838791 la 0,164427, iar clasificarea celor 16 observații a avut acuratețe 1,00. Toate cele zece verificări prin diferențe finite au trecut, cu discrepanță absolută maximă de 6,70 × 10⁻¹⁰. Au fost inspectate gradientele pentru deformările de timp și frecvență, câștig, fază, matricile de rang redus, un coeficient AST și bufferul PCM al RFFT. Discrepanța relativă între RFFT din grafic și referința salvată a fost 1,57 × 10⁻¹⁶. [Teste și procedură](../tests/test_end_to_end.py) · [Matematica grafului](OPTIMIZARE.md)
+
+## Comparația A–F
+
+Au fost folosite trei clase IPA sintetice, 24 de identități, două fragmente per clasă și patru tipuri de controale fără vorbire. Fiecare variantă a încercat 12 structuri din același domeniu canonic. Patru dintre ele au primit scor în fiecare variantă. A–E au folosit același prefix. F a schimbat ordinea prin propuneri adaptive. Selecția și ajustarea pragurilor au precedat TEST.
+
+| Variantă | Macro-F1 în evaluarea VALIDATION | Potrivire exactă | Statut |
+| --- | ---: | ---: | --- |
+| A · metode fără gradient | 0,1111 | 0,3667 | respinsă |
+| B · gradient la clasificator | 0,6000 | 0,7333 | respinsă |
+| C · gradient la coeficienți AST | 0,6000 | 0,7333 | respinsă |
+| D · aliniere energetică | 1,0000 | 1,0000 | candidat promițător |
+| E · optimizare spectrală comună | 0,6190 | 0,8000 | respinsă |
+| F · optimizare comună și propuneri adaptive | 0,6190 | 0,8000 | respinsă |
+
+Alinierea energetică D a avut cel mai mare scor în această comparație. E și F au rămas sub D. În cel mai bun candidat E, pierderea de antrenament a scăzut de la 0,823795 la 0,630987. Referința Float64 și RFFT din grafic au diferit relativ cu 2,83 × 10⁻¹⁶. Măsurarea CPU a indicat 0,158 s pentru operațiile backward în 12 pași, din aproximativ 0,576 s în bucla de antrenare a candidatului. [Ablații complete și urme de optimizare](rezultate-v2/ablation.json)
+
+Formula comună evaluată ulterior pe TEST a avut macro-F1 **0,2222**, 50 de fragmente și cinci identități sintetice. Fracția pozițiilor matematice cu istoric real complet a fost 0,7612. Candidatul a rămas respins, fără export de producție. Calibrarea cu 29 de permutări a avut p ajustat 0,2667 la opt structuri încercate. Două pliuri exterioare după vorbitor au reluat fiecare căutarea pe cinci structuri și au produs evaluări diagnostice. [TEST](rezultate-v2/independent.json) · [Permutări](rezultate-v2/calibration.json) · [Validare imbricată](rezultate-v2/nested-speaker.json)
+
+## Distilare
+
+Pentru profesorul din experimentul comun, un student cu patru termeni a avut același macro-F1 de 0,6190 în VALIDATION. Eroarea RMSE a probabilităților față de profesor a fost 0,0744, iar concordanța etichetei cu scor maxim a fost 0,8563. Profesorul și studentul rămân artefacte experimentale.
+
+Separat, testul controlat cu relație neliniară cunoscută a încercat toate cele 24.270 de structuri din gramatica specificată. A recuperat un produs între patru componente Fourier la ferestre și poziții diferite, cu o relație de fază și componente individual slabe. Pe 48 de forme de undă sintetice separate, eroarea RMSE a probabilităților a fost 2,81 × 10⁻⁹. [Auditul distilării pe profesor](rezultate-v2/distillation.json) · [Studentul experimental](rezultate-v2/student.json) · [Testul relației controlate](../tests/test_distill.py)
+
+## Verificări numerice și hardware
+
+- Verificarea FFT/IFFT Float64 pe PCM16 sintetic a dat eroare absolută maximă 6,18 × 10⁻¹¹ unități PCM. Pentru STFT/ISTFT Float64 eroarea maximă a fost 2,55 × 10⁻¹¹. Compararea efectivă a confirmat recuperarea eșantioanelor întregi după rotunjire în acest control. [Reconstrucție](rezultate-v2/verify.json)
+- Tunerul de pipeline a comparat nouă combinații de loturi de poziții și formule AST. A recomandat 48 de poziții și 16 formule pe bloc în acest profil. [Profilul pipeline CPU](rezultate-v2/pipeline-cpu.json)
+- Benchmarkul CPU a măsurat aproximativ 940.000 de transformări pe secundă pentru lotul de 128 ferestre de 512 eșantioane. Aceasta este rata benchmarkului FFT, distinctă de rata de evaluare a întregului laborator. [Benchmark](rezultate-v2/benchmark-cpu.json)
+- În ultima suită au trecut 106 teste și 15 subteste. Trei teste CUDA au fost omise. Verificările automate includ controale pentru zgomot fără legătură cu eticheta, semnale insuficiente pentru istoric, clase în plus, ordinea transcrierii, ferestre temporale, măști de inferență, deduplicare, export și gradient. Testele CUDA sunt condiționale și au fost omise în acest mediu.
+- Rămân de măsurat pe hardware Nvidia paritatea și debitul GPU, scalarea multi-GPU, costurile transferurilor, VRAM maximă și compatibilitatea Maxwell/A100. Validarea pe vorbire naturală și transcrierea ASR continuă rămân deschise. [Limitări verificabile](LIMITARI.md)
+
+## Trasabilitatea cerințelor
+
+| Cerință | Implementare și probă disponibilă |
+| --- | --- |
+| Inventar independent de limbă | Teste de încărcare și de dimensionare a clasificatorului pentru 40, 100 și 200 de clase. Test de reluare pentru vocabular extins și reevaluare a direcțiilor de confuzie. [Dataset](../tests/test_dataset.py) · [Flux CLI](../tests/test_pipeline.py) |
+| 1. Referința Common Voice | Rezultate furnizate de utilizator și delimitate în audit. Repetarea cere corpusul și jurnalul original. |
+| 2. Discriminare strictă | Metrici direcționale, fundal, acoperire, marje și criterii de suficiență. Teste cu etichete Unicode și detector cu o singură țintă. [Validare](../tests/test_validation.py) |
+| 3. Arhive și controale | Jurnal distinct, arhive JSONL, prioritate pentru validare independentă, baseline-uri și test de blocare a exportului de producție. [Jurnal](../phonolab/state.py) |
+| 4. Predicții neforțate | Praguri calibrate, ambiguitate, necunoscut și istoric insuficient. Teste de paritate inferență pe porțiuni și export nativ. [Export](../tests/test_export.py) |
+| 5. Optimizare comună | Reverse-mode prin FFT și legi adaptative cu gradient verificat prin diferențe finite. Căutare structurală separată pentru configurații nediferențiabile. [Graful comun](../phonolab/end_to_end.py) |
+| 6. Învățare multivoce și multiclasă | Pierdere comună și grupuri pentru vorbitor, condiție și origine. Rivalul maxim din observație penalizează confuzia. Auditul indică agregarea completă sau rândurile eșantionate. |
+| 7. Aliniere adaptivă | Deformări monotone, compensări de fază și amplitudine, matrici de rang redus, legi cauzale comune. [Optimizare](OPTIMIZARE.md) |
+| 8. Informație spectrală | FFT/STFT complex reconstructibil, proprietăți derivate și verificarea deplasării prin fază. [Teste Fourier](../tests/test_fourier.py) |
+| 9. Istoric și grile | Măști pe dependențe, analiză la un eșantion și teste pentru fragmente prea scurte. Contextul fonetic natural cu etichete temporale rămâne de verificat. |
+| 10. Traseu GPU | FFT și observabile rezidente pentru traseul compatibil, AST batched și transfer DLPack. Teste CUDA condiționale. Profilarea kernelurilor și buffering CUDA avansat rămân deschise. |
+| 11. Scalabilitate | Benchmark FFT și profil de blocuri AST. Ajustarea automată a întregului optimizator și măsurătorile pe Maxwell, A100 și multi-GPU rămân deschise. |
+| 12. Căutare combinatorică | Indexuri canonice, cursor, reluare, acoperire efectivă, propuneri adaptive și compunerea proprietăților slabe. [Teste simbolice](../tests/test_symbolic.py) |
+| 13. Corpus și validare imbricată | Grupuri disjuncte, proveniență și relansarea selecției structurale în fiecare pli eligibil. [Corpus](CORPUS.md) |
+| 14. Controale și ablații | Teste pe relații cunoscute și etichete fără legătură cu semnalele. Comparație A–F cu aceleași partiții și buget structural. |
+| 15. Formulă finală | Distilare cu scoruri de profesor pe TRAIN și verificarea separată a studentului. [Artefact student](rezultate-v2/student.json) |
+| 16. Audit și reluare | Rapoarte, rate observate, comenzi PowerShell și checkpoint logic. Starea din interiorul pașilor optimizatorului, telemetria GPU completă și testele naturale rămân deschise. |
+| 17. Obiectiv comun | Motorul comun optimizează reprezentarea și decizia, iar distilarea verifică o formulă alternativă. Rezultatele pe controalele sintetice și respingerea candidatului TEST sunt raportate. |

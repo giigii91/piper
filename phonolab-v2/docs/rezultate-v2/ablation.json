@@ -1,0 +1,1451 @@
+{
+  "budget_per_variant": 12,
+  "controlled_structure": "A–E use the same finite prefix. F proposes structures from the same grammar.",
+  "dataset_roots": [
+    "/tmp/phonolab-v2-audit.4aPsX5/data"
+  ],
+  "same_calibration_and_validation": true,
+  "test_used": false,
+  "variants": [
+    {
+      "attempts": 12,
+      "best": {
+        "assessment_exact_match": 0.3666666666666665,
+        "assessment_macro_f1": 0.1111111111111111,
+        "formula": "abs(complex.fast.rectangular.128.all.l0.h2.c0)",
+        "optimizer": {
+          "converged": false,
+          "evaluations": 25,
+          "gradient_norm": null,
+          "iterations": 12,
+          "loss": 0.6896553795530351,
+          "method": "random-pattern",
+          "objective_terms": {
+            "classification": 0.6328596793317648,
+            "regularization": 0.002936678381280476,
+            "separation": 0.048767785985144835,
+            "speaker_stability": 0.005091235854845079
+          },
+          "seed": 0,
+          "trace": [
+            {
+              "gradient_norm": null,
+              "iteration": 0,
+              "loss": 0.7431471805599447
+            },
+            {
+              "gradient_norm": null,
+              "iteration": 1,
+              "loss": 0.7375120937159366
+            },
+            {
+              "gradient_norm": null,
+              "iteration": 2,
+              "loss": 0.735988440008814
+            },
+            {
+              "gradient_norm": null,
+              "iteration": 3,
+              "loss": 0.7359615128720264
+            },
+            {
+              "gradient_norm": null,
+              "iteration": 4,
+              "loss": 0.7359615128720264
+            },
+            {
+              "gradient_norm": null,
+              "iteration": 5,
+              "loss": 0.7359615128720264
+            },
+            {
+              "gradient_norm": null,
+              "iteration": 6,
+              "loss": 0.7359615128720264
+            },
+            {
+              "gradient_norm": null,
+              "iteration": 7,
+              "loss": 0.7275452331002362
+            },
+            {
+              "gradient_norm": null,
+              "iteration": 8,
+              "loss": 0.7143377103213489
+            },
+            {
+              "gradient_norm": null,
+              "iteration": 9,
+              "loss": 0.7117391580269699
+            },
+            {
+              "gradient_norm": null,
+              "iteration": 10,
+              "loss": 0.6977036000077081
+            },
+            {
+              "gradient_norm": null,
+              "iteration": 11,
+              "loss": 0.6955627471900849
+            },
+            {
+              "gradient_norm": null,
+              "iteration": 12,
+              "loss": 0.6896553795530351
+            }
+          ]
+        },
+        "status": "rejected",
+        "train_macro_f1": 0.2519583715356528
+      },
+      "coverage": {
+        "attempted": 12,
+        "attempted_percent": 100.0,
+        "cursor": 12,
+        "evaluated": 4,
+        "evaluated_percent": 33.33333333333333,
+        "size": 12,
+        "unattempted": 0
+      },
+      "evaluated": 4,
+      "seconds": 1.0473658520004392,
+      "training_mode": "none",
+      "variant": "A"
+    },
+    {
+      "attempts": 12,
+      "best": {
+        "assessment_exact_match": 0.7333333333333332,
+        "assessment_macro_f1": 0.6,
+        "formula": "abs(complex.fast.rectangular.128.all.l0.h2.c0)",
+        "optimizer": {
+          "converged": false,
+          "evaluations": 14,
+          "gradient_norm": 0.020610305009492732,
+          "iterations": 12,
+          "loss": 0.31670957577869674,
+          "method": "L-BFGS-B",
+          "objective_terms": {
+            "classification": 0.2502779803481951,
+            "regularization": 0.03315398186159307,
+            "separation": 0.014805531646937027,
+            "speaker_stability": 0.01847208192197154
+          },
+          "seed": 0,
+          "trace": [
+            {
+              "gradient_norm": 0.7926905407505257,
+              "iteration": 0,
+              "loss": 0.7431471805599447
+            },
+            {
+              "gradient_norm": 0.3579117237480208,
+              "iteration": 1,
+              "loss": 0.6400135941846868
+            },
+            {
+              "gradient_norm": 0.29776929488085707,
+              "iteration": 2,
+              "loss": 0.6035068096447719
+            },
+            {
+              "gradient_norm": 0.2625449910454469,
+              "iteration": 3,
+              "loss": 0.4727059815900213
+            },
+            {
+              "gradient_norm": 0.16625017070610038,
+              "iteration": 4,
+              "loss": 0.42319483674784436
+            },
+            {
+              "gradient_norm": 0.19468460746658464,
+              "iteration": 5,
+              "loss": 0.38168188545457554
+            },
+            {
+              "gradient_norm": 0.09103128231709988,
+              "iteration": 6,
+              "loss": 0.35757571220871603
+            },
+            {
+              "gradient_norm": 0.07627487907261897,
+              "iteration": 7,
+              "loss": 0.348714670387956
+            },
+            {
+              "gradient_norm": 0.072492592077639,
+              "iteration": 8,
+              "loss": 0.33704057952585736
+            },
+            {
+              "gradient_norm": 0.08817509042263581,
+              "iteration": 9,
+              "loss": 0.32707762523402345
+            },
+            {
+              "gradient_norm": 0.03888320806158219,
+              "iteration": 10,
+              "loss": 0.3204691203153745
+            },
+            {
+              "gradient_norm": 0.024932375785092414,
+              "iteration": 11,
+              "loss": 0.3185106960556152
+            },
+            {
+              "gradient_norm": 0.020610305009492732,
+              "iteration": 12,
+              "loss": 0.31670957577869674
+            }
+          ]
+        },
+        "status": "rejected",
+        "train_macro_f1": 0.9090909090909092
+      },
+      "coverage": {
+        "attempted": 12,
+        "attempted_percent": 100.0,
+        "cursor": 12,
+        "evaluated": 4,
+        "evaluated_percent": 33.33333333333333,
+        "size": 12,
+        "unattempted": 0
+      },
+      "evaluated": 4,
+      "seconds": 0.9802690040014568,
+      "training_mode": "classifier",
+      "variant": "B"
+    },
+    {
+      "attempts": 12,
+      "best": {
+        "assessment_exact_match": 0.7333333333333332,
+        "assessment_macro_f1": 0.6,
+        "formula": "abs(complex.fast.rectangular.128.all.l0.h2.c0)",
+        "optimizer": {
+          "converged": false,
+          "evaluations": 14,
+          "gradient_norm": 0.020610305009492732,
+          "iterations": 12,
+          "loss": 0.31670957577869674,
+          "method": "L-BFGS-B",
+          "objective_terms": {
+            "classification": 0.2502779803481951,
+            "regularization": 0.03315398186159307,
+            "separation": 0.014805531646937027,
+            "speaker_stability": 0.01847208192197154
+          },
+          "seed": 0,
+          "trace": [
+            {
+              "gradient_norm": 0.7926905407505257,
+              "iteration": 0,
+              "loss": 0.7431471805599447
+            },
+            {
+              "gradient_norm": 0.3579117237480208,
+              "iteration": 1,
+              "loss": 0.6400135941846868
+            },
+            {
+              "gradient_norm": 0.29776929488085707,
+              "iteration": 2,
+              "loss": 0.6035068096447719
+            },
+            {
+              "gradient_norm": 0.2625449910454469,
+              "iteration": 3,
+              "loss": 0.4727059815900213
+            },
+            {
+              "gradient_norm": 0.16625017070610038,
+              "iteration": 4,
+              "loss": 0.42319483674784436
+            },
+            {
+              "gradient_norm": 0.19468460746658464,
+              "iteration": 5,
+              "loss": 0.38168188545457554
+            },
+            {
+              "gradient_norm": 0.09103128231709988,
+              "iteration": 6,
+              "loss": 0.35757571220871603
+            },
+            {
+              "gradient_norm": 0.07627487907261897,
+              "iteration": 7,
+              "loss": 0.348714670387956
+            },
+            {
+              "gradient_norm": 0.072492592077639,
+              "iteration": 8,
+              "loss": 0.33704057952585736
+            },
+            {
+              "gradient_norm": 0.08817509042263581,
+              "iteration": 9,
+              "loss": 0.32707762523402345
+            },
+            {
+              "gradient_norm": 0.03888320806158219,
+              "iteration": 10,
+              "loss": 0.3204691203153745
+            },
+            {
+              "gradient_norm": 0.024932375785092414,
+              "iteration": 11,
+              "loss": 0.3185106960556152
+            },
+            {
+              "gradient_norm": 0.020610305009492732,
+              "iteration": 12,
+              "loss": 0.31670957577869674
+            }
+          ]
+        },
+        "status": "rejected",
+        "train_macro_f1": 0.9090909090909092
+      },
+      "coverage": {
+        "attempted": 12,
+        "attempted_percent": 100.0,
+        "cursor": 12,
+        "evaluated": 4,
+        "evaluated_percent": 33.33333333333333,
+        "size": 12,
+        "unattempted": 0
+      },
+      "evaluated": 4,
+      "seconds": 1.132696873999521,
+      "training_mode": "formula",
+      "variant": "C"
+    },
+    {
+      "attempts": 12,
+      "best": {
+        "assessment_exact_match": 1.0,
+        "assessment_macro_f1": 1.0,
+        "formula": "abs(complex.fast.rectangular.128.all.l0.h2.c0)",
+        "optimizer": {
+          "converged": false,
+          "evaluations": 14,
+          "gradient_norm": 0.028899644682049013,
+          "iterations": 12,
+          "loss": 0.09027664596028948,
+          "method": "L-BFGS-B",
+          "objective_terms": {
+            "classification": 0.0401063082026238,
+            "regularization": 0.02460300591644745,
+            "separation": 0.0,
+            "speaker_stability": 0.02556733184121824
+          },
+          "seed": 0,
+          "trace": [
+            {
+              "gradient_norm": 1.457723080361641,
+              "iteration": 0,
+              "loss": 0.7431471805599447
+            },
+            {
+              "gradient_norm": 0.5360833223520453,
+              "iteration": 1,
+              "loss": 0.45261851049531393
+            },
+            {
+              "gradient_norm": 0.36358091339998294,
+              "iteration": 2,
+              "loss": 0.2912182215121719
+            },
+            {
+              "gradient_norm": 0.22106665152764182,
+              "iteration": 3,
+              "loss": 0.19935732561865363
+            },
+            {
+              "gradient_norm": 0.1150781516960135,
+              "iteration": 4,
+              "loss": 0.17121835546409991
+            },
+            {
+              "gradient_norm": 0.12853014080497852,
+              "iteration": 5,
+              "loss": 0.15378304892857966
+            },
+            {
+              "gradient_norm": 0.07443991096134622,
+              "iteration": 6,
+              "loss": 0.12696858880644724
+            },
+            {
+              "gradient_norm": 0.07009411679891371,
+              "iteration": 7,
+              "loss": 0.11172811996191451
+            },
+            {
+              "gradient_norm": 0.05244869582039637,
+              "iteration": 8,
+              "loss": 0.10652607933582259
+            },
+            {
+              "gradient_norm": 0.03590366368357561,
+              "iteration": 9,
+              "loss": 0.10380141896386799
+            },
+            {
+              "gradient_norm": 0.03191480807212592,
+              "iteration": 10,
+              "loss": 0.09833334729152007
+            },
+            {
+              "gradient_norm": 0.03337173496704918,
+              "iteration": 11,
+              "loss": 0.09507579935950196
+            },
+            {
+              "gradient_norm": 0.028899644682049013,
+              "iteration": 12,
+              "loss": 0.09027664596028948
+            }
+          ]
+        },
+        "status": "promising_candidate",
+        "train_macro_f1": 1.0
+      },
+      "coverage": {
+        "attempted": 12,
+        "attempted_percent": 100.0,
+        "cursor": 12,
+        "evaluated": 4,
+        "evaluated_percent": 33.33333333333333,
+        "size": 12,
+        "unattempted": 0
+      },
+      "evaluated": 4,
+      "seconds": 2.497366585999771,
+      "training_mode": "alignment",
+      "variant": "D"
+    },
+    {
+      "attempts": 12,
+      "best": {
+        "assessment_exact_match": 0.7999999999999999,
+        "assessment_macro_f1": 0.6190476190476191,
+        "formula": "abs(complex.fast.rectangular.128.all.l0.h2.c0)",
+        "optimizer": {
+          "aggregate": "full",
+          "backend": "torch_reverse_mode",
+          "backward_wall_dispatch_seconds": 0.15849432499453542,
+          "devices": [
+            "cpu"
+          ],
+          "fft": {
+            "complex.fast.rectangular.128.all.l0.h2.c0": {
+              "max_absolute_difference": 2.9103830456733704e-10,
+              "max_relative_difference": 2.8289743907046453e-16,
+              "origin": "direct_windowed_pcm"
+            }
+          },
+          "formula_cost": 130,
+          "gradient_checks": [
+            {
+              "absolute_error": 7.86637438243698e-07,
+              "analytic": -0.34045180568044703,
+              "block": "frequency",
+              "finite_difference": -0.3404510190430088,
+              "passed": true
+            },
+            {
+              "absolute_error": 6.1990759747665436e-12,
+              "analytic": -0.012760287416239835,
+              "block": "amplitude",
+              "finite_difference": -0.012760287410040759,
+              "passed": true
+            },
+            {
+              "absolute_error": 1.1121120388794207e-11,
+              "analytic": -1.1361872535015383e-05,
+              "block": "phase",
+              "finite_difference": -1.1361883656135772e-05,
+              "passed": true
+            },
+            {
+              "absolute_error": 1.7306217067324537e-11,
+              "analytic": -5.1166920047524485e-05,
+              "block": "spectral_matrix",
+              "finite_difference": -5.116693735374155e-05,
+              "passed": true
+            },
+            {
+              "absolute_error": 1.820148036197483e-12,
+              "analytic": 0.00031889966405290027,
+              "block": "temporal_matrix",
+              "finite_difference": 0.00031889966223275223,
+              "passed": true
+            },
+            {
+              "absolute_error": 5.503542066520595e-12,
+              "analytic": -0.25029186345721616,
+              "block": "classifier_weight",
+              "finite_difference": -0.2502918634517126,
+              "passed": true
+            },
+            {
+              "absolute_error": 6.976228622557201e-12,
+              "analytic": 0.028090865746048382,
+              "block": "classifier_bias",
+              "finite_difference": 0.028090865739072154,
+              "passed": true
+            },
+            {
+              "absolute_error": 1.729694629225947e-13,
+              "analytic": 1.9435114196210767e-08,
+              "block": "windowed_pcm",
+              "finite_difference": 1.9434941226747844e-08,
+              "passed": true
+            }
+          ],
+          "gradient_max_norms": {
+            "amplitude": 47.076117588627916,
+            "classifier_bias": 0.3104127601880059,
+            "classifier_weight": 53.462752854948846,
+            "frequency": 57.94527974359632,
+            "phase": 0.008473760161150735,
+            "spectral_matrix": 0.4348120213515971,
+            "temporal_matrix": 0.6072244853225308,
+            "windowed_pcm": 3.51293733322088e-05
+          },
+          "hard_negative_rows": 519,
+          "loss": 0.6309873729783685,
+          "mode": "joint",
+          "rows_total": 855,
+          "rows_used": 855,
+          "sample_seed": 0,
+          "sampled_row_indices": null,
+          "steps": 12,
+          "symbolic_nodes": 2,
+          "temporal_pairs": 715,
+          "terms": {
+            "classification": 0.47017373254024886,
+            "complexity": 5.501258210544727,
+            "condition_stability": 0.0,
+            "cost": 5.921578419643816,
+            "false_negative": 0.07638444179010771,
+            "false_positive": 0.0783911190637226,
+            "feature_collapse": 0.011693888170489174,
+            "paired_stability": 0.0,
+            "regularization": 0.017267624966979426,
+            "separation": 0.20189830042252163,
+            "speaker_stability": 0.5738169906771697,
+            "temporal": 0.05848808741872395,
+            "transform_regularization": 0.03271050022350033,
+            "worst_group": 0.4447975091424881
+          },
+          "timing_device_synchronization": "implicit_in_metric_copies",
+          "trace": [
+            {
+              "gradient_norms": {
+                "amplitude": 0.029593200417704052,
+                "classifier_bias": 0.03738606676299509,
+                "classifier_weight": 0.8256605489332473,
+                "frequency": 0.5246744458645474,
+                "phase": 2.5365171999803718e-05,
+                "spectral_matrix": 0.0017019773080493312,
+                "temporal_matrix": 0.0012638711421443995,
+                "windowed_pcm": 1.1917853436877925e-06
+              },
+              "loss": 0.8237946348307823,
+              "step": 0,
+              "terms": {
+                "classification": 0.6869639241889588,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.12244400880884274,
+                "false_positive": 0.12446537587009399,
+                "feature_collapse": 0.0,
+                "paired_stability": 0.0,
+                "regularization": 2.7476310653671863e-05,
+                "separation": 0.3475822378900777,
+                "speaker_stability": 0.0006917217497321273,
+                "temporal": 0.001710273536979761,
+                "transform_regularization": 0.028062436423077358,
+                "worst_group": 0.6877429390354035
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 14.150213614974986,
+                "classifier_bias": 0.20136103192340307,
+                "classifier_weight": 22.142385177859467,
+                "frequency": 52.44193884893968,
+                "phase": 0.008473760161150735,
+                "spectral_matrix": 0.4348120213515971,
+                "temporal_matrix": 0.3183516376461608,
+                "windowed_pcm": 2.054095969184247e-05
+              },
+              "loss": 2.1421415696190427,
+              "step": 1,
+              "terms": {
+                "classification": 1.6925472722450268,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.42510195836387754,
+                "false_positive": 0.050977496422493565,
+                "feature_collapse": 0.00033911561945704243,
+                "paired_stability": 0.0,
+                "regularization": 0.0024763826277775522,
+                "separation": 0.5094234654518929,
+                "speaker_stability": 1.8649795612728748,
+                "temporal": 0.307889289914866,
+                "transform_regularization": 0.02503100733957012,
+                "worst_group": 1.1563100149909473
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 47.076117588627916,
+                "classifier_bias": 0.3104127601880059,
+                "classifier_weight": 53.462752854948846,
+                "frequency": 57.94527974359632,
+                "phase": 0.008008703250981953,
+                "spectral_matrix": 0.06666122176187733,
+                "temporal_matrix": 0.6072244853225308,
+                "windowed_pcm": 3.51293733322088e-05
+              },
+              "loss": 6.919438142436314,
+              "step": 2,
+              "terms": {
+                "classification": 5.03600248275144,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.49154319715107453,
+                "false_positive": 0.04745797915601512,
+                "feature_collapse": 0.0005477156929927545,
+                "paired_stability": 0.0,
+                "regularization": 0.004387425696241084,
+                "separation": 1.768319626454719,
+                "speaker_stability": 11.264850636388962,
+                "temporal": 0.35482359886111303,
+                "transform_regularization": 0.022738727067288925,
+                "worst_group": 2.8265811171538835
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 3.318896223867658,
+                "classifier_bias": 0.189180883565438,
+                "classifier_weight": 18.619942036272235,
+                "frequency": 24.16690449691924,
+                "phase": 0.0012235309013985422,
+                "spectral_matrix": 0.019618419946833394,
+                "temporal_matrix": 0.05267942077511064,
+                "windowed_pcm": 1.0509461222293155e-05
+              },
+              "loss": 1.315473509570792,
+              "step": 3,
+              "terms": {
+                "classification": 0.9766545942416744,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.15889409243863584,
+                "false_positive": 0.14102782981910936,
+                "feature_collapse": 0.000583581127945617,
+                "paired_stability": 0.0,
+                "regularization": 0.007862323745355683,
+                "separation": 1.016322205362449,
+                "speaker_stability": 0.4326783921794317,
+                "temporal": 0.2755582974943519,
+                "transform_regularization": 0.021496917329650374,
+                "worst_group": 1.4210141437922696
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 1.5265800243964962,
+                "classifier_bias": 0.2465869841620297,
+                "classifier_weight": 3.355004662174452,
+                "frequency": 9.747860036861017,
+                "phase": 0.0008863523848272053,
+                "spectral_matrix": 0.08743866957425923,
+                "temporal_matrix": 0.061517409586447566,
+                "windowed_pcm": 1.0260797042658682e-05
+              },
+              "loss": 1.442964771353459,
+              "step": 4,
+              "terms": {
+                "classification": 1.0542865475391061,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.0007678680132455537,
+                "false_positive": 0.3135259652753781,
+                "feature_collapse": 0.0010105911143739946,
+                "paired_stability": 0.0,
+                "regularization": 0.011491194993334827,
+                "separation": 0.29302150780683667,
+                "speaker_stability": 0.8437089945929517,
+                "temporal": 0.22245977347989354,
+                "transform_regularization": 0.021518587814294658,
+                "worst_group": 1.9091739056588235
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 0.8068488381163481,
+                "classifier_bias": 0.23618008262364407,
+                "classifier_weight": 1.9253872181213478,
+                "frequency": 1.2467831872897859,
+                "phase": 0.0013077482519710888,
+                "spectral_matrix": 0.040597328458938604,
+                "temporal_matrix": 0.01856562160637187,
+                "windowed_pcm": 8.192712705076351e-06
+              },
+              "loss": 1.1986161999258234,
+              "step": 5,
+              "terms": {
+                "classification": 0.8451789318924589,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.012532244131485192,
+                "false_positive": 0.24500498699259537,
+                "feature_collapse": 0.00220128947490139,
+                "paired_stability": 0.0,
+                "regularization": 0.01262914078938596,
+                "separation": 1.1285520839409933,
+                "speaker_stability": 0.49851019245062533,
+                "temporal": 0.1445041615360419,
+                "transform_regularization": 0.022426772408124487,
+                "worst_group": 1.4446941138982452
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 0.6040414875626219,
+                "classifier_bias": 0.14438292139616224,
+                "classifier_weight": 1.217469951124345,
+                "frequency": 4.741455608909145,
+                "phase": 0.001296343942906289,
+                "spectral_matrix": 0.033311864656175486,
+                "temporal_matrix": 0.010672333998280872,
+                "windowed_pcm": 6.742508339572718e-06
+              },
+              "loss": 0.9800388141517066,
+              "step": 6,
+              "terms": {
+                "classification": 0.7248269144108194,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.061642169990579865,
+                "false_positive": 0.18993439709146986,
+                "feature_collapse": 0.0037438876691233275,
+                "paired_stability": 0.0,
+                "regularization": 0.012779709146555239,
+                "separation": 0.7456797461384111,
+                "speaker_stability": 0.4003631598174412,
+                "temporal": 0.101506462567683,
+                "transform_regularization": 0.02374170380266902,
+                "worst_group": 0.9892483033156333
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 0.7918754737937774,
+                "classifier_bias": 0.03646403330368178,
+                "classifier_weight": 2.2733235655170363,
+                "frequency": 12.25573350931059,
+                "phase": 0.004177936933097084,
+                "spectral_matrix": 0.09145776564122778,
+                "temporal_matrix": 0.016059297294885,
+                "windowed_pcm": 6.655318499406691e-06
+              },
+              "loss": 0.9440319857083207,
+              "step": 7,
+              "terms": {
+                "classification": 0.740663985294918,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.13451132430481877,
+                "false_positive": 0.12784245163223712,
+                "feature_collapse": 0.006122016466043097,
+                "paired_stability": 0.0,
+                "regularization": 0.012959860361079132,
+                "separation": 0.41154578010337844,
+                "speaker_stability": 0.45833468352816487,
+                "temporal": 0.07659721901049572,
+                "transform_regularization": 0.025319423829280832,
+                "worst_group": 0.7200999256773424
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 0.44489089852095653,
+                "classifier_bias": 0.06077079714711597,
+                "classifier_weight": 1.8928243570925625,
+                "frequency": 7.616545609480015,
+                "phase": 0.003144191126127969,
+                "spectral_matrix": 0.06736432037240295,
+                "temporal_matrix": 0.01767345810433539,
+                "windowed_pcm": 6.201819283131455e-06
+              },
+              "loss": 0.8745592032903028,
+              "step": 8,
+              "terms": {
+                "classification": 0.7057852926575154,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.16795261243871434,
+                "false_positive": 0.08207908142473486,
+                "feature_collapse": 0.00775096031266719,
+                "paired_stability": 0.0,
+                "regularization": 0.013523019297471134,
+                "separation": 0.28701139913709933,
+                "speaker_stability": 0.4200754507767638,
+                "temporal": 0.0644581081468193,
+                "transform_regularization": 0.02702179749938732,
+                "worst_group": 0.5607946695683679
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 0.2552985097342614,
+                "classifier_bias": 0.07603408850887748,
+                "classifier_weight": 1.3839242297156829,
+                "frequency": 3.8681542824121142,
+                "phase": 0.0024229085303908195,
+                "spectral_matrix": 0.07162362731866606,
+                "temporal_matrix": 0.01714257354784232,
+                "windowed_pcm": 5.833178588331693e-06
+              },
+              "loss": 0.8272085454385691,
+              "step": 9,
+              "terms": {
+                "classification": 0.6736758233843193,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.1793327606464307,
+                "false_positive": 0.06140025260729049,
+                "feature_collapse": 0.0088124990877687,
+                "paired_stability": 0.0,
+                "regularization": 0.014378642059926694,
+                "separation": 0.2461068901265906,
+                "speaker_stability": 0.39236487140843634,
+                "temporal": 0.05914325138780291,
+                "transform_regularization": 0.028693949988890872,
+                "worst_group": 0.4939508484603729
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 0.20650242692722892,
+                "classifier_bias": 0.07857523957383644,
+                "classifier_weight": 1.2731570342323912,
+                "frequency": 3.7111714558948856,
+                "phase": 0.002608473607864768,
+                "spectral_matrix": 0.10972034223611514,
+                "temporal_matrix": 0.01764765477855495,
+                "windowed_pcm": 5.289957788619643e-06
+              },
+              "loss": 0.7847692924507226,
+              "step": 10,
+              "terms": {
+                "classification": 0.6429794057595466,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.1756530839282755,
+                "false_positive": 0.05401616862735317,
+                "feature_collapse": 0.0098768800830455,
+                "paired_stability": 0.0,
+                "regularization": 0.01531737783876072,
+                "separation": 0.2118896043108619,
+                "speaker_stability": 0.35175950186025357,
+                "temporal": 0.06360757907490072,
+                "transform_regularization": 0.030236003733686248,
+                "worst_group": 0.46395261317679143
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 0.16557041792719207,
+                "classifier_bias": 0.05386550384391885,
+                "classifier_weight": 1.064955201527515,
+                "frequency": 2.563388606309034,
+                "phase": 0.0012401605388688691,
+                "spectral_matrix": 0.1218131106759063,
+                "temporal_matrix": 0.013582996488120303,
+                "windowed_pcm": 4.63251258088493e-06
+              },
+              "loss": 0.6974001890978763,
+              "step": 11,
+              "terms": {
+                "classification": 0.5545133533716435,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.13027053179752796,
+                "false_positive": 0.06180142176796144,
+                "feature_collapse": 0.010808920511629707,
+                "paired_stability": 0.0,
+                "regularization": 0.016296609739932084,
+                "separation": 0.1974297939920312,
+                "speaker_stability": 0.41857570095668206,
+                "temporal": 0.05761330712934757,
+                "transform_regularization": 0.0315072720618567,
+                "worst_group": 0.43541292425188066
+              },
+              "trainable": "all"
+            }
+          ],
+          "training_wall_seconds": 0.575861643999815,
+          "transform_parameters": 242
+        },
+        "status": "rejected",
+        "train_macro_f1": 0.6076470588235295
+      },
+      "coverage": {
+        "attempted": 12,
+        "attempted_percent": 100.0,
+        "cursor": 12,
+        "evaluated": 4,
+        "evaluated_percent": 33.33333333333333,
+        "size": 12,
+        "unattempted": 0
+      },
+      "evaluated": 4,
+      "seconds": 7.76403197000036,
+      "training_mode": "joint",
+      "variant": "E"
+    },
+    {
+      "attempts": 12,
+      "best": {
+        "assessment_exact_match": 0.7999999999999999,
+        "assessment_macro_f1": 0.6190476190476191,
+        "formula": "abs(complex.fast.rectangular.128.all.l0.h2.c0)",
+        "optimizer": {
+          "aggregate": "full",
+          "backend": "torch_reverse_mode",
+          "backward_wall_dispatch_seconds": 0.1663365340027667,
+          "devices": [
+            "cpu"
+          ],
+          "fft": {
+            "complex.fast.rectangular.128.all.l0.h2.c0": {
+              "max_absolute_difference": 2.9103830456733704e-10,
+              "max_relative_difference": 2.8289743907046453e-16,
+              "origin": "direct_windowed_pcm"
+            }
+          },
+          "formula_cost": 130,
+          "gradient_checks": [
+            {
+              "absolute_error": 7.86637438243698e-07,
+              "analytic": -0.34045180568044703,
+              "block": "frequency",
+              "finite_difference": -0.3404510190430088,
+              "passed": true
+            },
+            {
+              "absolute_error": 6.1990759747665436e-12,
+              "analytic": -0.012760287416239835,
+              "block": "amplitude",
+              "finite_difference": -0.012760287410040759,
+              "passed": true
+            },
+            {
+              "absolute_error": 1.1121120388794207e-11,
+              "analytic": -1.1361872535015383e-05,
+              "block": "phase",
+              "finite_difference": -1.1361883656135772e-05,
+              "passed": true
+            },
+            {
+              "absolute_error": 1.7306217067324537e-11,
+              "analytic": -5.1166920047524485e-05,
+              "block": "spectral_matrix",
+              "finite_difference": -5.116693735374155e-05,
+              "passed": true
+            },
+            {
+              "absolute_error": 1.820148036197483e-12,
+              "analytic": 0.00031889966405290027,
+              "block": "temporal_matrix",
+              "finite_difference": 0.00031889966223275223,
+              "passed": true
+            },
+            {
+              "absolute_error": 5.503542066520595e-12,
+              "analytic": -0.25029186345721616,
+              "block": "classifier_weight",
+              "finite_difference": -0.2502918634517126,
+              "passed": true
+            },
+            {
+              "absolute_error": 6.976228622557201e-12,
+              "analytic": 0.028090865746048382,
+              "block": "classifier_bias",
+              "finite_difference": 0.028090865739072154,
+              "passed": true
+            },
+            {
+              "absolute_error": 1.729694629225947e-13,
+              "analytic": 1.9435114196210767e-08,
+              "block": "windowed_pcm",
+              "finite_difference": 1.9434941226747844e-08,
+              "passed": true
+            }
+          ],
+          "gradient_max_norms": {
+            "amplitude": 47.076117588627916,
+            "classifier_bias": 0.3104127601880059,
+            "classifier_weight": 53.462752854948846,
+            "frequency": 57.94527974359632,
+            "phase": 0.008473760161150735,
+            "spectral_matrix": 0.4348120213515971,
+            "temporal_matrix": 0.6072244853225308,
+            "windowed_pcm": 3.51293733322088e-05
+          },
+          "hard_negative_rows": 519,
+          "loss": 0.6309873729783685,
+          "mode": "joint",
+          "rows_total": 855,
+          "rows_used": 855,
+          "sample_seed": 0,
+          "sampled_row_indices": null,
+          "steps": 12,
+          "symbolic_nodes": 2,
+          "temporal_pairs": 715,
+          "terms": {
+            "classification": 0.47017373254024886,
+            "complexity": 5.501258210544727,
+            "condition_stability": 0.0,
+            "cost": 5.921578419643816,
+            "false_negative": 0.07638444179010771,
+            "false_positive": 0.0783911190637226,
+            "feature_collapse": 0.011693888170489174,
+            "paired_stability": 0.0,
+            "regularization": 0.017267624966979426,
+            "separation": 0.20189830042252163,
+            "speaker_stability": 0.5738169906771697,
+            "temporal": 0.05848808741872395,
+            "transform_regularization": 0.03271050022350033,
+            "worst_group": 0.4447975091424881
+          },
+          "timing_device_synchronization": "implicit_in_metric_copies",
+          "trace": [
+            {
+              "gradient_norms": {
+                "amplitude": 0.029593200417704052,
+                "classifier_bias": 0.03738606676299509,
+                "classifier_weight": 0.8256605489332473,
+                "frequency": 0.5246744458645474,
+                "phase": 2.5365171999803718e-05,
+                "spectral_matrix": 0.0017019773080493312,
+                "temporal_matrix": 0.0012638711421443995,
+                "windowed_pcm": 1.1917853436877925e-06
+              },
+              "loss": 0.8237946348307823,
+              "step": 0,
+              "terms": {
+                "classification": 0.6869639241889588,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.12244400880884274,
+                "false_positive": 0.12446537587009399,
+                "feature_collapse": 0.0,
+                "paired_stability": 0.0,
+                "regularization": 2.7476310653671863e-05,
+                "separation": 0.3475822378900777,
+                "speaker_stability": 0.0006917217497321273,
+                "temporal": 0.001710273536979761,
+                "transform_regularization": 0.028062436423077358,
+                "worst_group": 0.6877429390354035
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 14.150213614974986,
+                "classifier_bias": 0.20136103192340307,
+                "classifier_weight": 22.142385177859467,
+                "frequency": 52.44193884893968,
+                "phase": 0.008473760161150735,
+                "spectral_matrix": 0.4348120213515971,
+                "temporal_matrix": 0.3183516376461608,
+                "windowed_pcm": 2.054095969184247e-05
+              },
+              "loss": 2.1421415696190427,
+              "step": 1,
+              "terms": {
+                "classification": 1.6925472722450268,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.42510195836387754,
+                "false_positive": 0.050977496422493565,
+                "feature_collapse": 0.00033911561945704243,
+                "paired_stability": 0.0,
+                "regularization": 0.0024763826277775522,
+                "separation": 0.5094234654518929,
+                "speaker_stability": 1.8649795612728748,
+                "temporal": 0.307889289914866,
+                "transform_regularization": 0.02503100733957012,
+                "worst_group": 1.1563100149909473
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 47.076117588627916,
+                "classifier_bias": 0.3104127601880059,
+                "classifier_weight": 53.462752854948846,
+                "frequency": 57.94527974359632,
+                "phase": 0.008008703250981953,
+                "spectral_matrix": 0.06666122176187733,
+                "temporal_matrix": 0.6072244853225308,
+                "windowed_pcm": 3.51293733322088e-05
+              },
+              "loss": 6.919438142436314,
+              "step": 2,
+              "terms": {
+                "classification": 5.03600248275144,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.49154319715107453,
+                "false_positive": 0.04745797915601512,
+                "feature_collapse": 0.0005477156929927545,
+                "paired_stability": 0.0,
+                "regularization": 0.004387425696241084,
+                "separation": 1.768319626454719,
+                "speaker_stability": 11.264850636388962,
+                "temporal": 0.35482359886111303,
+                "transform_regularization": 0.022738727067288925,
+                "worst_group": 2.8265811171538835
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 3.318896223867658,
+                "classifier_bias": 0.189180883565438,
+                "classifier_weight": 18.619942036272235,
+                "frequency": 24.16690449691924,
+                "phase": 0.0012235309013985422,
+                "spectral_matrix": 0.019618419946833394,
+                "temporal_matrix": 0.05267942077511064,
+                "windowed_pcm": 1.0509461222293155e-05
+              },
+              "loss": 1.315473509570792,
+              "step": 3,
+              "terms": {
+                "classification": 0.9766545942416744,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.15889409243863584,
+                "false_positive": 0.14102782981910936,
+                "feature_collapse": 0.000583581127945617,
+                "paired_stability": 0.0,
+                "regularization": 0.007862323745355683,
+                "separation": 1.016322205362449,
+                "speaker_stability": 0.4326783921794317,
+                "temporal": 0.2755582974943519,
+                "transform_regularization": 0.021496917329650374,
+                "worst_group": 1.4210141437922696
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 1.5265800243964962,
+                "classifier_bias": 0.2465869841620297,
+                "classifier_weight": 3.355004662174452,
+                "frequency": 9.747860036861017,
+                "phase": 0.0008863523848272053,
+                "spectral_matrix": 0.08743866957425923,
+                "temporal_matrix": 0.061517409586447566,
+                "windowed_pcm": 1.0260797042658682e-05
+              },
+              "loss": 1.442964771353459,
+              "step": 4,
+              "terms": {
+                "classification": 1.0542865475391061,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.0007678680132455537,
+                "false_positive": 0.3135259652753781,
+                "feature_collapse": 0.0010105911143739946,
+                "paired_stability": 0.0,
+                "regularization": 0.011491194993334827,
+                "separation": 0.29302150780683667,
+                "speaker_stability": 0.8437089945929517,
+                "temporal": 0.22245977347989354,
+                "transform_regularization": 0.021518587814294658,
+                "worst_group": 1.9091739056588235
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 0.8068488381163481,
+                "classifier_bias": 0.23618008262364407,
+                "classifier_weight": 1.9253872181213478,
+                "frequency": 1.2467831872897859,
+                "phase": 0.0013077482519710888,
+                "spectral_matrix": 0.040597328458938604,
+                "temporal_matrix": 0.01856562160637187,
+                "windowed_pcm": 8.192712705076351e-06
+              },
+              "loss": 1.1986161999258234,
+              "step": 5,
+              "terms": {
+                "classification": 0.8451789318924589,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.012532244131485192,
+                "false_positive": 0.24500498699259537,
+                "feature_collapse": 0.00220128947490139,
+                "paired_stability": 0.0,
+                "regularization": 0.01262914078938596,
+                "separation": 1.1285520839409933,
+                "speaker_stability": 0.49851019245062533,
+                "temporal": 0.1445041615360419,
+                "transform_regularization": 0.022426772408124487,
+                "worst_group": 1.4446941138982452
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 0.6040414875626219,
+                "classifier_bias": 0.14438292139616224,
+                "classifier_weight": 1.217469951124345,
+                "frequency": 4.741455608909145,
+                "phase": 0.001296343942906289,
+                "spectral_matrix": 0.033311864656175486,
+                "temporal_matrix": 0.010672333998280872,
+                "windowed_pcm": 6.742508339572718e-06
+              },
+              "loss": 0.9800388141517066,
+              "step": 6,
+              "terms": {
+                "classification": 0.7248269144108194,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.061642169990579865,
+                "false_positive": 0.18993439709146986,
+                "feature_collapse": 0.0037438876691233275,
+                "paired_stability": 0.0,
+                "regularization": 0.012779709146555239,
+                "separation": 0.7456797461384111,
+                "speaker_stability": 0.4003631598174412,
+                "temporal": 0.101506462567683,
+                "transform_regularization": 0.02374170380266902,
+                "worst_group": 0.9892483033156333
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 0.7918754737937774,
+                "classifier_bias": 0.03646403330368178,
+                "classifier_weight": 2.2733235655170363,
+                "frequency": 12.25573350931059,
+                "phase": 0.004177936933097084,
+                "spectral_matrix": 0.09145776564122778,
+                "temporal_matrix": 0.016059297294885,
+                "windowed_pcm": 6.655318499406691e-06
+              },
+              "loss": 0.9440319857083207,
+              "step": 7,
+              "terms": {
+                "classification": 0.740663985294918,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.13451132430481877,
+                "false_positive": 0.12784245163223712,
+                "feature_collapse": 0.006122016466043097,
+                "paired_stability": 0.0,
+                "regularization": 0.012959860361079132,
+                "separation": 0.41154578010337844,
+                "speaker_stability": 0.45833468352816487,
+                "temporal": 0.07659721901049572,
+                "transform_regularization": 0.025319423829280832,
+                "worst_group": 0.7200999256773424
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 0.44489089852095653,
+                "classifier_bias": 0.06077079714711597,
+                "classifier_weight": 1.8928243570925625,
+                "frequency": 7.616545609480015,
+                "phase": 0.003144191126127969,
+                "spectral_matrix": 0.06736432037240295,
+                "temporal_matrix": 0.01767345810433539,
+                "windowed_pcm": 6.201819283131455e-06
+              },
+              "loss": 0.8745592032903028,
+              "step": 8,
+              "terms": {
+                "classification": 0.7057852926575154,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.16795261243871434,
+                "false_positive": 0.08207908142473486,
+                "feature_collapse": 0.00775096031266719,
+                "paired_stability": 0.0,
+                "regularization": 0.013523019297471134,
+                "separation": 0.28701139913709933,
+                "speaker_stability": 0.4200754507767638,
+                "temporal": 0.0644581081468193,
+                "transform_regularization": 0.02702179749938732,
+                "worst_group": 0.5607946695683679
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 0.2552985097342614,
+                "classifier_bias": 0.07603408850887748,
+                "classifier_weight": 1.3839242297156829,
+                "frequency": 3.8681542824121142,
+                "phase": 0.0024229085303908195,
+                "spectral_matrix": 0.07162362731866606,
+                "temporal_matrix": 0.01714257354784232,
+                "windowed_pcm": 5.833178588331693e-06
+              },
+              "loss": 0.8272085454385691,
+              "step": 9,
+              "terms": {
+                "classification": 0.6736758233843193,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.1793327606464307,
+                "false_positive": 0.06140025260729049,
+                "feature_collapse": 0.0088124990877687,
+                "paired_stability": 0.0,
+                "regularization": 0.014378642059926694,
+                "separation": 0.2461068901265906,
+                "speaker_stability": 0.39236487140843634,
+                "temporal": 0.05914325138780291,
+                "transform_regularization": 0.028693949988890872,
+                "worst_group": 0.4939508484603729
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 0.20650242692722892,
+                "classifier_bias": 0.07857523957383644,
+                "classifier_weight": 1.2731570342323912,
+                "frequency": 3.7111714558948856,
+                "phase": 0.002608473607864768,
+                "spectral_matrix": 0.10972034223611514,
+                "temporal_matrix": 0.01764765477855495,
+                "windowed_pcm": 5.289957788619643e-06
+              },
+              "loss": 0.7847692924507226,
+              "step": 10,
+              "terms": {
+                "classification": 0.6429794057595466,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.1756530839282755,
+                "false_positive": 0.05401616862735317,
+                "feature_collapse": 0.0098768800830455,
+                "paired_stability": 0.0,
+                "regularization": 0.01531737783876072,
+                "separation": 0.2118896043108619,
+                "speaker_stability": 0.35175950186025357,
+                "temporal": 0.06360757907490072,
+                "transform_regularization": 0.030236003733686248,
+                "worst_group": 0.46395261317679143
+              },
+              "trainable": "all"
+            },
+            {
+              "gradient_norms": {
+                "amplitude": 0.16557041792719207,
+                "classifier_bias": 0.05386550384391885,
+                "classifier_weight": 1.064955201527515,
+                "frequency": 2.563388606309034,
+                "phase": 0.0012401605388688691,
+                "spectral_matrix": 0.1218131106759063,
+                "temporal_matrix": 0.013582996488120303,
+                "windowed_pcm": 4.63251258088493e-06
+              },
+              "loss": 0.6974001890978763,
+              "step": 11,
+              "terms": {
+                "classification": 0.5545133533716435,
+                "complexity": 5.501258210544727,
+                "condition_stability": 0.0,
+                "cost": 5.921578419643816,
+                "false_negative": 0.13027053179752796,
+                "false_positive": 0.06180142176796144,
+                "feature_collapse": 0.010808920511629707,
+                "paired_stability": 0.0,
+                "regularization": 0.016296609739932084,
+                "separation": 0.1974297939920312,
+                "speaker_stability": 0.41857570095668206,
+                "temporal": 0.05761330712934757,
+                "transform_regularization": 0.0315072720618567,
+                "worst_group": 0.43541292425188066
+              },
+              "trainable": "all"
+            }
+          ],
+          "training_wall_seconds": 0.6016070469995611,
+          "transform_parameters": 242
+        },
+        "status": "rejected",
+        "train_macro_f1": 0.6076470588235295
+      },
+      "coverage": {
+        "attempted": 12,
+        "attempted_percent": 100.0,
+        "cursor": 9,
+        "evaluated": 4,
+        "evaluated_percent": 33.33333333333333,
+        "size": 12,
+        "unattempted": 0
+      },
+      "evaluated": 4,
+      "seconds": 5.00992439500078,
+      "training_mode": "joint-symbolic",
+      "variant": "F"
+    }
+  ]
+}

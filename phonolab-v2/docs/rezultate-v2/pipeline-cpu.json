@@ -1,0 +1,147 @@
+{
+  "device": "cpu",
+  "device_ids": [],
+  "hardware": {
+    "available_cpus": 3,
+    "cuda_driver": null,
+    "cuda_runtime": null,
+    "cuda_unavailable_reason": "ModuleNotFoundError: No module named 'cupy'",
+    "cupy": null,
+    "gpus": [],
+    "logical_cpus": 3,
+    "numpy": "2.3.5",
+    "physical_cpus": 3,
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "python": "3.12.14",
+    "ram_available_bytes": 7990767616,
+    "ram_total_bytes": 10452434944,
+    "scipy": "1.17.0"
+  },
+  "measurements": [
+    {
+      "estimated_working_bytes": 20480,
+      "frames": 1,
+      "frames_per_second": 92712.77908199214,
+      "max_abs_error_against_cpu_fp64": 0.0,
+      "seconds": 1.0785999620566145e-05
+    },
+    {
+      "estimated_working_bytes": 163840,
+      "frames": 8,
+      "frames_per_second": 734888.8222727441,
+      "max_abs_error_against_cpu_fp64": 0.0,
+      "seconds": 1.0886000382015482e-05
+    },
+    {
+      "estimated_working_bytes": 655360,
+      "frames": 32,
+      "frames_per_second": 975907.296245365,
+      "max_abs_error_against_cpu_fp64": 0.0,
+      "seconds": 3.278999975009356e-05
+    },
+    {
+      "estimated_working_bytes": 2621440,
+      "frames": 128,
+      "frames_per_second": 700157.5345520179,
+      "max_abs_error_against_cpu_fp64": 0.0,
+      "seconds": 0.00018281600023328792
+    },
+    {
+      "estimated_working_bytes": 10485760,
+      "frames": 512,
+      "frames_per_second": 584618.371512925,
+      "max_abs_error_against_cpu_fp64": 0.0,
+      "seconds": 0.000875784999152529
+    },
+    {
+      "estimated_working_bytes": 41943040,
+      "frames": 2048,
+      "frames_per_second": 737425.4202948959,
+      "max_abs_error_against_cpu_fp64": 0.0,
+      "seconds": 0.0027772299999924144
+    }
+  ],
+  "memory_budget_bytes": 536870912,
+  "pipeline": {
+    "device": "cpu",
+    "measurements": [
+      {
+        "anchor_rows": 16,
+        "candidate_window_evaluations_per_second": 24633.878952367773,
+        "feature_stage_seconds": 0.00038319949999277014,
+        "formulas": 1,
+        "profile_seconds": 0.0006495120005638455
+      },
+      {
+        "anchor_rows": 16,
+        "candidate_window_evaluations_per_second": 75364.69449538272,
+        "feature_stage_seconds": 0.00033260799955314724,
+        "formulas": 4,
+        "profile_seconds": 0.0008492039996781386
+      },
+      {
+        "anchor_rows": 16,
+        "candidate_window_evaluations_per_second": 154225.69368164302,
+        "feature_stage_seconds": 0.00034048999987135176,
+        "formulas": 16,
+        "profile_seconds": 0.00165990499954205
+      },
+      {
+        "anchor_rows": 48,
+        "candidate_window_evaluations_per_second": 53064.59066184144,
+        "feature_stage_seconds": 0.0005393709998315899,
+        "formulas": 1,
+        "profile_seconds": 0.0009045580000019982
+      },
+      {
+        "anchor_rows": 48,
+        "candidate_window_evaluations_per_second": 148315.5180739816,
+        "feature_stage_seconds": 0.0005494555007317103,
+        "formulas": 4,
+        "profile_seconds": 0.0012945375001436332
+      },
+      {
+        "anchor_rows": 48,
+        "candidate_window_evaluations_per_second": 299960.6300621748,
+        "feature_stage_seconds": 0.0005602615001407685,
+        "formulas": 16,
+        "profile_seconds": 0.002560336000897223
+      },
+      {
+        "anchor_rows": 128,
+        "candidate_window_evaluations_per_second": 76018.46175984998,
+        "feature_stage_seconds": 0.0012173659997642972,
+        "formulas": 1,
+        "profile_seconds": 0.0016838015008033835
+      },
+      {
+        "anchor_rows": 128,
+        "candidate_window_evaluations_per_second": 147929.4855869455,
+        "feature_stage_seconds": 0.0011160724998262594,
+        "formulas": 4,
+        "profile_seconds": 0.0034611085002325126
+      },
+      {
+        "anchor_rows": 128,
+        "candidate_window_evaluations_per_second": 191475.78418696628,
+        "feature_stage_seconds": 0.001645017999180709,
+        "formulas": 16,
+        "profile_seconds": 0.010695869499613764
+      }
+    ],
+    "precision": "float64",
+    "recommended": {
+      "anchor_rows": 48,
+      "formulas": 16
+    },
+    "scope": "spectral_observables_and_grouped_AST",
+    "transfer_scope": "host",
+    "width": 512
+  },
+  "precision": "float64",
+  "recommended_batch_rows": 32,
+  "recommended_cache_bytes": 134217728,
+  "recommended_resident_batch_rows": null,
+  "size": 512,
+  "workers": 1
+}

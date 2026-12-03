@@ -1,0 +1,251 @@
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+from scipy.io import wavfile
+
+from phonolab import cli
+from phonolab.dataset import load_dataset
+from phonolab.export import load_model
+from phonolab.research import Experiment
+from phonolab.state import Journal
+
+
+def test_cli_research_checkpoint_and_independent_stream(tmp_path, monkeypatch):
+    corpus = tmp_path / "foneme"
+    results = tmp_path / "research"
+    messages = []
+    monkeypatch.setattr(cli, "_print", lambda value, file=None: messages.append(value))
+
+    def run(*arguments):
+        messages.clear()
+        assert cli.main([str(item) for item in arguments]) == 0
+        return messages.copy()
+
+    assert run("synth", "--output", corpus, "--speakers", 8, "--repeats", 1)[0]["synthetic"]
+    dataset = load_dataset(corpus)
+    holdout = dataset.by_split("test")
+    assert len({record.speaker for record in holdout}) == 2
+
+    input_splits = []
+    predict_splits = []
+    original_inputs = Experiment._record_inputs
+    original_predict = Experiment.predict
+
+    def checked_inputs(self, record, sources, **kwargs):
+        input_splits.append(record.split)
+        return original_inputs(self, record, sources, **kwargs)
+
+    def checked_predict(self, model, records):
+        predict_splits.append({record.split for record in records})
+        return original_predict(self, model, records)
+
+    monkeypatch.setattr(Experiment, "_record_inputs", checked_inputs)
+    monkeypatch.setattr(Experiment, "predict", checked_predict)
+    common = ("--results", results, "--device", "cpu")
+    # The simple frequency coordinates come from the synthetic fixture's known ratio.
+    first = run("discover", *common, "--dataset", corpus, "--experiments", 3, "--batch-size", 2,
+                "--windows", 32, "--flows", "fast", "--properties", "amplitude", "--scalars-only",
+                "--bin-stride", 32, "--frequencies", "500,1500", "--constant-grid", "1:1:1",
+                "--operators", "div", "--depth", 1, "--max-components", 2, "--max-nodes", 3,
+                "--quiet")[0]
+    assert first["coverage"]["cursor"] == first["coverage"]["attempted"] == 3
+    assert first["coverage"]["size"] == 20
+    assert first["coverage"]["unattempted"] == 17
+    assert not (results / "independent.json").exists()
+    journal_path = results / "research.sqlite3"
+    with Journal(journal_path) as journal:
+        initial = [item["signature"] for item in journal.trials()]
+        assert journal.get("holdout_lock") is None
+
+    final = run("resume", *common, "--experiments", 20, "--batch-size", 7, "--quiet")[0]
+    assert final["coverage"]["cursor"] == final["coverage"]["attempted"] == final["coverage"]["size"] == 20
+    assert final["coverage"]["unattempted"] == 0
+    assert final["coverage"]["attempted_percent"] == 100
+    assert final["coverage"]["evaluated"] < final["coverage"]["attempted"]
+    assert final["coverage"]["evaluated_percent"] == 5 * final["coverage"]["evaluated"]
+    assert set(input_splits) == {"train", "val"}
+    assert not predict_splits
+    with Journal(journal_path) as journal:
+        trials = list(journal.trials())
+        assert [item["finite_index"] for item in trials] == list(range(20))
+        assert [item["signature"] for item in trials[:3]] == initial
+        assert len({item["signature"] for item in trials}) == 20
+        assert journal.get("holdout_lock") is None
+    ratio_candidates = [item for item in trials if item["ast"]["op"] == "div"
+                        and {source["hz"] for source in item.get("dependencies", {}).values()} == {500, 1500}]
+    assert len(ratio_candidates) == 2
+    assert all("model" in item for item in ratio_candidates)
+
+    calibrated = run("calibrate", *common, "--permutations", 5, "--all-formulas")[0]
+    assert calibrated["reference_split"] == "val"
+    assert calibrated["selected_signature"] in calibrated["p_by_signature"]
+    assert predict_splits and all(splits == {"val"} for splits in predict_splits)
+    with Journal(journal_path) as journal:
+        assert journal.get("holdout_lock") is None
+
+    predict_splits.clear()
+    tested = run("test", *common)[0]
+    assert tested["synthetic_only"]
+    assert 0 <= tested["record_f1"] <= 1
+    assert predict_splits and all(splits == {"test"} for splits in predict_splits)
+    independent = json.loads((results / "independent.json").read_text(encoding="utf-8"))
+    assert independent["precision"] == "float64"
+    with Journal(journal_path) as journal:
+        lock = journal.get("holdout_lock")
+        assert lock["signature"] == independent["signature"]
+
+    artifact = tmp_path / "recognizer.json"
+    with pytest.raises(SystemExit) as unqualified:
+        run("export", "--results", results, "--format", "json", "--output", artifact)
+    assert unqualified.value.code == 2
+    assert not artifact.exists()
+    exported = run("export", "--results", results, "--format", "json", "--output", artifact, "--experimental")[0]
+    assert exported["mode"] == "experimental"
+    assert Path(exported["output"]) == artifact
+    assert exported["signature"] == lock["signature"]
+    model = load_model(artifact)
+    sample = holdout[0]
+    audio = sample.load()
+    batch = model.predict_scores(audio.samples, audio.sample_rate)
+    streamed = run("stream", "--model", artifact, "--wav", sample.path, "--chunk", 127)
+    metric = streamed.pop()["metrics"]
+    assert metric["evaluations"] == len(batch) == len(streamed)
+    assert metric["lookahead_samples"] == 0
+    assert {label for frame in streamed for label in frame["scores"]} == set(dataset.labels)
+    times = [frame["sample"] for frame in streamed]
+    assert times == model.anchors(audio.frames, audio.sample_rate).tolist()
+    assert streamed[0]["status"] == "INSUFFICIENT_HISTORY"
+    streamed_scores = np.asarray([[frame["scores"][label] for label in model.classifier.labels]
+                                  for frame in streamed], dtype=float)
+    np.testing.assert_allclose(streamed_scores, batch, atol=1e-12, rtol=0)
+
+    with pytest.raises(SystemExit) as rejection:
+        run("test", *common, "--signature", next(item["signature"] for item in ratio_candidates
+                                                   if item["signature"] != lock["signature"]))
+    assert rejection.value.code == 2
+
+    def replace_one_sample(record):
+        source = record.load()
+        changed = source.pcm.copy()
+        changed[0] += 1
+        wavfile.write(record.path, source.sample_rate, changed)
+
+    replace_one_sample(sample)
+    test_only_change = run("resume", *common, "--experiments", 1, "--quiet")[0]
+    assert test_only_change["coverage"] == final["coverage"]
+    with pytest.raises(SystemExit) as changed_holdout:
+        run("test", *common)
+    assert changed_holdout.value.code == 2
+
+    replace_one_sample(dataset.by_split("val")[0])
+    with pytest.raises(SystemExit) as changed_validation:
+        run("resume", *common, "--experiments", 1, "--quiet")
+    assert changed_validation.value.code == 2
+    with Journal(journal_path) as journal:
+        assert journal.get("cursor") == 20
+        assert journal.get("holdout_lock") == lock
+    assert json.loads((results / "independent.json").read_text(encoding="utf-8")) == independent
+
+
+def test_replay_fits_new_unicode_inventory(tmp_path):
+    old_data, extended_data = tmp_path / "old-data", tmp_path / "new-data"
+    old, extended = tmp_path / "old-run", tmp_path / "new-run"
+    base = ("t͡ʃ", "ŋ")
+    enlarged = (*base, "ɾ̃")
+    for destination, labels in ((old_data, base), (extended_data, enlarged)):
+        assert cli.main(["synth", "--output", str(destination), "--speakers", "8",
+                         "--repeats", "1", "--sample-rate", "8000", "--labels", ",".join(labels)]) == 0
+    assert cli.main(["discover", "--dataset", str(old_data), "--results", str(old), "--device", "cpu",
+                     "--windows", "32", "--properties", "amplitude", "--flows", "fast", "--full-spectra-only",
+                     "--depth", "0", "--constant-grid", "0:0:1", "--experiments", "2", "--quiet"]) == 0
+    assert cli.main(["resume", "--from-results", str(old), "--dataset", str(extended_data),
+                     "--results", str(extended), "--device", "cpu", "--experiments", "2", "--quiet"]) == 0
+    with Journal(old / "research.sqlite3") as original, Journal(extended / "research.sqlite3") as new:
+        assert set(original.get("provenance")["declared_vocabulary"]) == set(base)
+        assert set(new.get("provenance")["declared_vocabulary"]) == set(enlarged)
+        assert original.get("holdout_lock") is new.get("holdout_lock") is None
+        assert new.summary()["modes"] == {"revalidated_structure": 2}
+        fitted = [row for row in new.trials() if "model" in row]
+        assert len(fitted) == 1
+        assert set(fitted[0]["model"]["classifier"]["labels"]) == set(enlarged)
+        assert len(fitted[0]["validation"]["pairwise"]) == 6
+        assert fitted[0]["prior_signature"] == fitted[0]["signature"]
+
+
+@pytest.mark.parametrize("classes", [40, 100, 200])
+def test_gradient_and_recognizer_sizes_from_classes(classes):
+    from phonolab.optimize import fit_model
+    from phonolab.recognize import DecisionRule
+
+    vocabulary = tuple(f"ʃ{i}͡ɾ" for i in range(classes))
+    coordinate = np.linspace(-1.0, 1.0, classes)
+    data = np.column_stack((coordinate, coordinate ** 2))
+    values = np.concatenate((data, data + 0.0001))
+    model = fit_model(values, vocabulary * 2, ["s1"] * classes + ["s2"] * classes,
+                      classes=vocabulary, max_iter=3)
+    assert model.weights.shape == (2, classes)
+    runtime = DecisionRule.from_dict(model.to_dict())
+    scores = runtime.predict_scores(values)
+    assert scores.shape == (2 * classes, classes)
+    assert runtime.labels == vocabulary
+    assert len(runtime.decide_status(scores)[1]) == len(values)
+
+
+def test_long_formula_on_short_clips_cannot_learn_padding(tmp_path):
+    corpus, results = tmp_path / "short", tmp_path / "audit"
+    assert cli.main(["synth", "--output", str(corpus), "--speakers", "8", "--sample-rate", "2000",
+                     "--labels", "ɟ,ŋ", "--repeats", "1"]) == 0
+    assert cli.main(["discover", "--dataset", str(corpus), "--results", str(results), "--device", "cpu",
+                     "--windows", "4096", "--properties", "amplitude", "--flows", "fast",
+                     "--full-spectra-only", "--analysis-hop", "1", "--depth", "0",
+                     "--constant-grid", "0:0:1", "--experiments", "2", "--quiet"]) == 0
+    with Journal(results / "research.sqlite3") as journal:
+        summary = journal.summary()
+        statuses = summary["statuses"]
+        assert statuses == {"insufficient_evidence": 1, "rejected": 1}
+        counts = summary["profile_last_run"]["temporal_counts"]
+        assert counts["requested"] > 0
+        assert counts["eligible"] == counts["formula_window_evaluations"] == 0
+        assert journal.best() is None
+
+
+def test_unrelated_waveforms_have_no_accepted_invariant_and_row_order_is_immaterial(tmp_path):
+    corpus, results = tmp_path / "noise", tmp_path / "research"
+    wav = corpus / "wav"
+    wav.mkdir(parents=True)
+    seed = np.random.default_rng(907)
+    rows = []
+    labels = ("ŋ", "ʃ", "t͡s")
+    for speaker in range(12):
+        split = "train" if speaker < 6 else "val" if speaker < 10 else "test"
+        for label in labels:
+            path = f"{len(rows)}.wav"
+            pcm = np.round(seed.normal(0.0, 0.04, 600) * 32767).astype(np.int16)
+            wavfile.write(wav / path, 8000, pcm)
+            rows.append(f"{path}|voice-{speaker}|{label}||generated-control|{split}")
+    header = "file|speaker|phoneme|emotion|condition|split\n"
+    transcript = corpus / "transcript.txt"
+    transcript.write_text(header + "\n".join(rows) + "\n", encoding="utf-8")
+    initial_order = load_dataset(corpus)
+    transcript.write_text(header + "\n".join(reversed(rows)) + "\n", encoding="utf-8")
+    assert load_dataset(corpus).fingerprint == initial_order.fingerprint
+    assert cli.main(["discover", "--dataset", str(corpus), "--results", str(results), "--device", "cpu",
+                     "--windows", "32", "--properties", "amplitude", "--flows", "fast",
+                     "--analysis-ms", "5", "--bin-stride", "8", "--depth", "0", "--experiments", "7", "--quiet"]) == 0
+    with Journal(results / "research.sqlite3") as journal:
+        summary = journal.summary()
+        assert summary["totals"]["scored"] >= 1
+        assert set(summary["statuses"]).isdisjoint({"independently_validated", "experimental_invariant"})
+        assert journal.best(production=True) is None
+
+
+def test_pipeline_autotuner_returns_measured_bounds():
+    from phonolab.tuning import tune_pipeline
+
+    result = tune_pipeline("cpu", size=32, max_memory=8 * 1024**2)
+    assert result["scope"] == "spectral_observables_and_grouped_AST"
+    fastest = max(result["measurements"], key=lambda row: row["candidate_window_evaluations_per_second"])
+    assert result["recommended"] == {key: fastest[key] for key in ("anchor_rows", "formulas")}
+    assert all(row["profile_seconds"] > 0 for row in result["measurements"])

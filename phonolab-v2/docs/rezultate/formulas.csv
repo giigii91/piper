@@ -1,0 +1,333 @@
+﻿signature,finite_index,mode,status,score,expression,error,cost,bytes
+94911173dbab7ffe55910579fad07ac93fb7df5860f1e7571a84f86f792bc9d0,0,exhaustive,rejected,,0.0,Expresia depinde doar de constante sau de grile Fourier nominale.,,
+fd4ea3e60a35afb8f03e60f51acdb296263b6342465807d080754202c594d535,1,exhaustive,rejected,,1.0,Expresia depinde doar de constante sau de grile Fourier nominale.,,
+3f332af1d6dfb393f0c3a4477cee92c075f7854277554958313e7cdc38827c1d,2,exhaustive,rejected,,-1.0,Expresia depinde doar de constante sau de grile Fourier nominale.,,
+d49343d9ce032264404f3c9324ddd820c291c7e0dffaa2de9770f39ee28f0cad,3,exhaustive,rejected,0.05714285714285715,amplitude.fast.rectangular.256.b0.l0.h1.c0,,0,8
+bc54830feeb9424729207bb663b8e8f1c62d00529a77af6e894116ea3749a684,4,exhaustive,rejected,0.03571428571428572,amplitude.fast.rectangular.256.b8.l0.h1.c0,,0,8
+63015ef74cee0ef51c0c22121f69dec6e0a084b765477551bdc9472e5152476c,5,exhaustive,rejected,0.04761904761904762,amplitude.fast.rectangular.256.b16.l0.h1.c0,,0,8
+f89e37fbc6937d962c0cfae3f94f18aa0c39ae6aaa79ae8047c8dca33036adfb,6,exhaustive,rejected,0.13877551020408163,amplitude.fast.rectangular.256.b24.l0.h1.c0,,0,8
+826dd5925de5068eb06fe2293032f71738b83b7e623d6b392465a41964c1bb1c,7,exhaustive,rejected,0.0,amplitude.fast.rectangular.256.b32.l0.h1.c0,,0,8
+d85c985326c537ebafcb400b49264b82c001a25876b33bfb03a9c091fd71d2d2,8,exhaustive,rejected,0.11904761904761904,amplitude.fast.rectangular.256.b40.l0.h1.c0,,0,8
+b9eadc00da55a9f16b92abc6c7717298a558cee3a1ad4b85c05aa65d2e337b64,9,exhaustive,rejected,0.08311688311688313,amplitude.fast.rectangular.256.b48.l0.h1.c0,,0,8
+234dce82dafad768a2909179c0b3f29300709b0bc7be45ee7cca4c78b78ee20d,10,exhaustive,rejected,0.06746031746031746,amplitude.fast.rectangular.256.b56.l0.h1.c0,,0,8
+ec716a713a06e347b1e2567f661c2a5759d8ee374d674616c7b3146709ab971d,11,exhaustive,rejected,0.038095238095238106,amplitude.fast.rectangular.256.b64.l0.h1.c0,,0,8
+01f96ca025076c832c5c6b9704c4ee846c780a69f76bece0a3e99cb74fafd66f,12,exhaustive,rejected,0.038095238095238106,amplitude.fast.rectangular.256.b72.l0.h1.c0,,0,8
+c3f20ad361b9271cf8eccef3442950eb9856bcd49f74792a4d5d2f49019f30ea,13,exhaustive,rejected,0.03571428571428572,amplitude.fast.rectangular.256.b80.l0.h1.c0,,0,8
+c550adcba6db322a4a8b59e723fede5ca25b304c03f7a6021f95ed225dcee0e4,14,exhaustive,rejected,0.1439909297052154,amplitude.fast.rectangular.256.b88.l0.h1.c0,,0,8
+a5ddd5494be41324abddf749cfe99c55d73e1788f9c1e9636e97f1b1e3a3f013,15,exhaustive,rejected,0.06679035250463823,amplitude.fast.rectangular.256.b96.l0.h1.c0,,0,8
+cbebe8efa9ae9603164d7a1a07751fd73ac765727533352fbc915a0a4a07cbf1,16,exhaustive,rejected,0.07653061224489796,amplitude.fast.rectangular.256.b104.l0.h1.c0,,0,8
+1889577572cd4d92be8b546a9c03af7cf1340d386b1ab49a2c09af4f3e937f95,17,exhaustive,rejected,0.08311688311688313,amplitude.fast.rectangular.256.b112.l0.h1.c0,,0,8
+e593b87e6b01c8266f9e4f920ce7b0b2c3b7d372fd1277173fdc274beedbd3a3,18,exhaustive,rejected,0.07256235827664399,amplitude.fast.rectangular.256.b120.l0.h1.c0,,0,8
+20ab0951da808d127e118172ffc5500ae2825bb5c9f5072677d4822983d78a13,19,exhaustive,rejected,0.16780045351473924,amplitude.fast.rectangular.256.b128.l0.h1.c0,,0,8
+4f1ad37e852e689f4bcd6e144cb7f3a8b218fefd96174eb799986350f0f6b47a,20,exhaustive,rejected,0.0634920634920635,amplitude.fast.rectangular.256.all.l0.h1.c0,,0,1032
+c6afb5f43d77238ef8da687229354eef7cb2d5fa328d54bc171ff33d1c03e509,21,exhaustive,rejected,0.04740778824194598,norm(amplitude.fast.rectangular.256.all.l0.h1.c0),,129,1040
+9d64ea960926e8317931d3c4738eb87f18f36677e772c8fbb230f181e51f01ab,22,exhaustive,rejected,,"sdiv(0.0, 0.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+9f02cb9f8d17baaf3c4c64cfb260420111d5869315729c317aab9ff95a3f6c2f,23,exhaustive,rejected,,"sdiv(0.0, 1.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+30eda90e5ff09c004832acecc1d68be748de9ac3ca61136cc30dab867ec53bfe,24,exhaustive,rejected,,"sdiv(0.0, -1.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+af94e5a6f067a0d98ca60d87285fe7e12ea03e816210e049d74aca020a261a3a,25,exhaustive,rejected,,"sdiv(1.0, 0.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+8e5f397992a0f60fef4feae016995aa425c04e73370efa21fec12ee60e8cef2a,26,exhaustive,rejected,,"sdiv(1.0, 1.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+7a0e7584c2be5a7bd76c6141f01940e0cfe60ca53c214c45ace865c17be78b71,27,exhaustive,rejected,,"sdiv(1.0, -1.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+b0dc6de439f54abcc64285eb9feaaa63df1db09c0e9ef7db61bc696d65d055a1,28,exhaustive,rejected,,"sdiv(-1.0, 0.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+301eb8e6f999ecf8a1b4eed4d990a75ac09f3365d85be724a7bdebf22df578c5,29,exhaustive,rejected,,"sdiv(-1.0, 1.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+1164449caf5dbf30f5dfb9d0ab1c72224422dbf691def9e5b6dc759f2dfafee6,30,exhaustive,rejected,,"sdiv(-1.0, -1.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+9e1b8925ea5c72fb726c050a1416e9763eb57ee17cbd1dbf8ad33dd0e17b70ca,31,exhaustive,rejected,,"div(0.0, 0.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+90216acb83e75bf0c204d91051a065a8679a965bc16c97c0850edd4e9d8ae924,32,exhaustive,rejected,,"div(0.0, 1.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+fb55e92fe85261ebf9ee235af94104da6e3ffd6f61074ce9ae1ea9704798f26e,33,exhaustive,rejected,,"div(0.0, -1.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+2513d4bd19a6b788979fae8929ad2615de7d2168c512cd41fae562ff730d2bb9,34,exhaustive,rejected,,"div(1.0, 0.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+56f9ab2235ab40f061ec33bd72474a0da4d3dcab890a75a39c508ea7cb6a9c29,35,exhaustive,rejected,,"div(1.0, 1.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+e4e5f8a041a0e52d1780fc9725081eb5c8eebd75861f55fb92c59137e947bf2e,36,exhaustive,rejected,,"div(1.0, -1.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+03afdbdae254cf4afbdd2bdf8b2a33794e1fd83c5c6e5c160864d92529e34de4,37,exhaustive,rejected,,"div(-1.0, 0.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+ebc687f4d9015b7a00abd0783b066b4c28c76eefe93b25167c82e491333cb970,38,exhaustive,rejected,,"div(-1.0, 1.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+ebb4237e4b501ce1f07d0781c953be035ac7e6f5a9700465e1324ca84dae7ffb,39,exhaustive,rejected,,"div(-1.0, -1.0)",Expresia depinde doar de constante sau de grile Fourier nominale.,,
+e46693b5ac82718bf1f2675501c656e92e6b565c5547f85e5276cd4b70d2305c,40,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+379f60e1666267b7dc74712a936905cbdfe4fa593315ffe4ece5455358e739d9,41,exhaustive,rejected,0.055756562781737254,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, 1.0)",,1,24
+8cec4e0bb4841e1d45afc8fc390f3d5244ebb709de2dfc529d4eba08b4f1f434,42,exhaustive,rejected,0.055756562781737254,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, -1.0)",,1,24
+82820d46a8b34550f318c6832d2d31b91a00bc785e78d9408e9cd98719176703,43,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+9c2ca4795be1584ba93b44d4e84b04de7340573df2f6190b72b80d25a973504f,44,exhaustive,rejected,0.03432799135316583,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, 1.0)",,1,24
+815d3d10e962bf3a6631840ac18596950cdaed8c285dd278a10edf28514b1448,45,exhaustive,rejected,0.03432799135316583,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, -1.0)",,1,24
+830ae0367d9d099d5ea2b37ae77711834e4536ceef77975ff16cda1123806346,46,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+c89982ae8514b608d3bd489f84ae82af1d68f79edb73a68a5abab1aba5496363,47,exhaustive,rejected,0.046232753257927736,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, 1.0)",,1,24
+45e1ddb886c9d004ed4035f9fcaa041ee734f78d92f67b64652e95bee27b8850,48,exhaustive,rejected,0.046232753257927736,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, -1.0)",,1,24
+21e4a6ae2697d44c8e712f9e875cfa70397feac40217312958e22e2015968015,49,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+94015405912c46b6b8bf2d4a44b0320f7d6ba39ac2d237e89937e07d861d3064,50,exhaustive,rejected,0.13738921584296174,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, 1.0)",,1,24
+679f4b478029e1b32e00f5fb51f63b4f0a1a5702d4598e12507be475a293809c,51,exhaustive,rejected,0.13738921584296174,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, -1.0)",,1,24
+152c7afdb3c8df35ab990d393f113818a2b0af0d649786776845be2e2dca99b5,52,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b32.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+6c754364a7115d374e92e76e06c191ec1ef8fa793e6a8c37e309daa485f25600,53,exhaustive,rejected,-0.0013862943611198907,"sdiv(amplitude.fast.rectangular.256.b32.l0.h1.c0, 1.0)",,1,24
+c2f966c268ef1b18d0908d0206d5a032a45c896b1588c599b783f2b0887dc82c,54,exhaustive,rejected,-0.0013862943611198907,"sdiv(amplitude.fast.rectangular.256.b32.l0.h1.c0, -1.0)",,1,24
+7878bf2775dd56e2750dbb41dc0fe85ffd84328aeb6067c693f22cd37e7f172a,55,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b40.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+7f0255f9f2f6c4177ddc32a2d709c8d5678989d223086b8d9be95772e7318fbe,56,exhaustive,rejected,0.11766132468649915,"sdiv(amplitude.fast.rectangular.256.b40.l0.h1.c0, 1.0)",,1,24
+e8dc979527928ff1134dc32f8bcd0b852971ba679a85aec9ab1dcd895fb704c5,57,exhaustive,rejected,0.11766132468649915,"sdiv(amplitude.fast.rectangular.256.b40.l0.h1.c0, -1.0)",,1,24
+288817b79470877ab635c1afa981bd44dbab9dcdd3146633eda63b39679f1d9f,58,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b48.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+66b60e7f8470d76ae8cd37d2ef953c254334c6a9bbacd7557faab6ab1e4c1461,59,exhaustive,rejected,0.08173058875576324,"sdiv(amplitude.fast.rectangular.256.b48.l0.h1.c0, 1.0)",,1,24
+dac0797d4094eddd7129307b1aeb169c5bd9b8736006ee03188a67acbc610bf6,60,exhaustive,rejected,0.08173058875576324,"sdiv(amplitude.fast.rectangular.256.b48.l0.h1.c0, -1.0)",,1,24
+07109046ad02dc907a512709e4d2e7bea5f4a4668482cb92ba1de2262ee7af8a,61,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b56.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+a54fa413e315d43969acd4354178eb568427f7b98448f68d08458ff8797e4f67,62,exhaustive,rejected,0.06607402309919756,"sdiv(amplitude.fast.rectangular.256.b56.l0.h1.c0, 1.0)",,1,24
+1ae3e0a8bec12c1313aa11993dfd33ac2c112e2ebb38f1f9d8a1b5d4dc377bb7,63,exhaustive,rejected,0.06607402309919756,"sdiv(amplitude.fast.rectangular.256.b56.l0.h1.c0, -1.0)",,1,24
+f58c568ff03fe024aabb8732f4b3f5f667789ad65544a2ad88ba7bd7381830e6,64,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b64.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+7d197bb5b10d15fe2df61a6d824abc773de64573d7d875ca951cd9451573878f,65,exhaustive,rejected,0.03670894373411822,"sdiv(amplitude.fast.rectangular.256.b64.l0.h1.c0, 1.0)",,1,24
+dba82f6db316b36c500e18a80d32c87830645d4b9c072270daadf9a009f6cda1,66,exhaustive,rejected,0.03670894373411822,"sdiv(amplitude.fast.rectangular.256.b64.l0.h1.c0, -1.0)",,1,24
+c7cfaaa62bc9a0cb44342834059baece155818955f259d5a7556a3e9b2fa8cd6,67,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b72.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+25f2500f3ca0cba625c2accfd0e2fffe0be5be21293efea114afb698d53059b0,68,exhaustive,rejected,0.03670894373411822,"sdiv(amplitude.fast.rectangular.256.b72.l0.h1.c0, 1.0)",,1,24
+daf910d18decad437aa7b22408aaf564822a89ae1d10635d46067def18d672a7,69,exhaustive,rejected,0.03670894373411822,"sdiv(amplitude.fast.rectangular.256.b72.l0.h1.c0, -1.0)",,1,24
+8b23cc4b59599198816a46dfa29cae97cf47c248f71606e7d4be1faf389c090a,70,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b80.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+cbbfa18d78e79eebb7163d5089f4cea011d121fdcd90dad1fe10aea777266d0f,71,exhaustive,rejected,0.03432799135316583,"sdiv(amplitude.fast.rectangular.256.b80.l0.h1.c0, 1.0)",,1,24
+e6fe9ad0f5045205083d703c3a6edaa625d89d6d484e89448e1abd7dd58b1812,72,exhaustive,rejected,0.03432799135316583,"sdiv(amplitude.fast.rectangular.256.b80.l0.h1.c0, -1.0)",,1,24
+5ad29070abdd60d7f1dbf3f1a501a097c9ef03d1f0503d504d59f326eb988890,73,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b88.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+90b166e8e2ff256aa3d30aba1342c73879175de6b096ac631a0bc9a921d24144,74,exhaustive,rejected,0.1426046353440955,"sdiv(amplitude.fast.rectangular.256.b88.l0.h1.c0, 1.0)",,1,24
+28b01406802d0c2cb0bc9fb4ca56a25641afa76f18cbd176e74d8663900ae86c,75,exhaustive,rejected,0.1426046353440955,"sdiv(amplitude.fast.rectangular.256.b88.l0.h1.c0, -1.0)",,1,24
+ed4745333330a3286822d22df08fdf3488091ba3eb4090cf0af7e7ec7ec2f58a,76,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b96.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+d3937f560f3d20103e41db1bae79450adf02c91064f26a919ba50bd6b3d2fa88,77,exhaustive,rejected,0.06540405814351834,"sdiv(amplitude.fast.rectangular.256.b96.l0.h1.c0, 1.0)",,1,24
+61000881520e62a17a376a6b826c2d4520db2f6a413aadc708a5f420c71a29be,78,exhaustive,rejected,0.06540405814351834,"sdiv(amplitude.fast.rectangular.256.b96.l0.h1.c0, -1.0)",,1,24
+965b8f2af36716d5a0075240af83db626618ba71a667b58640fee57e96af0b1c,79,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b104.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+426b44777616edc2d14a1127f8ece0314ac0d4b4baf1803f953a4e92039f9189,80,exhaustive,rejected,0.07514431788377807,"sdiv(amplitude.fast.rectangular.256.b104.l0.h1.c0, 1.0)",,1,24
+50d7204837677e798fb5c28b4af5994aa00c70da58f3546249f09efbe0864e85,81,exhaustive,rejected,0.07514431788377807,"sdiv(amplitude.fast.rectangular.256.b104.l0.h1.c0, -1.0)",,1,24
+ce68bc718ad27662e49bf2398b8a558dbfa59ad9a8e932d61a1d49abd4a50d87,82,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b112.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+dbfbb59d2a66564464edd96588dea9d73e9e4f548697f42f68ec3e5ceee2b26a,83,exhaustive,rejected,0.08173058875576324,"sdiv(amplitude.fast.rectangular.256.b112.l0.h1.c0, 1.0)",,1,24
+68be7f4fda4194016e6913b7c35b9ecb4a62a4499b68d75de6eff9abea50fc2f,84,exhaustive,rejected,0.08173058875576324,"sdiv(amplitude.fast.rectangular.256.b112.l0.h1.c0, -1.0)",,1,24
+2b609a984796c0bb7d6a8299bf14abb3af59112e9cc90661c9716feef6e45c61,85,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b120.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+aa129f86ba20e7d59d42d41a6fb51b5f7962bfa7b2604265dbc04de3ed63f997,86,exhaustive,rejected,0.0711760639155241,"sdiv(amplitude.fast.rectangular.256.b120.l0.h1.c0, 1.0)",,1,24
+960ced5011ce4b8c6d90a8cc2821b3bb072b3f35a44406bcab019623efe6d44f,87,exhaustive,rejected,0.0711760639155241,"sdiv(amplitude.fast.rectangular.256.b120.l0.h1.c0, -1.0)",,1,24
+6bfa444c2ac702dcd72159e7e9a89add2423360201172f1ec235a13c65c948cd,88,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b128.l0.h1.c0, 0.0)",formula yields constant training features,1,24
+fa15f28dad5bdbf61ea238af33149ef5ebd3be8a4f3c6c1bed9e4de472cacee7,89,exhaustive,rejected,0.16641415915361935,"sdiv(amplitude.fast.rectangular.256.b128.l0.h1.c0, 1.0)",,1,24
+7ab77977be2d1c427122417fc4743fd5049147108d943ad030cb3fc10d5548d1,90,exhaustive,rejected,0.16641415915361935,"sdiv(amplitude.fast.rectangular.256.b128.l0.h1.c0, -1.0)",,1,24
+c891d64b2aeb77fe3cfeb067a421aaaa6a1ca83fcc6a93a606f8111521ba6046,91,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b0.l0.h1.c0)",formula yields constant training features,1,24
+47b10ae4ccf4fe2deac129efe4fc6bb71403c6ac3be03e442cd16e57188ef17f,92,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b8.l0.h1.c0)",formula yields constant training features,1,24
+e6ad0a5c7378e578a92960c1b7253ae9e57e4d1108a86fedefd01edefca74a95,93,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b16.l0.h1.c0)",formula yields constant training features,1,24
+106ca5ae83cc5efc9bcda95d7fda567b9ca1349dc5a12bc3f60ab3a3da7eebf3,94,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b24.l0.h1.c0)",formula yields constant training features,1,24
+a2cc9d7a321fb390c4f2b20dadb452e81c7f313fb57589e572884fd719d45701,95,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b32.l0.h1.c0)",formula yields constant training features,1,24
+9aefbb736a7b995e6deb5c9e022706e57e58eab5828924006f979a496018ec45,96,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b40.l0.h1.c0)",formula yields constant training features,1,24
+fa17de01f47c52727d6efbfe6050b30bdd52e55c737826ceb77f3e18d0c75873,97,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b48.l0.h1.c0)",formula yields constant training features,1,24
+474b7c2e525d0c9bae2ee970086fb3e82a8164129c9a48b9bfe14c0e31e4c795,98,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b56.l0.h1.c0)",formula yields constant training features,1,24
+1dd34282fbbab40bcee59889589ee330a90f94a0a86b3570f6a457aee445d0fb,99,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b64.l0.h1.c0)",formula yields constant training features,1,24
+d08d142044b8a5f97fa8b69502fceaff83890a9cbdd66c8c9d2e9c5ec019d95b,100,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b72.l0.h1.c0)",formula yields constant training features,1,24
+10870ebadb38fcd383e82210fe5a4346d136fab43b6fa7a8802ecbec020c4d59,101,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b80.l0.h1.c0)",formula yields constant training features,1,24
+d736257cf47db98c647540bfb6bdd6ca02e4968a0995a7dff7de943c15b62dac,102,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b88.l0.h1.c0)",formula yields constant training features,1,24
+4f6a0c608bdb90a773dfcf834ec0069e719bdfdab88ebb72d43f1d8c42d622f3,103,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b96.l0.h1.c0)",formula yields constant training features,1,24
+0918395a04bf17cd3ee90a5b1705876b55add26978ec5f643ec158ba7e515e27,104,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b104.l0.h1.c0)",formula yields constant training features,1,24
+21ec9a627b24359556e0495dc21cc9fe8509b19f8d283bdffc7bdff12cdf9705,105,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b112.l0.h1.c0)",formula yields constant training features,1,24
+f2ee194c74bc9322b42006a33682d4ce7489b0a2bec4d53e8351c99383be0caa,106,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b120.l0.h1.c0)",formula yields constant training features,1,24
+e9396b98f92f4e18b6fc76f524ab89e6bbede8920251dd4b8535a47ad4c1eb10,107,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.b128.l0.h1.c0)",formula yields constant training features,1,24
+ad37a05c2a44886cc0b215bd21944353cda490245ee759090c84f5a817346e5b,108,exhaustive,rejected,-0.0013862943611198907,"sdiv(1.0, amplitude.fast.rectangular.256.b0.l0.h1.c0)",,1,24
+b722576c1ef5f2b7bdf79bbebf789fc30861fd95009887c697411dfa0ccc0801,109,exhaustive,rejected,0.055756562781737254,"sdiv(1.0, amplitude.fast.rectangular.256.b8.l0.h1.c0)",,1,24
+05af716a66ef658fea85388285fe6b7a2e20e504102660f9de8cb254bce507d3,110,exhaustive,rejected,0.04256974959492407,"sdiv(1.0, amplitude.fast.rectangular.256.b16.l0.h1.c0)",,1,24
+64772a0b11d4ea55d2043514905efb9034dfc995160e12187548b3b40add64ab,111,exhaustive,rejected,0.06210576913094361,"sdiv(1.0, amplitude.fast.rectangular.256.b24.l0.h1.c0)",,1,24
+9f626cc7a47e2c29fc55e101058295850021ac2c04c0592a06869cd2db5b9f61,112,exhaustive,rejected,0.019021868904186234,"sdiv(1.0, amplitude.fast.rectangular.256.b32.l0.h1.c0)",,1,24
+ba5672648847e8cf25e23aa91dbde045b84b15e8f3f078c691b09afc8f934b3a,113,exhaustive,rejected,0.019021868904186234,"sdiv(1.0, amplitude.fast.rectangular.256.b40.l0.h1.c0)",,1,24
+596336c153ac869d5a12c3e2d5c88fca07050c47559adaf306c5981259170853,114,exhaustive,rejected,0.02242322944840392,"sdiv(1.0, amplitude.fast.rectangular.256.b48.l0.h1.c0)",,1,24
+83981746eedf23adc82270f798a84e3756d715489e9ba3aaee0eef3d9cee81f3,115,exhaustive,rejected,0.06607402309919756,"sdiv(1.0, amplitude.fast.rectangular.256.b56.l0.h1.c0)",,1,24
+83802987ca365ed1b005106bf96c72dbff5cb8fb6500b7ecdb570300fd99b1ae,116,exhaustive,rejected,0.055756562781737254,"sdiv(1.0, amplitude.fast.rectangular.256.b64.l0.h1.c0)",,1,24
+8571e27ec152e807c7c7d11e1636e62d29e1e4e991cbb745616418e44aa7d594,117,exhaustive,rejected,0.10337561040078487,"sdiv(1.0, amplitude.fast.rectangular.256.b72.l0.h1.c0)",,1,24
+0f160a54501a93ff9aa2ce7444ab67a028704c5b9ca086e44c33b456d57b56e6,118,exhaustive,rejected,0.06607402309919756,"sdiv(1.0, amplitude.fast.rectangular.256.b80.l0.h1.c0)",,1,24
+5639bedcf7bf1147fc95bfe49ce3f58b5e0bc3c189fdb39aafd4383f04d45577,119,exhaustive,rejected,0.046232753257927736,"sdiv(1.0, amplitude.fast.rectangular.256.b88.l0.h1.c0)",,1,24
+63c9b16a6477a7a54e0f9b34cb7c7c0ee70717647e628c485dc21a793934f128,120,exhaustive,rejected,0.05056175758693207,"sdiv(1.0, amplitude.fast.rectangular.256.b96.l0.h1.c0)",,1,24
+81e8ed5eb3a641052cdfe2b6076d0e402c46b5a904642464abd0c09901d8b3a3,121,exhaustive,rejected,0.08173058875576324,"sdiv(1.0, amplitude.fast.rectangular.256.b104.l0.h1.c0)",,1,24
+2c210b4342560e1c8ddc16dabb5424e1eba6c9bbf6f860321d194b9806acf55a,122,exhaustive,rejected,0.1139983210234955,"sdiv(1.0, amplitude.fast.rectangular.256.b112.l0.h1.c0)",,1,24
+3484e186e757b89fdcbd83286c030a9e7ff181689eb83b92a255d4db6928e542,123,exhaustive,rejected,0.039430032169492354,"sdiv(1.0, amplitude.fast.rectangular.256.b120.l0.h1.c0)",,1,24
+a87a17ab17f2aa5572a3d930c4c6a23bcf0197fabcc36df826b88af3c68b3486,124,exhaustive,rejected,0.12559783262300708,"sdiv(1.0, amplitude.fast.rectangular.256.b128.l0.h1.c0)",,1,24
+ea05d73bd6c8b0729ed4fce9578f9ec2c305e07e5af9e7f939f9fa0dea87f693,125,exhaustive,rejected,-0.0013862943611198907,"sdiv(-1.0, amplitude.fast.rectangular.256.b0.l0.h1.c0)",,1,24
+6bdc2660b2b3258d7cf49266392b1213875f87e7e14128fa987c42488b53105e,126,exhaustive,rejected,0.055756562781737254,"sdiv(-1.0, amplitude.fast.rectangular.256.b8.l0.h1.c0)",,1,24
+9fc78a2d258fc7fd7db505d9c3932269932b42e48758f8c17bdff84e2cdca9dc,127,exhaustive,rejected,0.04256974959492407,"sdiv(-1.0, amplitude.fast.rectangular.256.b16.l0.h1.c0)",,1,24
+bdbddcd6793a1eb2d9a82e7a0d18b4ce1e25008b29577f55a9f7781d79d0b89f,128,exhaustive,rejected,0.06210576913094361,"sdiv(-1.0, amplitude.fast.rectangular.256.b24.l0.h1.c0)",,1,24
+3579cc7e2ecd66fbeb51c05639631e7b4e8fc945b679440ae806454e9ab3b93e,129,exhaustive,rejected,0.019021868904186234,"sdiv(-1.0, amplitude.fast.rectangular.256.b32.l0.h1.c0)",,1,24
+8a6afe01438cf0e9385e6d027efbc1dfa5633c6f2524336bf22090b144c0e411,130,exhaustive,rejected,0.019021868904186234,"sdiv(-1.0, amplitude.fast.rectangular.256.b40.l0.h1.c0)",,1,24
+6549a7bdd66e65d79ed297c5bcd747027f2034439c20c608994ae3f04b5573c8,131,exhaustive,rejected,0.02242322944840392,"sdiv(-1.0, amplitude.fast.rectangular.256.b48.l0.h1.c0)",,1,24
+86153b1800ea2b91efb4d2b383c2d8687e4d81400f2c2e48d079e0af8f1ebf3f,132,exhaustive,rejected,0.06607402309919756,"sdiv(-1.0, amplitude.fast.rectangular.256.b56.l0.h1.c0)",,1,24
+e0ab0ed626512b0f31b3828143fdf9ef3cc529067884c346ec31da1af26fb264,133,exhaustive,rejected,0.055756562781737254,"sdiv(-1.0, amplitude.fast.rectangular.256.b64.l0.h1.c0)",,1,24
+4e997564c67b6c909eb1ae01d97597448e687673c18fe74224e797f3ed040bf1,134,exhaustive,rejected,0.10337561040078487,"sdiv(-1.0, amplitude.fast.rectangular.256.b72.l0.h1.c0)",,1,24
+760e983f636fef4c6d8eb9f038e24c89273f6bffcb6d42a2253eeac9b4856e8a,135,exhaustive,rejected,0.06607402309919756,"sdiv(-1.0, amplitude.fast.rectangular.256.b80.l0.h1.c0)",,1,24
+444fde994dcbc7836904708196c17c0fcb5c7d9cd47c92961a1ac7ff454d8784,136,exhaustive,rejected,0.046232753257927736,"sdiv(-1.0, amplitude.fast.rectangular.256.b88.l0.h1.c0)",,1,24
+eba514c4a7dd224b404d555b30a09174b4b90bb2ef94ed2a5474c9a14b8602de,137,exhaustive,rejected,0.05056175758693207,"sdiv(-1.0, amplitude.fast.rectangular.256.b96.l0.h1.c0)",,1,24
+6b445fb4bfe602ffd681df1534a7d7e1c58070e0e4059409f801b731960cc59e,138,exhaustive,rejected,0.08173058875576324,"sdiv(-1.0, amplitude.fast.rectangular.256.b104.l0.h1.c0)",,1,24
+244666e55cc2e3778689c2a353479e9711ccc1c5d7809e6d9b64229e3e3c3cd9,139,exhaustive,rejected,0.1139983210234955,"sdiv(-1.0, amplitude.fast.rectangular.256.b112.l0.h1.c0)",,1,24
+1c0a3eee5a8e26e07df35bbb05946a265f46dd075463939cd27ac47f61ba2492,140,exhaustive,rejected,0.039430032169492354,"sdiv(-1.0, amplitude.fast.rectangular.256.b120.l0.h1.c0)",,1,24
+277cda1df24cfeec801c3abb624383ca9943e26060468245746681bfa57855b7,141,exhaustive,rejected,0.12559783262300708,"sdiv(-1.0, amplitude.fast.rectangular.256.b128.l0.h1.c0)",,1,24
+9612544b76ad2c8c907ba40cbd57796ff2f1e4c5f15a31692fd2c19df1402510,142,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b0.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b0.l0.h1.c0, 0.0)",1,24
+5c33af2914a74a67759eb28696d9e791e3d55564ed79b89177db5f9f12eba36d,143,exhaustive,rejected,0.055756562781737254,"div(amplitude.fast.rectangular.256.b0.l0.h1.c0, 1.0)",,1,24
+830ac66fac2851b54947b5b5596a4a0eca1208399cd3d8e79afb106397117877,144,exhaustive,rejected,0.055756562781737254,"div(amplitude.fast.rectangular.256.b0.l0.h1.c0, -1.0)",,1,24
+51f5e46f175807e5b0a0844d05749fd21ca40d7a111492f58a602c4e873d80a3,145,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b8.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b8.l0.h1.c0, 0.0)",1,24
+a068c24b65ccdfed4ef1ac3c4b9466b5a443f1212266dadfedac90a962fbec68,146,exhaustive,rejected,0.03432799135316583,"div(amplitude.fast.rectangular.256.b8.l0.h1.c0, 1.0)",,1,24
+05efd48adaffef79b44af3128bbc3118c27c645d7dd1f39749eef0b8b38d95c7,147,exhaustive,rejected,0.03432799135316583,"div(amplitude.fast.rectangular.256.b8.l0.h1.c0, -1.0)",,1,24
+828fb76e67dd482c768d86b796cf90e34b363adffd5f12d374e071be291b084a,148,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b16.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b16.l0.h1.c0, 0.0)",1,24
+858d998fc6a0c697c7e865a24d0cc40208d79a5b9d6b47eedf91e9c4d2a0c2b5,149,exhaustive,rejected,0.046232753257927736,"div(amplitude.fast.rectangular.256.b16.l0.h1.c0, 1.0)",,1,24
+9924959c8b610c4ce79fa58ebe50cce6fb47a52a884342d0b4fa06c24b95ce01,150,exhaustive,rejected,0.046232753257927736,"div(amplitude.fast.rectangular.256.b16.l0.h1.c0, -1.0)",,1,24
+75293a4be5108846d7cc49c85c3b884bb7bbdd5166f95c9b8b5968ff4dd1627d,151,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b24.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b24.l0.h1.c0, 0.0)",1,24
+3fe5ad709e605c83a93167a4a67c5753dbb79cb02554f825173ba7cafc40169d,152,exhaustive,rejected,0.13738921584296174,"div(amplitude.fast.rectangular.256.b24.l0.h1.c0, 1.0)",,1,24
+b5e13bd3ec5da6a16707a364367c0e0bc6e0fc5436853c331189048fced0f008,153,exhaustive,rejected,0.13738921584296174,"div(amplitude.fast.rectangular.256.b24.l0.h1.c0, -1.0)",,1,24
+4c95d18fb642d03d3c9ed2bd7b3e951f83f57202d253f645853b98619fa78378,154,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b32.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b32.l0.h1.c0, 0.0)",1,24
+73ba2b3e358ed00b51fb7cf03b05531af0b15db646f96fb1ff6fb6e6de62af96,155,exhaustive,rejected,-0.0013862943611198907,"div(amplitude.fast.rectangular.256.b32.l0.h1.c0, 1.0)",,1,24
+e24779ea1f8b4b38114cd4f1d346b35ebfe87d29c02c1a9019db9fc3c020a07a,156,exhaustive,rejected,-0.0013862943611198907,"div(amplitude.fast.rectangular.256.b32.l0.h1.c0, -1.0)",,1,24
+eef7646ba4849d1e1a0fa420f697bb1c22bd24f4e19a3c9ea3fb46d4d68a7f21,157,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b40.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b40.l0.h1.c0, 0.0)",1,24
+6900cfc0f0fadbb14c0200f7983f0d082a389f48f1c3d98d8fb0df4b352ce63b,158,exhaustive,rejected,0.11766132468649915,"div(amplitude.fast.rectangular.256.b40.l0.h1.c0, 1.0)",,1,24
+e5aba23cfe0393dea10a6bd68b96b9bbb3135409e90106c2e7a195d50821ff40,159,exhaustive,rejected,0.11766132468649915,"div(amplitude.fast.rectangular.256.b40.l0.h1.c0, -1.0)",,1,24
+f8c18537d9c0ae081dbb1ba9e3b941ca8a64767545fc51e9ed5856fadb308ab1,160,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b48.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b48.l0.h1.c0, 0.0)",1,24
+c918cbf22a5253b4dac1f5992adafa8bf9da3532357443e8c5f2b11c0b4260b7,161,exhaustive,rejected,0.08173058875576324,"div(amplitude.fast.rectangular.256.b48.l0.h1.c0, 1.0)",,1,24
+9f967f37409fd10d99b66909056b8f711abb265b276bb91e8add81dd5dd74be6,162,exhaustive,rejected,0.08173058875576324,"div(amplitude.fast.rectangular.256.b48.l0.h1.c0, -1.0)",,1,24
+e32467fa93970443d9b9633a448a1c6b5002aadf3e60864954efbc338a26a5ae,163,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b56.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b56.l0.h1.c0, 0.0)",1,24
+39faf78fa704bbd3bcb452f77e45cb35ccba88256f337ef1b13a045ce431c969,164,exhaustive,rejected,0.06607402309919756,"div(amplitude.fast.rectangular.256.b56.l0.h1.c0, 1.0)",,1,24
+4f7dcfaecec827aba8293dac2396bacd8e3ea5c07c372cb74992bc1de704974d,165,exhaustive,rejected,0.06607402309919756,"div(amplitude.fast.rectangular.256.b56.l0.h1.c0, -1.0)",,1,24
+959d6a921940ca02d2713f00e4ebf978058ec0d5b2147eca294425663b41dd95,166,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b64.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b64.l0.h1.c0, 0.0)",1,24
+9e98ad7af30f7d217d690f34fe2209dc4155ad6176d30053c608eb8ab350b68f,167,exhaustive,rejected,0.03670894373411822,"div(amplitude.fast.rectangular.256.b64.l0.h1.c0, 1.0)",,1,24
+bc1f0d61f4d122ff9a5f6ddc8614fee2459f9f450f79364591182d3ddc2a5193,168,exhaustive,rejected,0.03670894373411822,"div(amplitude.fast.rectangular.256.b64.l0.h1.c0, -1.0)",,1,24
+b1d41ee57a7a1e93728bb874b7c4ed9fab0bfbbed03d294264f66d0a2d92f9c8,169,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b72.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b72.l0.h1.c0, 0.0)",1,24
+5bdb1404e460c702d441b623fa3246ec46d2a4adca5459d33f7919798ce690f2,170,exhaustive,rejected,0.03670894373411822,"div(amplitude.fast.rectangular.256.b72.l0.h1.c0, 1.0)",,1,24
+640243fa6b2e5e71463da47c5bfc973ac5b55593701d18a15ecfce2f128e76e6,171,exhaustive,rejected,0.03670894373411822,"div(amplitude.fast.rectangular.256.b72.l0.h1.c0, -1.0)",,1,24
+bc6ddbfc6278f7a02373e205a42c08db5d88665da472398f9b1f204430df19c0,172,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b80.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b80.l0.h1.c0, 0.0)",1,24
+ab5f4cad995f9d04246c31293b9563ba8b587898c9d71ba61a2582a16058426f,173,exhaustive,rejected,0.03432799135316583,"div(amplitude.fast.rectangular.256.b80.l0.h1.c0, 1.0)",,1,24
+a37a7849e5bb3c5cba4a7084684d823da5e1a0eddca9e75269d26d4911956920,174,exhaustive,rejected,0.03432799135316583,"div(amplitude.fast.rectangular.256.b80.l0.h1.c0, -1.0)",,1,24
+48a755aede51fcb127af66d95b4df9cf653ff7836b4d2602d7aab9a1876825ea,175,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b88.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b88.l0.h1.c0, 0.0)",1,24
+a95333810430d7f0b6ec274263af73e697e3256c96fa93864604a3ba5cd47b88,176,exhaustive,rejected,0.1426046353440955,"div(amplitude.fast.rectangular.256.b88.l0.h1.c0, 1.0)",,1,24
+286a8e1a711ce58caf4562fab27979fc88e7f257a35115a072e6eca296f00865,177,exhaustive,rejected,0.1426046353440955,"div(amplitude.fast.rectangular.256.b88.l0.h1.c0, -1.0)",,1,24
+f99cdaeda018fc3b5edce2467de5b27bb8d35e6b73d878b59d9e1accb8ae1e22,178,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b96.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b96.l0.h1.c0, 0.0)",1,24
+492d0ac2cd44b72a34c747dff2e41c256c3f4c3cbed3fadd05c77692a8b40759,179,exhaustive,rejected,0.06540405814351834,"div(amplitude.fast.rectangular.256.b96.l0.h1.c0, 1.0)",,1,24
+8dfc3665b0fc5a3c9087dc779a23f01a2abe2edbeb267bc753f28edb4028c682,180,exhaustive,rejected,0.06540405814351834,"div(amplitude.fast.rectangular.256.b96.l0.h1.c0, -1.0)",,1,24
+d302dcffb2a8b8c908964cf44334aefc2609935dbed96d4f9614a1d6920708f3,181,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b104.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b104.l0.h1.c0, 0.0)",1,24
+b2ac2d630f481b6dd0cb693eb44fb426cc484f1728e00f236f54a3d01e377097,182,exhaustive,rejected,0.07514431788377807,"div(amplitude.fast.rectangular.256.b104.l0.h1.c0, 1.0)",,1,24
+38f912243c2ac95405bb39fc49ae9e38a20e0ca8cdaa4c8673b854dfdfb71ccb,183,exhaustive,rejected,0.07514431788377807,"div(amplitude.fast.rectangular.256.b104.l0.h1.c0, -1.0)",,1,24
+47ff720b558eec2dd86ad98a657069b7c4bea8042861669140e44aff3a2f5aee,184,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b112.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b112.l0.h1.c0, 0.0)",1,24
+960ede9930474b63e48fa8ae8c491c0f2b654c587ba942880cee1268c54eefa1,185,exhaustive,rejected,0.08173058875576324,"div(amplitude.fast.rectangular.256.b112.l0.h1.c0, 1.0)",,1,24
+9df759d3e230c97b6293137aba664f281067cf511908a58b9a2d9e0318ebbf6c,186,exhaustive,rejected,0.08173058875576324,"div(amplitude.fast.rectangular.256.b112.l0.h1.c0, -1.0)",,1,24
+37b254864c5aed4460b6669809afbac22a4e2223861d80dfd60e15a31b86d7b3,187,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b120.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b120.l0.h1.c0, 0.0)",1,24
+aaf37cf03045acd8650fe3e428ddf0ff16e7a1fbabd14ee544b0a7e900f50b50,188,exhaustive,rejected,0.0711760639155241,"div(amplitude.fast.rectangular.256.b120.l0.h1.c0, 1.0)",,1,24
+c24932c5611edc65fa35d44fb69aea3f2d581cffc12115c8a08facc94bd83955,189,exhaustive,rejected,0.0711760639155241,"div(amplitude.fast.rectangular.256.b120.l0.h1.c0, -1.0)",,1,24
+19ad8a5b6a78c671e014169f2a66180f262a9aadfc257e8f43294c83fe2ef4a3,190,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.b128.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.b128.l0.h1.c0, 0.0)",1,24
+911d75a64a864b77458238bca85c2a0c3020d2b7768d29f4cf7675bb2a08818c,191,exhaustive,rejected,0.16641415915361935,"div(amplitude.fast.rectangular.256.b128.l0.h1.c0, 1.0)",,1,24
+026219c877a5cac44bb665faf1a6acb9434380758bb384c50c7b91ca9096126a,192,exhaustive,rejected,0.16641415915361935,"div(amplitude.fast.rectangular.256.b128.l0.h1.c0, -1.0)",,1,24
+95ec7e34588c209678420b35c45c14b25927cd00d77ae1f1c602d2b3a974afbf,193,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b0.l0.h1.c0)",formula yields constant training features,1,24
+a46f88ff88cb2b251e5dc6ddf16899497d9999d5738830553a2cd0c22ed04f29,194,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b8.l0.h1.c0)",formula yields constant training features,1,24
+23a8831423218c121e9d967bf3147958d818baee88b495ca08398e6d5d7e5978,195,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b16.l0.h1.c0)",formula yields constant training features,1,24
+877dfbe8e2ce745908356b3425809fd584ea472f3f59e66721a26ac62ec11ff5,196,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b24.l0.h1.c0)",formula yields constant training features,1,24
+e75cfe7a46025ec69ba4e96e283bc340734127299125b5bffbed831f0d68f46f,197,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b32.l0.h1.c0)",formula yields constant training features,1,24
+780e86529003c896edfbfc5c9f054c71de82f60dc574b874302cca83c5849eb0,198,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b40.l0.h1.c0)",formula yields constant training features,1,24
+0abf79ec8621d143a36f0d886dec26dc75306141c7848ce742975e5ac98848ce,199,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b48.l0.h1.c0)",formula yields constant training features,1,24
+7dbb807acf53e0ca5a0dec70d597cece94b32f0a2e9e870c33a426bbc7c90147,200,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b56.l0.h1.c0)",formula yields constant training features,1,24
+dddfe3c9d6edc92a49a7220d1551151ed7ac442cd40acebe6325de86bba9689a,201,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b64.l0.h1.c0)",formula yields constant training features,1,24
+5ce1c28681486a0738053467707f4fae442e1a926477a746203e58ee65261d4e,202,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b72.l0.h1.c0)",formula yields constant training features,1,24
+d13af8289182a5212f1f46ccb1ae55d0243d76efc3a1592ba70397801ec09965,203,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b80.l0.h1.c0)",formula yields constant training features,1,24
+30985c065ef2fcc842868e688207749825438b72d8f1247efe300bddc5628bc2,204,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b88.l0.h1.c0)",formula yields constant training features,1,24
+bc9e0a7f780cbeee47cbdb7270f639d6224447ffe3c78831d22ce0769e13920a,205,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b96.l0.h1.c0)",formula yields constant training features,1,24
+987362b7b45d32af16bdcc1ace70f6d1aac41577d560ea0139e75eeefb96f75f,206,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b104.l0.h1.c0)",formula yields constant training features,1,24
+5d2be4ee388a63bb21fee879aac4616f7a0274b2a4fd8f1fd38ecc44433cab32,207,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b112.l0.h1.c0)",formula yields constant training features,1,24
+bd8c280d6007fd23a25825033d38d4a38d14cd00d5d5db5d6383c27122257e5e,208,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b120.l0.h1.c0)",formula yields constant training features,1,24
+ab9e18668871f5db96fe81b6dd8a0c92b47e4fcc9801fc957f8ac745d305f7af,209,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.b128.l0.h1.c0)",formula yields constant training features,1,24
+5f9decd149ea3b173971824b76bb7b26d71b6bedea7ce63fc97988b59d6505a6,210,exhaustive,rejected,-0.0013862943611198907,"div(1.0, amplitude.fast.rectangular.256.b0.l0.h1.c0)",,1,24
+83037611dc6cee01d8bde79509824cbbf1041b785235754b4e66ea869fb1cda2,211,exhaustive,rejected,0.055756562781737254,"div(1.0, amplitude.fast.rectangular.256.b8.l0.h1.c0)",,1,24
+3f9467b0176477135d6ccc0cb2edd9981a3251f5260ad19ddd76fa5d076dec92,212,exhaustive,rejected,0.04256974959492407,"div(1.0, amplitude.fast.rectangular.256.b16.l0.h1.c0)",,1,24
+b44e8a3ac657178ea920c8f80a5938f9586e3beb379fa6bb71099bfacdc46999,213,exhaustive,rejected,0.06210576913094361,"div(1.0, amplitude.fast.rectangular.256.b24.l0.h1.c0)",,1,24
+44dd3a882efa13b6687c1307ef2461c7b0b38b8078bab08fe19e77cd4b7134d5,214,exhaustive,rejected,0.019021868904186234,"div(1.0, amplitude.fast.rectangular.256.b32.l0.h1.c0)",,1,24
+a775adeec34710f0ddce8b1da9b5cebbcce5b417372f48086c747621b4dd68c7,215,exhaustive,rejected,0.019021868904186234,"div(1.0, amplitude.fast.rectangular.256.b40.l0.h1.c0)",,1,24
+327509f2c70fab178236f9c3d97272dea22b8b84a85f812cfa03bde84b40b252,216,exhaustive,rejected,0.02242322944840392,"div(1.0, amplitude.fast.rectangular.256.b48.l0.h1.c0)",,1,24
+162325f83e361473c33be1ec5b6f87f07edc083bd15e14ee61b8b6da405a1d04,217,exhaustive,rejected,0.06607402309919756,"div(1.0, amplitude.fast.rectangular.256.b56.l0.h1.c0)",,1,24
+beac9902915627fbff829bf5fa8847e8973b0eaa17406ac94a619293cbf93796,218,exhaustive,rejected,0.055756562781737254,"div(1.0, amplitude.fast.rectangular.256.b64.l0.h1.c0)",,1,24
+3c88aad6593bcd216356ade0377cea4f1949e41a75d9b83b04d54bb139ae08d9,219,exhaustive,rejected,0.10337561040078487,"div(1.0, amplitude.fast.rectangular.256.b72.l0.h1.c0)",,1,24
+62df3796277957ea451575c6b1f2c87537934ba1161531798a3d01e3da2ca5ff,220,exhaustive,rejected,0.06607402309919756,"div(1.0, amplitude.fast.rectangular.256.b80.l0.h1.c0)",,1,24
+ca383ede9971b00225f96d0c142b89f0972cfcca492805790d36f94758f6ae8b,221,exhaustive,rejected,0.046232753257927736,"div(1.0, amplitude.fast.rectangular.256.b88.l0.h1.c0)",,1,24
+a57445aa4f1de5ad176c0f50668ef5fb1e27f5293d57a566d56589fcf50e1245,222,exhaustive,rejected,0.05056175758693207,"div(1.0, amplitude.fast.rectangular.256.b96.l0.h1.c0)",,1,24
+e3314089b7879ed679969379d47ad4ac74154619caf91374d98279e903734895,223,exhaustive,rejected,0.08173058875576324,"div(1.0, amplitude.fast.rectangular.256.b104.l0.h1.c0)",,1,24
+e4b3fdc9b124fd49f79559dd8f4c679ff7b75a46af2b09beb11e7ded697b99f6,224,exhaustive,rejected,0.1139983210234955,"div(1.0, amplitude.fast.rectangular.256.b112.l0.h1.c0)",,1,24
+b4d4e182a53b7b697a2d6415994de9f5ae6ec89f4b2c553e8880990157dbb163,225,exhaustive,rejected,0.039430032169492354,"div(1.0, amplitude.fast.rectangular.256.b120.l0.h1.c0)",,1,24
+5048458615ae018e544f95f89f1c793dd156db210c1b1ebebd08894e7f7f9f48,226,exhaustive,rejected,0.12559783262300708,"div(1.0, amplitude.fast.rectangular.256.b128.l0.h1.c0)",,1,24
+0452921a82f8ee8d529c829c4eab19f115d6e2a9401e8402ee8668e559cbb32d,227,exhaustive,rejected,-0.0013862943611198907,"div(-1.0, amplitude.fast.rectangular.256.b0.l0.h1.c0)",,1,24
+0f772576edfa0f963fd6ba435a68f73ef00854702b360bf680edbcd916b55f80,228,exhaustive,rejected,0.055756562781737254,"div(-1.0, amplitude.fast.rectangular.256.b8.l0.h1.c0)",,1,24
+ebacc30ab721f7f933141f545ae08a6bc8d8077c7bab421780c81b85c6accdb2,229,exhaustive,rejected,0.04256974959492407,"div(-1.0, amplitude.fast.rectangular.256.b16.l0.h1.c0)",,1,24
+3b80bdf864aa591e7584ddcb506e51336baffc440e433f0cb03631b40aac9327,230,exhaustive,rejected,0.06210576913094361,"div(-1.0, amplitude.fast.rectangular.256.b24.l0.h1.c0)",,1,24
+fd259befaeabb9671d21220884967d248ca3fa53373747ea8cf514736a3db40e,231,exhaustive,rejected,0.019021868904186234,"div(-1.0, amplitude.fast.rectangular.256.b32.l0.h1.c0)",,1,24
+0e500829df3f77716b5f6d76187e4e64ad5612db7fc221b71bb38ba392870f8e,232,exhaustive,rejected,0.019021868904186234,"div(-1.0, amplitude.fast.rectangular.256.b40.l0.h1.c0)",,1,24
+b5bfd66344ec8b91cf501548b2ca3b180a89bf215b0f1a2c9cfc632598eebfcb,233,exhaustive,rejected,0.02242322944840392,"div(-1.0, amplitude.fast.rectangular.256.b48.l0.h1.c0)",,1,24
+ced01f0db253982731703e02fa31489a39dac08e123e990a7d1e3e3adfab5db2,234,exhaustive,rejected,0.06607402309919756,"div(-1.0, amplitude.fast.rectangular.256.b56.l0.h1.c0)",,1,24
+ac29076ed0a0bd8e464517d26ad050be7dbf66c33f87bee051fe0f49e2888cab,235,exhaustive,rejected,0.055756562781737254,"div(-1.0, amplitude.fast.rectangular.256.b64.l0.h1.c0)",,1,24
+4291c5a41714e4ffc236a06a27292ceca0eabed2df98a48a22ff09a18e8ecda1,236,exhaustive,rejected,0.10337561040078487,"div(-1.0, amplitude.fast.rectangular.256.b72.l0.h1.c0)",,1,24
+dc39f6eb7d412149330657bc6b9e1eec4b7ae07f0e737b077e0a7dab65c49ce0,237,exhaustive,rejected,0.06607402309919756,"div(-1.0, amplitude.fast.rectangular.256.b80.l0.h1.c0)",,1,24
+a01a1fd669c5251327d1a912dcc08da3dce6904b618bfe672619cb4dfcda8515,238,exhaustive,rejected,0.046232753257927736,"div(-1.0, amplitude.fast.rectangular.256.b88.l0.h1.c0)",,1,24
+ceda4ecb4554a33193b27b7e6608238ee3fa019bb8dcc02a35f1a578be2942ed,239,exhaustive,rejected,0.05056175758693207,"div(-1.0, amplitude.fast.rectangular.256.b96.l0.h1.c0)",,1,24
+8ddf7476f045b888ed45a1eef28c8c8fcfbb0024ddd66ae28aadc9c691184665,240,exhaustive,rejected,0.08173058875576324,"div(-1.0, amplitude.fast.rectangular.256.b104.l0.h1.c0)",,1,24
+cd7e62de63eb949ebdce5644d2fa35c0fb4b61fb9615c2b72270c88499aaa3da,241,exhaustive,rejected,0.1139983210234955,"div(-1.0, amplitude.fast.rectangular.256.b112.l0.h1.c0)",,1,24
+286c8e0658df54fcb4c4849b0ba92c48452c55e7df630e024326c6be58943b9c,242,exhaustive,rejected,0.039430032169492354,"div(-1.0, amplitude.fast.rectangular.256.b120.l0.h1.c0)",,1,24
+b816b7f3e1f1c4668ea07e1b35db56b30fa8016270a2a60e77516d167cdb5317,243,exhaustive,rejected,0.12559783262300708,"div(-1.0, amplitude.fast.rectangular.256.b128.l0.h1.c0)",,1,24
+99a4397c77e7ad56c53830d5b71aae9ec8ef6738b9c13ffc81e79147438723e3,244,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.all.l0.h1.c0, 0.0)",formula yields constant training features,129,2072
+44384c608f4c98a19d63fe26465cf18703288b7c5913f732dece1b9226069156,245,exhaustive,rejected,0.05375699459115234,"sdiv(amplitude.fast.rectangular.256.all.l0.h1.c0, 1.0)",,129,2072
+f750e77ed9093fc37cbd9ba7eff97748ddebcdd674ee167e9dd7dcf35f8a4c3a,246,exhaustive,rejected,0.05375699459115234,"sdiv(amplitude.fast.rectangular.256.all.l0.h1.c0, -1.0)",,129,2072
+c1d52ad5ce49d6c54ed5ab87eeb7b680aec897e125ccef296fd01fb378adc060,247,exhaustive,rejected,,"sdiv(0.0, amplitude.fast.rectangular.256.all.l0.h1.c0)",formula yields constant training features,129,2072
+2ce5c27ebbb003061a18a376aa8c4fc9cb440fe8fc9ff515133398b30f2b8461,248,exhaustive,rejected,0.04740778824194598,"sdiv(1.0, amplitude.fast.rectangular.256.all.l0.h1.c0)",,129,2072
+9bc6f23f01f08c881a32cf8037e87dcc7891d279c603469cb358e3de704961d9,249,exhaustive,rejected,0.04740778824194598,"sdiv(-1.0, amplitude.fast.rectangular.256.all.l0.h1.c0)",,129,2072
+fccfa690f528fe1b4b75a9161d75160d7619080b93d3f947ab14455544130bc8,250,exhaustive,rejected,,"div(amplitude.fast.rectangular.256.all.l0.h1.c0, 0.0)","Invalid numeric result at div: div(amplitude.fast.rectangular.256.all.l0.h1.c0, 0.0)",129,2072
+3a576b970b751fe7880dd19c19c5723394d6f45ef5e568d36a85b5dc27a8cc41,251,exhaustive,rejected,0.05375699459115234,"div(amplitude.fast.rectangular.256.all.l0.h1.c0, 1.0)",,129,2072
+3394fa8658b73c37a8a8f3af5d3963d5b8a3a5b9288136e169d45c4ac93f0326,252,exhaustive,rejected,0.05375699459115234,"div(amplitude.fast.rectangular.256.all.l0.h1.c0, -1.0)",,129,2072
+0f735ba588f6c177cf653dec11bb3af3754c1b50f5b4c094b131c8530c70167b,253,exhaustive,rejected,,"div(0.0, amplitude.fast.rectangular.256.all.l0.h1.c0)",formula yields constant training features,129,2072
+74758916e4bf35990ba76079a8588af4dfa8981f2a4d8e3e2a2b6083435decff,254,exhaustive,rejected,0.04740778824194598,"div(1.0, amplitude.fast.rectangular.256.all.l0.h1.c0)",,129,2072
+6aede6bd5de7b03b5e3bfe6619559f8de08849f9e2baa7c611c87851db71f7c9,255,exhaustive,rejected,0.04740778824194598,"div(-1.0, amplitude.fast.rectangular.256.all.l0.h1.c0)",,129,2072
+09c156f136011b2d63e18f309449b8f006074aa6eb7cf5900fc112bf6a36ac5a,256,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b0.l0.h1.c0)",formula yields constant training features,1,16
+ede23c8249cb6831e1437f59f64ed2f4ba752b4f7e33e61b5fcb58c45093314b,257,exhaustive,rejected,0.09137808411754429,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b8.l0.h1.c0)",,1,24
+bdb2341dee2d9964858c7210e4b49983b360750b56f9845cb23e6a69ecf8cb93,258,exhaustive,rejected,0.020591727616902093,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b16.l0.h1.c0)",,1,24
+9cff1b1a7498a4b33941823ef38f8de59794c335bc758c51120aefbe659e7f88,259,exhaustive,rejected,0.07220677923195372,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b24.l0.h1.c0)",,1,24
+bcc7435a2e5cd0b3bad802756cdb982072a98cc55bb3f441ba586db99e9eb999,260,exhaustive,rejected,0.04256974959492407,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b32.l0.h1.c0)",,1,24
+fb390ee1d495a91db9c123103ac5b1eda480501d7700ecba63b37f76c2d5866c,261,exhaustive,rejected,0.1378078448330193,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b40.l0.h1.c0)",,1,24
+a4174e38c94f67812b8a8fb31d38aec992fcb99ef48ff6f5e390962a7dfa6de8,262,exhaustive,rejected,0.02242322944840392,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b48.l0.h1.c0)",,1,24
+3c72ce6655411be57b47a3f6306cda05bbb8cf92a9f810b5dfbb366c43a66c5b,263,exhaustive,rejected,0.09147084849602297,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b56.l0.h1.c0)",,1,24
+528c7d223e99123fba3561a6cfe7814b25d7dfbb88a750cd9ba131bd8320065c,264,exhaustive,rejected,0.16800146074092093,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b64.l0.h1.c0)",,1,24
+59239479ef229f398435d57da5691de5ce25d019b4221dcdcff75b714b83d7ea,265,exhaustive,rejected,-0.0013862943611198907,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b72.l0.h1.c0)",,1,24
+c85fee714134bde3b05e7fa226c345b0ec802b960deaf918b7e39007b047e7ea,266,exhaustive,rejected,0.07797878500395948,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b80.l0.h1.c0)",,1,24
+fd00ded3430287acef05e9f4c8fdf066a5c83bb3b1b83574a4900de19ab5942f,267,exhaustive,rejected,0.027185134210308683,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b88.l0.h1.c0)",,1,24
+8732314a70eff93f87ed42a42f96ac26d3687153a6cf8a56a142e6cf4712f9b7,268,exhaustive,rejected,0.06540405814351834,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b96.l0.h1.c0)",,1,24
+6b2f054061db482d1b38bde93904c1bd31c8314401a958d9d49727e4b83827bc,269,exhaustive,rejected,0.046232753257927736,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b104.l0.h1.c0)",,1,24
+8841674e16e2f3396eba9611cae08d6b01be175689ed0d6a3b6ac04da9891140,270,exhaustive,rejected,0.07956608659126106,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b112.l0.h1.c0)",,1,24
+7d2847f8977a1b93b85af23d2e6708dbf1a896049d13a4547be44735bbd10df1,271,exhaustive,rejected,0.21289941992459438,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b120.l0.h1.c0)",,1,24
+60f523a57ae253338c315f72a769dbaeebc76fe00d034ec5416d95c97a37a164,272,exhaustive,rejected,0.1271851342103087,"sdiv(amplitude.fast.rectangular.256.b0.l0.h1.c0, amplitude.fast.rectangular.256.b128.l0.h1.c0)",,1,24
+3e6c5667592f974eb6388a1b3c49963e2f2b2d11a298ff259e187fc96b70b8cd,273,exhaustive,rejected,0.09385180087697534,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b0.l0.h1.c0)",,1,24
+db7ddb68fc1d4fb50e76a0e54b547c7be9efc3832cae652c636c5a11be1ddd1f,274,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b8.l0.h1.c0)",formula yields constant training features,1,16
+2acfcab2a1afd01da17d154b43c38937dc7ad298f41fe606e51c2e543f81f322,275,exhaustive,rejected,0.17004227706745154,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b16.l0.h1.c0)",,1,24
+97147c28cd55c2b83859ae7a7c01dd63904f62397290c0ced2a7631b5bf14993,276,exhaustive,experimental_invariant,0.9986137056388801,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b24.l0.h1.c0)",,1,24
+dd2e3f2172f43d0c7f1723289731604a4c65987ac528856157a5fba22554b05a,277,exhaustive,rejected,0.0711760639155241,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b32.l0.h1.c0)",,1,24
+26eda37e02caf91e31cf8ef17e2baa72bbd4a39420e85c9831653a1aa5d51073,278,exhaustive,rejected,0.027185134210308683,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b40.l0.h1.c0)",,1,24
+87dd72916b37275790803db7fb4121be74fdcbd1d6fcb7ebad6cbc806b6727d5,279,exhaustive,rejected,0.06210576913094361,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b48.l0.h1.c0)",,1,24
+5453163b5ca748bc5151a21f22f5f20a4dc244901dc158145e2ca64fa02a1f06,280,exhaustive,rejected,0.06210576913094361,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b56.l0.h1.c0)",,1,24
+989e0ee4ddf2ccd1641c3a797474611b807c776b626b3a36a9940eb39e59d830,281,exhaustive,rejected,0.020591727616902093,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b64.l0.h1.c0)",,1,24
+9a98ab9178b294e92775ca2a1ca67abcc2ab879c196ee67517d8a5ec22f56a83,282,exhaustive,rejected,0.03432799135316583,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b72.l0.h1.c0)",,1,24
+eaf35baebe75debd658a9f104b6348f61180b72f6278b603190bd76b4b993264,283,exhaustive,rejected,0.06210576913094361,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b80.l0.h1.c0)",,1,24
+55daeeef354bab3510675b9cc7363c7ddd157d313d5d7bc88f368dc09700f808,284,exhaustive,rejected,0.07797878500395948,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b88.l0.h1.c0)",,1,24
+c3cd28b34539b523137de9fb268350ff65805eb020a0410d2b01be8c7fd8cea1,285,exhaustive,rejected,0.06800146074092092,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b96.l0.h1.c0)",,1,24
+db9c9cac4c3b2df5c7b11272c99533fac0dd93ba725e71ef2f7232a6b64515e5,286,exhaustive,rejected,0.1441919369313971,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b104.l0.h1.c0)",,1,24
+8087bece488999a1fcfe15df44dbe7ed6ccd5451472b1ead7483fb3f5b75eed3,287,exhaustive,rejected,0.10337561040078487,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b112.l0.h1.c0)",,1,24
+7e84b1c6023c21c2b3aff2861fc66cdb84210f216b23a815c857545c3a0a99a1,288,exhaustive,rejected,0.046232753257927736,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b120.l0.h1.c0)",,1,24
+a6d5c952573a7672962142b47b9697b3dd84318843f332cf1d9e3b399ef839ed,289,exhaustive,rejected,0.07004227706745153,"sdiv(amplitude.fast.rectangular.256.b8.l0.h1.c0, amplitude.fast.rectangular.256.b128.l0.h1.c0)",,1,24
+3cda1590791306fb6946bb545f97448e1451a4eec3d0485a392d68b8d324ac5c,290,exhaustive,rejected,0.21766132468649912,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b0.l0.h1.c0)",,1,24
+a763549845026a9b1a418f32f651ac6408001cf6e045dd54debfb39d04a6f81a,291,exhaustive,rejected,0.09137808411754429,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b8.l0.h1.c0)",,1,24
+1e4ca473c69f41509f317c91afaf2dd73541a79c4521e5e267eae5aab2151ca2,292,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b16.l0.h1.c0)",formula yields constant training features,1,16
+8a371528083e9921ad5fb24564686fa39d531d68156fba344637d9e49c1413f6,293,exhaustive,rejected,0.07220677923195372,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b24.l0.h1.c0)",,1,24
+5bec10509750ae55fc4d70ff6db041ad57976c98fcbe9b9c3ea94cec64799b9d,294,exhaustive,rejected,0.11766132468649916,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b32.l0.h1.c0)",,1,24
+c1fb8e9d66cf16dab64e860f5ffe27949746cc8416c1ec9475c1f915d091688c,295,exhaustive,rejected,0.11766132468649915,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b40.l0.h1.c0)",,1,24
+1e4a09497f03195eaa2803febd340d270816f205ec94551794082050484fd329,296,exhaustive,rejected,0.087502594527769,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b48.l0.h1.c0)",,1,24
+976012fac0d8b464b6ab0699ba731059e69eea2713fd88e3dbc110dd2b113697,297,exhaustive,rejected,0.16323955597901615,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b56.l0.h1.c0)",,1,24
+b5655ef47cdf593cb77637a4f69469123711cb25c8f7c298d0e2f2222a5c062e,298,exhaustive,rejected,-0.0013862943611198907,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b64.l0.h1.c0)",,1,24
+7f978889407f26a2f80d96e05b4af0d16aa0da6d216468b4c8fc51021f514923,299,exhaustive,rejected,0.11766132468649915,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b72.l0.h1.c0)",,1,24
+c810e5fac4cd389db95f9d2ae359df9b0d1b87fca9a796eec637eeecfbb7b7cd,300,exhaustive,rejected,0.06210576913094361,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b80.l0.h1.c0)",,1,24
+e4afb3c636eb4e954615ae310e3393cbd0d47a6120168657a92aa42ec4c44fbb,301,exhaustive,rejected,0.10178830881348327,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b88.l0.h1.c0)",,1,24
+8ce306d0f793483c48078132fd5d5545e6a23627b7088ee82ce1c8d9a9d20b44,302,exhaustive,rejected,0.06607402309919756,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b96.l0.h1.c0)",,1,24
+7f1cf2abe8578b9b577bce88239895e81d550d33de13b6d3a631795741d56b3d,303,exhaustive,rejected,0.10178830881348327,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b104.l0.h1.c0)",,1,24
+1d1e907f6e3bd93cc912024d615b835fa8eb9a1a9190b9c94cb108bc23a64379,304,exhaustive,rejected,0.07220677923195372,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b112.l0.h1.c0)",,1,24
+5ddf8eb57a182957aaee5b1cb8a38e3a5cc9cc1ce3990fe54ea0b34d989f8841,305,exhaustive,rejected,0.03035973738491186,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b120.l0.h1.c0)",,1,24
+7804d9eb6a2ad2a06de0f53b454b5057311dcb2b582d673e905763956c36f1e1,306,exhaustive,rejected,0.13466812740758757,"sdiv(amplitude.fast.rectangular.256.b16.l0.h1.c0, amplitude.fast.rectangular.256.b128.l0.h1.c0)",,1,24
+429aa3a68ed5bd1ad65c4805f1c773b6ab9dd6d27076e77747d8e35a16e2eadc,307,exhaustive,rejected,0.2251443178837781,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b0.l0.h1.c0)",,1,24
+0a598432e924d490a83fec9980324e363611fb0dc3a30edae8135d70603dc657,308,exhaustive,promising_candidate,0.8081375151626895,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b8.l0.h1.c0)",,1,24
+570713a513bb8c4751176da56ebc4424d4546ee173579e7c799c4fc27fd178fe,309,exhaustive,rejected,0.5462327532579276,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b16.l0.h1.c0)",,1,24
+b8d6339842823c7127d5ede2ea55da8945f12f49bd8d9c411094c3672a63be4f,310,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b24.l0.h1.c0)",formula yields constant training features,1,16
+5551b22577b6bb7fd9f779b3e13b37a3a9f4f002a140174086930cfec522c345,311,exhaustive,rejected,0.2367089437341182,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b32.l0.h1.c0)",,1,24
+f353520a695e7715c415dd2b6b6c2995eec481845a52b3e001c533e1b80b33f5,312,exhaustive,rejected,0.13908989611507058,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b40.l0.h1.c0)",,1,24
+5ea2bd25f7441de94cafb77c7a6b4c93af00df39879223fa877c4a7271535f8c,313,exhaustive,rejected,0.07797878500395948,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b48.l0.h1.c0)",,1,24
+8a1aa316c90d9ed405c2d2990de14b72560bb1171571f4264f8247d463ca7da5,314,exhaustive,rejected,0.11085860359806378,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b56.l0.h1.c0)",,1,24
+acba337a27f91ed5c89b8e40f59e7cc648dee835cd9fb82379a12a543df78dd4,315,exhaustive,rejected,0.20496291198808644,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b64.l0.h1.c0)",,1,24
+93243c282e5f06e67890436805de816301a099d21aea7b278edefa09ac78b545,316,exhaustive,rejected,0.20496291198808644,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b72.l0.h1.c0)",,1,24
+0d0f626ccfc25d3fc654251afe7a5f5b66c4727e8f26521e18d9e80fe161e030,317,exhaustive,rejected,0.15167493012867603,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b80.l0.h1.c0)",,1,24
+e4711ff0c26fa9c4e33311bb0545e0d8dfbfb694e122ae5d8250aff747607610,318,exhaustive,rejected,0.30337561040078487,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b88.l0.h1.c0)",,1,24
+0f3d70750c74dc37470cde7980b644d36247a8e8836f1b8354edf9b5a530bac8,319,exhaustive,rejected,0.18500826346200935,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b96.l0.h1.c0)",,1,24
+2c0f9036ddeb2de6bc48d3aaf673fcf9735030ba09caa997237df53e4e14b26f,320,exhaustive,rejected,0.33670894373411825,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b104.l0.h1.c0)",,1,24
+14a73a58b69340016e3394222c12bdc1d57a4ad4cb812cfe7ff936388945d7e2,321,exhaustive,rejected,0.1890898961150706,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b112.l0.h1.c0)",,1,24
+7d55d1dd9f266f50e3197cf08c22f3f0e42e772a45271cbcf0a6f15b5ac0f0ea,322,exhaustive,rejected,0.4748041818293563,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b120.l0.h1.c0)",,1,24
+0150c119f7c393a3604a171393013d87703a0c45a387909196cb6ddcb7875c41,323,exhaustive,rejected,0.15734386436903885,"sdiv(amplitude.fast.rectangular.256.b24.l0.h1.c0, amplitude.fast.rectangular.256.b128.l0.h1.c0)",,1,24
+804dde0a9b6b8353503b7aca9c10df24d0ad757d39504cbdbe645a544072ed67,324,exhaustive,rejected,0.03432799135316582,"sdiv(amplitude.fast.rectangular.256.b32.l0.h1.c0, amplitude.fast.rectangular.256.b0.l0.h1.c0)",,1,24
+122696603c4bbe7b2b4055d6f5ecb3e15c5841430001ce376c213c5764ea5039,325,exhaustive,rejected,0.06800146074092092,"sdiv(amplitude.fast.rectangular.256.b32.l0.h1.c0, amplitude.fast.rectangular.256.b8.l0.h1.c0)",,1,24
+ea06121614d399e18fe62b05cbddf621f01985f3744c89abb8572201533b9347,326,exhaustive,rejected,0.039430032169492354,"sdiv(amplitude.fast.rectangular.256.b32.l0.h1.c0, amplitude.fast.rectangular.256.b16.l0.h1.c0)",,1,24
+9b89c42fffd948c608d9a010186f9de0612f7a068140d1b3cf6c4a0c301f4da4,327,exhaustive,rejected,0.16323955597901615,"sdiv(amplitude.fast.rectangular.256.b32.l0.h1.c0, amplitude.fast.rectangular.256.b24.l0.h1.c0)",,1,24
+5401b81d9d01db27b14c6ae20a8a261111d31b68d53e802f1eda215b04955276,328,exhaustive,rejected,,"sdiv(amplitude.fast.rectangular.256.b32.l0.h1.c0, amplitude.fast.rectangular.256.b32.l0.h1.c0)",formula yields constant training features,1,16
+a8658d22caac9391463ca613bbb011c9479e86b72ea27ac33af8f3a9e86e97db,329,exhaustive,rejected,0.027185134210308683,"sdiv(amplitude.fast.rectangular.256.b32.l0.h1.c0, amplitude.fast.rectangular.256.b40.l0.h1.c0)",,1,24
+0f5b8b42dc9850dbcd1e6f4511b579d49beada3494d99d9a8c535aa84ea7ffe6,330,exhaustive,rejected,0.19341890044407492,"sdiv(amplitude.fast.rectangular.256.b32.l0.h1.c0, amplitude.fast.rectangular.256.b48.l0.h1.c0)",,1,24
+7d12a43865d7bfa898edd2aff7ef7b8541d4cb2286425ecf04891f63c1ca455e,331,exhaustive,rejected,0.0711760639155241,"sdiv(amplitude.fast.rectangular.256.b32.l0.h1.c0, amplitude.fast.rectangular.256.b56.l0.h1.c0)",,1,24

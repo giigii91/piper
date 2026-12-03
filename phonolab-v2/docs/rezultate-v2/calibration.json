@@ -1,0 +1,30 @@
+{
+  "adjusted_p": 0.26666666666666666,
+  "adjusted_p_values": [
+    0.26666666666666666
+  ],
+  "correction": "bonferroni",
+  "hypotheses": 8,
+  "minimum_attainable_raw_p": 0.03333333333333333,
+  "movable_strata": 3,
+  "null_exceedances": [
+    0
+  ],
+  "observed": [
+    0.6190476190476191
+  ],
+  "p_by_signature": {
+    "5a3052c755d27d5847258299ab0171b6eef6372ad089892bdfb5308655736bff": 0.26666666666666666
+  },
+  "p_values": [
+    0.03333333333333333
+  ],
+  "permutations": 29,
+  "permutations_changing_labels": 29,
+  "reference_split": "val",
+  "seed": 0,
+  "selected_signature": "5a3052c755d27d5847258299ab0171b6eef6372ad089892bdfb5308655736bff",
+  "selection_feedback_split": "train",
+  "status": "evaluated",
+  "unit": "within-speaker"
+}

@@ -1,0 +1,124 @@
+# Phonolab 2
+
+Laborator Python pentru descoperirea și testarea relațiilor matematice din spectre Fourier complexe. Inventarul se citește din `phoneme` în `transcript.txt`, după normalizare Unicode NFC. Același cod dimensionează clasificatorul și validarea pentru etichete IPA, consoane, vocale sau combinații. Testele au verificat vocabularul și ieșirile pentru 40, 100 și 200 de clase.
+
+Antrenarea comună propagă eroarea prin RFFT, deformări și compensări spectrale, AST și scoruri. Inferența folosește formule, coeficienți și măști cauzale. Rezultatele livrate provin din semnale sintetice. Scopul unei evaluări pe vorbire naturală este să stabilească dacă formulele generalizează la foneme reale. [Audit](docs/AUDIT.md) · [Limitări](docs/LIMITARI.md)
+
+## Corpus
+
+```text
+foneme/
+  transcript.txt
+  transcript.csv
+  dataset.json
+  wav/
+    1.wav
+    2.wav
+```
+
+`transcript.txt` este UTF-8. Coloanele `file`, `speaker` și `phoneme` sunt necesare.
+
+```text
+file|speaker|phoneme|emotion|condition|split
+1.wav|speaker001|t͡ʃ||normal|train
+2.wav|speaker002|ŋ||soapta|val
+```
+
+Fișierele `transcript.csv` și `dataset.json` pot documenta sursele Common Voice, vorbitorii, limitele și proveniența. În lipsa dovezilor, originea audio este `unknown`. Aliasurile de etichete se declară explicit prin `--label-aliases`. Rata nativă este implicită. La conversia din 48 kHz în 16 kHz, banda de peste 8 kHz nu mai poate fi recuperată din rezultatul conversiei. [Corpus și proveniență](docs/CORPUS.md)
+
+## Comenzi PowerShell
+
+Rulează din directorul proiectului. Exemplele de cercetare presupun un director `foneme` pregătit. Pentru argumente JSON folosește PowerShell 7.3 sau mai nou.
+
+### Instalare și verificare
+
+```powershell
+python -m venv .venv
+$py = if ($IsLinux) { './.venv/bin/python' } else { '.\.venv\Scripts\python.exe' }
+& $py -m pip install -r requirements.txt
+& $py -m pip install -e .
+& $py -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+& $py -m pytest -q
+& $py -m phonolab benchmark --inventory-only
+& $py -m phonolab benchmark --device cpu --pipeline --output runs/benchmark-cpu.json
+& $py -m phonolab verify --device cpu --output runs/reconstructie.json
+```
+
+PyTorch este necesar pentru `joint`, `joint-symbolic` și ablațiile E–F. Inferența Python și modurile clasice folosesc dependențele de bază. Pe un sistem NVIDIA configurează CuPy și o distribuție PyTorch compatibile cu driverul și placa. Exemplul CUDA 12.6 folosește distribuțiile actuale compatibile cu platforma.
+
+```powershell
+& $py -m pip install cupy-cuda12x
+& $py -m pip install --upgrade torch --index-url https://download.pytorch.org/whl/cu126
+& $py -m phonolab benchmark --device cuda:0 --precision float64
+& $py -m phonolab verify --device cuda:0 --output runs/verify-cuda.json
+```
+
+Pentru un GPU cu memorie redusă folosește `--memory-mb 192 --batch-size 2` și verifică întâi compatibilitatea CUDA. Pentru A100 poți folosi `--device cuda:0 --memory-mb 8192 --batch-size 16 --autotune`, cu RAM suficient. Pe Maxwell, compatibilitatea PyTorch, CuPy, toolkit și driver trebuie verificată pe placă. Comenzile CPU funcționează și pe un sistem care nu are un stack CUDA compatibil.
+
+### TRAIN și DISCOVER
+
+```powershell
+& $py -m phonolab train --dataset foneme --results runs/train --device cpu --windows 128,480 --flows fast --properties complex --histories 2 --full-spectra-only --operators abs,mul,take:0 --parameters 1 --depth 2 --analysis-ms 15 --experiments 64
+& $py -m phonolab discover --dataset foneme --results runs/discover --device cpu --windows 128,480 --workers 2 --autotune --experiments 64
+```
+
+`train` alege implicit optimizarea comună. `discover` alege implicit gradientul pentru parametrii AST și clasificator. `--training-mode joint-symbolic --mode adaptive` combină optimizarea comună și propunerile structurale. `--target 'ŋ'` ajustează un detector pentru o singură etichetă și testează fiecare clasă rivală și fiecare control disponibil. Poți repeta `--dataset`.
+
+Pentru analiza la fiecare eșantion folosește `--analysis-hop 1`. Intervalul fluxului spectral lent se configurează cu `--slow-ms`, iar intervalul de decizie cu `--decision-ms`. `--hop` controlează grila spectrală rapidă. `--windows`, `--histories` și `--lags` stabilesc suportul necesar fiecărei formule. Pozițiile fără istoric apar în audit și sunt excluse din optimizare.
+
+### RESUME și extinderea inventarului
+
+```powershell
+& $py -m phonolab resume --results runs/train --device cpu --experiments 64
+& $py -m phonolab resume --from-results runs/train --dataset foneme-extinse --results runs/train-extins --device cpu --experiments 128
+```
+
+A doua comandă preia structurile indexabile și le antrenează și evaluează de la zero pe noul vocabular. Jurnalul sursă rămâne auditabil, iar dovezile vechi de validare nu sunt preluate. Pentru o gramatică mai largă pe același corpus poți folosi `discover --inherit-results runs/discover` către un director nou. Această opțiune verifică identitatea datelor și configurația de evaluare înaintea reutilizării scorurilor.
+
+### Calibrare, TEST și controale
+
+```powershell
+& $py -m phonolab calibrate --results runs/train --device cpu --permutations 999
+& $py -m phonolab nested --results runs/train --device cpu --group speaker --experiments 32
+& $py -m phonolab nested --results runs/train --device cpu --group source --experiments 32
+& $py -m phonolab test --results runs/train --device cpu
+& $py -m phonolab report --results runs/train
+```
+
+Pragurile se ajustează pe o subpartiție VALIDATION separată după proveniență. Comanda `calibrate` rulează controlul cu etichete permutate pe subpartiția de evaluare. `--all-formulas` compară maximul familiei de modele. `nested` reia selecția structurală în pliurile eligibile. `test` fixează formula și manifestul TEST. Pentru un corpus independent separat, folosește `test --external --dataset foneme-externe --results runs/train --device cpu`.
+
+Rapoartele includ fiecare direcție a confuziei, controalele fără vorbire, cea mai slabă condiție, marjele, abținerile, acoperirea și comparațiile cu predicții triviale, durată și padding. Rapoartele de proveniență separă natural, TTS, sintetic și necunoscut.
+
+### Ablații și distilare
+
+```powershell
+& $py -m phonolab ablate --source-results runs/train --results runs/ablatii --device cpu --experiments 32
+& $py -m phonolab distill --results runs/train --device cpu --max-candidates 1000 --max-terms 4
+```
+
+A–E folosesc același prefix structural. F explorează adaptiv în aceeași gramatică. Toate variantele folosesc aceleași partiții. Distilarea ajustează un student simbolic din scorurile TRAIN și raportează fidelitatea separat pe VALIDATION. [Matematica optimizării](docs/OPTIMIZARE.md)
+
+### EXPORT și recunoaștere cauzală
+
+```powershell
+& $py -m phonolab export --results runs/train --format json --output runs/train/productie.json
+& $py -m phonolab export --results runs/train --format json --output runs/train/diagnostic.json --experimental
+& $py -m phonolab stream --model runs/train/diagnostic.json --wav foneme/wav/1.wav --chunk 512
+```
+
+Exportul implicit cere o dovadă independentă strictă aplicabilă coeficienților și vocabularului curent. Exportul diagnostic necesită `--experimental` și marchează statutul în artefact. Formatele sunt JSON, binar, Python și subseturile documentate C/C++ și fixed-point. Fluxul poate produce `UNKNOWN`, `AMBIGUOUS` sau `INSUFFICIENT_HISTORY`. [Rulare și export nativ](docs/RULARE.md)
+
+## Reproducerea auditului
+
+Corpusul măsurat se găsește și în `examples/ipa-sintetic`.
+
+```powershell
+& $py -m phonolab synth --output runs/corpus-control --speakers 24 --sample-rate 8000 --labels 'ʃ,t͡ʃ,ɾ̃' --repeats 2
+& $py -m phonolab train --dataset runs/corpus-control --results runs/joint-control --device cpu --windows 128 --flows fast --properties complex --histories 2 --full-spectra-only --depth 1 --parameters 1 --operators mul,abs --constant-grid 0:0:1 --experiments 8 --analysis-ms 15 --joint '{"steps":12,"rank":1}'
+& $py -m phonolab ablate --source-results runs/joint-control --results runs/ablatii-control --device cpu --experiments 12 --batch-size 4
+& $py -m phonolab nested --results runs/joint-control --device cpu --experiments 5 --max-folds 2
+& $py -m phonolab calibrate --results runs/joint-control --device cpu --permutations 29
+& $py -m phonolab test --results runs/joint-control --device cpu
+```
+
+[Arhitectură](docs/ARHITECTURA.md) · [Matematică](docs/MATEMATICA.md) · [Optimizare](docs/OPTIMIZARE.md) · [Audit](docs/AUDIT.md) · [Limitări](docs/LIMITARI.md)

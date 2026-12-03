@@ -1,0 +1,732 @@
+"""Read native WAV data and construct leakage-safe, portable data manifests."""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+import math
+import random
+import re
+import struct
+import unicodedata
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field, replace
+from pathlib import Path, PurePosixPath
+from typing import Iterable, Mapping, Sequence
+
+import numpy as np
+from scipy.io import wavfile
+from scipy.signal import resample_poly
+
+SPLITS = ("train", "val", "test")
+_SPLIT_ALIASES = {"train": "train", "validation": "val", "valid": "val", "val": "val", "test": "test"}
+_FIXTURE_LABELS = ("fixture-01", "fixture-02", "fixture-03")
+_TRUE_VALUES = {"true", "yes", "1"}
+_ORIGIN_KEYS = ("audio_origin", "provenance", "recording_origin", "origin")
+_PROVIDER_KEYS = ("source_dataset", "source_corpus", "dataset_provider", "provider", "dataset")
+_ORIGIN_ALIASES = {
+    "natural": "natural", "human": "natural", "human_recorded": "natural", "recorded_human": "natural",
+    "natural_speech": "natural", "tts": "tts", "text_to_speech": "tts", "generated_speech": "tts",
+    "synthetic": "synthetic", "artificial": "synthetic", "simulation": "synthetic", "simulated": "synthetic",
+    "augmentation": "synthetic", "unknown": "unknown", "unspecified": "unknown", "unverified": "unknown",
+}
+
+
+@dataclass(frozen=True)
+class Audio:
+    """Samples use native PCM integer units or the source IEEE float scale."""
+
+    samples: np.ndarray
+    sample_rate: int
+    encoding: str = "float"
+    bits: int = 64
+    pcm: np.ndarray | None = None
+    original_samples: int | None = None
+    source_rate: int | None = None
+    valid_bits: int | None = None
+    resampled: bool = False
+    nyquist_loss_hz: tuple[float, float] | None = None
+
+    @property
+    def channels(self) -> int:
+        return self.samples.shape[1]
+
+    @property
+    def frames(self) -> int:
+        return self.samples.shape[0]
+
+    def normalized(self) -> np.ndarray:
+        """Convert to nominal full scale for controlled synthetic experiments."""
+        if self.encoding == "pcm":
+            midpoint = float(2 ** (self.bits - 1))
+            return (self.samples - midpoint) / midpoint if self.bits == 8 else self.samples / midpoint
+        return self.samples
+
+
+@dataclass(frozen=True)
+class Issue:
+    code: str
+    message: str
+    records: tuple[str, ...] = ()
+    severity: str = "warning"
+
+
+class DatasetError(ValueError):
+    def __init__(self, message: str, issues: Iterable[Issue] = ()) -> None:
+        super().__init__(message)
+        self.issues = tuple(issues)
+
+
+@dataclass(frozen=True)
+class Record:
+    id: str
+    path: Path
+    speaker: str
+    phoneme: str
+    emotion: str
+    condition: str
+    split: str
+    source: str
+    source_client_id: str
+    file_hash: str
+    pcm_hash: str
+    sample_rate: int
+    frames: int
+    channels: int
+    encoding: str
+    bits: int
+    metadata: Mapping[str, str] = field(repr=False)
+    origin: str = "unknown"
+    origin_evidence: str = "undeclared"
+    background: bool = False
+    raw_speaker: str = ""
+    group: str = ""
+    source_aliases: tuple[str, ...] = ()
+
+    @property
+    def file(self) -> str:
+        return self.id.split("/", 1)[1]
+
+    @property
+    def labels(self) -> tuple[str, ...]:
+        return () if self.background else (self.phoneme,)
+
+    @property
+    def synthetic(self) -> bool:
+        return self.origin in {"synthetic", "tts"}
+
+    @property
+    def language(self) -> str:
+        return self.metadata.get("language") or self.metadata.get("locale", "")
+
+    @property
+    def provider(self) -> str:
+        return _provider(self.metadata)
+
+    @property
+    def speakers(self) -> tuple[str, ...]:
+        return (self.speaker,)
+
+    @property
+    def sources(self) -> tuple[str, ...]:
+        return (self.source,)
+
+    @property
+    def origin_ids(self) -> tuple[str, ...]:
+        return (self.id,)
+
+    def load(self) -> Audio:
+        return read_audio(self.path)
+
+
+@dataclass(frozen=True)
+class Dataset:
+    records: tuple[Record, ...]
+    issues: tuple[Issue, ...]
+    fingerprint: str
+    roots: tuple[Path, ...]
+
+    def by_split(self, split: str) -> tuple[Record, ...]:
+        split = normalize_split(split)
+        return tuple(record for record in self.records if record.split == split)
+
+    @property
+    def labels(self) -> tuple[str, ...]:
+        return tuple(sorted({label for record in self.records for label in record.labels}))
+
+    @property
+    def speakers(self) -> tuple[str, ...]:
+        return tuple(sorted({record.speaker for record in self.records}))
+
+    @property
+    def provenance_counts(self) -> dict[str, int]:
+        counts = Counter(record.origin for record in self.records)
+        return {key: counts[key] for key in ("natural", "tts", "synthetic", "unknown")}
+
+
+def _nfc(value: str) -> str:
+    return unicodedata.normalize("NFC", value.strip())
+
+
+def _label_map(aliases: Mapping[str, str] | None) -> dict[str, str]:
+    if aliases is not None and not isinstance(aliases, Mapping):
+        raise DatasetError("Label aliases must be a mapping")
+    direct = {}
+    for label, alias in (aliases or {}).items():
+        if not isinstance(label, str) or not isinstance(alias, str) or not _nfc(label) or not _nfc(alias):
+            raise DatasetError("Label aliases must map nonempty Unicode strings to nonempty Unicode strings")
+        name, target = _nfc(label), _nfc(alias)
+        previous = direct.setdefault(name, target)
+        if previous != target:
+            raise DatasetError(f"Conflicting label aliases for {name!r} after NFC normalization")
+    canonical = {}
+    for label in direct:
+        chain = {}
+        current = label
+        while current in direct and current != direct[current] and current not in canonical:
+            if current in chain:
+                raise DatasetError(f"A label-alias cycle includes {current!r}")
+            chain[current] = None
+            current = direct[current]
+        resolved = canonical.get(current, current)
+        canonical.update(dict.fromkeys(chain, resolved))
+    return canonical
+
+
+def _token(value: str) -> str:
+    return re.sub(r"[\s-]+", "_", value.casefold())
+
+
+def _provider(metadata: Mapping[str, str]) -> str:
+    named = [metadata[key] for key in _PROVIDER_KEYS if metadata.get(key)]
+    common_voice = next((name for name in (*named, *(metadata.get(key, "") for key in _ORIGIN_KEYS))
+                         if _common_voice(name)), "")
+    return common_voice or (named[0] if named else "")
+
+
+def _common_voice(provider: str) -> bool:
+    name = _token(provider)
+    if "/" in name:
+        owner, name = name.split("/", 1)
+        if owner not in {"mozilla", "mozilla_foundation", "common_voice"}:
+            return False
+    return bool(re.fullmatch(r"(?:mozilla_)?common_?voice(?:_.*)?", name))
+
+
+def _declaration(root: Path) -> dict[str, str]:
+    path = root / "dataset.json"
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (ValueError, UnicodeError) as error:
+        raise DatasetError(f"Invalid dataset declaration in {path}: {error}") from error
+    if not isinstance(data, dict):
+        raise DatasetError(f"Expected a JSON object in {path}")
+    fields = (*_ORIGIN_KEYS, *_PROVIDER_KEYS, "language", "locale", "synthetic", "is_synthetic", "tts", "is_tts")
+    return {name: _nfc(str(value)) for name, value in data.items() if name in fields and value is not None}
+
+
+def _background(metadata: Mapping[str, str]) -> bool:
+    conditions = {"background", "no_voice", "non_speech"}
+    return any(metadata.get(key, "").casefold() in _TRUE_VALUES for key in ("background", "is_background")) or any(
+        _token(metadata.get(key, "")) in conditions for key in ("role", "condition")
+    )
+
+
+def _declared_origin(metadata: Mapping[str, str]) -> set[str]:
+    declared = {_ORIGIN_ALIASES.get(_token(metadata[key]), "unknown") for key in _ORIGIN_KEYS
+                if metadata.get(key) and not _common_voice(metadata[key])}
+    if any(metadata.get(key, "").casefold() in _TRUE_VALUES for key in ("is_tts", "tts")):
+        declared.add("tts")
+    if any(metadata.get(key, "").casefold() in _TRUE_VALUES for key in ("is_synthetic", "synthetic")):
+        declared.add("synthetic")
+    if _token(metadata.get("quality", "")) in {"synthetic", "tts"}:
+        declared.add(_token(metadata["quality"]))
+    if "tts" in declared:
+        declared.discard("synthetic")
+    return declared
+
+
+def _origin(
+    metadata: Mapping[str, str], declaration: Mapping[str, str], row: Mapping[str, str],
+    record_id: str, issues: list[Issue],
+) -> tuple[str, str]:
+    for values, evidence in ((row, "record_declaration"), (declaration, "dataset_declaration")):
+        declared = _declared_origin(values)
+        if len(declared) > 1:
+            issues.append(Issue("conflicting_provenance", f"Conflicting audio provenance declarations {sorted(declared)}", (record_id,)))
+            return "unknown", "conflict"
+        if declared:
+            return next(iter(declared)), evidence
+    if _common_voice(_provider(metadata)):
+        if metadata.get("source_client_id") and _source_key(metadata):
+            return "natural", "declared_common_voice_with_source_and_client"
+        return "unknown", "incomplete_common_voice_provenance"
+    return "unknown", "undeclared"
+
+
+def normalize_split(value: str) -> str:
+    key = _nfc(value).casefold()
+    if key and key not in _SPLIT_ALIASES:
+        raise DatasetError(f"Unknown split {value!r}. Expected train, val or test.")
+    return _SPLIT_ALIASES.get(key, "")
+
+
+def _wav_format(path: Path) -> tuple[int, int, int]:
+    """Inspect fmt before scipy decoding so packed PCM24 can be unshifted."""
+    with path.open("rb") as wav:
+        header = wav.read(12)
+        if len(header) != 12 or header[:4] not in {b"RIFF", b"RIFX", b"RF64"} or header[8:] != b"WAVE":
+            raise ValueError(f"Invalid WAV header in {path}")
+        endian = ">" if header[:4] == b"RIFX" else "<"
+        while chunk := wav.read(8):
+            if len(chunk) != 8:
+                break
+            name, size = struct.unpack(f"{endian}4sI", chunk)
+            if name != b"fmt ":
+                wav.seek(size + (size % 2), 1)
+                continue
+            fmt = wav.read(min(size, 40))
+            if len(fmt) < 16:
+                break
+            tag, channels, _, _, align, valid_bits = struct.unpack_from(f"{endian}HHIIHH", fmt)
+            if channels < 1 or align < channels or align % channels:
+                raise ValueError(f"Invalid WAV channel alignment in {path}")
+            bits = 8 * (align // channels)
+            if tag == 0xFFFE:
+                if len(fmt) < 40:
+                    raise ValueError(f"Invalid extensible WAV header in {path}")
+                extended_bits = struct.unpack_from(f"{endian}H", fmt, 18)[0]
+                valid_bits = extended_bits or valid_bits
+                tag = struct.unpack_from(f"{endian}I", fmt, 24)[0]
+            return tag, bits, valid_bits
+    raise ValueError(f"Missing WAV format chunk in {path}")
+
+
+def read_audio(path: str | Path) -> Audio:
+    path = Path(path)
+    tag, bits, valid_bits = _wav_format(path)
+    if (tag == 1 and bits in (8, 16, 24, 32)) or (tag == 3 and bits in (32, 64)):
+        rate, decoded = wavfile.read(path)
+    else:
+        raise ValueError(f"Unsupported WAV encoding {tag} with {bits} container bits in {path}")
+    if decoded.ndim == 1:
+        decoded = decoded[:, None]
+    if decoded.ndim != 2 or not decoded.shape[0] or rate < 1:
+        raise ValueError(f"WAV has no usable samples in {path}")
+
+    pcm = None
+    encoding = "float"
+    if tag == 1:
+        encoding = "pcm"
+        shift = decoded.dtype.itemsize * 8 - bits
+        pcm = np.right_shift(decoded, shift) if shift else decoded
+        pcm.setflags(write=False)
+    samples = (pcm if pcm is not None else decoded).astype(np.float64, copy=True)
+    if not np.all(np.isfinite(samples)):
+        raise ValueError(f"WAV samples contain NaN or infinity in {path}")
+    samples.setflags(write=False)
+    return Audio(samples, int(rate), encoding, bits, pcm, len(samples), int(rate), valid_bits)
+
+
+def resample_audio(audio: Audio, target_sr: int | None) -> Audio:
+    """Create a separate polyphase-resampled view with explicit Nyquist metadata."""
+    if target_sr is None or target_sr == audio.sample_rate:
+        return audio
+    if target_sr <= 0:
+        raise ValueError("The target sample rate must be positive")
+    divisor = math.gcd(target_sr, audio.sample_rate)
+    samples = resample_poly(audio.samples, target_sr // divisor, audio.sample_rate // divisor, axis=0)
+    samples.setflags(write=False)
+    source_rate = audio.source_rate or audio.sample_rate
+    lowest_rate = min(target_sr, audio.sample_rate)
+    if audio.nyquist_loss_hz is not None:
+        lowest_rate = min(lowest_rate, int(audio.nyquist_loss_hz[0] * 2))
+    loss = (lowest_rate / 2, source_rate / 2) if lowest_rate < source_rate else None
+    return replace(
+        audio, samples=samples, sample_rate=target_sr, pcm=None, source_rate=source_rate,
+        original_samples=audio.original_samples if audio.original_samples is not None else audio.frames,
+        resampled=True, nyquist_loss_hz=loss,
+    )
+
+
+def pcm_digest(audio: Audio, block_frames: int = 65536) -> str:
+    """Hash the decoded full-scale waveform and its sampling geometry."""
+    digest = hashlib.sha256(struct.pack("<QQQ", audio.sample_rate, audio.frames, audio.channels))
+    for offset in range(0, audio.frames, block_frames):
+        block = audio.samples[offset:offset + block_frames]
+        if audio.encoding == "pcm":
+            midpoint = float(2 ** (audio.bits - 1))
+            block = (block - midpoint) / midpoint if audio.bits == 8 else block / midpoint
+        canonical = np.array(block, dtype="<f8", order="C", copy=True)
+        canonical[canonical == 0] = 0.0
+        digest.update(canonical)
+    return digest.hexdigest()
+
+
+def _read_table(path: Path, delimiter: str, required: Iterable[str]) -> list[dict[str, str]]:
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        reader = csv.reader(handle, delimiter=delimiter, strict=True)
+        try:
+            header = [_nfc(name).casefold() for name in next(reader, [])]
+            missing = set(required).difference(header)
+            if not header or missing or not all(header) or len(set(header)) != len(header):
+                missing_display = sorted(missing)
+                raise DatasetError(f"Invalid header in {path}. Missing fields {missing_display}")
+            result = []
+            for values in reader:
+                if not any(value.strip() for value in values):
+                    continue
+                if len(values) != len(header):
+                    raise DatasetError(f"Wrong field count at {path}, line {reader.line_num}")
+                result.append({name: _nfc(value) for name, value in zip(header, values)})
+            return result
+        except csv.Error as error:
+            raise DatasetError(f"Malformed table at {path}, line {reader.line_num}: {error}") from error
+
+
+def _file_name(value: str) -> str:
+    path = PurePosixPath(value.replace("\\", "/"))
+    if path.is_absolute() or not path.parts or ".." in path.parts or ":" in path.parts[0]:
+        raise DatasetError(f"WAV filename must be relative to wav/: {value!r}")
+    if path.suffix.casefold() != ".wav":
+        raise DatasetError(f"Expected a WAV filename in the transcript: {value!r}")
+    return path.as_posix()
+
+
+def _source_key(metadata: Mapping[str, str]) -> tuple[str, ...]:
+    source_path = metadata.get("source_wav", "").replace("\\", "/")
+    basename = PurePosixPath(source_path).name
+    identifiers = [value for value in (metadata.get("recording", ""), basename) if value]
+    keys = [f"recording:{value}" for value in identifiers]
+    if basename and len(PurePosixPath(source_path).parts) > 1:
+        keys.append(f"recording-path:{source_path}")
+    if metadata.get("source_row") and metadata.get("source_client_id"):
+        provider = _provider(metadata) or "undeclared"
+        identity = json.dumps((provider, metadata["source_client_id"], metadata["source_row"]), ensure_ascii=False)
+        keys.append(f"source-row:{identity}")
+    return tuple(dict.fromkeys(keys))
+
+
+def _metadata_issue(record_id: str, metadata: Mapping[str, str], threshold: float) -> Issue | None:
+    flags = {"uncertain", "low", "poor", "bad", "ambiguous", "unreliable", "failed", "rejected",
+             "incert", "slab", "low_confidence"}
+    evidence = []
+    for name in ("quality", "boundary"):
+        if metadata.get(name, "").casefold() in flags:
+            evidence.append(f"{name}={metadata[name]}")
+    if confidence := metadata.get("ctc_confidence", ""):
+        try:
+            number = float(confidence)
+            if not math.isfinite(number) or not 0 <= number <= 1:
+                evidence.append(f"ctc_confidence outside [0, 1]: {confidence}")
+            elif number < threshold:
+                evidence.append(f"ctc_confidence={confidence} < {threshold:g}")
+        except ValueError:
+            evidence.append(f"uninterpretable ctc_confidence={confidence!r}")
+    if evidence:
+        return Issue("uncertain_alignment", ", ".join(evidence), (record_id,))
+    return None
+
+
+class _Groups:
+    """Disjoint sets linked by evidence that can appear in separate datasets."""
+
+    def __init__(self, count: int) -> None:
+        self.parent = list(range(count))
+        self.first: dict[tuple[str, str], int] = {}
+
+    def root(self, index: int) -> int:
+        while self.parent[index] != index:
+            self.parent[index] = self.parent[self.parent[index]]
+            index = self.parent[index]
+        return index
+
+    def connect(self, index: int, kind: str, value: str) -> None:
+        if not value:
+            return
+        previous = self.first.setdefault((kind, value), index)
+        first, second = sorted((self.root(previous), self.root(index)))
+        self.parent[second] = first
+
+    def components(self) -> dict[int, list[int]]:
+        groups: dict[int, list[int]] = defaultdict(list)
+        for index in range(len(self.parent)):
+            groups[self.root(index)].append(index)
+        return dict(groups)
+
+
+def _read_root(root: Path, ordinal: int, aliases: Mapping[str, str], threshold: float, issues: list[Issue]) -> list[Record]:
+    transcript = root / "transcript.txt"
+    details_path = root / "transcript.csv"
+    declaration = _declaration(root)
+    detail_rows = _read_table(details_path, ",", ("file",)) if details_path.exists() else []
+    details = {}
+    for row in detail_rows:
+        name = _file_name(row["file"])
+        if name in details:
+            raise DatasetError(f"Duplicate file {name!r} in {details_path}")
+        details[name] = row
+
+    rows = _read_table(transcript, "|", ("file", "speaker", "phoneme"))
+    seen: set[str] = set()
+    records = []
+    wav_directory = (root / "wav").resolve()
+    for row in rows:
+        name = _file_name(row["file"])
+        record_id = f"{ordinal}/{name}"
+        if name in seen:
+            raise DatasetError(f"Duplicate file {name!r} in {transcript}")
+        seen.add(name)
+        if not row["speaker"]:
+            raise DatasetError(f"Empty speaker in {transcript} for {name}")
+        wav_path = (wav_directory / name).resolve()
+        if not wav_path.is_relative_to(wav_directory):
+            raise DatasetError(f"WAV path escapes its dataset: {wav_path}")
+        row_metadata = {key: value for key, value in details.get(name, {}).items() if value}
+        row_metadata.update({key: value for key, value in row.items() if value})
+        metadata = {**declaration, **row_metadata}
+        background = _background(row_metadata)
+        if not row["phoneme"] and not background:
+            raise DatasetError(f"Empty phoneme without explicit background annotation in {transcript} for {name}")
+        if metadata.get("client_id") and not metadata.get("source_client_id"):
+            metadata["source_client_id"] = metadata["client_id"]
+        if _common_voice(_provider(metadata)) and metadata.get("path") and not metadata.get("source_wav"):
+            metadata["source_wav"] = metadata["path"]
+        for field_name in ("speaker", "phoneme", "split"):
+            given_in_csv = details.get(name, {}).get(field_name, "")
+            if given_in_csv and row.get(field_name) and given_in_csv != row[field_name]:
+                same_split = field_name == "split" and normalize_split(given_in_csv) == normalize_split(row[field_name])
+                same_label = (field_name == "phoneme"
+                              and aliases.get(given_in_csv, given_in_csv) == aliases.get(row[field_name], row[field_name]))
+                if not (same_split or same_label):
+                    raise DatasetError(f"Conflicting {field_name} in TXT and CSV for {record_id}")
+        if issue := _metadata_issue(record_id, metadata, threshold):
+            issues.append(issue)
+        try:
+            with wav_path.open("rb") as handle:
+                file_hash = hashlib.file_digest(handle, "sha256").hexdigest()
+            audio = read_audio(wav_path)
+        except (OSError, ValueError) as error:
+            raise DatasetError(f"Failed to read audio for {record_id}: {error}") from error
+        for key, discovered in (("sample_rate", audio.sample_rate), ("bits", audio.valid_bits or audio.bits)):
+            if metadata.get(key) and metadata[key] != str(discovered):
+                issues.append(Issue("wav_metadata_mismatch", f"{key} declared as {metadata[key]}, WAV says {discovered}", (record_id,)))
+        phoneme = aliases.get(row["phoneme"], row["phoneme"])
+        sources = _source_key(metadata)
+        pcm_hash = pcm_digest(audio)
+        origin, origin_evidence = _origin(metadata, declaration, row_metadata, record_id, issues)
+        records.append(Record(
+            id=record_id, path=wav_path, speaker=row["speaker"], phoneme=phoneme,
+            emotion=metadata.get("emotion", ""), condition=metadata.get("condition") or ("background" if background else ""),
+            split=normalize_split(metadata.get("split", "")), source=sources[0] if sources else f"pcm:{pcm_hash}",
+            source_client_id=metadata.get("source_client_id", ""), file_hash=file_hash, pcm_hash=pcm_hash,
+            sample_rate=audio.sample_rate, frames=audio.frames, channels=audio.channels,
+            encoding=audio.encoding, bits=audio.bits, metadata=metadata, raw_speaker=row["speaker"],
+            source_aliases=sources, origin=origin, origin_evidence=origin_evidence, background=background,
+        ))
+    unknown = [record.id for record in records if record.origin == "unknown"]
+    if unknown:
+        issues.append(Issue("unverified_provenance", f"{len(unknown)} records have unknown audio provenance in corpus {ordinal}", tuple(unknown[:20])))
+    for name in sorted(details.keys() - seen):
+        issues.append(Issue("orphan_metadata", f"CSV metadata without a TXT row for {name}", (f"{ordinal}/{name}",)))
+    return records
+
+
+def _split_capacities(count: int, already: Counter) -> dict[str, int]:
+    targets = {split: already[split] for split in SPLITS}
+    fractions = dict(zip(SPLITS, (0.6, 0.2, 0.2)))
+    for _ in range(count - sum(targets.values())):
+        empty = [split for split in SPLITS if targets[split] == 0]
+        eligible = empty if empty and count >= len(SPLITS) else SPLITS
+        selected = max(eligible, key=lambda split: fractions[split] * count - targets[split])
+        targets[selected] += 1
+    return targets
+
+
+def _assign_splits(records: list[Record], *, seed: int, strict: bool, issues: list[Issue]) -> list[Record]:
+    speakers, sources, groups = (_Groups(len(records)) for _ in range(3))
+    by_hash: dict[tuple[str, str], list[int]] = defaultdict(list)
+    for index, record in enumerate(records):
+        for value in (record.speaker, record.source_client_id):
+            speakers.connect(index, "identity", value)
+            groups.connect(index, "identity", value)
+        for source in _source_key(record.metadata):
+            sources.connect(index, "source", source)
+            groups.connect(index, "source", source)
+        for kind, value in (("file", record.file_hash), ("pcm", record.pcm_hash)):
+            groups.connect(index, kind, value)
+            by_hash[kind, value].append(index)
+
+    file_or_pcm_duplicates: dict[tuple[int, ...], list[str]] = defaultdict(list)
+    for (kind, _), indices in by_hash.items():
+        if len(indices) > 1:
+            file_or_pcm_duplicates[tuple(indices)].append(kind)
+    for indices, kinds in file_or_pcm_duplicates.items():
+        labels = sorted({records[index].labels for index in indices})
+        code = "contradictory_duplicates" if len(labels) > 1 else "duplicate_audio"
+        issues.append(Issue(code, f"Duplicate {' and '.join(kinds)} hash, labels {labels}", tuple(records[index].id for index in indices)))
+
+    for members in speakers.components().values():
+        clients = sorted({records[index].source_client_id for index in members if records[index].source_client_id})
+        if len(clients) > 1:
+            issues.append(Issue("ambiguous_speaker_alias", f"A speaker alias links multiple source clients: {clients}", tuple(records[index].id for index in members)))
+        canonical = clients[0] if clients else min(records[index].speaker for index in members)
+        for index in members:
+            records[index] = replace(records[index], speaker=canonical)
+    for members in sources.components().values():
+        canonical = min(records[index].source for index in members)
+        for index in members:
+            records[index] = replace(records[index], source=canonical)
+
+    components = groups.components()
+    assigned: dict[int, str] = {}
+    labels_by_group = {group: {label for index in indices for label in records[index].labels}
+                       for group, indices in components.items()}
+    for group, indices in components.items():
+        given = {records[index].split for index in indices if records[index].split}
+        if len(given) > 1:
+            members = tuple(records[index].id for index in indices)
+            new_split = max(given, key=SPLITS.index)
+            message = f"Linked examples declare incompatible splits {sorted(given)}"
+            if not strict:
+                message += f". Assigned the entire group to {new_split}"
+            issues.append(Issue("split_conflict", message, members, "error" if strict else "warning"))
+        if given:
+            assigned[group] = max(given, key=SPLITS.index)
+    if strict and any(issue.code == "split_conflict" for issue in issues):
+        raise DatasetError("Explicit split assignments would leak speaker, provenance or duplicate audio", issues)
+
+    counts = Counter(assigned.values())
+    targets = _split_capacities(len(components), counts)
+    label_totals = Counter(label for labels in labels_by_group.values() for label in labels)
+    split_labels = {split: Counter() for split in SPLITS}
+    for group, split in assigned.items():
+        split_labels[split].update(labels_by_group[group])
+    pending = [group for group in components if group not in assigned]
+    random.Random(seed).shuffle(pending)
+    pending.sort(key=lambda group: (-len(labels_by_group[group]), -len(components[group])))
+    for group in pending:
+        labels = labels_by_group[group]
+
+        def priority(split: str) -> tuple[float, float]:
+            size = max(targets[split], 1)
+            desired_fraction = size / len(components)
+            stratification = sum(desired_fraction - split_labels[split][label] / label_totals[label] for label in sorted(labels))
+            first_label_bonus = sum((1.0 / label_totals[label]) for label in sorted(labels)
+                                    if split_labels[split][label] == 0 and label_totals[label] >= 3)
+            return stratification + first_label_bonus, (targets[split] - counts[split]) / size
+
+        selected = max((split for split in SPLITS if counts[split] < targets[split]), key=priority)
+        assigned[group] = selected
+        counts[selected] += 1
+        split_labels[selected].update(labels)
+    for group, indices in components.items():
+        for index in indices:
+            records[index] = replace(records[index], split=assigned[group], group=records[indices[0]].id)
+    missing = [split for split in SPLITS if not counts[split]]
+    if missing:
+        issues.append(Issue("insufficient_independent_groups", f"Absent splits {missing}; {len(components)} independent provenance groups"))
+    for split in SPLITS:
+        absent_labels = sorted(set(label_totals) - set(split_labels[split]))
+        if counts[split] and absent_labels:
+            issues.append(Issue("missing_split_classes", f"Split {split} lacks phonemes {absent_labels}"))
+    return records
+
+
+def load_dataset(
+    roots: str | Path | Sequence[str | Path], *, label_aliases: Mapping[str, str] | None = None,
+    seed: int = 0, strict: bool = True, uncertainty_threshold: float = 0.5,
+) -> Dataset:
+    """Load tables and assign entire connected speaker/source/hash groups to a split."""
+    if isinstance(roots, (str, Path)):
+        roots = (roots,)
+    resolved = tuple(Path(root).resolve() for root in roots)
+    if len(set(resolved)) != len(resolved):
+        raise DatasetError("The same dataset root was supplied more than once")
+    if not 0 <= uncertainty_threshold <= 1:
+        raise DatasetError("The uncertainty threshold must be in [0, 1]")
+    aliases = _label_map(label_aliases)
+    issues: list[Issue] = []
+    records = []
+    for ordinal, root in enumerate(resolved):
+        try:
+            records.extend(_read_root(root, ordinal, aliases, uncertainty_threshold, issues))
+        except OSError as error:
+            raise DatasetError(f"Cannot read dataset at {root}: {error}") from error
+    if not records:
+        raise DatasetError("The dataset contains no audio records")
+    def file_order(record):
+        dataset_index, _, filename = record.id.partition("/")
+        stem = Path(filename).stem
+        numeric = int(stem) if stem.isdecimal() else -1
+        return int(dataset_index), numeric < 0, numeric, filename
+
+    records.sort(key=file_order)
+    records = _assign_splits(records, seed=seed, strict=strict, issues=issues)
+    manifest = [
+        (record.id, record.speaker, record.labels, record.condition, record.split,
+         record.source, record.file_hash, record.pcm_hash, record.origin, record.origin_evidence, record.metadata)
+        for record in records
+    ]
+    encoded = json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return Dataset(tuple(records), tuple(issues), hashlib.sha256(encoded).hexdigest(), resolved)
+
+
+def make_synthetic_dataset(
+    root: str | Path, *, seed: int = 0, speakers: int = 9, sample_rate: int = 16000, repeats: int = 2,
+    labels: Iterable[str] | None = None,
+) -> Path:
+    """Generate labeled tones with a known class-specific amplitude ratio and nuisance terms."""
+    if speakers < 3 or sample_rate < 2000 or repeats < 1:
+        raise ValueError("Synthetic data requires at least three speakers, 2000 Hz and one repeat")
+    if isinstance(labels, str):
+        raise ValueError("Synthetic labels must be a sequence of strings")
+    labels = _FIXTURE_LABELS if labels is None else tuple(labels)
+    if not labels or any(not isinstance(label, str) or not _nfc(label) for label in labels):
+        raise ValueError("Synthetic labels must be nonempty Unicode strings")
+    labels = tuple(_nfc(label) for label in labels)
+    if len(set(labels)) != len(labels):
+        raise ValueError("Synthetic labels must be unique after NFC normalization")
+    root = Path(root)
+    wav_root = root / "wav"
+    if (root / "transcript.txt").exists() or (root / "transcript.csv").exists() or (wav_root.exists() and any(wav_root.iterdir())):
+        raise FileExistsError(f"Synthetic data would overwrite existing files in {root}")
+    wav_root.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(seed)
+    ratios = np.geomspace(0.16, 1.91, num=len(labels))
+    low_hz, high_hz = sample_rate / 32, sample_rate * 3 / 32
+    text_header = ["file", "speaker", "phoneme", "emotion", "condition", "split"]
+    detail_header = ["file", "speaker", "phoneme", "recording", "source_client_id", "quality", "sample_rate", "bits",
+                     "audio_origin", "fixture_ratio", "fixture_low_hz", "fixture_high_hz", "fixture_seed"]
+    with (root / "transcript.txt").open("w", encoding="utf-8", newline="") as txt, \
+         (root / "transcript.csv").open("w", encoding="utf-8", newline="") as csv_handle:
+        primary = csv.writer(txt, delimiter="|", lineterminator="\n")
+        details = csv.writer(csv_handle, lineterminator="\n")
+        primary.writerow(text_header)
+        details.writerow(detail_header)
+        for speaker_index in range(speakers):
+            speaker = f"synthetic-{seed}-{speaker_index:03d}"
+            split = "val" if speaker_index % 5 == 1 else "test" if speaker_index % 5 == 2 else "train"
+            gain = rng.uniform(0.08, 0.26)
+            nuisance_hz = rng.uniform(sample_rate * 0.19, sample_rate * 0.35)
+            for label_index, (label, ratio) in enumerate(zip(labels, ratios)):
+                for take in range(repeats):
+                    index = speaker_index * len(ratios) * repeats + label_index * repeats + take + 1
+                    name = f"{index}.wav"
+                    time = np.arange(round(sample_rate * rng.uniform(0.085, 0.15))) / sample_rate
+                    phases = rng.uniform(0, 2 * np.pi, 3)
+                    signal = gain * (
+                        np.cos(2 * np.pi * low_hz * time + phases[0])
+                        + ratio * np.cos(2 * np.pi * high_hz * time + phases[1])
+                        + 0.12 * np.cos(2 * np.pi * nuisance_hz * time + phases[2])
+                    )
+                    signal += rng.normal(0.0, 0.0015, len(time))
+                    pcm = np.rint(signal * 32767).astype(np.int16)
+                    wavfile.write(wav_root / name, sample_rate, pcm)
+                    primary.writerow([name, speaker, label, "", "synthetic-tones", split])
+                    details.writerow([name, speaker, label, f"{speaker}-take-{take}", speaker, "synthetic", sample_rate, 16,
+                                      "synthetic", ratio, low_hz, high_hz, seed])
+    return root

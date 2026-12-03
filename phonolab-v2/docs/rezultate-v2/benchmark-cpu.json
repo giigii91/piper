@@ -1,0 +1,71 @@
+{
+  "device": "cpu",
+  "device_ids": [],
+  "hardware": {
+    "available_cpus": 3,
+    "cuda_driver": null,
+    "cuda_runtime": null,
+    "cuda_unavailable_reason": "ModuleNotFoundError: No module named 'cupy'",
+    "cupy": null,
+    "gpus": [],
+    "logical_cpus": 3,
+    "numpy": "2.3.5",
+    "physical_cpus": 3,
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "python": "3.12.14",
+    "ram_available_bytes": 7381835776,
+    "ram_total_bytes": 10452434944,
+    "scipy": "1.17.0"
+  },
+  "measurements": [
+    {
+      "estimated_working_bytes": 20480,
+      "frames": 1,
+      "frames_per_second": 99245.72492174158,
+      "max_abs_error_against_cpu_fp64": 0.0,
+      "seconds": 1.0076000762637705e-05
+    },
+    {
+      "estimated_working_bytes": 163840,
+      "frames": 8,
+      "frames_per_second": 716396.5457450518,
+      "max_abs_error_against_cpu_fp64": 0.0,
+      "seconds": 1.1166999684064649e-05
+    },
+    {
+      "estimated_working_bytes": 655360,
+      "frames": 32,
+      "frames_per_second": 904875.042173356,
+      "max_abs_error_against_cpu_fp64": 0.0,
+      "seconds": 3.5363998904358596e-05
+    },
+    {
+      "estimated_working_bytes": 2621440,
+      "frames": 128,
+      "frames_per_second": 940174.0826463974,
+      "max_abs_error_against_cpu_fp64": 0.0,
+      "seconds": 0.00013614499948744196
+    },
+    {
+      "estimated_working_bytes": 10485760,
+      "frames": 512,
+      "frames_per_second": 838858.8250046499,
+      "max_abs_error_against_cpu_fp64": 0.0,
+      "seconds": 0.0006103529995016288
+    },
+    {
+      "estimated_working_bytes": 41943040,
+      "frames": 2048,
+      "frames_per_second": 570891.2901858015,
+      "max_abs_error_against_cpu_fp64": 0.0,
+      "seconds": 0.0035873729993909365
+    }
+  ],
+  "memory_budget_bytes": 536870912,
+  "precision": "float64",
+  "recommended_batch_rows": 128,
+  "recommended_cache_bytes": 134217728,
+  "recommended_resident_batch_rows": null,
+  "size": 512,
+  "workers": 1
+}
