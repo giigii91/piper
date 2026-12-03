@@ -823,7 +823,14 @@ class SpectralEngine:
         self.stats["cache_bytes"] = self._cached_bytes
 
 
-def reconstruction_metrics(reference: np.ndarray, recovered: np.ndarray, pcm: np.ndarray | None = None) -> dict:
+def reconstruction_metrics(reference: np.ndarray, recovered: np.ndarray, pcm: np.ndarray | None = None,
+                           pcm_bits: int | None = None) -> dict:
+    """Error metrics; with ``pcm`` also exact integer recovery.
+
+    ``pcm_bits=None`` compares in native integer units (``rint(recovered)``);
+    otherwise ``recovered`` is in full-scale units and is mapped back with
+    ``pcm_from_full_scale`` before the comparison.
+    """
     reference = np.asarray(reference, dtype=np.float64)
     recovered = np.asarray(recovered, dtype=np.float64)
     if reference.shape != recovered.shape or not reference.size:
@@ -832,7 +839,13 @@ def reconstruction_metrics(reference: np.ndarray, recovered: np.ndarray, pcm: np
     norm = float(np.linalg.norm(reference.ravel()))
     residual = float(np.linalg.norm(error.ravel()))
     integer_values = None if pcm is None else np.asarray(pcm).reshape(reference.shape)
-    exact = None if integer_values is None else bool(np.array_equal(np.rint(recovered), integer_values))
+    if integer_values is None:
+        exact = None
+    else:
+        from .dataset import pcm_from_full_scale
+
+        grid = np.rint(recovered) if pcm_bits is None else pcm_from_full_scale(recovered, pcm_bits)
+        exact = bool(np.array_equal(grid, integer_values))
     logarithmic = None if not norm or not residual else 20 * (math.log10(norm) - math.log10(residual))
     return {
         "max_absolute_error": float(np.max(np.abs(error))),
@@ -856,6 +869,7 @@ def reconstruction_report(
     hop: int | None = None,
     window: str | None = None,
     max_memory: int | None = None,
+    pcm_bits: int | None = None,
 ) -> dict:
     if spec is not None and (hop is not None or window is not None):
         raise ValueError("Set either a WindowSpec or its hop and window options")
@@ -867,8 +881,8 @@ def reconstruction_report(
         whole = forward_fft(samples, sample_rate, precision)
         tile = engine.reference(samples, sample_rate, size) if spec is None else engine.stft(samples, sample_rate, spec)
         reports[precision] = {
-            "fft_ifft": reconstruction_metrics(samples, whole.ifft(), pcm),
-            "stft_istft": reconstruction_metrics(samples, tile.istft(), pcm),
+            "fft_ifft": reconstruction_metrics(samples, whole.ifft(), pcm, pcm_bits),
+            "stft_istft": reconstruction_metrics(samples, tile.istft(), pcm, pcm_bits),
             "fft_dtype": str(whole.coefficients.dtype),
             "stft_dtype": str(tile.coefficients.dtype),
         }

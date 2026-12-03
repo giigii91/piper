@@ -66,6 +66,18 @@ Pentru un GPU cu memorie redusă folosește `--memory-mb 192 --batch-size 2` și
 
 Pentru analiza la fiecare eșantion folosește `--analysis-hop 1`. Intervalul fluxului spectral lent se configurează cu `--slow-ms`, iar intervalul de decizie cu `--decision-ms`. `--hop` controlează grila spectrală rapidă. `--windows`, `--histories` și `--lags` stabilesc suportul necesar fiecărei formule. Pozițiile fără istoric apar în audit și sunt excluse din optimizare.
 
+### Optimizarea comună 2.1: epoci, checkpoint și reluare exactă
+
+```powershell
+$joint = '{"steps":320,"batch_size":512,"micro_batch":"auto","precision":"auto","checkpoint_dir":"runs/train/joint-ckpt"}'
+& $py -m phonolab train --dataset foneme --results runs/train --device cpu --windows 128,480 --flows fast --properties complex --histories 2 --full-spectra-only --operators abs,mul,take:0 --parameters 1 --depth 2 --analysis-ms 15 --experiments 16 --joint $joint
+& $py -m phonolab resume --results runs/train --device cpu --experiments 16
+```
+
+`steps` este numărul de actualizări; fiecare actualizare folosește `batch_size` observații TRAIN, iar epocile le parcurg pe toate (`observations_seen` în audit). `checkpoint_dir` salvează câte un checkpoint complet per formulă, iar `resume` continuă exact de la ultimul checkpoint (aceleași date și aceeași configurație; altfel este refuzat). Opțiuni utile: `"optimizer":"compare"` (Adam, AdamW, SGD pe același buget), `"population":4` (patru seturi de coeficienți per formulă), `"monitor":"speaker_holdout"`, `"decision":"auto"`, `"sampling":"fixed"` (comportamentul vechi, raportat ca eșantion). Pentru jurnale vechi, comportamentul anterior se păstrează automat; `--input-scale native`, `--decision linear` și `--label-separator none` îl reproduc explicit într-o cercetare nouă.
+
+Etichetele simultane se scriu cu `+` în coloana `phoneme` (de exemplu `a+i`): rândul primește două etichete, nu o clasă nouă `a+i`.
+
 ### RESUME și extinderea inventarului
 
 ```powershell
@@ -108,6 +120,16 @@ A–E folosesc același prefix structural. F explorează adaptiv în aceeași gr
 
 Exportul implicit cere o dovadă independentă strictă aplicabilă coeficienților și vocabularului curent. Exportul diagnostic necesită `--experimental` și marchează statutul în artefact. Formatele sunt JSON, binar, Python și subseturile documentate C/C++ și fixed-point. Fluxul poate produce `UNKNOWN`, `AMBIGUOUS` sau `INSUFFICIENT_HISTORY`. [Rulare și export nativ](docs/RULARE.md)
 
+## BENCHMARK al optimizatorului comun
+
+```powershell
+& $py -m phonolab benchmark --joint --device cpu --joint-steps 80 --output runs/joint-bench.json
+& $py -m phonolab benchmark --joint --device cuda:0 --gpu-count 2 --joint-steps 80 --joint-options '{"precision":"auto","micro_batch":"auto"}' --output runs/joint-bench-gpu.json
+& $py bench/joint_benchmark.py --package-root <director-cu-phonolab-vechi> --legacy --steps 80 --output runs/joint-bench-vechi.json
+```
+
+Corpusul sintetic dificil (clase cu anvelope aleatoare, vorbitori cu deformare de frecvență, ton, înclinare spectrală și câștig, condiții zgomot, șoaptă, ecou și suprapuneri cu două etichete) are TRAIN, VALIDATION și TEST disjuncte pe vorbitori. Aceeași generare și aceeași evaluare se aplică și pachetului vechi. Rezultatele sunt sintetice. [Remediere 2.1](docs/REMEDIERE-2.1.md)
+
 ## Reproducerea auditului
 
 Corpusul măsurat se găsește și în `examples/ipa-sintetic`.
@@ -121,4 +143,4 @@ Corpusul măsurat se găsește și în `examples/ipa-sintetic`.
 & $py -m phonolab test --results runs/joint-control --device cpu
 ```
 
-[Arhitectură](docs/ARHITECTURA.md) · [Matematică](docs/MATEMATICA.md) · [Optimizare](docs/OPTIMIZARE.md) · [Audit](docs/AUDIT.md) · [Limitări](docs/LIMITARI.md)
+[Remediere 2.1](docs/REMEDIERE-2.1.md) · [Arhitectură](docs/ARHITECTURA.md) · [Matematică](docs/MATEMATICA.md) · [Optimizare](docs/OPTIMIZARE.md) · [Audit](docs/AUDIT.md) · [Limitări](docs/LIMITARI.md)

@@ -165,6 +165,31 @@ def test_fixed_point_certification_and_integer_evaluation(tmp_path):
         export_model(_model(scalar=True), tmp_path / "nonlinear.c", "fixed", experimental=True)
 
 
+def test_fixed_point_folds_the_full_scale_input_convention(tmp_path):
+    a = FeatureSpec(17, "hamming", "fast", "real", 3, lag=1)
+    formula = Node("mul", (leaf("a"), constant(2.0)))
+    rule = _rule()
+    model = RecognizerModel(formula, {"a": a}, replace(rule, scale=rule.scale / 32768), fast_hop=2, slow_ms=4.5,
+                            sample_rate=1000, input_scale="full_scale")
+    library = _compile(tmp_path, model, "cc", "fixed")
+    predict = library.phonolab_predict_fixed
+    predict.argtypes = [np.ctypeslib.ndpointer(dtype=np.int32, flags="C_CONTIGUOUS"), ctypes.c_size_t,
+                        ctypes.c_int64, ctypes.c_int64, ctypes.c_int, ctypes.c_int,
+                        np.ctypeslib.ndpointer(dtype=np.int64, flags="C_CONTIGUOUS")]
+    library.phonolab_logit_error_bound.restype = ctypes.c_double
+    samples = np.random.default_rng(5).integers(-32768, 32768, size=(80, 1), dtype=np.int32)
+    shift, bound = library.phonolab_logit_fraction_bits(), library.phonolab_logit_error_bound()
+    anchors = np.arange(len(samples))
+    valid = model.history_valid(anchors, 1000)
+    logits = np.zeros((len(samples), 2), dtype=np.int64)
+    for anchor in anchors[valid]:
+        assert predict(samples[:anchor + 1].copy(), anchor + 1, 0, anchor, 1000, 1, logits[anchor]) == 0
+    # Python consumes the same integers through the model's own input convention.
+    expected = model.predict_scores(model.pcm_input(samples, 16), 1000, anchors)
+    np.testing.assert_allclose(expit(logits[valid].astype(float) / 2**shift), expected[valid], rtol=0, atol=bound / 4)
+    assert np.ptp(expected[valid][:, 0]) > 1e-3
+
+
 def test_native_scope_is_checked(tmp_path):
     with pytest.raises(ExportError, match="scalar"):
         export_model(_model(), tmp_path / "unsupported.c", "c", experimental=True)

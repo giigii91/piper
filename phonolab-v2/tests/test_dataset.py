@@ -52,8 +52,13 @@ def test_native_samples_and_explicit_downsampling(tmp_path):
     assert audio.bits == audio.valid_bits == 24
     assert audio.channels == 2
     np.testing.assert_array_equal(audio.pcm, native)
-    np.testing.assert_array_equal(audio.samples, native.astype(np.float64))
+    # Full scale is the default; division by 2**23 is exact, so PCM is recoverable.
+    np.testing.assert_array_equal(audio.samples, native / 2**23)
+    np.testing.assert_array_equal(audio.samples * 2**23, native.astype(np.float64))
     np.testing.assert_array_equal(audio.normalized(), native / 2**23)
+    legacy = read_audio(path, "native")
+    np.testing.assert_array_equal(legacy.samples, native.astype(np.float64))
+    np.testing.assert_array_equal(legacy.normalized(), audio.samples)
     reduced = resample_audio(audio, 16000)
     assert reduced.resampled and reduced.pcm is None
     assert reduced.original_samples == 3
@@ -75,9 +80,16 @@ def test_mono_container_formats(tmp_path, dtype):
     audio = read_audio(path)
     assert audio.samples.shape == (len(original), 1)
     assert audio.sample_rate == 44100 and audio.bits == original.itemsize * 8
-    np.testing.assert_array_equal(audio.samples.ravel(), original)
     if np.issubdtype(dtype, np.integer):
+        full_scale = original.astype(np.float64) / 2 ** (original.itemsize * 8 - 1)
+        np.testing.assert_array_equal(audio.samples.ravel(), full_scale)
+        assert -1.0 <= audio.samples.min() and audio.samples.max() < 1.0
         np.testing.assert_array_equal(audio.pcm.ravel(), original)
+        np.testing.assert_array_equal(read_audio(path, "native").samples.ravel(), original)
+    else:
+        np.testing.assert_array_equal(audio.samples.ravel(), original)
+    if np.issubdtype(dtype, np.integer):
+        pass
     else:
         assert audio.pcm is None and audio.encoding == "float"
 

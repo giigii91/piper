@@ -76,7 +76,7 @@ def nested(source, *, roots=(), group="speaker", experiments=8, max_folds=None, 
     with Journal(directory / "research.sqlite3") as journal:
         config = ResearchConfig.from_saved(journal.get("config"))
         roots = roots or journal.get("input_roots")
-        dataset = load_dataset(roots, label_aliases=config.label_aliases, seed=config.seed)
+        dataset = load_dataset(roots, **config.dataset_options())
         _development_matches(journal, dataset, config)
     config = replace(config, mode="exhaustive")
     source_rows = _records(dataset, config, ("train", "val"))
@@ -130,7 +130,7 @@ def extract_student(source, *, roots=(), signature=None, max_candidates=512, max
     with Journal(directory / "research.sqlite3") as journal:
         config = ResearchConfig.from_saved(journal.get("config"))
         roots = roots or journal.get("input_roots")
-        dataset = load_dataset(roots, label_aliases=config.label_aliases, seed=config.seed)
+        dataset = load_dataset(roots, **config.dataset_options())
         _development_matches(journal, dataset, config)
         candidate, teacher = _selected(journal, signature)
     groups = _records(dataset, config, ("train", "val"))

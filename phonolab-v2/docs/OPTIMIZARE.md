@@ -36,7 +36,7 @@ s_0=0,\qquad
 s_m=(M-1)\frac{\sum_{j=1}^m d_j}{\sum_{j=1}^{M-1}d_j}.
 $$
 
-Toate intervalele sunt strict pozitive, iar extremitățile rămân fixate. Frecvența se poate deforma diferit la fiecare poziție temporală, iar timpul diferit la fiecare bin. Motorul interpolează liniar valorile complexe și aplică întâi deformarea de frecvență, apoi pe cea de timp. Axele cu mai puțin de trei poziții nu primesc parametri de deformare. Interpolarea are derivate pe bucăți, cu schimbări ale derivatelor la trecerea între intervale. [Interpolarea și ordinea operațiilor](../phonolab/end_to_end.py)
+Toate intervalele sunt strict pozitive, iar extremitățile rămân fixate. Frecvența se poate deforma diferit la fiecare poziție temporală, iar timpul diferit la fiecare bin. Din 2.1.0 motorul interpolează valorile complexe cu nucleul cubic Keys ($a=-1/2$), exact în pozițiile întregi și de clasă $C^1$ în poziția de eșantionare, apoi aplică întâi deformarea de frecvență și pe cea de timp. Interpolarea liniară anterioară avea derivata în raport cu poziția discontinuă la fiecare nod al grilei, ceea ce schimba brusc semnul gradientului deformării și alimenta oscilațiile; legile salvate fără câmpul `interpolation` sunt reevaluate liniar, exact ca la antrenare. Axele cu mai puțin de trei poziții nu primesc parametri de deformare. [Interpolarea și ordinea operațiilor](../phonolab/end_to_end.py)
 
 ### Câștig, fază și corecții matriciale
 
@@ -64,7 +64,7 @@ Pierderea este suma ponderată a următorilor termeni.
 - Diferențe între logiturile pozițiilor consecutive folosite din aceeași înregistrare, penalizări pătratice pentru coeficienți și transformări și un prag de dispersie pentru coordonatele care aveau variație înainte de ajustare.
 - Costul și complexitatea estimate pentru structura curentă. Pentru un AST și un rang fix, acești doi termeni sunt constanți în iterațiile de gradient. Ei documentează costul experimentului și pot fi comparați între structuri.
 
-Adam ajustează împreună coeficienții legii, coeficienții AST prezenți și proiectarea deciziei. Varianta `alternating` alternează blocurile antrenabile disponibile. Limitele coeficienților se aplică după fiecare actualizare. O ieșire global constantă în TRAIN determină respingerea modelului. Structurile cu operații în afara traseului diferențiabil pot fi încercate prin metodele fără gradient ale laboratorului. [Obiectivul și optimizatorul](../phonolab/end_to_end.py) · [Optimizarea numerică a AST-ului](../phonolab/optimize.py)
+Optimizatorul (Adam implicit; AdamW, SGD Nesterov, L-BFGS sau `compare`, care rulează fiecare candidat cu același buget, din aceeași stare și pe aceleași loturi și păstrează cel mai bun pe monitor) ajustează împreună coeficienții legii, coeficienții AST prezenți și decizia, pe grupuri de parametri (decizie, AST, deformări, câștig/fază, matrici) cu rate și tăiere a normei gradientului proprii. Detaliile procedurii, ale monitorizării și ale reluării sunt în [Remediere 2.1](REMEDIERE-2.1.md). Varianta `alternating` alternează blocurile antrenabile disponibile. Limitele coeficienților se aplică după fiecare actualizare. O ieșire global constantă în TRAIN determină respingerea modelului. Structurile cu operații în afara traseului diferențiabil pot fi încercate prin metodele fără gradient ale laboratorului. [Obiectivul și optimizatorul](../phonolab/end_to_end.py) · [Optimizarea numerică a AST-ului](../phonolab/optimize.py)
 
 ## Protocolul comparației A–F
 

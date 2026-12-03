@@ -121,6 +121,12 @@ def _c_background(model: RecognizerModel) -> str:
     return _c_initializer(str(int(label in model.classifier.background_labels)) for label in model.classifier.labels)
 
 
+def _c_scale(model):
+    if getattr(model, "input_scale", "native") == "full_scale":
+        return "full scale, i.e. integer PCM divided by 2^(bits-1) (8-bit: subtract 128 first), float WAV unchanged"
+    return "native units, i.e. integer PCM values as stored, float WAV unchanged"
+
+
 def _c_target(model: RecognizerModel) -> int:
     return -1 if model.target is None else model.classifier.labels.index(model.target)
 
@@ -461,6 +467,9 @@ class _CCompiler:
                  for k, value in enumerate(features)]
         for k in range(labels):
             projection = " + ".join(f"f{j} * {_double(rule.weights[j, k])}" for j in range(len(features)))
+            if rule.quadratic is not None:
+                projection += "".join(f" + f{j} * f{j} * {_double(rule.quadratic[j, k])}"
+                                      for j in range(len(features)) if rule.quadratic[j, k] != 0.0)
             logit = f"(({projection}) + {_double(rule.bias[k])})"
             if rule.calibration_scale is not None:
                 logit = f"({logit} * {_double(rule.calibration_scale[k])} + {_double(rule.calibration_bias[k])})"
@@ -469,7 +478,7 @@ class _CCompiler:
             terms.append(f"    scores[{k}] = pl_sigmoid(logit_{k});")
         scores = "\n".join(terms)
         return f'''/* Deterministic phonolab recognizer. Compile with C99 or C++11 and libm.
-   Supply interleaved real PCM in the model's training units. The offset is the
+   Supply interleaved real PCM in the model's input scale: {_c_scale(model)}. The offset is the
    global index of samples[0]. Full causal window support is required.
    Predict returns 0 for scores, -1 for invalid arguments, -2 for an invalid
    numerical result and -3 for insufficient history. Decide returns a label
@@ -608,9 +617,14 @@ def _fixed(model: RecognizerModel, pcm_bits: int, maximum_error: float) -> str:
     if (model.precision != "float64" or model.alignment or model.joint_transform
             or not _native_shape(model, len(components)) or rule.complex_features):
         raise ExportError("fixed-point requires float64 real scalar components without learned alignment")
+    if rule.quadratic is not None:
+        raise ExportError("fixed-point covers affine decisions only; this model has a quadratic decision term")
     if not isinstance(pcm_bits, int) or not 2 <= pcm_bits <= 32 or not math.isfinite(maximum_error) or maximum_error <= 0:
         raise ExportError("fixed-point requires 2–32 PCM bits and a positive finite maximum logit error")
     peak = 2 ** (pcm_bits - 1)
+    # The C entry point receives integer PCM. A full-scale model was trained on
+    # PCM / 2^(bits-1); the DFT is linear, so that factor folds into the kernels.
+    input_gain = 1.0 / peak if getattr(model, "input_scale", "native") == "full_scale" else 1.0
     affine = [_affine(model, term) for term in components]
     gains = rule.weights / rule.scale[:, None]
     bias = (np.asarray([constant for constant, _ in affine]) - rule.center) @ gains + rule.bias
@@ -633,7 +647,7 @@ def _fixed(model: RecognizerModel, pcm_bits: int, maximum_error: float) -> str:
             key = (spec.size, spec.channel, spec.flow, spec.lag)
             if key not in kernels:
                 kernels[key] = np.zeros((len(rule.labels), spec.size))
-            kernels[key] += np.outer(weight * gains[component], coefficient)
+            kernels[key] += np.outer(weight * gains[component] * input_gain, coefficient)
     if not np.all(np.isfinite(bias)) or any(not np.all(np.isfinite(value)) for value in kernels.values()):
         raise ExportError("affine expansion exceeds float64 coefficient range")
     exact_bias = [Fraction(float(value)) for value in bias]

@@ -1,5 +1,9 @@
 # Audit Phonolab 2
 
+## Versiunea 2.1.0 (remediere)
+
+Defectele care explică simptomele raportate (subset fix de 512 observații, returnarea ultimei iterații chiar mai slabe decât starea inițială, spike-uri fără tăierea gradientului, interpolare cu derivată discontinuă, unități PCM dependente de adâncimea de biți, suprapuneri tratate ca o clasă opacă, decizie monotonă pe trăsături scalare) au fost corectate și testate. Pe corpusul sintetic dificil, cu 3 seed-uri și același buget, acuratețea medie VAL/TEST este 0,6277 în 2.1 față de 0,6185 în 2.0, adică **paritate** în limita variației între seed-uri. Legea învățată crește separarea claselor în spectrul transformat pentru toate formulele măsurate. Nimic nu a fost măsurat pe vorbire naturală sau pe GPU. Suita: 139 de teste trecute, 3 omise (CUDA). Secțiunile de mai jos descriu livrarea 2.0 și rămân valabile ca istoric. [Remediere 2.1 — cauze, schimbări, măsurători, limitări, comenzi](REMEDIERE-2.1.md)
+
 ## Rezultat
 
 Inventarul, ponderile clasificatorului și validarea sunt dimensionate din etichete. Testele au parcurs 40, 100 și 200 de clase, au reantrenat structuri existente după extinderea cu o etichetă IPA și au verificat respingerea unei cereri de export de producție pentru un candidat sintetic. Exemplul anterior cu șapte vocale rămâne un corpus de test.

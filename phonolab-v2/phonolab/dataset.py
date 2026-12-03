@@ -35,7 +35,14 @@ _ORIGIN_ALIASES = {
 
 @dataclass(frozen=True)
 class Audio:
-    """Samples use native PCM integer units or the source IEEE float scale."""
+    """Decoded audio with an explicit amplitude convention.
+
+    ``scale="full_scale"`` (default): PCM is divided by 2**(bits-1), with the
+    8-bit unsigned midpoint removed, so PCM8/16/24/32 and IEEE float share one
+    nominal range [-1, 1). Division by a power of two is exact in Float64, so
+    the integers in ``pcm`` remain exactly recoverable. ``scale="native"``
+    keeps the historical integer units for journals created before 2.1.0.
+    """
 
     samples: np.ndarray
     sample_rate: int
@@ -47,6 +54,7 @@ class Audio:
     valid_bits: int | None = None
     resampled: bool = False
     nyquist_loss_hz: tuple[float, float] | None = None
+    scale: str = "full_scale"
 
     @property
     def channels(self) -> int:
@@ -57,8 +65,8 @@ class Audio:
         return self.samples.shape[0]
 
     def normalized(self) -> np.ndarray:
-        """Convert to nominal full scale for controlled synthetic experiments."""
-        if self.encoding == "pcm":
+        """Samples at nominal full scale, whichever convention was loaded."""
+        if self.encoding == "pcm" and self.scale == "native":
             midpoint = float(2 ** (self.bits - 1))
             return (self.samples - midpoint) / midpoint if self.bits == 8 else self.samples / midpoint
         return self.samples
@@ -103,6 +111,8 @@ class Record:
     raw_speaker: str = ""
     group: str = ""
     source_aliases: tuple[str, ...] = ()
+    label_set: tuple[str, ...] = ()
+    scale: str = "full_scale"
 
     @property
     def file(self) -> str:
@@ -110,7 +120,9 @@ class Record:
 
     @property
     def labels(self) -> tuple[str, ...]:
-        return () if self.background else (self.phoneme,)
+        if self.background:
+            return ()
+        return self.label_set or (self.phoneme,)
 
     @property
     def synthetic(self) -> bool:
@@ -137,7 +149,7 @@ class Record:
         return (self.id,)
 
     def load(self) -> Audio:
-        return read_audio(self.path)
+        return read_audio(self.path, self.scale)
 
 
 @dataclass(frozen=True)
@@ -305,7 +317,28 @@ def _wav_format(path: Path) -> tuple[int, int, int]:
     raise ValueError(f"Missing WAV format chunk in {path}")
 
 
-def read_audio(path: str | Path) -> Audio:
+AUDIO_SCALES = ("full_scale", "native")
+
+
+def pcm_full_scale(pcm: np.ndarray, bits: int) -> np.ndarray:
+    """Exact Float64 full-scale view of integer PCM (8-bit WAV is unsigned)."""
+    values = np.asarray(pcm).astype(np.float64)
+    midpoint = float(2 ** (bits - 1))
+    if bits == 8:
+        values = values - midpoint
+    return values / midpoint
+
+
+def pcm_from_full_scale(values: np.ndarray, bits: int) -> np.ndarray:
+    """Inverse of :func:`pcm_full_scale` followed by rounding to the integer grid."""
+    midpoint = float(2 ** (bits - 1))
+    integers = np.rint(np.asarray(values, dtype=np.float64) * midpoint)
+    return integers + midpoint if bits == 8 else integers
+
+
+def read_audio(path: str | Path, scale: str = "full_scale") -> Audio:
+    if scale not in AUDIO_SCALES:
+        raise ValueError(f"unknown audio scale {scale!r}")
     path = Path(path)
     tag, bits, valid_bits = _wav_format(path)
     if (tag == 1 and bits in (8, 16, 24, 32)) or (tag == 3 and bits in (32, 64)):
@@ -324,11 +357,14 @@ def read_audio(path: str | Path) -> Audio:
         shift = decoded.dtype.itemsize * 8 - bits
         pcm = np.right_shift(decoded, shift) if shift else decoded
         pcm.setflags(write=False)
-    samples = (pcm if pcm is not None else decoded).astype(np.float64, copy=True)
+    if pcm is not None and scale == "full_scale":
+        samples = pcm_full_scale(pcm, bits)
+    else:
+        samples = (pcm if pcm is not None else decoded).astype(np.float64, copy=True)
     if not np.all(np.isfinite(samples)):
         raise ValueError(f"WAV samples contain NaN or infinity in {path}")
     samples.setflags(write=False)
-    return Audio(samples, int(rate), encoding, bits, pcm, len(samples), int(rate), valid_bits)
+    return Audio(samples, int(rate), encoding, bits, pcm, len(samples), int(rate), valid_bits, scale=scale)
 
 
 def resample_audio(audio: Audio, target_sr: int | None) -> Audio:
@@ -355,11 +391,9 @@ def resample_audio(audio: Audio, target_sr: int | None) -> Audio:
 def pcm_digest(audio: Audio, block_frames: int = 65536) -> str:
     """Hash the decoded full-scale waveform and its sampling geometry."""
     digest = hashlib.sha256(struct.pack("<QQQ", audio.sample_rate, audio.frames, audio.channels))
+    full_scale = audio.normalized()
     for offset in range(0, audio.frames, block_frames):
-        block = audio.samples[offset:offset + block_frames]
-        if audio.encoding == "pcm":
-            midpoint = float(2 ** (audio.bits - 1))
-            block = (block - midpoint) / midpoint if audio.bits == 8 else block / midpoint
+        block = full_scale[offset:offset + block_frames]
         canonical = np.array(block, dtype="<f8", order="C", copy=True)
         canonical[canonical == 0] = 0.0
         digest.update(canonical)
@@ -458,7 +492,21 @@ class _Groups:
         return dict(groups)
 
 
-def _read_root(root: Path, ordinal: int, aliases: Mapping[str, str], threshold: float, issues: list[Issue]) -> list[Record]:
+def split_labels(value: str, separator: str | None, aliases: Mapping[str, str]) -> tuple[str, ...]:
+    """Explicit multi-label syntax: ``a+i`` means both labels, never a class "a+i".
+
+    The separator is configurable (``None`` disables splitting). Each part is
+    NFC-normalized and aliased separately. Order and duplicates are removed.
+    """
+    parts = [value] if not separator else value.split(separator)
+    parts = [_nfc(part.strip()) for part in parts]
+    if separator and len(parts) > 1 and any(not part for part in parts):
+        raise DatasetError(f"Empty label inside the multi-label value {value!r}")
+    return tuple(sorted({aliases.get(part, part) for part in parts if part}))
+
+
+def _read_root(root: Path, ordinal: int, aliases: Mapping[str, str], threshold: float, issues: list[Issue],
+               separator: str | None = "+", scale: str = "full_scale") -> list[Record]:
     transcript = root / "transcript.txt"
     details_path = root / "transcript.csv"
     declaration = _declaration(root)
@@ -508,13 +556,14 @@ def _read_root(root: Path, ordinal: int, aliases: Mapping[str, str], threshold: 
         try:
             with wav_path.open("rb") as handle:
                 file_hash = hashlib.file_digest(handle, "sha256").hexdigest()
-            audio = read_audio(wav_path)
+            audio = read_audio(wav_path, scale)
         except (OSError, ValueError) as error:
             raise DatasetError(f"Failed to read audio for {record_id}: {error}") from error
         for key, discovered in (("sample_rate", audio.sample_rate), ("bits", audio.valid_bits or audio.bits)):
             if metadata.get(key) and metadata[key] != str(discovered):
                 issues.append(Issue("wav_metadata_mismatch", f"{key} declared as {metadata[key]}, WAV says {discovered}", (record_id,)))
-        phoneme = aliases.get(row["phoneme"], row["phoneme"])
+        label_set = split_labels(row["phoneme"], separator, aliases) if row["phoneme"] else ()
+        phoneme = aliases.get(row["phoneme"], row["phoneme"]) if len(label_set) <= 1 else row["phoneme"]
         sources = _source_key(metadata)
         pcm_hash = pcm_digest(audio)
         origin, origin_evidence = _origin(metadata, declaration, row_metadata, record_id, issues)
@@ -526,6 +575,7 @@ def _read_root(root: Path, ordinal: int, aliases: Mapping[str, str], threshold: 
             sample_rate=audio.sample_rate, frames=audio.frames, channels=audio.channels,
             encoding=audio.encoding, bits=audio.bits, metadata=metadata, raw_speaker=row["speaker"],
             source_aliases=sources, origin=origin, origin_evidence=origin_evidence, background=background,
+            label_set=label_set, scale=scale,
         ))
     unknown = [record.id for record in records if record.origin == "unknown"]
     if unknown:
@@ -639,6 +689,7 @@ def _assign_splits(records: list[Record], *, seed: int, strict: bool, issues: li
 def load_dataset(
     roots: str | Path | Sequence[str | Path], *, label_aliases: Mapping[str, str] | None = None,
     seed: int = 0, strict: bool = True, uncertainty_threshold: float = 0.5,
+    label_separator: str | None = "+", input_scale: str = "full_scale",
 ) -> Dataset:
     """Load tables and assign entire connected speaker/source/hash groups to a split."""
     if isinstance(roots, (str, Path)):
@@ -653,7 +704,8 @@ def load_dataset(
     records = []
     for ordinal, root in enumerate(resolved):
         try:
-            records.extend(_read_root(root, ordinal, aliases, uncertainty_threshold, issues))
+            records.extend(_read_root(root, ordinal, aliases, uncertainty_threshold, issues,
+                                      label_separator, input_scale))
         except OSError as error:
             raise DatasetError(f"Cannot read dataset at {root}: {error}") from error
     if not records:

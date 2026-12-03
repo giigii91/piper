@@ -189,6 +189,42 @@ def _matrix(features, expected_shape=None, complex_features=None):
     return array, shape, is_complex
 
 
+QUADRATIC_WIDTH_LIMIT = 32
+DECISIONS = ("auto", "linear", "quadratic")
+
+
+def resolve_decision(decision, width):
+    """``auto``: diagonal quadratic terms only for narrow formula outputs.
+
+    One-dimensional and other narrow outputs need interval decisions (a class in
+    the middle of the range is unreachable for a monotone rule). Wide outputs
+    are already linearly rich; doubling their coefficients mainly adds variance
+    (measured: TRAIN 0.99 / TEST 0.79 quadratic vs 0.94 / 0.86 affine on a
+    387-wide formula of the synthetic benchmark).
+    """
+    if decision not in DECISIONS:
+        raise ValueError(f"decision must be one of {DECISIONS}")
+    if decision == "auto":
+        return "quadratic" if width <= QUADRATIC_WIDTH_LIMIT else "linear"
+    return decision
+
+
+def decision_logits(matrix, center, scale, weights, bias, quadratic=None):
+    """Affine plus optional diagonal quadratic decision on normalized formula outputs.
+
+    With z = (x - center) / scale the logit of class k is
+    ``z @ W[:, k] + (z * z) @ Q[:, k] + b[k]``. A negative Q lets one scalar
+    formula value identify a bounded interval, which an affine sigmoid cannot:
+    for a scalar output every affine logit is monotone, so at most the two
+    extreme classes along that output can ever win.
+    """
+    normalized = (matrix - center) / scale
+    logits = normalized @ weights + bias
+    if quadratic is not None:
+        logits = logits + (normalized * normalized) @ quadratic
+    return logits
+
+
 @dataclass(frozen=True)
 class FormulaModel:
     labels: tuple[str, ...]
@@ -201,6 +237,7 @@ class FormulaModel:
     complex_features: bool
     min_margin: float = 0.0
     diagnostics: dict | None = None
+    quadratic: np.ndarray | None = None
 
     def __post_init__(self):
         feature_count = (int(np.prod(self.feature_shape)) if self.feature_shape else 1) * (2 if self.complex_features else 1)
@@ -217,6 +254,12 @@ class FormulaModel:
                 raise ValueError(f"invalid classifier {name}")
             array.setflags(write=False)
             object.__setattr__(self, name, array)
+        if self.quadratic is not None:
+            quadratic = np.array(self.quadratic, dtype=np.float64, copy=True)
+            if quadratic.shape != (feature_count, label_count) or not np.isfinite(quadratic).all():
+                raise ValueError("invalid classifier quadratic coefficients")
+            quadratic.setflags(write=False)
+            object.__setattr__(self, "quadratic", quadratic if quadratic.any() else None)
         if (self.scale <= 0).any() or (self.thresholds < 0).any() or (self.thresholds > 1).any():
             raise ValueError("invalid classifier normalization or thresholds")
         if not 0 <= self.min_margin <= 1:
@@ -226,9 +269,12 @@ class FormulaModel:
     def classes(self) -> tuple[str, ...]:
         return self.labels
 
-    def predict_scores(self, features) -> np.ndarray:
+    def logits(self, features) -> np.ndarray:
         matrix, _, _ = _matrix(features, self.feature_shape, self.complex_features)
-        return expit(((matrix - self.center) / self.scale) @ self.weights + self.bias)
+        return decision_logits(matrix, self.center, self.scale, self.weights, self.bias, self.quadratic)
+
+    def predict_scores(self, features) -> np.ndarray:
+        return expit(self.logits(features))
 
     def decisions(self, features, *, multilabel=False) -> np.ndarray:
         scores = self.predict_scores(features)
@@ -263,13 +309,14 @@ class FormulaModel:
             "complex_features": self.complex_features,
             "min_margin": self.min_margin,
             "diagnostics": self.diagnostics,
+            "quadratic": None if self.quadratic is None else self.quadratic.tolist(),
         }
 
     @classmethod
     def from_dict(cls, data: dict) -> FormulaModel:
         return cls(tuple(data["labels"]), data["center"], data["scale"], data["weights"], data["bias"],
                    data["thresholds"], tuple(data["feature_shape"]), data["complex_features"],
-                   data.get("min_margin", 0.0), data.get("diagnostics"))
+                   data.get("min_margin", 0.0), data.get("diagnostics"), data.get("quadratic"))
 
 
 class ConstantFeatures(ValueError):
@@ -436,9 +483,17 @@ def fit_model(
     strategy="hybrid",
     max_iter=80,
     coefficient_bound=8.0,
+    decision="auto",
 ) -> FormulaModel:
-    """Fit a deterministic, group-balanced decision rule on training outputs."""
+    """Fit a deterministic, group-balanced decision rule on training outputs.
+
+    ``decision="quadratic"`` adds one diagonal quadratic coefficient per output
+    coordinate and class, fitted jointly with the affine part. The objective
+    stays convex in the decision coefficients. ``"linear"`` keeps the
+    historical affine rule; ``"auto"`` (default) chooses by output width.
+    """
     matrix, shape, is_complex = _matrix(features)
+    decision = resolve_decision(decision, matrix.shape[1])
     names, target = _targets(labels, classes)
     if len(matrix) != len(target):
         raise ValueError("feature and target counts differ")
@@ -453,6 +508,12 @@ def fit_model(
         raise ConstantFeatures("formula yields constant training features")
     scale[~varying] = 1.0
     matrix = centered / scale
+    width = matrix.shape[1]
+    if decision == "quadratic":
+        # z*z - 1 has zero weighted mean for every varying coordinate, so the
+        # bias keeps its meaning. Constant coordinates contribute nothing.
+        squares = np.where(varying, matrix * matrix - 1.0, 0.0)
+        matrix = np.concatenate((matrix, squares), axis=1)
     loss = classifier_objective(matrix, target, sample_weights, speakers=speakers,
                                 conditions=conditions, owners=owners, objective=objective)
     features_count = matrix.shape[1]
@@ -471,10 +532,17 @@ def fit_model(
     del diagnostics["coefficients"]
     diagnostics["objective_terms"] = loss(coefficients, breakdown=True)
     diagnostics["seed"] = seed
+    diagnostics["decision"] = decision
     threshold_array = np.broadcast_to(np.asarray(thresholds, dtype=np.float64), (labels_count,)).copy()
-    return FormulaModel(names, center, scale, coefficients[:features_count * labels_count].reshape(features_count, labels_count),
-                        coefficients[features_count * labels_count:], threshold_array, shape, is_complex,
-                        float(min_margin), diagnostics)
+    projection = coefficients[:features_count * labels_count].reshape(features_count, labels_count)
+    bias = coefficients[features_count * labels_count:].copy()
+    quadratic = None
+    if decision == "quadratic":
+        projection, quadratic = projection[:width], projection[width:].copy()
+        quadratic[~varying] = 0.0
+        bias = bias - quadratic.sum(axis=0)
+    return FormulaModel(names, center, scale, projection, bias, threshold_array, shape, is_complex,
+                        float(min_margin), diagnostics, quadratic)
 
 
 def _marginals(spectrum):
@@ -885,6 +953,7 @@ def fit_formula_parameters(
     parameter_regularization=1e-3,
     max_iter=25,
     model_max_iter=80,
+    decision="auto",
 ) -> FormulaParameterFit:
     """Fit coefficients embedded in an AST, then recalibrate its decision rule.
 
@@ -906,7 +975,7 @@ def fit_formula_parameters(
         raise ValueError("starting AST parameters lie outside the configured bounds")
     baseline = ast.evaluate(node, inputs, start, specs=specs)
     model_options = dict(conditions=conditions, owners=owners, weights=weights, classes=classes,
-                         objective=objective, max_iter=model_max_iter)
+                         objective=objective, max_iter=model_max_iter, decision=decision)
     labels = list(labels)
     model = fit_model(baseline, labels, speakers, **model_options)
     _, target = _targets(labels, model.labels)
@@ -963,13 +1032,18 @@ def fit_formula_parameters(
             matrix, _, _ = _matrix(values, model.feature_shape, model.complex_features)
         except (ast.FormulaError, FloatingPointError):
             return (1e6 + regularization, penalty_gradient) if analytic else 1e6 + regularization
-        logits = ((matrix - model.center) / model.scale) @ model.weights + model.bias
+        logits = model.logits(values)
         derivative = None
         if analytic:
             jacobian = jacobian.reshape(len(target), -1, parameter_count)
             if model.complex_features:
                 jacobian = np.concatenate((jacobian.real, jacobian.imag), axis=1)
-            derivative = np.einsum("nfp,fc->ncp", jacobian / model.scale[None, :, None], model.weights, optimize=True)
+            normalized = (matrix - model.center) / model.scale
+            # d logit / d z = W + 2 z Q  (per observation for the quadratic part)
+            local = model.weights[None] if model.quadratic is None else (
+                model.weights[None] + 2 * normalized[:, :, None] * model.quadratic[None])
+            derivative = np.einsum("nfp,nfc->ncp", jacobian / model.scale[None, :, None],
+                                   np.broadcast_to(local, (len(target), *model.weights.shape)), optimize=True)
         loss, gradient = objective_on_logits(logits, derivative)
         return (loss + regularization, gradient + penalty_gradient) if analytic else loss + regularization
 

@@ -463,13 +463,14 @@ def _render(variant: Augmentation) -> Audio:
             output *= settings["level"] / rms
     else:
         raise ValueError(f"Unknown augmentation {kind!r}")
-    if base.encoding == "pcm":
+    if base.encoding == "pcm" and base.scale == "native":
         midpoint = float(2 ** (base.bits - 1))
         output = output * midpoint
         if base.bits == 8:
             output += midpoint
     if not np.all(np.isfinite(output)):
         raise ValueError(f"Augmentation {kind} produced non-finite samples")
+    output = np.array(output, dtype=np.float64, copy=True)
     output.setflags(write=False)
     return Audio(output, sr, base.encoding, base.bits,
-                 original_samples=base.frames, source_rate=sr, valid_bits=base.valid_bits)
+                 original_samples=base.frames, source_rate=sr, valid_bits=base.valid_bits, scale=base.scale)

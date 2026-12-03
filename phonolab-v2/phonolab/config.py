@@ -92,6 +92,9 @@ class ResearchConfig:
     augmentations: tuple = ()
     objective: dict = field(default_factory=dict)
     acceptance: dict = field(default_factory=dict)
+    decision: str = "auto"
+    label_separator: str | None = "+"
+    input_scale: str = "full_scale"
 
     def __post_init__(self):
         if self.target is not None:
@@ -118,6 +121,12 @@ class ResearchConfig:
             raise ValueError("Intervalul matematic trebuie să fie pozitiv.")
         if min(self.slow_ms, self.decision_ms) <= 0 or (self.sample_rate is not None and self.sample_rate <= 0):
             raise ValueError("Intervale temporale sau rată de eșantionare invalide.")
+        if self.decision not in {"auto", "linear", "quadratic"}:
+            raise ValueError("Regula de decizie acceptată: linear sau quadratic.")
+        if self.input_scale not in {"full_scale", "native"}:
+            raise ValueError("Scala audio acceptată: full_scale sau native.")
+        if self.label_separator is not None and (not isinstance(self.label_separator, str) or not self.label_separator.strip()):
+            raise ValueError("Separatorul de etichete trebuie să fie un text nevid sau absent.")
 
     def to_dict(self):
         def arrays(value):
@@ -133,7 +142,21 @@ class ResearchConfig:
         data = dict(data)
         if data.pop("romanian_equivalence", False):
             raise ValueError("Pentru acest jurnal vechi, pornește un domeniu nou cu aliasurile explicite.")
+        # Journals written before 2.1.0 keep their exact historical semantics.
+        if "decision" not in data:
+            joint = dict(data.get("joint") or {})
+            for key, value in (("sampling", "fixed"), ("interpolation", "linear"), ("decision", "linear"),
+                               ("warm_start", False), ("clip_norm", 0.0), ("balance", "none")):
+                joint.setdefault(key, value)
+            data["joint"] = joint
+        data.setdefault("decision", "linear")
+        data.setdefault("label_separator", None)
+        data.setdefault("input_scale", "native")
         return cls(**data)
+
+    def dataset_options(self):
+        return {"label_aliases": self.label_aliases, "seed": self.seed,
+                "label_separator": self.label_separator, "input_scale": self.input_scale}
 
     def domain_inputs(self):
         # Spread comparable ordinal positions across every selected resolution and taper.

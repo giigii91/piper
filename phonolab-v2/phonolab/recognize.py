@@ -47,6 +47,7 @@ class DecisionRule:
     calibration_scale: np.ndarray | None = None
     calibration_bias: np.ndarray | None = None
     background_labels: tuple[str, ...] = ()
+    quadratic: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         labels = tuple(self.labels)
@@ -64,6 +65,11 @@ class DecisionRule:
             raise ValueError("formula output and decision coefficient shapes differ")
         if self.bias.shape != (len(labels),) or self.thresholds.shape != (len(labels),):
             raise ValueError("decision labels and coefficient shapes differ")
+        if self.quadratic is not None:
+            quadratic = _matrix(self.quadratic)
+            if quadratic.shape != self.weights.shape:
+                raise ValueError("quadratic decision coefficients differ from the affine shape")
+            object.__setattr__(self, "quadratic", quadratic if np.any(quadratic) else None)
         if np.any(self.scale <= 0) or np.any((self.thresholds < 0) | (self.thresholds > 1)):
             raise ValueError("invalid decision scales or thresholds")
         if not math.isfinite(self.min_margin) or not 0 <= self.min_margin <= 1:
@@ -93,6 +99,7 @@ class DecisionRule:
             min_margin=float(data.get("min_margin", DEFAULT_MIN_MARGIN)),
             calibration_scale=data.get("calibration_scale"), calibration_bias=data.get("calibration_bias"),
             background_labels=tuple(data.get("background_labels", ())),
+            quadratic=data.get("quadratic"),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -104,6 +111,7 @@ class DecisionRule:
             "calibration_scale": None if self.calibration_scale is None else self.calibration_scale.tolist(),
             "calibration_bias": None if self.calibration_bias is None else self.calibration_bias.tolist(),
             "background_labels": list(self.background_labels),
+            "quadratic": None if self.quadratic is None else self.quadratic.tolist(),
         }
 
     def predict_scores(self, features: np.ndarray) -> np.ndarray:
@@ -119,7 +127,10 @@ class DecisionRule:
         if not np.all(np.isfinite(values)):
             raise ValueError("non-finite formula output")
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-            logits = ((values - self.center) / self.scale) @ self.weights + self.bias
+            normalized = (values - self.center) / self.scale
+            logits = normalized @ self.weights + self.bias
+            if self.quadratic is not None:
+                logits = logits + (normalized * normalized) @ self.quadratic
             if self.calibration_scale is not None:
                 logits = logits * self.calibration_scale + self.calibration_bias
         if not np.all(np.isfinite(logits)):
@@ -198,8 +209,11 @@ class RecognizerModel:
     joint_transform: Mapping[str, Any] | None = None
     artifact: Mapping[str, Any] | None = None
     target: str | None = None
+    input_scale: str = "native"
 
     def __post_init__(self) -> None:
+        if self.input_scale not in {"native", "full_scale"}:
+            raise ValueError("input scale must be native or full_scale")
         names = self.expression.inputs()
         missing = set(names) - set(self.sources)
         if missing:
@@ -249,6 +263,7 @@ class RecognizerModel:
             data["fast_hop"], data["slow_ms"], data["decision_ms"], data["sample_rate"],
             data["precision"], data.get("alignment"), bool(data.get("multilabel", False)),
             data.get("joint_transform"), data.get("artifact"), data.get("target"),
+            data.get("input_scale", "native"),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -259,8 +274,19 @@ class RecognizerModel:
             "fast_hop": self.fast_hop, "slow_ms": self.slow_ms, "decision_ms": self.decision_ms,
             "sample_rate": self.sample_rate, "precision": self.precision, "alignment": self.alignment,
             "multilabel": self.multilabel, "joint_transform": self.joint_transform,
-            "artifact": self.artifact, "target": self.target,
+            "artifact": self.artifact, "target": self.target, "input_scale": self.input_scale,
         }
+
+    def pcm_input(self, pcm: np.ndarray, bits: int = 16) -> np.ndarray:
+        """Convert signed integer PCM to the amplitude units this model was trained in."""
+        values = np.asarray(pcm)
+        if values.dtype.kind not in "iu":
+            raise ValueError("pcm_input expects integer PCM samples")
+        if self.input_scale == "native":
+            return values.astype(np.float64)
+        from .dataset import pcm_full_scale
+
+        return pcm_full_scale(values, bits)
 
     def validate_rate(self, sample_rate: int) -> None:
         if not isinstance(sample_rate, (int, np.integer)) or sample_rate <= 0:
@@ -458,6 +484,8 @@ class StreamingRecognizer:
         fft = sum((5 * size * math.log2(size) + size) * self.channels for size, *_ in transforms)
         width, classes = self.model.classifier.weights.shape
         projection = 2 * width + (2 * width + 4) * classes
+        if self.model.classifier.quadratic is not None:
+            projection += width + 2 * width * classes
         return fft + formula.cost + projection
 
     def push(self, samples: np.ndarray) -> list[dict[str, Any]]:

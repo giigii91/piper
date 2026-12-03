@@ -72,6 +72,10 @@ def test_cli_research_checkpoint_and_independent_stream(tmp_path, monkeypatch):
         assert [item["finite_index"] for item in trials] == list(range(20))
         assert [item["signature"] for item in trials[:3]] == initial
         assert len({item["signature"] for item in trials}) == 20
+        # div(x, 1) is proven bit-identical to x: recorded, pointing to an earlier index, never scored.
+        equivalents = [item for item in trials if item["status"] == "proven_equivalent"]
+        assert equivalents and all("model" not in item for item in equivalents)
+        assert all(int(item["equivalent_finite_index"]) < int(item["finite_index"]) for item in equivalents)
         assert journal.get("holdout_lock") is None
     ratio_candidates = [item for item in trials if item["ast"]["op"] == "div"
                         and {source["hz"] for source in item.get("dependencies", {}).values()} == {500, 1500}]

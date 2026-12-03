@@ -10,6 +10,8 @@ from pathlib import Path
 import numpy as np
 import psutil
 
+from . import __version__
+
 from .ast import FormulaError, Node, evaluate, evaluate_many, infer
 from .augment import plan_augmentations
 from .config import ResearchConfig
@@ -21,6 +23,7 @@ from .hardware import benchmark, default_memory_limit
 from .optimize import ConstantFeatures, Evolution, fit_alignment, fit_formula_parameters, fit_model
 from .protocol import observed_classes, select_valid, split_development, summarize_masks
 from .recognize import RecognizerModel
+from .simplify import simplify
 from .state import Journal, digest, write_json
 from .validation import AcceptanceCriteria, Observation, Prediction, classify, evaluate as validate
 
@@ -269,7 +272,8 @@ class Experiment:
         return fit_model(np.concatenate([item for item in features if len(item)]), targets, speakers, conditions=conditions, owners=owners,
                          weights=weights, classes=classes, seed=self.config.seed,
                          strategy="random-pattern" if self.config.training_mode == "none" else self.config.strategy,
-                         max_iter=int(self.config.joint.get("steps", 80)), objective=self.config.objective)
+                         max_iter=int(self.config.joint.get("steps", 80)), objective=self.config.objective,
+                         decision=self.config.decision)
 
     def model(self, node, sources, train, features, *, classes, parameters=(), labels_override=None):
         classifier = self._fit(features, train, classes, labels_override=labels_override)
@@ -278,7 +282,7 @@ class Experiment:
             self.config.decision_ms, self.config.sample_rate, self.config.precision,
             alignment={name: self.alignment[name] for name in node.inputs() if name in self.alignment} or None,
             multilabel=any(len(record.labels) > 1 for record in train),
-            target=self.config.target,
+            target=self.config.target, input_scale=self.config.input_scale,
         ), classifier.diagnostics
 
     def fit_alignments(self, sources, train):
@@ -336,11 +340,12 @@ class Experiment:
                                         conditions=conditions, owners=owners, weights=weights, classes=classes,
                                         strategy=self.config.strategy, objective=self.config.objective,
                                         max_iter=min(25, int(self.config.joint.get("steps", 80))),
-                                        model_max_iter=int(self.config.joint.get("steps", 80)))
+                                        model_max_iter=int(self.config.joint.get("steps", 80)),
+                                        decision=self.config.decision)
         return tuple(result.coefficients), result.optimizer.to_dict()
 
     def _joint_model(self, node, sources, specs, train, classes):
-        from .end_to_end import JointConfig, fit_joint, tapered_pcm_frames
+        from .end_to_end import JointConfig, SpillPool, fit_joint, tapered_pcm_frames
 
         layouts = {name: "frequency" if source.history == 1 else "time-frequency"
                    for name, source in sources.items() if source.property == "complex"
@@ -349,57 +354,75 @@ class Experiment:
             raise ConstantFeatures("Formula comună necesită cel puțin un spectru complex complet.")
         resident = bool(self.engine.backend.devices)
         xp = self.engine.backend.cupy if resident else np
-        parts = {name: [] for name in sources}
         options = dict(self.config.joint)
         direct_pcm = options.pop("direct_pcm", not resident)
         objective = options.pop("objective", None)
-        frames = {name: [] for name in layouts} if direct_pcm else {}
+        spill_directory = options.pop("spill_directory", None)
+        checkpoint_dir = options.pop("checkpoint_dir", None)
+        if checkpoint_dir:
+            # One checkpoint per formula and terminal set: a resumed DISCOVER/TRAIN continues
+            # an interrupted joint fit with its optimizer moments, schedule and batch cursor.
+            import hashlib
+            import json as _json
+
+            key = _json.dumps({"node": node.to_dict(), "sources": {k: v.to_dict() for k, v in sorted(sources.items())},
+                               "classes": list(classes), "train": sorted(str(record.id) for record in train)},
+                              sort_keys=True, default=str)
+            options["checkpoint"] = str(Path(checkpoint_dir) / f"joint-{hashlib.sha256(key.encode()).hexdigest()[:20]}.pt")
+            options.setdefault("resume", True)
+            options.setdefault("checkpoint_every", max(1, int(options.get("steps", 80)) // 10))
         first_device = self.engine.backend.devices[0] if resident else None
         labels, speakers, conditions, owners, record_ids, weights = [], [], [], [], [], []
-        byte_count = 0
-        # The optimizer sees balanced records and only fully real histories.
-        for record, (count, data) in zip(train, self.inputs(train, sources, align=False, resident=resident, device_id=first_device)):
-            if not count:
-                continue
-            for name in parts:
-                parts[name].append(data[name])
-                byte_count += int(data[name].nbytes)
-            if frames:
-                audio = resample_audio(record.load(), self.config.sample_rate)
-                anchors = self._anchors(audio.frames, audio.sample_rate)
-                usable = self.extractor.validity(sources, anchors, audio.sample_rate, sample_count=audio.frames).combined
-                for name in frames:
-                    value = tapered_pcm_frames(audio.samples, audio.sample_rate, sources[name], anchors[usable],
-                                               fast_hop=self.config.fast_hop, slow_ms=self.config.slow_ms,
-                                               precision=self.config.precision)
-                    frames[name].append(value)
-                    byte_count += value.nbytes
-            if byte_count > self.max_memory // 3:
-                raise MemoryError("Intrările spectrale antrenabile depășesc bugetul planificat.")
-            labels.extend([tuple(label for label in record.labels if label in classes)] * count)
-            speakers.extend([record.speaker] * count)
-            conditions.extend([record.condition] * count)
-            owners.extend([record.origin_ids[0]] * count)
-            record_ids.extend([record.id] * count)
-            weights.extend([1 / count] * count)
-        if not labels or set(classes) - {label for row in labels for label in row}:
-            raise InsufficientEvidence("Istoricul real pe TRAIN nu acoperă toate clasele cerute.")
-        device = f"cuda:{first_device}" if resident else "cpu"
-        with self.engine.backend.context(first_device) if resident else nullcontext():
-            joined = {name: xp.concatenate(items) for name, items in parts.items()}
-        fit = fit_joint(
-            node, joined, labels, speakers,
-            specs={name: specs[name] for name in sources}, layouts=layouts,
-            fft_sizes={name: sources[name].size for name in layouts}, conditions=conditions,
-            owners=owners, record_ids=record_ids, weights=weights, classes=classes, device=device,
-            gpu_count=len(self.engine.backend.devices) or 1, objective=objective,
-            time_frames={name: np.concatenate(parts) for name, parts in frames.items()},
-            config=JointConfig(**{"seed": self.config.seed, **options}),
-        )
+        # Inputs beyond a third of the memory budget are streamed to memory-mapped files
+        # and fed to the optimizer in mini-batches, instead of aborting the run.
+        pool = SpillPool(self.max_memory // 3, spill_directory)
+        try:
+            for record, (count, data) in zip(train, self.inputs(train, sources, align=False, resident=resident,
+                                                                device_id=first_device)):
+                if not count:
+                    continue
+                for name in sources:
+                    pool.append(name, data[name])
+                if direct_pcm:
+                    audio = resample_audio(record.load(), self.config.sample_rate)
+                    anchors = self._anchors(audio.frames, audio.sample_rate)
+                    usable = self.extractor.validity(sources, anchors, audio.sample_rate, sample_count=audio.frames).combined
+                    for name in layouts:
+                        pool.append(f"{name}::pcm", tapered_pcm_frames(
+                            audio.samples, audio.sample_rate, sources[name], anchors[usable],
+                            fast_hop=self.config.fast_hop, slow_ms=self.config.slow_ms, precision=self.config.precision))
+                labels.extend([tuple(label for label in record.labels if label in classes)] * count)
+                speakers.extend([record.speaker] * count)
+                conditions.extend([record.condition] * count)
+                owners.extend([record.origin_ids[0]] * count)
+                record_ids.extend([record.id] * count)
+                weights.extend([1 / count] * count)
+            if not labels or set(classes) - {label for row in labels for label in row}:
+                raise InsufficientEvidence("Istoricul real pe TRAIN nu acoperă toate clasele cerute.")
+            device = f"cuda:{first_device}" if resident else "cpu"
+            with self.engine.backend.context(first_device) if resident else nullcontext():
+                arrays = pool.result(np if pool.spilled else xp)
+            joined = {name: arrays[name] for name in sources}
+            frames = {name: arrays[f"{name}::pcm"] for name in layouts if f"{name}::pcm" in arrays}
+            if pool.spilled:
+                options.setdefault("resident", "host")
+            fit = fit_joint(
+                node, joined, labels, speakers,
+                specs={name: specs[name] for name in sources}, layouts=layouts,
+                fft_sizes={name: sources[name].size for name in layouts}, conditions=conditions,
+                owners=owners, record_ids=record_ids, weights=weights, classes=classes, device=device,
+                gpu_count=len(self.engine.backend.devices) or 1, objective=objective, time_frames=frames,
+                config=JointConfig(**{"seed": self.config.seed, **options}),
+            )
+            fit.diagnostics["input_storage"] = pool.report()
+        finally:
+            joined = frames = arrays = None
+            pool.close()
         model = RecognizerModel(node, sources, fit.model, tuple(fit.parameters), self.config.fast_hop,
                                 self.config.slow_ms, self.config.decision_ms, self.config.sample_rate,
                                 self.config.precision, multilabel=any(len(record.labels) > 1 for record in train),
-                                joint_transform=fit.transform.to_dict(), target=self.config.target)
+                                joint_transform=fit.transform.to_dict(), target=self.config.target,
+                                input_scale=self.config.input_scale)
         return model, fit.diagnostics
 
     def _control_inputs(self, records, sources):
@@ -653,8 +676,15 @@ def _domain(space, config, sources):
     return {"size": space.size, "ordered_size": space.ordered_size,
             "removed_by_proven_commutativity": space.ordered_size - space.size, "terminal_count": len(sources) + len(config.constants) + config.parameters,
             "spectral_terminals": len(sources), "rank_scope": "finite_canonical_typed_grammar",
-            "canonical_equivalences": "commutative operand ordering", "formula_depth": config.depth,
+            "canonical_equivalences": "commutative operand ordering; exact rewrites (phonolab.simplify) recorded as proven_equivalent",
+            "formula_depth": config.depth,
             "window_order": list(config.sizes), "window_types": list(config.windows)}
+
+
+def _cursor_order(items):
+    """Journal rows in finite-grammar order; proposals without an index keep their order at the end."""
+    return sorted(items, key=lambda item: (item["finite_index"] is None,
+                                           int(item["finite_index"]) if item["finite_index"] is not None else 0))
 
 
 def _nodes(node):
@@ -793,7 +823,7 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
         if resume:
             config = ResearchConfig.from_saved(journal.get("config"))
             roots = roots or journal.get("input_roots")
-        dataset = load_dataset(roots, label_aliases=config.label_aliases, seed=config.seed)
+        dataset = load_dataset(roots, **config.dataset_options())
         examples = _records(dataset, config, ("train", "val"))
         train, val = examples["train"], examples["val"]
         if not train or not val or {record.speaker for record in train} & {record.speaker for record in val}:
@@ -841,6 +871,7 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
         while initial_count < target:
             initial_cursor = cursor
             work = []
+            equivalents = []
             pending = set()
             pending_indices = set()
             count = (min(batch_size, target - initial_count)
@@ -878,6 +909,17 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
                         if index not in pending_indices and not journal.seen(finite_index=index):
                             node = space.unrank(index)
                             item = _candidate(node, "exhaustive", index)
+                            reduced, rule = simplify(node, specs, config.parameters)
+                            if rule == "exact" and item["signature"] not in pending:
+                                # Proven bit-identical to a smaller formula of the same grammar,
+                                # which the cursor reaches first: recorded, never re-scored.
+                                item.update(status="proven_equivalent", equivalence="exact_rewrite",
+                                            equivalent_to=digest(reduced.to_dict()), equivalent_expression=str(reduced),
+                                            equivalent_finite_index=str(space.rank(reduced)))
+                                pending.add(item["signature"])
+                                pending_indices.add(index)
+                                equivalents.append(item)
+                                continue
                             if item["signature"] not in pending and not journal.seen(signature=item["signature"]):
                                 selected = (item, node)
                                 break
@@ -889,7 +931,8 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
                 work.append(selected)
             if not work:
                 if cursor != initial_cursor:
-                    journal.commit([], cursor, evolution.to_dict(), expected_cursor=initial_cursor)
+                    journal.commit(equivalents, cursor, evolution.to_dict(), expected_cursor=initial_cursor,
+                                   counts={"proven_equivalent_skipped": len(equivalents)})
                 break
             def process(block):
                 attempts = [item.copy() for item, _ in block]
@@ -913,8 +956,9 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
             current_stats = dict(session.engine.stats)
             delta = {key: value - prior_stats[key] for key, value in current_stats.items() if key != "cache_bytes"}
             prior_stats = current_stats
-            journal.commit(recent, cursor, evolution.to_dict(), expected_cursor=initial_cursor,
-                           counts={**delta, "estimated_ast_operations": sum(item.get("estimated_operations", 0) for item in recent)})
+            journal.commit(_cursor_order(recent + equivalents), cursor, evolution.to_dict(), expected_cursor=initial_cursor,
+                           counts={**delta, "estimated_ast_operations": sum(item.get("estimated_operations", 0) for item in recent),
+                                   "proven_equivalent_skipped": len(equivalents)})
             initial_count += len(recent)
             if progress:
                 status = _emit_progress(journal.summary(), time.perf_counter() - started, recent)
@@ -977,8 +1021,7 @@ def independent_test(directory, *, roots=(), external=False, signature=None, dev
             signature = lock["signature"]
         config = ResearchConfig.from_saved(journal.get("config"))
         candidate, model = _selected(journal, signature)
-        dataset = load_dataset(roots or journal.get("input_roots"), label_aliases=config.label_aliases,
-                               seed=config.seed)
+        dataset = load_dataset(roots or journal.get("input_roots"), **config.dataset_options())
         if external:
             real_records = list(dataset.records)
             records = [replace(record, id=f"external-{dataset.fingerprint[:12]}/{record.id}") for record in real_records]
@@ -1035,7 +1078,7 @@ def independent_test(directory, *, roots=(), external=False, signature=None, dev
         }
         production = (result["status"] == "independently_validated"
                       and result["acceptance"]["strict_candidate"] and report["counts"]["natural"] > 0
-                      and journal.get("version") == "2.0.0")
+                      and journal.get("version") == __version__)
         if not config.acceptance.get("require_natural_independent", True):
             production = False
         result["production_eligible"] = bool(production)
@@ -1056,8 +1099,7 @@ def calibrate(directory, *, roots=(), permutations=999, unit="within-speaker", a
     directory = Path(directory)
     with Journal(directory / "research.sqlite3") as journal:
         config = ResearchConfig.from_saved(journal.get("config"))
-        dataset = load_dataset(roots or journal.get("input_roots"), label_aliases=config.label_aliases,
-                               seed=config.seed)
+        dataset = load_dataset(roots or journal.get("input_roots"), **config.dataset_options())
         _development_matches(journal, dataset, config)
         records = _records(dataset, config, ("train", "val"))
         train, original_val = records["train"], records["val"]

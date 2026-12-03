@@ -135,6 +135,12 @@ def parser():
     search.add_argument("--augment", type=_augmentation, action="append", default=[])
     search.add_argument("--objective", type=_mapping, default={})
     search.add_argument("--acceptance", type=_mapping, default={})
+    search.add_argument("--decision", choices=("auto", "quadratic", "linear"), default="auto",
+                        help="regula de decizie: quadratic detectează intervale ale unei formule scalare; linear permite exportul fixed-point")
+    search.add_argument("--label-separator", default="+",
+                        help="separatorul etichetelor simultane din transcript (ex. a+i); 'none' dezactivează")
+    search.add_argument("--input-scale", choices=("full_scale", "native"), default="full_scale",
+                        help="full_scale aduce PCM8/16/24/32 și float la aceeași scală [-1, 1)")
 
     resume = commands.add_parser("resume", help="reia de la cursorul comis")
     _add_discovery(resume)
@@ -185,6 +191,11 @@ def parser():
     bench.add_argument("--inventory-only", action="store_true")
     bench.add_argument("--pipeline", action="store_true", help="măsoară și observabilele Fourier cu AST grupat")
     bench.add_argument("--output", type=Path)
+    bench.add_argument("--joint", action="store_true",
+                       help="compară optimizarea comună pe corpusul sintetic dificil (TRAIN/VAL/TEST disjuncte pe vorbitori)")
+    bench.add_argument("--joint-steps", type=_positive, default=20)
+    bench.add_argument("--joint-formulas", default="all")
+    bench.add_argument("--joint-options", default="{}", help="JSON cu suprascrieri JointConfig")
 
     verify = commands.add_parser("verify", help="verifică numeric FFT și STFT reconstructibile")
     _add_hardware(verify)
@@ -255,6 +266,8 @@ def _config(args):
         joint=args.joint, analysis_hop=args.analysis_hop, analysis_ms=args.analysis_ms,
         target=args.target, background_controls=not args.no_background_controls,
         objective=args.objective, acceptance=args.acceptance, alignment=args.alignment,
+        decision=args.decision, input_scale=args.input_scale,
+        label_separator=None if args.label_separator.lower() == "none" else args.label_separator,
     )
 
 
@@ -268,12 +281,18 @@ def _verify(args):
         audio = resample_audio(read_audio(args.wav), args.sample_rate)
         rate, samples, pcm = audio.sample_rate, audio.samples, audio.pcm
         loss = audio.nyquist_loss_hz
+        bits = audio.bits if pcm is not None and audio.scale == "full_scale" else None
     else:
+        from .dataset import pcm_full_scale
+
         pcm = np.random.default_rng(42).integers(-32768, 32768, (rate // 3, 2), dtype=np.int16)
-        samples = pcm.astype(np.float64)
+        samples = pcm_full_scale(pcm, 16)
+        bits = 16
         loss = None
     hw = _hardware(args)
-    result = reconstruction_report(samples, rate, pcm=pcm, size=args.size, hop=args.hop, window=args.window)
+    result = reconstruction_report(samples, rate, pcm=pcm, size=args.size, hop=args.hop, window=args.window,
+                                   pcm_bits=bits)
+    result["input_scale"] = "full_scale" if bits else "native"
     result["discarded_band_hz"] = loss
     fft_size = max(2, args.size)
     hop = args.hop or max(1, args.size // 4)
@@ -312,7 +331,7 @@ def _stream(args):
     model = load_model(args.model)
     if args.wav:
         from dataclasses import replace
-        audio = resample_audio(read_audio(args.wav), model.sample_rate)
+        audio = resample_audio(read_audio(args.wav, model.input_scale), model.sample_rate)
         if args.multilabel:
             model = replace(model, multilabel=True)
         session = StreamingRecognizer(model, audio.sample_rate, audio.channels)
@@ -337,7 +356,7 @@ def _stream(args):
                         block, overflowed = source.read(args.chunk)
                         if overflowed:
                             raise RuntimeError("Microfonul a pierdut eșantioane. Fluxul temporal a fost întrerupt.")
-                        for item in session.push(np.frombuffer(block, "<i2").reshape(-1, args.channels)):
+                        for item in session.push(model.pcm_input(np.frombuffer(block, "<i2").reshape(-1, args.channels))):
                             _print(item)
             except KeyboardInterrupt:
                 pass
@@ -346,7 +365,7 @@ def _stream(args):
             while block := sys.stdin.buffer.read(args.chunk * width):
                 if len(block) % width:
                     raise ValueError("Ultimul bloc PCM16 este incomplet.")
-                for item in session.push(np.frombuffer(block, "<i2").reshape(-1, args.channels)):
+                for item in session.push(model.pcm_input(np.frombuffer(block, "<i2").reshape(-1, args.channels))):
                     _print(item)
     _print({"metrics": session.metrics()}, file=sys.stderr)
 
@@ -405,6 +424,17 @@ def main(argv=None):
                                      max_candidates=args.max_candidates, max_terms=args.max_terms,
                                      output_model=args.output_model, **_hardware(args))
             _print({"status": result["status"], "audit": str(args.results / "distillation.json")})
+        elif args.command == "benchmark" and args.joint:
+            if args.output is None:
+                raise ValueError("benchmark --joint cere --output")
+            from . import jointbench
+            joint_args = jointbench.arguments(argparse.ArgumentParser()).parse_args(
+                ["--output", str(args.output), "--steps", str(args.joint_steps), "--formulas", args.joint_formulas,
+                 "--options", args.joint_options, "--device", "cpu" if args.device == "auto" else args.device,
+                 "--gpu-count", str(args.gpu_count or 1), "--threads", str(args.workers)])
+            result = jointbench.run(joint_args)
+            _print({name: {split: entry[split]["accuracy"] for split in ("train", "val", "test")}
+                    if "train" in entry else entry for name, entry in result["formulas"].items()})
         elif args.command == "benchmark":
             result = inventory() if args.inventory_only else benchmark(size=args.size, precision=args.precision,
                                                                         repeats=args.repeats, **_hardware(args))
@@ -436,7 +466,7 @@ def main(argv=None):
                     config = ResearchConfig.from_saved(journal.get("config"))
                     if not held.get("external") or args.dataset:
                         dataset = load_dataset(args.dataset or journal.get("input_roots"),
-                                               label_aliases=config.label_aliases, seed=config.seed)
+                                               **config.dataset_options())
                         declared = set(dataset.labels)
                         previous_vocabulary = (set(candidate["vocabulary"]) if held.get("external")
                                                else set(journal.get("provenance")["declared_vocabulary"]))
