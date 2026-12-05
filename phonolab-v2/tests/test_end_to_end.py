@@ -264,3 +264,127 @@ def test_spill_pool_streams_large_inputs_to_memory_mapped_rows(tmp_path):
     assert abs(in_memory.diagnostics["loss"] - spilled.diagnostics["loss"]) < 1e-12
     arrays = None
     pool.close()
+
+
+def _prepared(data, **options):
+    from phonolab.end_to_end import _prepare
+
+    pcm, coefficients, labels, speakers, records, owners, conditions = data
+    return _prepare([formula()], {"spectral": coefficients}, labels, speakers,
+                    specs={"spectral": Spec((3, 17), "complex")}, layouts={"spectral": "time-frequency"},
+                    fft_sizes={"spectral": 32}, time_frames={"spectral": pcm}, conditions=conditions, owners=owners,
+                    record_ids=records, weights=None, classes=None, config=JointConfig(**options), objective=None,
+                    device="cpu", gpu_count=1, enabled=None, fit_ast=True, fit_transform=True)
+
+
+def _non_trivial_state(member, seed):
+    # Move the law and AST away from the identity so every term and block is active.
+    generator = torch.Generator().manual_seed(seed)
+    with torch.no_grad():
+        for key, value in member.trainable.items():
+            value.add_(0.05 * torch.randn(value.shape, generator=generator, dtype=value.dtype))
+
+
+def _objective_and_gradient(engine, member, rows, micro):
+    for parameter in member.trainable.values():
+        parameter.grad = None
+    value, terms, _, _ = engine.batch_objective(member, rows, micro)
+    return value, terms, {key: p.grad.detach().clone() for key, p in member.trainable.items() if p.grad is not None}
+
+
+def test_micro_batch_accumulation_is_exact_for_every_term_and_gradient():
+    data = specimens([(-0.4, 0.55), (0.3, 0.95), (0.0, 1.15)], 21)
+    engine, members, *_ = _prepared(data, steps=1, rank=1, gradient_check=False, warm_start=True, seed=1)
+    member = members[0][1]
+    _non_trivial_state(member, 3)
+    rows = engine.train_rows
+    value, terms, gradient = _objective_and_gradient(engine, member, rows, len(rows))
+    # The non-additive terms are active, otherwise the test would prove nothing.
+    for key in ("representation_separation", "representation_speaker", "speaker_stability", "condition_stability",
+                "paired_stability", "worst_group", "temporal"):
+        assert terms[key] > 1e-8, key
+    scale = max(float(g.abs().max()) for g in gradient.values())
+    for micro in (13, 7, 3, 1):
+        other_value, other_terms, other_gradient = _objective_and_gradient(engine, member, rows, micro)
+        assert abs(other_value - value) <= 1e-12 * max(1.0, abs(value))
+        for key, term in terms.items():
+            assert abs(other_terms[key] - term) <= 1e-12 * max(1.0, abs(term)), (micro, key)
+        assert other_gradient.keys() == gradient.keys()
+        for key, g in gradient.items():
+            assert float((other_gradient[key] - g).abs().max()) <= 1e-10 * scale, (micro, key)
+
+
+def test_previous_per_micro_batch_averaging_is_detected_as_wrong():
+    data = specimens([(-0.4, 0.55), (0.3, 0.95), (0.0, 1.15)], 22)
+    engine, members, *_ = _prepared(data, steps=1, rank=1, gradient_check=False, warm_start=True, seed=1)
+    member = members[0][1]
+    rows = engine.train_rows
+    _, exact, _ = _objective_and_gradient(engine, member, rows, len(rows))
+    averaged, mass = {}, 0.0
+    weights = engine.row_weights["train"]
+    with torch.no_grad():
+        for piece in engine.chunks(rows, 3):
+            piece_terms = engine.terms(member, engine.features(member, piece), piece)
+            share = float(weights[piece].sum())
+            mass += share
+            for key, term in piece_terms.items():
+                averaged[key] = averaged.get(key, 0.0) + float(term) * share
+    averaged = {key: value / mass for key, value in averaged.items()}
+    # One recording (one class) per 3-row micro-batch: the old estimate had no class separation at all.
+    assert averaged["representation_separation"] == 0.0 < exact["representation_separation"]
+
+
+def test_micro_batched_gradient_matches_finite_differences_of_the_full_batch_objective():
+    data = specimens([(-0.4, 0.55), (0.3, 0.95)], 23)
+    engine, members, *_ = _prepared(data, steps=1, rank=1, gradient_check=False, warm_start=True, seed=2)
+    member = members[0][1]
+    _non_trivial_state(member, 5)
+    rows = engine.train_rows
+    _, _, gradient = _objective_and_gradient(engine, member, rows, 2)
+    generator = torch.Generator().manual_seed(9)
+    direction = {key: torch.randn(g.shape, generator=generator, dtype=g.dtype) for key, g in gradient.items()}
+    norm = sum(float(d.square().sum()) for d in direction.values()) ** 0.5
+    analytic = sum(float((gradient[key] * d).sum()) for key, d in direction.items()) / norm
+    step = 1e-6
+
+    def shifted(sign):
+        with torch.no_grad():
+            for key, d in direction.items():
+                member.trainable[key].add_(d, alpha=sign * step / norm)
+        value = engine.evaluate(member, rows, "train", len(rows))[0]
+        with torch.no_grad():
+            for key, d in direction.items():
+                member.trainable[key].add_(d, alpha=-sign * step / norm)
+        return value
+
+    numeric = (shifted(1) - shifted(-1)) / (2 * step)
+    assert abs(numeric - analytic) <= 1e-6 * max(1.0, abs(analytic))
+
+
+def test_training_trajectory_does_not_depend_on_the_micro_batch_size():
+    data = specimens([(-0.4, 0.55), (0.3, 0.95), (0.0, 1.15)], 24)
+    base = dict(steps=4, rank=1, gradient_check=False, warm_start=True, seed=6, eval_every=1)
+    whole = fit(data, config=JointConfig(**base))
+    split = fit(data, config=JointConfig(**base, micro_batch=5))
+    for a, b in zip(whole.diagnostics["trace"], split.diagnostics["trace"]):
+        assert abs(a["loss"] - b["loss"]) <= 1e-9 * max(1.0, abs(a["loss"]))
+    assert abs(whole.diagnostics["loss"] - split.diagnostics["loss"]) <= 1e-9
+    # Coordinates whose gradient is at rounding level (~1e-16) receive Adam steps of
+    # lr * g / (sqrt(v) + eps) that depend on that rounding; they stay below 1e-7.
+    np.testing.assert_allclose(whole.model.weights, split.model.weights, rtol=0, atol=1e-7)
+    for name, law in whole.transform.laws.items():
+        for key, value in law["coefficients"].items():
+            np.testing.assert_allclose(value, split.transform.laws[name]["coefficients"][key], rtol=0, atol=1e-7)
+
+
+def test_monitor_evaluation_is_exact_for_any_chunk_size():
+    data = specimens([(-0.4, 0.55), (0.3, 0.95), (0.0, 1.15)], 25)
+    engine, members, *_ = _prepared(data, steps=1, rank=1, gradient_check=False, warm_start=True, seed=1)
+    member = members[0][1]
+    rows = engine.monitor_rows
+    reference = engine.evaluate(member, rows, "monitor", len(rows))
+    for size in (11, 4, 1):
+        value, terms = engine.evaluate(member, rows, "monitor", size)
+        assert abs(value - reference[0]) <= 1e-12 * max(1.0, abs(reference[0]))
+        for key, term in reference[1].items():
+            assert abs(terms[key] - term) <= 1e-12 * max(1.0, abs(term))

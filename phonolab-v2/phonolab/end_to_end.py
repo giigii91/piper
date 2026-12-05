@@ -1286,22 +1286,71 @@ class _Engine:
             result.append(np.asarray(current, dtype=np.int64))
         return result
 
-    def evaluate(self, member, rows, split, size):
-        """Full objective over ``rows`` in deterministic record-preserving chunks (no gradient)."""
+    def batch_objective(self, member, rows, micro, split="train", *, backward=True):
+        """Exact objective of ``rows`` as ONE batch, computed in micro-batches of ``micro`` rows.
+
+        Several terms are not sums over rows (class and speaker centroids and
+        variances, all-pairs separation, worst-group log-sum-exp, feature
+        dispersion, temporal pairs). Averaging per-micro-batch values is wrong
+        for them (a micro-batch holding one class has zero class separation).
+        The objective therefore depends on the parameters only through the
+        formula outputs Z (rows x width) and the decision parameters:
+
+        1. Z is computed micro-batch by micro-batch without an autograd graph;
+        2. L(Z, decision) is evaluated once on the whole batch; its backward
+           pass yields the exact decision gradients and dL/dZ;
+        3. each micro-batch is recomputed with a graph and receives its slice
+           of dL/dZ (vector-Jacobian product).
+
+        By the chain rule the accumulated gradient equals the full-batch
+        gradient for every term, for any micro-batch size. Cost: one extra
+        forward pass per micro-batch when the batch is split; memory for Z
+        is rows x width values.
+
+        Returns ``(value, terms, features, order)``; ``features`` follow ``order``.
+        """
         torch = self.torch
-        totals, weight = {}, 0.0
+        rows = np.asarray(rows, dtype=np.int64)
+        pieces = self.chunks(rows, micro) if len(rows) > micro else [rows]
+        if len(pieces) == 1:
+            if backward:
+                features = self.features(member, rows)
+                terms = self.terms(member, features, rows, split)
+                value = self.total(member, terms)
+                value.backward()
+            else:
+                with torch.no_grad():
+                    features = self.features(member, rows)
+                    terms = self.terms(member, features, rows, split)
+                    value = self.total(member, terms)
+            return (float(value.detach()), {key: float(term.detach()) for key, term in terms.items()},
+                    features.detach(), rows)
+        order = np.concatenate(pieces)
         with torch.no_grad():
-            for chunk in self.chunks(rows, size):
-                features = self.features(member, chunk)
-                terms = self.terms(member, features, chunk, split)
-                mass = float(self.t[f"{split}_weights"][torch.as_tensor(chunk, device=self.primary)].sum())
-                for key, value in terms.items():
-                    totals[key] = totals.get(key, 0.0) + float(value) * mass
-                weight += mass
-        terms = {key: value / max(weight, 1e-300) for key, value in totals.items()}
-        objective = sum(self.objective_weights[key] * member.multipliers.get(key, 1.0) * value
-                        for key, value in terms.items())
-        return objective, terms
+            stacked = torch.cat([self.features(member, piece) for piece in pieces])
+        if not backward:
+            with torch.no_grad():
+                terms = self.terms(member, stacked, order, split)
+                value = self.total(member, terms)
+            return float(value), {key: float(term) for key, term in terms.items()}, stacked, order
+        stacked.requires_grad_(True)
+        terms = self.terms(member, stacked, order, split)
+        value = self.total(member, terms)
+        value.backward()
+        upstream = stacked.grad
+        offset = 0
+        for piece in pieces:
+            features = self.features(member, piece)
+            features.backward(upstream[offset:offset + len(piece)].to(features.dtype))
+            offset += len(piece)
+        self.stats["two_pass_micro_batches"] = self.stats.get("two_pass_micro_batches", 0) + len(pieces)
+        return (float(value.detach()), {key: float(term.detach()) for key, term in terms.items()},
+                stacked.detach(), order)
+
+    def evaluate(self, member, rows, split, size):
+        """Exact full objective over ``rows`` (one batch), computed in chunks of ``size`` rows."""
+        value, terms, _, _ = self.batch_objective(member, rows, size, split, backward=False)
+        return value, terms
 
     def all_features(self, member, rows, size):
         with self.torch.no_grad():
@@ -1589,6 +1638,29 @@ def fit_joint_many(expressions: Sequence[Node], inputs, labels, speakers, *, spe
     are paid once per batch. Returns one JointFit per expression (the best
     population member by the monitored objective).
     """
+    prepared = _prepare(expressions, inputs, labels, speakers, specs=specs, layouts=layouts, fft_sizes=fft_sizes,
+                        time_frames=time_frames, conditions=conditions, owners=owners, record_ids=record_ids,
+                        weights=weights, classes=classes, config=config, objective=objective, device=device,
+                        gpu_count=gpu_count, enabled=enabled, fit_ast=fit_ast, fit_transform=fit_transform)
+    (engine, members, micro, eval_size, initial_monitor, statistical_batch, gradient_checks, initial_norms,
+     precision_report, compile_report, autotune_report, initial_records, started_wall) = prepared
+    result = _train(engine, members, micro, eval_size, initial_monitor, statistical_batch)
+
+    fits = []
+    for expression_index, expression in enumerate(expressions):
+        candidates = [(state, member) for (index, member), state in zip(members, result["states"]) if index == expression_index]
+        best_state, best_member = min(candidates, key=lambda item: item[0]["best_objective"])
+        fits.append(_finish(engine, best_member, best_state, result, micro, eval_size,
+                            gradient_checks, initial_norms, precision_report, compile_report, autotune_report,
+                            initial_records.get(id(best_member), {}), started_wall,
+                            population=[{"member": member.index, "best_objective": state["best_objective"]}
+                                        for state, member in candidates]))
+    return fits
+
+
+def _prepare(expressions, inputs, labels, speakers, *, specs, layouts, fft_sizes, time_frames, conditions, owners,
+             record_ids, weights, classes, config, objective, device, gpu_count, enabled, fit_ast, fit_transform):
+    """Data, members, initial decision, precision, autotuning, gradient checks and loss balance."""
     config = config or JointConfig()
     torch, devices = _torch_devices(device, gpu_count)
     started_wall = perf_counter()
@@ -1772,18 +1844,8 @@ def fit_joint_many(expressions: Sequence[Node], inputs, labels, speakers, *, spe
                 member.multipliers[key] = float(np.clip(base / value, 0.1, 1.0))
         initial_monitor[id(member)] = engine.evaluate(member, engine.monitor_rows, "monitor", eval_size)
 
-    result = _train(engine, members, micro, eval_size, initial_monitor, statistical_batch)
-
-    fits = []
-    for expression_index, expression in enumerate(expressions):
-        candidates = [(state, member) for (index, member), state in zip(members, result["states"]) if index == expression_index]
-        best_state, best_member = min(candidates, key=lambda item: item[0]["best_objective"])
-        fits.append(_finish(engine, best_member, best_state, result, micro, eval_size,
-                            gradient_checks, initial_norms, precision_report, compile_report, autotune_report,
-                            initial_records.get(id(best_member), {}), started_wall,
-                            population=[{"member": member.index, "best_objective": state["best_objective"]}
-                                        for state, member in candidates]))
-    return fits
+    return (engine, members, micro, eval_size, initial_monitor, statistical_batch, gradient_checks, initial_norms,
+            precision_report, compile_report, autotune_report, initial_records, started_wall)
 
 
 def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch):
@@ -1948,38 +2010,26 @@ def _update(engine, member, optimizer, batch, micro, kind, lr_factor, state, *, 
     if kind != "lbfgs":
         optimizer.zero_grad(set_to_none=True)
     weights = engine.row_weights["train"]
-    total_mass = float(weights[batch].sum())
-    pieces = engine.chunks(batch, micro) if len(batch) > micro else [batch]
+    micro_size = int(micro)
+    batch_features = None
     loss_value, term_values = 0.0, {}
 
     def accumulate():
-        nonlocal loss_value, term_values, pieces
-        loss_value, term_values = 0.0, {}
+        nonlocal loss_value, term_values, micro_size, batch_features
         while True:
             try:
-                for piece in pieces:
-                    features = engine.features(member, piece)
-                    terms = engine.terms(member, features, piece)
-                    value = engine.total(member, terms)
-                    share = float(weights[piece].sum()) / max(total_mass, 1e-300)
-                    (value * share).backward()
-                    loss_value += float(value.detach()) * share
-                    for key, term in terms.items():
-                        term_values[key] = term_values.get(key, 0.0) + float(term.detach()) * share
-                # EMA update of the feature standardization from detached batch statistics.
+                loss_value, term_values, batch_features, _ = engine.batch_objective(member, batch, micro_size)
                 return loss_value
             except Exception as error:
-                if not _is_oom(torch, error) or len(pieces[0]) <= 1:
+                if not _is_oom(torch, error) or micro_size <= 1:
                     raise
                 engine.stats["oom_events"] += 1
                 if engine.devices[0].type == "cuda":
                     torch.cuda.empty_cache()
                 for parameter in member.trainable.values():
                     parameter.grad = None
-                smaller = max(1, len(pieces[0]) // 2)
-                engine.stats["micro_batch_changes"].append(smaller)
-                pieces = engine.chunks(batch, smaller)
-                loss_value, term_values = 0.0, {}
+                micro_size = max(1, micro_size // 2)
+                engine.stats["micro_batch_changes"].append(micro_size)
 
     if kind == "lbfgs":
         def closure():
@@ -2036,14 +2086,14 @@ def _update(engine, member, optimizer, batch, micro, kind, lr_factor, state, *, 
     member.clamp()
     if not grads_ok and state["nan_recoveries"] > 3:
         state.update(stopped=True, stop_reason="nonfinite_objective_repeated")
-    # Feature standardization follows the representation slowly.
+    # Feature standardization follows the representation slowly (whole batch, detached).
     with torch.no_grad():
-        if config.ema > 0 and np.isfinite(loss_value) and grads_ok:
-            features = engine.features(member, batch[:min(len(batch), micro)])
-            w = torch.as_tensor(weights[batch[:min(len(batch), micro)]], device=engine.primary)
+        if config.ema > 0 and np.isfinite(loss_value) and grads_ok and batch_features is not None:
+            ordered = np.concatenate(engine.chunks(batch, micro_size)) if len(batch) > micro_size else batch
+            w = torch.as_tensor(weights[ordered], device=engine.primary)
             w = w / w.sum().clamp_min(1e-300)
-            mean = w @ features
-            spread = torch.sqrt(w @ (features - mean).square())
+            mean = w @ batch_features
+            spread = torch.sqrt(w @ (batch_features - mean).square())
             m = config.ema
             new_center = (1 - m) * member.center + m * mean
             new_scale = torch.where(member.varying, (1 - m) * member.scale + m * spread.clamp_min(1e-12), member.scale)
@@ -2154,6 +2204,10 @@ def _finish(engine, member, state, result, micro, eval_size, gradient_checks, in
         "backend": "torch_reverse_mode", "devices": [str(item) for item in engine.devices],
         "precision": precision_report, "compile": compile_report, "micro_batch": micro,
         "micro_batch_autotune": autotune_report, "data_residency": engine.store.mode if engine.store else None,
+        "accumulation": {"method": "exact_two_pass_feature_vjp" if micro < engine.config.rows_per_update
+                         else "single_pass_whole_batch",
+                         "two_pass_micro_batches": engine.stats.get("two_pass_micro_batches", 0),
+                         "micro_batch_changes_after_oom": list(engine.stats["micro_batch_changes"])},
         "host_to_device_bytes": engine.stats["host_to_device_bytes"], "oom_events": engine.stats["oom_events"],
         "gradient_max_norms": maximum_gradients, "gradient_checks": gradient_checks, "fft": engine.fft_audit,
         "aggregate": "full" if len(engine.selected) == engine.count else "deterministic_sample",

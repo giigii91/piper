@@ -1,0 +1,198 @@
+{
+ "F2 mean(abslog(x))": {
+  "512": {
+   "loss": 0.9468574440267321,
+   "terms": {
+    "classification": 0.6911605006167246,
+    "false_positive": 0.125225263973589,
+    "false_negative": 0.12405819270093148,
+    "separation": 0.5624999999999999,
+    "speaker_stability": 0.0,
+    "condition_stability": 0.0,
+    "paired_stability": 0.0,
+    "worst_group": 0.6931471805599454,
+    "temporal": 0.0,
+    "regularization": 0.0,
+    "transform_regularization": 0.0,
+    "feature_collapse": 0.0,
+    "representation_separation": 4.686718211260639,
+    "representation_speaker": 0.35754412788287876,
+    "complexity": 6.498282149476434,
+    "cost": 7.268920128193722
+   },
+   "grad": {
+    "frequency": 0.42793616653037964,
+    "time": 0.001067614209190283,
+    "amplitude": 0.6165662501754912,
+    "phase": 1.1954539542247157e-18,
+    "spectral_matrix": 0.002920212366933998,
+    "temporal_matrix": 0.0017186056065320175,
+    "classifier_weight": 0.1290788853994258,
+    "classifier_bias": 0.09586816017739745
+   },
+   "seconds": 2.472819558999987
+  },
+  "128": {
+   "loss": 0.9468574440267322,
+   "terms": {
+    "classification": 0.6911605006167246,
+    "false_positive": 0.125225263973589,
+    "false_negative": 0.12405819270093148,
+    "separation": 0.5624999999999999,
+    "speaker_stability": 0.0,
+    "condition_stability": 0.0,
+    "paired_stability": 0.0,
+    "worst_group": 0.6931471805599454,
+    "temporal": 0.0,
+    "regularization": 0.0,
+    "transform_regularization": 0.0,
+    "feature_collapse": 0.0,
+    "representation_separation": 4.686718211260643,
+    "representation_speaker": 0.35754412788287876,
+    "complexity": 6.498282149476434,
+    "cost": 7.268920128193722
+   },
+   "grad": {
+    "frequency": 0.42793616653039407,
+    "time": 0.0010676142091903514,
+    "amplitude": 0.616566250175516,
+    "phase": 4.691213334655757e-19,
+    "spectral_matrix": 0.002920212366934085,
+    "temporal_matrix": 0.0017186056065320668,
+    "classifier_weight": 0.1290788853994258,
+    "classifier_bias": 0.09586816017739745
+   },
+   "seconds": 1.9689729959999909
+  },
+  "64": {
+   "loss": 0.9468574440267322,
+   "terms": {
+    "classification": 0.6911605006167246,
+    "false_positive": 0.125225263973589,
+    "false_negative": 0.12405819270093148,
+    "separation": 0.5624999999999999,
+    "speaker_stability": 0.0,
+    "condition_stability": 0.0,
+    "paired_stability": 0.0,
+    "worst_group": 0.6931471805599454,
+    "temporal": 0.0,
+    "regularization": 0.0,
+    "transform_regularization": 0.0,
+    "feature_collapse": 0.0,
+    "representation_separation": 4.686718211260643,
+    "representation_speaker": 0.35754412788287876,
+    "complexity": 6.498282149476434,
+    "cost": 7.268920128193722
+   },
+   "grad": {
+    "frequency": 0.42793616653039407,
+    "time": 0.0010676142091903512,
+    "amplitude": 0.616566250175516,
+    "phase": 4.69123332802953e-19,
+    "spectral_matrix": 0.0029202123669340844,
+    "temporal_matrix": 0.0017186056065320678,
+    "classifier_weight": 0.1290788853994258,
+    "classifier_bias": 0.09586816017739745
+   },
+   "seconds": 2.290077757000006
+  }
+ },
+ "F6 abslog(row2(x))": {
+  "512": {
+   "loss": 0.9322459186504506,
+   "terms": {
+    "classification": 0.6911605006167246,
+    "false_positive": 0.125225263973589,
+    "false_negative": 0.12405819270093148,
+    "separation": 0.5624999999999999,
+    "speaker_stability": 0.0,
+    "condition_stability": 0.0,
+    "paired_stability": 0.0,
+    "worst_group": 0.6931471805599454,
+    "temporal": 0.0,
+    "regularization": 0.0,
+    "transform_regularization": 0.0,
+    "feature_collapse": 0.0,
+    "representation_separation": 2.96142550246286,
+    "representation_speaker": 0.33260428789554297,
+    "complexity": 6.498282149476434,
+    "cost": 6.823286122355687
+   },
+   "grad": {
+    "frequency": 0.023292586602408193,
+    "time": 0.0,
+    "amplitude": 0.03522757110619031,
+    "phase": 7.895061102847895e-20,
+    "spectral_matrix": 0.00022641317468778018,
+    "temporal_matrix": 0.0001982919747995146,
+    "classifier_weight": 0.927018564321543,
+    "classifier_bias": 0.09586816017739745
+   },
+   "seconds": 2.134379684999999
+  },
+  "128": {
+   "loss": 0.9322459186504506,
+   "terms": {
+    "classification": 0.6911605006167246,
+    "false_positive": 0.125225263973589,
+    "false_negative": 0.12405819270093148,
+    "separation": 0.5624999999999999,
+    "speaker_stability": 0.0,
+    "condition_stability": 0.0,
+    "paired_stability": 0.0,
+    "worst_group": 0.6931471805599454,
+    "temporal": 0.0,
+    "regularization": 0.0,
+    "transform_regularization": 0.0,
+    "feature_collapse": 0.0,
+    "representation_separation": 2.9614255024628595,
+    "representation_speaker": 0.332604287895543,
+    "complexity": 6.498282149476434,
+    "cost": 6.823286122355687
+   },
+   "grad": {
+    "frequency": 0.023292586602408235,
+    "time": 0.0,
+    "amplitude": 0.03522757110619032,
+    "phase": 1.240431447816853e-19,
+    "spectral_matrix": 0.0002264131746877802,
+    "temporal_matrix": 0.00019829197479951494,
+    "classifier_weight": 0.9270185643215428,
+    "classifier_bias": 0.09586816017739745
+   },
+   "seconds": 2.084886147999981
+  },
+  "64": {
+   "loss": 0.9322459186504506,
+   "terms": {
+    "classification": 0.6911605006167246,
+    "false_positive": 0.125225263973589,
+    "false_negative": 0.12405819270093148,
+    "separation": 0.5624999999999999,
+    "speaker_stability": 0.0,
+    "condition_stability": 0.0,
+    "paired_stability": 0.0,
+    "worst_group": 0.6931471805599454,
+    "temporal": 0.0,
+    "regularization": 0.0,
+    "transform_regularization": 0.0,
+    "feature_collapse": 0.0,
+    "representation_separation": 2.9614255024628595,
+    "representation_speaker": 0.332604287895543,
+    "complexity": 6.498282149476434,
+    "cost": 6.823286122355687
+   },
+   "grad": {
+    "frequency": 0.023292586602408228,
+    "time": 0.0,
+    "amplitude": 0.03522757110619032,
+    "phase": 1.2404314478168525e-19,
+    "spectral_matrix": 0.0002264131746877802,
+    "temporal_matrix": 0.00019829197479951497,
+    "classifier_weight": 0.9270185643215428,
+    "classifier_bias": 0.09586816017739745
+   },
+   "seconds": 2.365549114000004
+  }
+ }
+}
