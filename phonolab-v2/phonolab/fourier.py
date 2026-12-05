@@ -16,6 +16,7 @@ import numpy as np
 from scipy import fft, signal
 
 from .hardware import FFTBackend, default_memory_limit, retry_batches
+from .pipeline import pipelined_batches
 
 
 WINDOWS = {
@@ -447,6 +448,7 @@ class SpectralEngine:
         cache_bytes: int | None = None,
         algorithm: str = "batched",
         incremental_check_interval: int = 64,
+        pipeline: str | None = None,
     ):
         if precision not in ("float32", "float64"):
             raise ValueError("Use float32 or float64 Fourier precision")
@@ -458,7 +460,8 @@ class SpectralEngine:
             raise ValueError("Invalid Fourier algorithm or incremental check interval")
         self.dtype = np.dtype(precision)
         self.complex_dtype = np.dtype(np.complex64 if precision == "float32" else np.complex128)
-        self.backend = FFTBackend(device, workers=workers, gpu_count=gpu_count)
+        from .pipeline import mode as pipeline_mode
+        self.backend = FFTBackend(device, workers=workers, gpu_count=gpu_count, pipeline=pipeline or pipeline_mode())
         self.batch_rows = batch_rows
         self.algorithm = algorithm
         self.incremental_check_interval = incremental_check_interval
@@ -471,7 +474,7 @@ class SpectralEngine:
             "incremental_max_check_error": 0.0, "direct_fft_frames": 0,
             "resident_fft_frames": 0, "gpu_audio_upload_bytes": 0, "gpu_metadata_upload_bytes": 0,
             "gpu_frame_upload_bytes": 0, "gpu_coefficient_download_bytes": 0,
-            "fft_host_seconds": 0.0,
+            "fft_host_seconds": 0.0, "pipelined_batches": 0,
         }
 
     def clear_cache(self) -> None:
@@ -745,18 +748,33 @@ class SpectralEngine:
             working_budget -= samples.nbytes
         if byte_estimate > working_budget:
             raise MemoryError("The configured memory cap cannot fit one FFT frame")
-        batch_size = min(self.batch_rows, working_budget // byte_estimate)
+        overlap = None if use_sliding or device_id is not None else self.backend.overlap()
+        # With a pipeline, ``depth`` batches coexist (one being built, the others in flight):
+        # the memory cap is shared between them.
+        in_flight = getattr(overlap, "depth", 2) if overlap is not None else 1
+        batch_size = min(self.batch_rows, working_budget // (byte_estimate * in_flight))
+        if batch_size < 1:
+            overlap, batch_size = None, min(self.batch_rows, working_budget // byte_estimate)
         if use_sliding:
             batch_size = min(batch_size, self.incremental_check_interval)
-        batch_size = self.backend.bounded_rows(batch_size, byte_estimate, device_id)
+        if overlap is not None and self.backend.devices:
+            # Round-robin: a whole batch goes to one device, which holds two slots of it.
+            device_budget = min(self.backend.gpu_memory_bytes) // 3
+            batch_size = max(1, min(batch_size, device_budget // max(2 * byte_estimate, 1)))
+        else:
+            batch_size = self.backend.bounded_rows(batch_size, byte_estimate, device_id)
 
-        def compute(start: int, stop: int) -> tuple[np.ndarray, int, float | None]:
+        def build(start: int, stop: int):
             indices = self._upload_metadata(axes.starts[rows[start:stop], None] - origin, xp) + offsets
             valid = (indices >= 0) & (indices < len(samples))
             xp.clip(indices, 0, len(samples) - 1, out=indices)
             frames = samples[indices].astype(self.dtype, copy=False)
             xp.copyto(frames, self.dtype.type(0), where=~valid[..., None])
             frames *= taper[None, :, None]
+            return frames
+
+        def compute(start: int, stop: int) -> tuple[np.ndarray, int, float | None]:
+            frames = build(start, stop)
             if device_id is not None:
                 return self.backend.rfft_resident(frames), len(frames), None
             if use_sliding and len(frames) > 2 and np.all(np.diff(axes.starts[rows[start:stop]]) == 1):
@@ -782,13 +800,30 @@ class SpectralEngine:
                 if math.isfinite(check_error):
                     self.stats["incremental_max_check_error"] = max(self.stats["incremental_max_check_error"], check_error)
 
+        # Host frames, then a transform in flight while the next frames are built
+        # (CUDA streams and pinned double buffers, or one CPU worker thread).
+        # Same batches and transforms as the sequential loop: identical values.
         then = perf_counter()
         try:
-            self.stats["oom_retries"] += retry_batches(
-                len(rows), batch_size, compute, commit, oom_types=self.backend.oom_types, release=self.backend.release,
-            )
+            if overlap is None:
+                self.stats["oom_retries"] += retry_batches(
+                    len(rows), batch_size, compute, commit, oom_types=self.backend.oom_types,
+                    release=self.backend.release,
+                )
+            else:
+                def finish(token):
+                    values = overlap.finish(token[0])
+                    self.stats["pipelined_batches"] += 1
+                    return values, token[1], None
+
+                self.stats["oom_retries"] += pipelined_batches(
+                    len(rows), batch_size, build, lambda start, stop, frames: (overlap.launch(frames), len(frames)),
+                    finish, commit, depth=getattr(overlap, "depth", 2), oom_types=self.backend.oom_types,
+                    release=self.backend.release, drain=getattr(overlap, "drain", None),
+                )
         finally:
             self.stats["fft_host_seconds"] += perf_counter() - then
+            self.stats.update(self.backend.stats)
 
     def _save(self, key: tuple, anchors: np.ndarray, values: np.ndarray, device_id=None) -> None:
         tile_bytes = anchors.nbytes + values.nbytes

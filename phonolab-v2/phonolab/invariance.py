@@ -40,18 +40,21 @@ def _matrix(values):
 
 
 def _loso_accuracy(values, labels, speakers, classes):
+    # Row indices per class are computed once; each centroid averages the same rows in
+    # the same order as a boolean mask would, so the values are bit-identical.
+    by_class = {c: np.flatnonzero(labels == c) for c in classes}
     correct, seen = 0, 0
     for speaker in np.unique(speakers):
-        held = speakers == speaker
-        rest = ~held
-        present = [c for c in classes if np.any(rest & (labels == c))]
+        held = np.flatnonzero(speakers == speaker)
+        rest_rows = {c: rows[speakers[rows] != speaker] for c, rows in by_class.items()}
+        present = [c for c in classes if len(rest_rows[c])]
         if len(present) < 2:
             continue
-        centroids = np.stack([values[rest & (labels == c)].mean(axis=0) for c in present])
+        centroids = np.stack([values[rest_rows[c]].mean(axis=0) for c in present])
         distances = ((values[held][:, None, :] - centroids[None]) ** 2).sum(axis=-1)
         predicted = np.asarray(present)[distances.argmin(axis=1)]
         correct += int((predicted == labels[held]).sum())
-        seen += int(held.sum())
+        seen += int(len(held))
     return correct / seen if seen else None
 
 

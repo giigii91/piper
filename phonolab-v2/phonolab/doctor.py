@@ -225,6 +225,31 @@ def _joint_profile(device):
             "loss": fit.diagnostics["loss"]}
 
 
+def _fft_pipeline(device, seconds_of_audio=8, repeats=3):
+    """Sequential vs pipelined STFT (pinned double buffers and streams on CUDA, a worker thread on CPU)."""
+    from .fourier import SpectralEngine, WindowSpec
+
+    samples = np.random.default_rng(8).standard_normal((16000 * seconds_of_audio, 1))
+    spec = WindowSpec(512, 1, "hann", alignment="causal")
+    anchors = np.arange(0, len(samples), 4)
+    result, values = {}, {}
+    for mode in ("off", "auto") * repeats:
+        engine = SpectralEngine(device, cache_bytes=0, pipeline=mode, max_memory=1024 ** 3)
+        started = time.perf_counter()
+        values[mode] = engine.at(samples, 16000, spec, anchors).coefficients
+        elapsed = time.perf_counter() - started
+        result.setdefault(f"{mode}_seconds", []).append(elapsed)
+        if mode == "auto":
+            result["pipelined_batches"] = engine.stats.get("pipelined_batches", 0)
+            result["stream_slot_waits"] = engine.stats.get("stream_slot_waits", 0)
+    best = {mode: min(result[f"{mode}_seconds"]) for mode in ("off", "auto")}
+    result.update(frames=len(anchors), sequential_best_seconds=best["off"], pipelined_best_seconds=best["auto"],
+                  speedup=best["off"] / best["auto"] if best["auto"] else None,
+                  identical=bool(np.array_equal(values["off"], values["auto"])))
+    result["passed"] = result["identical"]
+    return result
+
+
 def _cupy_checks(report, cupy):
     from .hardware import FFTBackend
 
@@ -260,8 +285,13 @@ def _cupy_checks(report, cupy):
         error = _relative(cupy.asnumpy(kernel(x, y)), expected)
         return {"nvrtc_compiled": True, "max_relative_error": error, "passed": error <= 1e-14}
 
+    def pipeline_check():
+        identifier = next(item['id'] for item in section['devices'] if item['runtime_supports_device'] is not False)
+        return _fft_pipeline(f"cuda:{identifier}")
+
     _check(report, "cupy_rfft_vs_cpu_float64", fft_check)
     _check(report, "cupy_nvrtc_kernel", kernel_check)
+    _check(report, "cupy_streamed_fft_pipeline", pipeline_check)
 
 
 def run(device="auto", *, output=None, quick=False):
@@ -329,6 +359,11 @@ def run(device="auto", *, output=None, quick=False):
             report["cupy"] = {"installed": True, "error": f"{type(error).__name__}: {error}"}
     if not report["checks"]:
         report["note"] = "no CUDA device usable by PyTorch or CuPy: only the inventory was recorded"
+    # CPU reference for the same pipeline (always measured; not a CUDA verdict).
+    try:
+        report["cpu_fft_pipeline"] = _fft_pipeline("cpu")
+    except Exception as error:
+        report["cpu_fft_pipeline"] = {"error": f"{type(error).__name__}: {error}"}
     # No executed check means nothing was verified: the verdict is null, not true.
     report["passed"] = (all(item.get("passed", True) for item in report["checks"].values())
                         if report["checks"] else None)

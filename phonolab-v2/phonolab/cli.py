@@ -64,6 +64,8 @@ def _add_hardware(parser, device="auto"):
     parser.add_argument("--memory-mb", type=_positive, help="bugetul laboratorului, în MiB")
     parser.add_argument("--gpu-count", type=_positive)
     parser.add_argument("--workers", type=_positive, default=1, help="firele SciPy FFT pentru CPU")
+    parser.add_argument("--overlap", choices=("auto", "off"), default=None,
+                        help="pipeline: suprapune citirea fișierelor, transferurile și FFT (implicit auto; rezultate identice)")
 
 
 def _add_run(parser, *, hardware=True):
@@ -383,6 +385,9 @@ def _stream(args):
 def main(argv=None):
     command = parser()
     args = command.parse_args(argv)
+    if getattr(args, "overlap", None):
+        from .pipeline import set_mode
+        set_mode(args.overlap)
     try:
         if args.command in {"discover", "train", "resume"}:
             replay = getattr(args, "from_results", None)

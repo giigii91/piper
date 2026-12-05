@@ -20,6 +20,7 @@ from .enumerate import FormulaSpace
 from .features import FeatureExtractor, alignment_axes, apply_alignment
 from .fourier import SpectralEngine
 from .hardware import benchmark, default_memory_limit
+from .pipeline import Prefetcher, mode as pipeline_mode
 from .optimize import ConstantFeatures, Evolution, fit_alignment, fit_formula_parameters, fit_model
 from .protocol import observed_classes, select_valid, split_development, summarize_masks
 from .recognize import RecognizerModel
@@ -134,6 +135,7 @@ class Experiment:
         self.fit_iterations = 0
         self.timings = {"inputs_seconds": 0.0, "ast_seconds": 0.0, "fit_seconds": 0.0, "validation_seconds": 0.0,
                         "invariance_seconds": 0.0}
+        self.pipeline_stats = {"mode": pipeline_mode(), "prefetched_records": 0}
         self.max_memory = default_memory_limit() if max_memory is None else max_memory
         tuning = benchmark(device, size=max(config.sizes), repeats=2, precision=config.precision,
                            max_memory=self.max_memory, gpu_count=gpu_count, workers=workers) if autotune else {}
@@ -161,8 +163,24 @@ class Experiment:
             hop = max(1, round(rate * interval / 1000))
         return np.arange(0, length, hop, dtype=np.int64)
 
-    def _record_inputs(self, record, sources, *, align=True, last_only=False, resident=False, device_id=None):
-        audio = resample_audio(record.load(), self.config.sample_rate)
+    def _load(self, record, rate=None):
+        return resample_audio(record.load(), self.config.sample_rate if rate is None else rate)
+
+    def _loaded(self, records, rate=None):
+        """``(record, audio)`` in order; the next recordings are decoded and resampled in the
+        background while the current one is analysed (``pipeline`` mode ``auto``)."""
+        records = list(records)
+        if pipeline_mode() == "off" or len(records) < 2:
+            for record in records:
+                yield record, self._load(record, rate)
+            return
+        for record, audio in zip(records, Prefetcher(lambda item: self._load(item, rate), records)):
+            self.pipeline_stats["prefetched_records"] += 1
+            yield record, audio
+
+    def _record_inputs(self, record, sources, *, align=True, last_only=False, resident=False, device_id=None,
+                       audio=None):
+        audio = self._load(record) if audio is None else audio
         anchors = self._anchors(len(audio.samples), audio.sample_rate)
         if not len(anchors):
             raise ValueError(f"Fișier fără poziții matematice: {record.id}")
@@ -208,9 +226,15 @@ class Experiment:
             yield from extract(anchors[start:start + tile])
 
     def inputs(self, records, sources, *, align=True, last_only=False, resident=False, device_id=None):
+        for count, joined, _ in self._inputs_audio(records, sources, align=align, last_only=last_only,
+                                                   resident=resident, device_id=device_id):
+            yield count, joined
+
+    def _inputs_audio(self, records, sources, *, align=True, last_only=False, resident=False, device_id=None):
         names = set(sources)
-        for record in records:
-            blocks = list(self._record_inputs(record, sources, align=align, last_only=last_only, resident=resident, device_id=device_id))
+        for record, audio in self._loaded(records):
+            blocks = list(self._record_inputs(record, sources, align=align, last_only=last_only, resident=resident,
+                                              device_id=device_id, audio=audio))
             parts = {}
             count = 0
             for block, union in blocks:
@@ -224,7 +248,7 @@ class Experiment:
             with backend.context(device_id) if resident else nullcontext():
                 joined = {name: items[0] if len(items) == 1 else xp.concatenate(items)
                           for name, items in parts.items()}
-            yield count, joined
+            yield count, joined, audio
 
     def _evaluate_many(self, nodes, data, specs, count, record_index):
         if self.formula_rows is not None and len(nodes) > self.formula_rows:
@@ -393,14 +417,15 @@ class Experiment:
         # and fed to the optimizer in mini-batches, instead of aborting the run.
         pool = SpillPool(self.max_memory // 3, spill_directory)
         try:
-            for record, (count, data) in zip(train, self.inputs(train, sources, align=False, resident=resident,
-                                                                device_id=first_device)):
+            for record, (count, data, audio) in zip(train, self._inputs_audio(train, sources, align=False,
+                                                                              resident=resident,
+                                                                              device_id=first_device)):
                 if not count:
                     continue
                 for name in sources:
                     pool.append(name, data[name])
                 if direct_pcm:
-                    audio = resample_audio(record.load(), self.config.sample_rate)
+                    # The decoded recording is reused (it was decoded a second time before 2.4.0).
                     anchors = self._anchors(audio.frames, audio.sample_rate)
                     usable = self.extractor.validity(sources, anchors, audio.sample_rate, sample_count=audio.frames).combined
                     for name in layouts:
@@ -573,11 +598,12 @@ class Experiment:
         needed = {name: sources[name] for _, node, _, _ in viable.values() for name in node.inputs()}
         resident = bool(self.engine.backend.devices) and not self.alignment and not any(item[2] for item in viable.values())
         memo_bytes = 0
-        for record_index, record in enumerate(records):
+        for record_index, (record, audio) in enumerate(self._loaded(records)):
             current = {key: [] for key in viable}
             device_ids = self.engine.backend.devices
             device_id = device_ids[record_index % len(device_ids)] if resident else None
-            for block, union in self._record_inputs(record, needed, resident=resident, device_id=device_id):
+            for block, union in self._record_inputs(record, needed, resident=resident, device_id=device_id,
+                                                    audio=audio):
                 started = time.perf_counter()
                 by_mask = {}
                 for key, (candidate, node, parameters, measure) in viable.items():
@@ -716,8 +742,7 @@ class Experiment:
                     candidate.update(status="rejected", error=str(exc))
 
     def predict(self, model, records):
-        for record in records:
-            audio = resample_audio(record.load(), model.sample_rate)
+        for record, audio in self._loaded(records, model.sample_rate):
             anchors = self._anchors(audio.frames, audio.sample_rate)
             eligible = model.history_valid(anchors, audio.sample_rate)
             count = len(model.classifier.labels)
@@ -1088,7 +1113,7 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
         elapsed = max(time.perf_counter() - started, 1e-12)
         with journal.conn:
             journal._set("profile_last_run", {
-                "seconds": elapsed, "stages": dict(session.timings), "spectral": dict(session.engine.stats),
+                "seconds": elapsed, "stages": dict(session.timings), "spectral": dict(session.engine.stats), "pipeline": dict(session.pipeline_stats),
                 "temporal_counts": dict(session.positions), "optimization_iterations": session.fit_iterations,
                 "fft_transforms_per_second": session.engine.stats["fft_transforms"] / elapsed,
                 "ast_window_evaluations_per_second": session.positions["formula_window_evaluations"] / elapsed,

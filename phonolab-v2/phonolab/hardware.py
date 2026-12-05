@@ -189,6 +189,8 @@ def _gpu_details(cupy: object, identifier: int) -> dict:
         "tensor_cores_supported_by_architecture": major >= 7,
         "theoretical_memory_bandwidth_bytes_per_second": bandwidth,
         "multiprocessors": props.get("multiProcessorCount"),
+        # Copy engines: 1 allows one transfer to overlap kernels, 2 also overlaps both directions.
+        "async_engine_count": props.get("asyncEngineCount"),
     }
 
 
@@ -263,10 +265,16 @@ def retry_batches(
 class FFTBackend:
     """SciPy pocketfft and optional CuPy cuFFT with bounded independent device jobs."""
 
-    def __init__(self, device: str = "auto", *, workers: int = 1, gpu_count: int | None = None):
+    def __init__(self, device: str = "auto", *, workers: int = 1, gpu_count: int | None = None,
+                 pipeline: str = "auto"):
         device = device.lower()
         if workers < 1 or (gpu_count is not None and gpu_count < 1):
             raise ValueError("workers and gpu_count must be positive")
+        if pipeline not in ("auto", "off"):
+            raise ValueError("pipeline must be auto or off")
+        self.pipeline = pipeline
+        self.stats: dict = {}
+        self._overlap = None
         if device not in ("auto", "cpu", "gpu", "cuda") and not device.startswith("cuda:"):
             raise ValueError("Use auto, cpu, gpu, cuda or cuda:<id>")
         self.workers = workers
@@ -303,6 +311,29 @@ class FFTBackend:
     @property
     def name(self) -> str:
         return "cuda" if self.devices else "cpu"
+
+    def overlap(self):
+        """In-flight stage for ``pipeline.pipelined_batches`` (None: sequential).
+
+        CUDA: double-buffered pinned slots and one non-blocking stream per slot
+        on every device, batches assigned round-robin. CPU: one worker thread
+        for the FFT while the caller builds the next frames, when at least two
+        CPUs are available to this process.
+        """
+        if self.pipeline == "off":
+            return None
+        if self._overlap is None:
+            from .pipeline import StreamedRFFT, ThreadOverlap
+            if self.devices:
+                self._overlap = _RoundRobin([StreamedRFFT(self.cupy, identifier, self.stats)
+                                             for identifier in self.devices])
+            else:
+                affinity = getattr(os, "sched_getaffinity", None)
+                if (len(affinity(0)) if affinity else (os.cpu_count() or 1)) < 2:
+                    return None
+                self._overlap = ThreadOverlap(lambda frames: self.rfft(frames))
+                self._overlap.depth = 2
+        return self._overlap
 
     def array_module(self, *, device_resident: bool = False):
         return self.cupy if device_resident and self.devices else np
@@ -377,6 +408,29 @@ class FFTBackend:
         with ThreadPoolExecutor(max_workers=count) as executor:
             results = list(executor.map(self._forward_gpu, self.devices[:count], chunks))
         return np.concatenate(results, axis=0)
+
+
+class _RoundRobin:
+    """Batches alternate over devices; each device keeps its own double buffer."""
+
+    def __init__(self, members):
+        self.members = members
+        self.depth = 2 * len(members)
+        self.next = 0
+
+    def launch(self, frames):
+        member = self.members[self.next]
+        self.next = (self.next + 1) % len(self.members)
+        return member, member.launch(frames)
+
+    @staticmethod
+    def finish(token):
+        member, inner = token
+        return member.finish(inner)
+
+    def drain(self):
+        for member in self.members:
+            member.drain()
 
 
 def benchmark(
