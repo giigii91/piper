@@ -1,0 +1,68 @@
+{
+ "off": {
+  "val": {
+   "accuracy": 0.6129557291666666,
+   "worst_pair_accuracy": 0.6244574652777778,
+   "mean_pair_accuracy": 0.8643229166666667,
+   "worst_class_recall": 0.2868923611111111
+  },
+  "test": {
+   "accuracy": 0.6631944444444444,
+   "worst_pair_accuracy": 0.6397569444444444,
+   "mean_pair_accuracy": 0.8867091049382716,
+   "worst_class_recall": 0.2951388888888889
+  },
+  "per_formula_test_accuracy": {
+   "F1 abslog(x)": 0.9050925925925926,
+   "F2 mean(abslog(x))": 0.6652199074074074,
+   "F3 mean(mean(abslog(x)))": 0.5231481481481481,
+   "F4 abs(autocorr1(row2(x)))": 0.4152199074074074,
+   "F5 norm(row2(p0*x))": 0.5564236111111112,
+   "F6 abslog(row2(x))": 0.9140625
+  }
+ },
+ "avg9": {
+  "val": {
+   "accuracy": 0.617259837962963,
+   "worst_pair_accuracy": 0.6381293402777778,
+   "mean_pair_accuracy": 0.8644458912037037,
+   "worst_class_recall": 0.3083767361111111
+  },
+  "test": {
+   "accuracy": 0.6639660493827161,
+   "worst_pair_accuracy": 0.6355613425925926,
+   "mean_pair_accuracy": 0.8862847222222222,
+   "worst_class_recall": 0.2800925925925926
+  },
+  "per_formula_test_accuracy": {
+   "F1 abslog(x)": 0.9036458333333334,
+   "F2 mean(abslog(x))": 0.6828703703703703,
+   "F3 mean(mean(abslog(x)))": 0.5419560185185185,
+   "F4 abs(autocorr1(row2(x)))": 0.4152199074074074,
+   "F5 norm(row2(p0*x))": 0.529513888888889,
+   "F6 abslog(row2(x))": 0.9105902777777777
+  }
+ },
+ "avg97": {
+  "val": {
+   "accuracy": 0.6154152199074074,
+   "worst_pair_accuracy": 0.6307508680555556,
+   "mean_pair_accuracy": 0.8648582175925925,
+   "worst_class_recall": 0.2994791666666667
+  },
+  "test": {
+   "accuracy": 0.6632908950617283,
+   "worst_pair_accuracy": 0.6399016203703705,
+   "mean_pair_accuracy": 0.8867283950617284,
+   "worst_class_recall": 0.2954282407407407
+  },
+  "per_formula_test_accuracy": {
+   "F1 abslog(x)": 0.9056712962962963,
+   "F2 mean(abslog(x))": 0.6652199074074074,
+   "F3 mean(mean(abslog(x)))": 0.5231481481481481,
+   "F4 abs(autocorr1(row2(x)))": 0.4152199074074074,
+   "F5 norm(row2(p0*x))": 0.5564236111111112,
+   "F6 abslog(row2(x))": 0.9140625
+  }
+ }
+}

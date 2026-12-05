@@ -132,7 +132,8 @@ class Experiment:
         self.control_cache = {}
         self.positions = {"requested": 0, "eligible": 0, "formula_window_evaluations": 0}
         self.fit_iterations = 0
-        self.timings = {"inputs_seconds": 0.0, "ast_seconds": 0.0, "fit_seconds": 0.0, "validation_seconds": 0.0}
+        self.timings = {"inputs_seconds": 0.0, "ast_seconds": 0.0, "fit_seconds": 0.0, "validation_seconds": 0.0,
+                        "invariance_seconds": 0.0}
         self.max_memory = default_memory_limit() if max_memory is None else max_memory
         tuning = benchmark(device, size=max(config.sizes), repeats=2, precision=config.precision,
                            max_memory=self.max_memory, gpu_count=gpu_count, workers=workers) if autotune else {}
@@ -345,7 +346,20 @@ class Experiment:
         return tuple(result.coefficients), result.optimizer.to_dict()
 
     def _joint_model(self, node, sources, specs, train, classes):
-        from .end_to_end import JointConfig, SpillPool, fit_joint, tapered_pcm_frames
+        result = self._joint_models([node], sources, specs, train, classes)[0]
+        if isinstance(result, BaseException):
+            raise result
+        return result
+
+    def _joint_models(self, nodes, sources, specs, train, classes):
+        """Joint fits of several formulas over the same terminals, on inputs extracted once.
+
+        Every formula is optimized as by ``fit_joint`` alone (same initialization,
+        batches and objective); the audio is read, the STFT inputs are extracted
+        and the RFFT of every micro-batch is computed once for the whole group.
+        Returns ``(model, diagnostics)`` or the exception, per formula.
+        """
+        from .end_to_end import JointConfig, SpillPool, fit_joint_many, tapered_pcm_frames
 
         layouts = {name: "frequency" if source.history == 1 else "time-frequency"
                    for name, source in sources.items() if source.property == "complex"
@@ -355,6 +369,7 @@ class Experiment:
         resident = bool(self.engine.backend.devices)
         xp = self.engine.backend.cupy if resident else np
         options = dict(self.config.joint)
+        options.pop("group_size", None)
         direct_pcm = options.pop("direct_pcm", not resident)
         objective = options.pop("objective", None)
         spill_directory = options.pop("spill_directory", None)
@@ -365,7 +380,8 @@ class Experiment:
             import hashlib
             import json as _json
 
-            key = _json.dumps({"node": node.to_dict(), "sources": {k: v.to_dict() for k, v in sorted(sources.items())},
+            key = _json.dumps({"node": nodes[0].to_dict() if len(nodes) == 1 else [node.to_dict() for node in nodes],
+                               "sources": {k: v.to_dict() for k, v in sorted(sources.items())},
                                "classes": list(classes), "train": sorted(str(record.id) for record in train)},
                               sort_keys=True, default=str)
             options["checkpoint"] = str(Path(checkpoint_dir) / f"joint-{hashlib.sha256(key.encode()).hexdigest()[:20]}.pt")
@@ -406,24 +422,35 @@ class Experiment:
             frames = {name: arrays[f"{name}::pcm"] for name in layouts if f"{name}::pcm" in arrays}
             if pool.spilled:
                 options.setdefault("resident", "host")
-            fit = fit_joint(
-                node, joined, labels, speakers,
+            # The sharing budget never exceeds a quarter of the research memory budget.
+            options.setdefault("input_cache_mb", self.max_memory / 4 / 2 ** 20)
+            fits = fit_joint_many(
+                list(nodes), joined, labels, speakers,
                 specs={name: specs[name] for name in sources}, layouts=layouts,
                 fft_sizes={name: sources[name].size for name in layouts}, conditions=conditions,
                 owners=owners, record_ids=record_ids, weights=weights, classes=classes, device=device,
                 gpu_count=len(self.engine.backend.devices) or 1, objective=objective, time_frames=frames,
-                config=JointConfig(**{"seed": self.config.seed, **options}),
+                config=JointConfig(**{"seed": self.config.seed, **options}), errors="collect",
             )
-            fit.diagnostics["input_storage"] = pool.report()
+            storage = pool.report()
         finally:
             joined = frames = arrays = None
             pool.close()
-        model = RecognizerModel(node, sources, fit.model, tuple(fit.parameters), self.config.fast_hop,
-                                self.config.slow_ms, self.config.decision_ms, self.config.sample_rate,
-                                self.config.precision, multilabel=any(len(record.labels) > 1 for record in train),
-                                joint_transform=fit.transform.to_dict(), target=self.config.target,
-                                input_scale=self.config.input_scale)
-        return model, fit.diagnostics
+        results = []
+        multilabel = any(len(record.labels) > 1 for record in train)
+        for node, fit in zip(nodes, fits):
+            if isinstance(fit, BaseException):
+                results.append(fit)
+                continue
+            fit.diagnostics["input_storage"] = storage
+            fit.diagnostics.setdefault("shared_training", {})["group_formulas"] = len(nodes)
+            model = RecognizerModel(node, sources, fit.model, tuple(fit.parameters), self.config.fast_hop,
+                                    self.config.slow_ms, self.config.decision_ms, self.config.sample_rate,
+                                    self.config.precision, multilabel=multilabel,
+                                    joint_transform=fit.transform.to_dict(), target=self.config.target,
+                                    input_scale=self.config.input_scale)
+            results.append((model, fit.diagnostics))
+        return results
 
     def _control_inputs(self, records, sources):
         if not hasattr(self, "_geometry"):
@@ -494,6 +521,7 @@ class Experiment:
             decision_calibration=calibration, baseline_controls=controls, temporal=temporal, vocabulary=list(vocabulary),
             archive_level=("raw_property" if candidate["nodes"] == 1 else "experimental_formula"),
         )
+        candidate["weakest_pair"] = _weakest_pair(val_report)
         candidate.update(_classification(criteria, train_report, val_report, candidate))
         self.fit_iterations += int(diagnostics.get("iterations", diagnostics.get("steps", 0)) or 0) if diagnostics else 0
 
@@ -507,6 +535,7 @@ class Experiment:
         minimum_nyquist = (self.config.sample_rate or min(record.sample_rate for record in records)) / 2
         viable = {}
         joint = self.config.training_mode.startswith("joint")
+        joint_groups = {}
         for candidate, node in candidates:
             try:
                 used = node.inputs()
@@ -523,14 +552,8 @@ class Experiment:
                                  shape=list(measure.shape), differentiable=measure.differentiable,
                                  dependencies={name: source.to_dict() for name, source in selected.items()})
                 if joint:
-                    started = time.perf_counter()
-                    model, diagnostics = self._joint_model(node, selected, specs, train, classes)
-                    self.timings["fit_seconds"] += time.perf_counter() - started
-                    started = time.perf_counter()
-                    chunks = [[(result.window_scores, result.window_eligible) for result in self.predict(model, group)]
-                              for group in (train, cal, val)]
-                    self._finish(candidate, model, diagnostics, train, cal, val, chunks, vocabulary, criteria)
-                    self.timings["validation_seconds"] += time.perf_counter() - started
+                    # Formulas over the same terminals are fitted together below.
+                    joint_groups.setdefault(tuple(sorted(selected)), (selected, []))[1].append((candidate, node))
                     continue
                 self.fit_alignments(selected, train)
                 parameters, optimized = self.fit_parameters(node, selected, specs, train, classes)
@@ -541,6 +564,8 @@ class Experiment:
                 candidate.update(status="insufficient_evidence", error=str(exc))
             except NUMERICAL_ERRORS as exc:
                 candidate.update(status="rejected", error=str(exc))
+        for selected, members in joint_groups.values():
+            self._evaluate_joint_group(members, selected, specs, train, cal, val, classes, vocabulary, criteria)
         if not viable:
             return
 
@@ -597,6 +622,12 @@ class Experiment:
             features = [value[np.isfinite(value).reshape(len(value), math.prod(value.shape[1:])).all(axis=1)]
                         if len(value) else value for value, _ in items[:len(train)]]
             try:
+                # The relation is verified on the formula outputs before any decision is fitted.
+                started = time.perf_counter()
+                candidate["invariance"] = self.invariance(features, train)
+                self.timings["invariance_seconds"] += time.perf_counter() - started
+                if self._gated(candidate):
+                    continue
                 started = time.perf_counter()
                 model, diagnostics = self.model(node, sources, train, features, classes=classes, parameters=parameters)
                 self.timings["fit_seconds"] += time.perf_counter() - started
@@ -617,6 +648,73 @@ class Experiment:
             except NUMERICAL_ERRORS as exc:
                 candidate.update(status="rejected", error=str(exc))
 
+    def invariance(self, features, records):
+        """Classifier-free invariance report of per-record formula outputs (TRAIN rows)."""
+        from .invariance import invariance_report
+
+        values, labels, speakers, conditions, owners = [], [], [], [], []
+        for record, rows in zip(records, features):
+            if not len(rows):
+                continue
+            present = [label for label in record.labels]
+            if self.config.target is not None:
+                label = "target" if self.config.target in present else "rest"
+            else:
+                label = present[0] if len(present) == 1 else None
+            values.append(rows.reshape(len(rows), -1))
+            labels.extend([label] * len(rows))
+            speakers.extend([record.speaker] * len(rows))
+            conditions.extend([record.condition or "unspecified"] * len(rows))
+            owners.extend([str(record.id)] * len(rows))
+        if not values:
+            return {"status": "insufficient", "verified": False}
+        return invariance_report(np.concatenate(values), labels, speakers, conditions=conditions, records=owners,
+                                 seed=self.config.seed)
+
+    def _gated(self, candidate):
+        report = candidate.get("invariance")
+        if not self.config.invariance_gate or report is None or report.get("verified"):
+            return False
+        candidate.update(status="rejected", error="Relația nu este verificată fără clasificator: "
+                         "centroizii cu un vorbitor exclus nu depășesc șansa sau testul de permutare nu trece.")
+        return True
+
+    def _evaluate_joint_group(self, members, selected, specs, train, cal, val, classes, vocabulary, criteria):
+        size = int(self.config.joint.get("group_size", 0) or len(members))
+        for start in range(0, len(members), size):
+            part = members[start:start + size]
+            started = time.perf_counter()
+            try:
+                results = self._joint_models([node for _, node in part], selected, specs, train, classes)
+            except InsufficientEvidence as exc:
+                for candidate, _ in part:
+                    candidate.update(status="insufficient_evidence", error=str(exc))
+                continue
+            except NUMERICAL_ERRORS as exc:
+                for candidate, _ in part:
+                    candidate.update(status="rejected", error=str(exc))
+                continue
+            finally:
+                self.timings["fit_seconds"] += time.perf_counter() - started
+            for (candidate, node), result in zip(part, results):
+                try:
+                    if isinstance(result, BaseException):
+                        raise result
+                    model, diagnostics = result
+                    # Learned representation, verified without the decision before validation.
+                    candidate["invariance"] = diagnostics.get("invariance")
+                    if self._gated(candidate):
+                        continue
+                    started = time.perf_counter()
+                    chunks = [[(item.window_scores, item.window_eligible) for item in self.predict(model, group)]
+                              for group in (train, cal, val)]
+                    self._finish(candidate, model, diagnostics, train, cal, val, chunks, vocabulary, criteria)
+                    self.timings["validation_seconds"] += time.perf_counter() - started
+                except InsufficientEvidence as exc:
+                    candidate.update(status="insufficient_evidence", error=str(exc))
+                except NUMERICAL_ERRORS as exc:
+                    candidate.update(status="rejected", error=str(exc))
+
     def predict(self, model, records):
         for record in records:
             audio = resample_audio(record.load(), model.sample_rate)
@@ -635,6 +733,22 @@ class Experiment:
                 return np.concatenate((score(block[:middle]), score(block[middle:])))
             scores = score(anchors)
             yield prediction(record, scores, model, eligible)
+
+
+def _weakest_pair(report):
+    """Pair of classes with the lowest balanced per-window rate on VALIDATION (both directions averaged)."""
+    rates = {}
+    for item in report.get("pairwise", ()):
+        stats = item.get("per_window") or {}
+        positive, negative = stats.get("positive") or {}, stats.get("negative") or {}
+        if positive.get("support") and negative.get("support"):
+            key = tuple(sorted((item["target"], item["rival"])))
+            rates.setdefault(key, []).append(0.5 * (positive["correct_rate"] + negative["correct_rate"]))
+    if not rates:
+        return None
+    pair = min(rates, key=lambda key: np.mean(rates[key]))
+    return {"pair": list(pair), "balanced_correct_rate": float(np.mean(rates[pair])),
+            "pairs_evaluated": len(rates), "level": "per_window", "split": "validation"}
 
 
 def _classification(criteria, train, val, candidate, independent=None, numeric_error=None, adjusted_p=None):

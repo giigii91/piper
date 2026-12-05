@@ -95,6 +95,7 @@ class ResearchConfig:
     decision: str = "auto"
     label_separator: str | None = "+"
     input_scale: str = "full_scale"
+    invariance_gate: bool = False
 
     def __post_init__(self):
         if self.target is not None:
@@ -149,6 +150,14 @@ class ResearchConfig:
                                ("warm_start", False), ("clip_norm", 0.0), ("balance", "none")):
                 joint.setdefault(key, value)
             data["joint"] = joint
+        # Journals written before 2.2.0 keep their objective: no weakest-pair terms.
+        if "invariance_gate" not in data:
+            data["objective"] = {"worst_pair": 0.0, **dict(data.get("objective") or {})}
+            joint = dict(data.get("joint") or {})
+            joint["objective"] = {"decision_worst_pair": 0.0, "representation_worst_pair": 0.0,
+                                  **dict(joint.get("objective") or {})}
+            data["joint"] = joint
+            data["invariance_gate"] = False
         data.setdefault("decision", "linear")
         data.setdefault("label_separator", None)
         data.setdefault("input_scale", "native")

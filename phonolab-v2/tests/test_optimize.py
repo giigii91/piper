@@ -122,3 +122,29 @@ def test_formula_ast_parameters_learn_from_multichannel_relationship():
     assert abs(fitted.coefficients[0] - 1.0) > 1e-5
     assert fitted.optimizer.loss < fitted.optimizer.trace[0]["loss"]
     assert fitted.model.predict(values_a + fitted.coefficients[0] * values_b) == ["a"] * 3 + ["e"] * 3
+
+
+def test_worst_pair_objective_has_the_exact_gradient_and_targets_the_confused_pair():
+    from phonolab.optimize import _worst_pair, _worst_pair_setup, classifier_objective, finite_difference
+
+    rng = np.random.default_rng(4)
+    labels = np.repeat([0, 1, 2], 12)
+    matrix = rng.normal(size=(36, 3)) + np.eye(3)[labels] * np.array([0.4, 0.4, 3.0])
+    target = np.eye(3)[labels]
+    target[0] = [1, 1, 0]  # one two-label row: excluded from the pairwise term
+    weights = np.full(36, 1 / 36)
+    loss = classifier_objective(matrix, target, weights, objective={"worst_pair": 0.5})
+    point = rng.normal(0, 0.3, 12)
+    value, gradient = loss(point)
+    numeric = finite_difference(lambda flat: loss(flat, derivative=False), point, step=1e-6)
+    np.testing.assert_allclose(gradient, numeric, rtol=1e-6, atol=1e-8)
+    assert loss(point, breakdown=True)["worst_pair"] > 0
+    # Pairs (0, 1) overlap and (., 2) are separated: the smooth maximum follows the weak pair.
+    logits = matrix @ np.eye(3)
+    setup = _worst_pair_setup(target, weights)
+    worst, d_logits = _worst_pair(logits, setup)
+    weak = np.abs(d_logits[(labels < 2) & (np.arange(36) > 0)][:, :2]).sum()
+    strong = np.abs(d_logits[labels == 2]).sum()
+    assert weak > 5 * strong
+    without = classifier_objective(matrix, target, weights, objective={"worst_pair": 0.0})
+    assert "worst_pair" not in without(point, breakdown=True)

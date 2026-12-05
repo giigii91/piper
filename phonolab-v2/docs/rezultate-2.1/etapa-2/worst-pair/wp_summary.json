@@ -1,0 +1,112 @@
+{
+ "off": {
+  "val": {
+   "accuracy": 0.6129557291666666,
+   "worst_pair_accuracy": 0.6244574652777778,
+   "mean_pair_accuracy": 0.8643229166666667,
+   "worst_class_recall": 0.2868923611111111
+  },
+  "test": {
+   "accuracy": 0.6631944444444444,
+   "worst_pair_accuracy": 0.6397569444444444,
+   "mean_pair_accuracy": 0.8867091049382716,
+   "worst_class_recall": 0.2951388888888889
+  },
+  "per_formula_test_accuracy": {
+   "F1 abslog(x)": 0.9050925925925926,
+   "F2 mean(abslog(x))": 0.6652199074074074,
+   "F3 mean(mean(abslog(x)))": 0.5231481481481481,
+   "F4 abs(autocorr1(row2(x)))": 0.4152199074074074,
+   "F5 norm(row2(p0*x))": 0.5564236111111112,
+   "F6 abslog(row2(x))": 0.9140625
+  }
+ },
+ "on": {
+  "val": {
+   "accuracy": 0.5749421296296297,
+   "worst_pair_accuracy": 0.6398654513888888,
+   "mean_pair_accuracy": 0.834302662037037,
+   "worst_class_recall": 0.2938368055555556
+  },
+  "test": {
+   "accuracy": 0.6089891975308643,
+   "worst_pair_accuracy": 0.6399016203703703,
+   "mean_pair_accuracy": 0.8545235339506172,
+   "worst_class_recall": 0.31192129629629634
+  },
+  "per_formula_test_accuracy": {
+   "F1 abslog(x)": 0.921875,
+   "F2 mean(abslog(x))": 0.6631944444444445,
+   "F3 mean(mean(abslog(x)))": 0.42679398148148145,
+   "F4 abs(autocorr1(row2(x)))": 0.2818287037037037,
+   "F5 norm(row2(p0*x))": 0.5028935185185185,
+   "F6 abslog(row2(x))": 0.8573495370370371
+  }
+ },
+ "dec": {
+  "val": {
+   "accuracy": 0.595847800925926,
+   "worst_pair_accuracy": 0.6194661458333334,
+   "mean_pair_accuracy": 0.8528356481481482,
+   "worst_class_recall": 0.2782118055555556
+  },
+  "test": {
+   "accuracy": 0.6596739969135803,
+   "worst_pair_accuracy": 0.6336805555555555,
+   "mean_pair_accuracy": 0.890258487654321,
+   "worst_class_recall": 0.3168402777777778
+  },
+  "per_formula_test_accuracy": {
+   "F1 abslog(x)": 0.9262152777777777,
+   "F2 mean(abslog(x))": 0.687210648148148,
+   "F3 mean(mean(abslog(x)))": 0.5098379629629629,
+   "F4 abs(autocorr1(row2(x)))": 0.47627314814814814,
+   "F5 norm(row2(p0*x))": 0.47945601851851855,
+   "F6 abslog(row2(x))": 0.8790509259259259
+  }
+ },
+ "rep": {
+  "val": {
+   "accuracy": 0.5565321180555556,
+   "worst_pair_accuracy": 0.6104600694444444,
+   "mean_pair_accuracy": 0.8255570023148148,
+   "worst_class_recall": 0.2319878472222222
+  },
+  "test": {
+   "accuracy": 0.6053240740740741,
+   "worst_pair_accuracy": 0.6186342592592591,
+   "mean_pair_accuracy": 0.8529031635802469,
+   "worst_class_recall": 0.24681712962962965
+  },
+  "per_formula_test_accuracy": {
+   "F1 abslog(x)": 0.8842592592592592,
+   "F2 mean(abslog(x))": 0.6258680555555555,
+   "F3 mean(mean(abslog(x)))": 0.4684606481481482,
+   "F4 abs(autocorr1(row2(x)))": 0.2786458333333333,
+   "F5 norm(row2(p0*x))": 0.4754050925925926,
+   "F6 abslog(row2(x))": 0.8993055555555555
+  }
+ },
+ "low": {
+  "val": {
+   "accuracy": 0.5947627314814814,
+   "worst_pair_accuracy": 0.6310763888888888,
+   "mean_pair_accuracy": 0.8485026041666667,
+   "worst_class_recall": 0.2517361111111111
+  },
+  "test": {
+   "accuracy": 0.6323784722222222,
+   "worst_pair_accuracy": 0.6203703703703705,
+   "mean_pair_accuracy": 0.8711902006172839,
+   "worst_class_recall": 0.2624421296296296
+  },
+  "per_formula_test_accuracy": {
+   "F1 abslog(x)": 0.9042245370370371,
+   "F2 mean(abslog(x))": 0.6643518518518517,
+   "F3 mean(mean(abslog(x)))": 0.4545717592592593,
+   "F4 abs(autocorr1(row2(x)))": 0.38773148148148145,
+   "F5 norm(row2(p0*x))": 0.4866898148148149,
+   "F6 abslog(row2(x))": 0.896701388888889
+  }
+ }
+}

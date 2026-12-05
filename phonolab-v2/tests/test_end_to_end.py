@@ -301,7 +301,7 @@ def test_micro_batch_accumulation_is_exact_for_every_term_and_gradient():
     value, terms, gradient = _objective_and_gradient(engine, member, rows, len(rows))
     # The non-additive terms are active, otherwise the test would prove nothing.
     for key in ("representation_separation", "representation_speaker", "speaker_stability", "condition_stability",
-                "paired_stability", "worst_group", "temporal"):
+                "paired_stability", "worst_group", "temporal", "decision_worst_pair", "representation_worst_pair"):
         assert terms[key] > 1e-8, key
     scale = max(float(g.abs().max()) for g in gradient.values())
     for micro in (13, 7, 3, 1):
@@ -388,3 +388,111 @@ def test_monitor_evaluation_is_exact_for_any_chunk_size():
         assert abs(value - reference[0]) <= 1e-12 * max(1.0, abs(reference[0]))
         for key, term in reference[1].items():
             assert abs(terms[key] - term) <= 1e-12 * max(1.0, abs(term))
+
+
+# --------------------------------------------------------------------------- #
+# Stage 2: formulas optimized together on shared inputs.
+# --------------------------------------------------------------------------- #
+
+def _group_formulas():
+    # Different structures over the same complete spectrum (log-magnitude row means, gained magnitude).
+    log_mean = Node("mean", (Node("abslog", (leaf("spectral"),)),))
+    return [formula(), log_mean, Node("abs", (Node("row", (leaf("spectral"),), 2),))]
+
+
+def _fit_many(data, expressions, **options):
+    pcm, coefficients, labels, speakers, records, owners, conditions = data
+    return fit_joint_many(expressions, {"spectral": coefficients}, labels, speakers,
+                          specs={"spectral": Spec((3, 17), "complex")}, layouts={"spectral": "time-frequency"},
+                          fft_sizes={"spectral": 32}, time_frames={"spectral": pcm}, conditions=conditions,
+                          owners=owners, record_ids=records, **options)
+
+
+def test_group_fit_equals_separate_fits_and_shares_inputs():
+    data = specimens([(-0.3, 0.55), (0.25, 0.9), (0.0, 1.1)], 31)
+    expressions = _group_formulas()
+    config = JointConfig(steps=6, rank=1, seed=5, batch_size=24, micro_batch=10, eval_every=2)
+    together = _fit_many(data, expressions, config=config)
+    for expression, joint in zip(expressions, together):
+        alone = _fit_many(data, [expression], config=config)[0]
+        a, b = joint.diagnostics, alone.diagnostics
+        assert [row["loss"] for row in a["trace"]] == pytest.approx([row["loss"] for row in b["trace"]], rel=1e-10)
+        assert a["monitor"]["best_step"] == b["monitor"]["best_step"]
+        assert a["loss"] == pytest.approx(b["loss"], rel=1e-10)
+        np.testing.assert_allclose(joint.model.weights, alone.model.weights, rtol=1e-8, atol=1e-10)
+        for name, law in joint.transform.to_dict()["laws"].items():
+            other = alone.transform.to_dict()["laws"][name]["coefficients"]
+            for key, value in law["coefficients"].items():
+                np.testing.assert_allclose(value, other[key], rtol=1e-8, atol=1e-10)
+        # Every formula is verified by finite differences, not only the first one.
+        assert a["gradient_checks"] and all(row["passed"] for row in a["gradient_checks"])
+    sharing = together[0].diagnostics["shared_training"]
+    assert sharing["members"] == 3 and sharing["input_cache_hits"] > sharing["input_cache_misses"]
+
+
+def test_group_fit_without_cache_is_identical():
+    data = specimens([(-0.3, 0.55), (0.25, 0.9)], 32)
+    expressions = _group_formulas()[:2]
+    options = dict(steps=4, rank=1, seed=2, batch_size=16, micro_batch=6, gradient_check=False)
+    cached = _fit_many(data, expressions, config=JointConfig(**options))
+    plain = _fit_many(data, expressions, config=JointConfig(input_cache_mb=0, **options))
+    assert plain[0].diagnostics["shared_training"]["input_cache_hits"] == 0
+    for first, second in zip(cached, plain):
+        assert [row["loss"] for row in first.diagnostics["trace"]] == [row["loss"] for row in second.diagnostics["trace"]]
+        np.testing.assert_array_equal(first.model.weights, second.model.weights)
+
+
+def test_group_fit_isolates_a_formula_outside_its_domain():
+    data = specimens([(-0.3, 0.55), (0.25, 0.9)], 33)
+    constant = Node("abs", (Node("mul", (Node("const", (), 0.0), leaf("spectral"))),))
+    expressions = [formula(), constant]
+    options = dict(config=JointConfig(steps=3, rank=1, seed=1, gradient_check=False))
+    with pytest.raises(ValueError):
+        _fit_many(data, expressions, **options)
+    fits = _fit_many(data, expressions, errors="collect", **options)
+    assert isinstance(fits[1], ValueError)
+    alone = _fit_many(data, [formula()], **options)[0]
+    assert fits[0].diagnostics["loss"] == pytest.approx(alone.diagnostics["loss"], rel=1e-10)
+
+
+def test_worst_pair_terms_lie_between_mean_and_maximum_and_target_the_confused_pair():
+    from phonolab.end_to_end import _decision_worst_pair, smooth_worst
+
+    values = torch.tensor([0.1, 0.2, 1.5], dtype=torch.float64)
+    worst = float(smooth_worst(torch, values))
+    assert float(values.mean()) < worst < float(values.max())
+    assert float(smooth_worst(torch, values, 1e-3)) == pytest.approx(1.5, abs=1e-2)
+    # Three classes; classes 0 and 1 are confused, class 2 is far away.
+    labels = torch.tensor([0, 0, 1, 1, 2, 2])
+    logits = torch.tensor([[1.0, 0.9, -3], [1.1, 1.0, -3], [0.9, 1.0, -3], [1.0, 1.05, -3],
+                           [-3, -3, 2.0], [-3, -3, 2.1]], dtype=torch.float64, requires_grad=True)
+    weights = torch.full((6,), 1 / 6, dtype=torch.float64)
+    single = torch.ones(6, dtype=torch.bool)
+    value = _decision_worst_pair(torch, logits, weights, single, labels, 3)
+    value.backward()
+    gradient = logits.grad.abs()
+    # The confused pair (0, 1) receives almost all of the gradient.
+    assert float(gradient[:4, :2].sum()) > 20 * float(gradient[4:].sum() + gradient[:4, 2].sum())
+    pairwise_mean = []
+    for a, b in ((0, 1), (0, 2), (1, 2)):
+        rows_a, rows_b = labels == a, labels == b
+        forward = torch.nn.functional.softplus(logits.detach()[rows_a, b] - logits.detach()[rows_a, a]).mean()
+        backward = torch.nn.functional.softplus(logits.detach()[rows_b, a] - logits.detach()[rows_b, b]).mean()
+        pairwise_mean.append(float(0.5 * (forward + backward)))
+    assert np.mean(pairwise_mean) < float(value.detach()) < max(pairwise_mean)
+
+
+def test_parameter_averaging_is_scored_by_the_monitor_and_survives_resume(tmp_path):
+    data = specimens([(-0.3, 0.55), (0.25, 0.9), (0.0, 1.1)], 41)
+    options = dict(steps=8, rank=1, seed=3, batch_size=16, eval_every=2, gradient_check=False, average=0.7)
+    full = fit(data, config=JointConfig(**options))
+    averaged = [row for row in full.diagnostics["monitor"]["evaluations"] if "averaged_objective" in row]
+    assert averaged and all(np.isfinite(row["averaged_objective"]) for row in averaged)
+    assert full.diagnostics["selected_state"] in {"initial", "best_monitored", "best_monitored_parameter_average"}
+    checkpoint = tmp_path / "joint.pt"
+    fit(data, config=JointConfig(**options, checkpoint=str(checkpoint), checkpoint_every=1, stop_after=5))
+    resumed = fit(data, config=JointConfig(**options, checkpoint=str(checkpoint), resume=True))
+    assert resumed.diagnostics["loss"] == pytest.approx(full.diagnostics["loss"], rel=1e-10)
+    assert resumed.diagnostics["selected_state"] == full.diagnostics["selected_state"]
+    with pytest.raises(ValueError):
+        JointConfig(average=1.0)

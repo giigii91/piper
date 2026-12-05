@@ -97,6 +97,7 @@ class JointConfig:
     polish: bool = False                 # convex refit of the decision at the end (measured worse)
     balance: str = "initial"             # initial | none
     ema: float = 0.0                     # feature standardization momentum (0: frozen; >0 measured worse)
+    average: float = 0.0                 # Polyak/EMA decay of the parameters; the monitor also scores the average
     population: int = 1
     # Numerics and hardware.
     precision: str = "float64"           # float64 | float32 | auto (verified against float64)
@@ -109,6 +110,7 @@ class JointConfig:
     resume: bool = False
     stop_after: int | None = None        # testing aid: interrupt after this many updates
     representation_rows: int = 4096
+    input_cache_mb: float | None = None  # inputs/RFFT shared by all members in one update; None: automatic
     batch_unit: int = 2                  # consecutive rows of one recording kept together (0: whole recording)
 
     def __post_init__(self):
@@ -137,12 +139,16 @@ class JointConfig:
             raise ValueError("invalid batch, population, patience or restarts")
         if not 0 <= self.warmup < 1 or not 0 < self.min_lr_ratio <= 1 or not 0 < self.compare_fraction < 1:
             raise ValueError("invalid warmup, minimum LR ratio or comparison fraction")
+        if not 0 <= self.average < 1:
+            raise ValueError("parameter averaging decay must lie in [0, 1)")
         if not 0 <= self.ema <= 1 or not 0 < self.monitor_fraction < 1 or self.clip_norm < 0 or self.monitor_rows < 2 or self.batch_unit < 0:
             raise ValueError("invalid EMA, monitor fraction or clip norm")
         if isinstance(self.micro_batch, str) and self.micro_batch != "auto":
             raise ValueError("micro_batch must be an integer, auto or None")
         if isinstance(self.micro_batch, int) and self.micro_batch < 1:
             raise ValueError("micro_batch must be positive")
+        if self.input_cache_mb is not None and not (np.isfinite(self.input_cache_mb) and self.input_cache_mb >= 0):
+            raise ValueError("input_cache_mb must be a nonnegative number or None")
         if self.group_lr is not None and (set(self.group_lr) - set(DEFAULT_GROUP_LR)
                                           or any(not np.isfinite(v) or v < 0 for v in self.group_lr.values())):
             raise ValueError(f"group_lr keys must be among {sorted(DEFAULT_GROUP_LR)}")
@@ -440,6 +446,19 @@ def _torch_model_features(output, xp):
     return values
 
 
+WORST_PAIR_DEFAULT = 0.0  # measured: 0.1 lowered TEST accuracy (docs/ETAPA-2.md); enable via objective
+WORST_PAIR_TEMPERATURE = 0.25
+
+
+def smooth_worst(torch, values, temperature=WORST_PAIR_TEMPERATURE):
+    """Log-mean-exp: between the mean (temperature -> inf) and the maximum (temperature -> 0).
+
+    Every pair keeps a gradient weight softmax(values / temperature), so the
+    weakest pairs dominate without the non-smooth switching of a hard maximum.
+    """
+    return temperature * (torch.logsumexp(values / temperature, dim=0) - math.log(values.numel()))
+
+
 DEFAULT_JOINT_OBJECTIVE = {
     "classification": 1.0, "separation": 0.08, "speaker_stability": 0.12,
     "condition_stability": 0.08, "paired_stability": 0.2, "regularization": 0.002,
@@ -449,6 +468,9 @@ DEFAULT_JOINT_OBJECTIVE = {
     # Representation-level terms act on the standardized formula outputs before
     # the decision: all-pairs class separation and speaker invariance.
     "representation_separation": 0.1, "representation_speaker": 0.05,
+    # Weakest pair of classes: smooth maximum over class pairs of the pairwise
+    # ranking loss (decision) and of the representation separation penalty.
+    "decision_worst_pair": WORST_PAIR_DEFAULT, "representation_worst_pair": WORST_PAIR_DEFAULT,
 }
 _CONSTANT_TERMS = ("complexity", "cost")
 
@@ -563,12 +585,12 @@ def _representation_terms(torch, z, weights, single, labels, speakers, count, ma
     """
     if int(single.sum()) < 2:
         zero = z.new_zeros(())
-        return zero, zero
+        return zero, zero, zero
     zs, ws, ys = z[single], weights[single], labels[single]
     centroids, spread, present = _class_geometry(torch, zs, ws, ys, count)
     index = torch.nonzero(present).squeeze(1)
     if index.numel() < 2:
-        separation = z.new_zeros(())
+        separation = worst = z.new_zeros(())
     else:
         c = centroids[index]
         s = spread[index]
@@ -576,9 +598,11 @@ def _representation_terms(torch, z, weights, single, labels, speakers, count, ma
         pooled = s[:, None] + s[None, :] + 1e-12
         upper = torch.triu_indices(len(index), len(index), 1, device=z.device)
         ratio = distance[upper[0], upper[1]] / pooled[upper[0], upper[1]]
-        separation = torch.nn.functional.softplus(math.log(margin) - torch.log(ratio + 1e-12)).mean()
+        penalty = torch.nn.functional.softplus(math.log(margin) - torch.log(ratio + 1e-12))
+        separation = penalty.mean()
+        worst = smooth_worst(torch, penalty)
     if speakers is None:
-        return separation, z.new_zeros(())
+        return separation, z.new_zeros(()), worst
     group = ys * (int(speakers.max().item()) + 1) + speakers[single]
     cells, inverse = torch.unique(group, return_inverse=True)
     mass = z.new_zeros(len(cells)).index_add(0, inverse, ws)
@@ -588,12 +612,36 @@ def _representation_terms(torch, z, weights, single, labels, speakers, count, ma
     per_class = torch.bincount(class_index, minlength=len(spread_classes))
     keep = per_class[class_index] > 1
     if not bool(keep.any()):
-        return separation, z.new_zeros(())
+        return separation, z.new_zeros(()), worst
     center = z.new_zeros((len(spread_classes), z.shape[1])).index_add(0, class_index, means)
     center = center / per_class[:, None].to(z.dtype)
     between = (means - center[class_index]).square().mean(dim=1)[keep]
     total = spread[cell_class][keep] + between + 1e-12
-    return separation, (between / total).mean()
+    return separation, (between / total).mean(), worst
+
+
+def _decision_worst_pair(torch, logits, weights, single, labels, count):
+    """Smooth maximum over class pairs of the weighted pairwise ranking loss.
+
+    For rows of class a and a rival b, softplus(l_b - l_a) penalizes ranking b
+    at or above a; each unordered pair averages both directions, each
+    direction is a weighted mean over the rows of its class. The term targets
+    the most confused pair instead of the average over all rows.
+    """
+    if int(single.sum()) < 2:
+        return logits.new_zeros(())
+    ls, ws, ys = logits[single], weights[single], labels[single]
+    own = ls.gather(1, ys[:, None])
+    loss = torch.nn.functional.softplus(ls - own)
+    mass = ls.new_zeros(count).index_add(0, ys, ws)
+    present = torch.nonzero(mass > 0).squeeze(1)
+    if present.numel() < 2:
+        return logits.new_zeros(())
+    directed = ls.new_zeros((count, count)).index_add(0, ys, ws[:, None] * loss) / mass[:, None].clamp_min(1e-300)
+    directed = directed[present][:, present]
+    upper = torch.triu_indices(len(present), len(present), 1, device=logits.device)
+    pairs = 0.5 * (directed[upper[0], upper[1]] + directed[upper[1], upper[0]])
+    return smooth_worst(torch, pairs)
 
 
 # --------------------------------------------------------------------------- #
@@ -1124,6 +1172,18 @@ class _Engine:
                         "label_count": len(self.label_names), "precision": "float64"}
         self.expressions = expressions
         self.store = None
+        self.input_cache, self.input_cache_used = None, 0
+        # Automatic sharing budget: one statistical batch or one monitor pass of every
+        # input (complex128 spectra), capped by 15% of free device memory or 20% of host RAM.
+        row_bytes = sum(16 * prod(raw[name].shape[1:]) for name in names)
+        needed = int(1.05 * row_bytes * max(config.rows_per_update, min(len(selected), config.monitor_rows)))
+        if config.input_cache_mb is not None:
+            self.input_cache_bytes = int(config.input_cache_mb * 2 ** 20)
+        elif self.primary.type == "cuda":
+            self.input_cache_bytes = min(needed, int(0.15 * torch.cuda.mem_get_info(self.primary)[0]))
+        else:
+            from .hardware import _cpu_memory
+            self.input_cache_bytes = min(needed, int(0.2 * _cpu_memory()))
         self.identity = _data_identity(raw, target, selected)
         self.t = {}
         self._tensors()
@@ -1144,7 +1204,41 @@ class _Engine:
             arrays[f"{name}::pcm"] = frames
         self.store = _RowStore(self.torch, arrays, self.devices, precision, self.config.resident, self.stats)
 
+    # -- shared inputs ----------------------------------------------------------
+    def share_inputs(self, active=True):
+        """Start (or stop) a sharing scope for parameter-independent inputs.
+
+        Fetching rows and recomputing the RFFT of the tapered PCM do not depend
+        on any trainable coefficient. Inside one scope (one update of every
+        member, one monitor evaluation of every member) each micro-batch is
+        fetched and transformed once and reused by every member and by both
+        passes of the exact accumulation, up to ``input_cache_bytes``.
+        Reused tensors are the very same values, so results are bit-identical.
+        """
+        self.input_cache = {} if active else None
+        self.input_cache_used = 0
+
     def fetch_inputs(self, xp, indices, device, *, pcm_grad=False):
+        cache = getattr(self, "input_cache", None)
+        if cache is None or pcm_grad:
+            return self._fetch_inputs(xp, indices, device, pcm_grad=pcm_grad)
+        indices = np.asarray(indices, dtype=np.int64)
+        key = (str(device), self.precision, indices.tobytes())
+        hit = cache.get(key)
+        if hit is not None:
+            self.stats["input_cache_hits"] = self.stats.get("input_cache_hits", 0) + 1
+            return dict(hit), {}
+        tensors, pcm = self._fetch_inputs(xp, indices, device)
+        self.stats["input_cache_misses"] = self.stats.get("input_cache_misses", 0) + 1
+        size = sum(value.element_size() * value.numel() for value in tensors.values())
+        if self.input_cache_used + size <= self.input_cache_bytes:
+            cache[key] = dict(tensors)
+            self.input_cache_used += size
+        else:
+            self.stats["input_cache_rejected"] = self.stats.get("input_cache_rejected", 0) + 1
+        return tensors, pcm
+
+    def _fetch_inputs(self, xp, indices, device, *, pcm_grad=False):
         torch = self.torch
         tensors, pcm = {}, {}
         for name in self.names:
@@ -1256,10 +1350,13 @@ class _Engine:
             result["feature_collapse"] = logits.new_zeros(())
         single = self.t["single"].index_select(0, index)
         labels = self.t["single_label"].index_select(0, index)
-        separation, speaker = _representation_terms(torch, z, weights, single, labels, codes["speaker"],
-                                                    len(self.label_names))
+        separation, speaker, worst_pair = _representation_terms(torch, z, weights, single, labels, codes["speaker"],
+                                                                len(self.label_names))
         result["representation_separation"] = separation
         result["representation_speaker"] = speaker
+        result["representation_worst_pair"] = worst_pair
+        result["decision_worst_pair"] = _decision_worst_pair(torch, logits, weights, single, labels,
+                                                             len(self.label_names))
         result["complexity"] = logits.new_tensor(member.fixed_complexity)
         result["cost"] = logits.new_tensor(member.fixed_cost)
         return result
@@ -1574,6 +1671,32 @@ def representation_report(values, labels, speakers=None):
     return report
 
 
+def _invariance(engine, member, size):
+    """Classifier-free verification of the learned representation on TRAIN (selected state)."""
+    from .invariance import invariance_report
+
+    rows = engine.train_rows
+    if engine.records is not None and len(rows) > 4096:
+        records = np.unique(engine.codes["record"][rows])
+        chosen = np.random.default_rng([engine.config.seed, 5]).permutation(records)
+        keep, total = [], 0
+        for record in chosen:
+            keep.append(record)
+            total += int(np.sum(engine.codes["record"][rows] == record))
+            if total >= 4096:
+                break
+        rows = rows[np.isin(engine.codes["record"][rows], keep)]
+    rows = np.sort(rows)
+    ordered = np.concatenate(engine.chunks(rows, size))
+    values = engine.all_features(member, rows, size).cpu().numpy()
+    names = np.asarray(engine.label_names, dtype=object)
+    labels = [names[engine.single_label[row]] if engine.single[row] else None for row in ordered]
+    speakers = engine.codes["speaker"][ordered] if engine.codes["speaker"] is not None else np.zeros(len(ordered))
+    conditions = None if engine.codes["condition"] is None else engine.codes["condition"][ordered]
+    records = None if engine.codes["record"] is None else engine.codes["record"][ordered]
+    return invariance_report(values, labels, speakers, conditions=conditions, records=records, seed=engine.config.seed)
+
+
 def _representation(engine, member, rows, size):
     """Separation of the law outputs (log|X'|) and of the standardized formula outputs."""
     torch = engine.torch
@@ -1630,37 +1753,74 @@ def fit_joint(expression, inputs, labels, speakers, *, specs, layouts, fft_sizes
 def fit_joint_many(expressions: Sequence[Node], inputs, labels, speakers, *, specs, layouts, fft_sizes=None,
                    time_frames=None, conditions=None, owners=None, record_ids=None, weights=None, classes=None,
                    config=None, objective=None, device="cpu", gpu_count=1, enabled=None, fit_ast=True,
-                   fit_transform=True):
+                   fit_transform=True, errors="raise"):
     """Optimize several formulas (and ``config.population`` coefficient sets each) on shared mini-batches.
 
     Every member has its own law, AST coefficients, decision head, optimizer and
-    best state. Members read the same batch, so data transfer and FFT replay
-    are paid once per batch. Returns one JointFit per expression (the best
-    population member by the monitored objective).
+    best state, and is initialized exactly as ``fit_joint`` would initialize it
+    alone. Members read the same batches; inside one update the rows and the
+    RFFT of every micro-batch are computed once and shared by all members
+    (``JointConfig.input_cache_mb``). With float64 the result of every
+    expression equals its separate ``fit_joint`` result up to rounding.
+
+    ``errors="raise"`` propagates the first formula error. ``errors="collect"``
+    isolates failures: a formula outside its numerical domain, with constant
+    outputs or failing during training is returned as the exception instead
+    of a JointFit, and the other formulas continue.
+    Returns one JointFit (or exception) per expression, the best population
+    member by the monitored objective.
     """
+    if errors not in {"raise", "collect"}:
+        raise ValueError("errors must be raise or collect")
     prepared = _prepare(expressions, inputs, labels, speakers, specs=specs, layouts=layouts, fft_sizes=fft_sizes,
                         time_frames=time_frames, conditions=conditions, owners=owners, record_ids=record_ids,
                         weights=weights, classes=classes, config=config, objective=objective, device=device,
-                        gpu_count=gpu_count, enabled=enabled, fit_ast=fit_ast, fit_transform=fit_transform)
+                        gpu_count=gpu_count, enabled=enabled, fit_ast=fit_ast, fit_transform=fit_transform,
+                        errors=errors)
     (engine, members, micro, eval_size, initial_monitor, statistical_batch, gradient_checks, initial_norms,
      precision_report, compile_report, autotune_report, initial_records, started_wall) = prepared
-    result = _train(engine, members, micro, eval_size, initial_monitor, statistical_batch)
+    failures = engine.failures
+    result = _train(engine, members, micro, eval_size, initial_monitor, statistical_batch, errors=errors)
+    sharing = {"expressions": len(expressions), "members": len(members),
+               "input_cache_budget_bytes": engine.input_cache_bytes,
+               "input_cache_hits": engine.stats.get("input_cache_hits", 0),
+               "input_cache_misses": engine.stats.get("input_cache_misses", 0),
+               "input_cache_rejected": engine.stats.get("input_cache_rejected", 0)}
 
     fits = []
     for expression_index, expression in enumerate(expressions):
-        candidates = [(state, member) for (index, member), state in zip(members, result["states"]) if index == expression_index]
+        if expression_index in failures:
+            fits.append(failures[expression_index])
+            continue
+        candidates = [(state, member) for (index, member), state in zip(members, result["states"])
+                      if index == expression_index and not state.get("failed")]
+        if not candidates:
+            fits.append(next(state["failed"] for (index, _), state in zip(members, result["states"])
+                             if index == expression_index))
+            continue
         best_state, best_member = min(candidates, key=lambda item: item[0]["best_objective"])
-        fits.append(_finish(engine, best_member, best_state, result, micro, eval_size,
-                            gradient_checks, initial_norms, precision_report, compile_report, autotune_report,
-                            initial_records.get(id(best_member), {}), started_wall,
-                            population=[{"member": member.index, "best_objective": state["best_objective"]}
-                                        for state, member in candidates]))
+        try:
+            fit = _finish(engine, best_member, best_state, result, micro, eval_size,
+                          gradient_checks.get(id(best_member), []), initial_norms.get(id(best_member), {}),
+                          precision_report, compile_report, autotune_report,
+                          initial_records.get(id(best_member), {}), started_wall,
+                          population=[{"member": member.index, "best_objective": state["best_objective"]}
+                                      for state, member in candidates])
+        except (FormulaError, ConstantFeatures, ValueError, FloatingPointError, OverflowError) as error:
+            if errors == "raise":
+                raise
+            fits.append(error)
+            continue
+        fit.diagnostics["shared_training"] = sharing
+        fits.append(fit)
     return fits
 
 
 def _prepare(expressions, inputs, labels, speakers, *, specs, layouts, fft_sizes, time_frames, conditions, owners,
-             record_ids, weights, classes, config, objective, device, gpu_count, enabled, fit_ast, fit_transform):
+             record_ids, weights, classes, config, objective, device, gpu_count, enabled, fit_ast, fit_transform,
+             errors="raise"):
     """Data, members, initial decision, precision, autotuning, gradient checks and loss balance."""
+    numerical = (FormulaError, ConstantFeatures, ValueError, FloatingPointError, OverflowError)
     config = config or JointConfig()
     torch, devices = _torch_devices(device, gpu_count)
     started_wall = perf_counter()
@@ -1669,10 +1829,24 @@ def _prepare(expressions, inputs, labels, speakers, *, specs, layouts, fft_sizes
                      record_ids=record_ids, weights=weights, classes=classes, config=config, objective=objective,
                      enabled=enabled, fit_ast=fit_ast, fit_transform=fit_transform)
     members = []
+    engine.failures = {}
+
+    def isolate(expression_index, error):
+        if errors == "raise":
+            raise error
+        engine.failures.setdefault(expression_index, error)
+
     for expression_index, expression in enumerate(expressions):
         for member_index in range(config.population):
-            members.append((expression_index, _Member(torch, expression, engine.context, config,
-                                                      expression_index, member_index)))
+            # Seeded by the population index only: an expression is initialized
+            # identically whether it is fitted alone or together with others.
+            try:
+                members.append((expression_index, _Member(torch, expression, engine.context, config, 0, member_index)))
+            except numerical as error:
+                isolate(expression_index, error)
+                break
+    if not members:
+        raise next(iter(engine.failures.values()))
     statistical_batch = config.rows_per_update
     micro = config.micro_batch if isinstance(config.micro_batch, int) else statistical_batch
     engine.build_store("float64")
@@ -1698,45 +1872,68 @@ def _prepare(expressions, inputs, labels, speakers, *, specs, layouts, fft_sizes
 
     # Initial standardization and convex warm start of every decision head.
     initial_records = {}
-    for _, member in members:
-        with torch.no_grad():
-            features = engine.all_features(member, engine.train_rows, micro)
-            if not bool(torch.isfinite(features).all()):
-                raise FormulaError("joint AST initial output is outside the numerical domain")
-        ordered = np.concatenate(engine.chunks(engine.train_rows, micro))
-        weights_np = engine.row_weights["train"][ordered]
-        values = features.cpu().numpy()
-        center = weights_np @ values / weights_np.sum()
-        spread = np.sqrt(weights_np @ (values - center) ** 2 / weights_np.sum())
-        floor = np.maximum(np.finfo(np.float64).eps * 32 * np.abs(values).max(axis=0), np.finfo(np.float64).tiny)
-        varying = spread > floor
-        if not varying.any():
-            raise ConstantFeatures("joint model yields constant training features")
-        scale = np.where(varying, spread, np.maximum(np.abs(center), 1.0))
-        member.center = torch.as_tensor(center, device=engine.primary)
-        member.scale = torch.as_tensor(scale, device=engine.primary)
-        member.varying = torch.as_tensor(varying, device=engine.primary)
-        if config.warm_start:
-            target_rows = engine.target[ordered]
-            warm = fit_model(values, [tuple(np.asarray(engine.label_names)[row > 0]) for row in target_rows],
-                             None, weights=weights_np / weights_np.sum() * len(weights_np), classes=engine.label_names,
-                             decision=member.decision, max_iter=120, coefficient_bound=config.classifier_bound)
-            # Express the convex decision in this member's standardization.
-            ratio = scale / warm.scale
-            shift = (center - warm.center) / warm.scale
-            w = warm.weights * ratio[:, None]
-            b = warm.bias + shift @ warm.weights
-            q = np.zeros_like(warm.weights)
-            if warm.quadratic is not None:
-                q = warm.quadratic * (ratio ** 2)[:, None]
-                w = w + 2 * (ratio * shift)[:, None] * warm.quadratic
-                b = b + (shift ** 2) @ warm.quadratic
-            with torch.no_grad():
-                member.weight.copy_(torch.as_tensor(np.clip(w, -config.classifier_bound, config.classifier_bound)))
-                member.bias.copy_(torch.as_tensor(b))
-                member.quadratic.copy_(torch.as_tensor(np.clip(q, -config.classifier_bound, config.classifier_bound)))
-            initial_records[id(member)] = {"warm_start_iterations": warm.diagnostics.get("iterations")}
+    engine.share_inputs(len(members) > 1)
+    valid = []
+    for expression_index, member in members:
+        try:
+            _initialize_member(engine, member, micro, config, initial_records)
+        except numerical as error:
+            isolate(expression_index, error)
+            continue
+        valid.append((expression_index, member))
+    engine.share_inputs(False)
+    members = [(index, member) for index, member in valid if index not in engine.failures]
+    if not members:
+        raise next(iter(engine.failures.values()))
+    return _prepare_rest(engine, members, micro, statistical_batch, config, devices, started_wall, initial_records,
+                         numerical, isolate)
 
+
+def _initialize_member(engine, member, micro, config, initial_records):
+    """Initial standardization and optional convex warm start of one member's decision."""
+    torch = engine.torch
+    with torch.no_grad():
+        features = engine.all_features(member, engine.train_rows, micro)
+        if not bool(torch.isfinite(features).all()):
+            raise FormulaError("joint AST initial output is outside the numerical domain")
+    ordered = np.concatenate(engine.chunks(engine.train_rows, micro))
+    weights_np = engine.row_weights["train"][ordered]
+    values = features.cpu().numpy()
+    center = weights_np @ values / weights_np.sum()
+    spread = np.sqrt(weights_np @ (values - center) ** 2 / weights_np.sum())
+    floor = np.maximum(np.finfo(np.float64).eps * 32 * np.abs(values).max(axis=0), np.finfo(np.float64).tiny)
+    varying = spread > floor
+    if not varying.any():
+        raise ConstantFeatures("joint model yields constant training features")
+    scale = np.where(varying, spread, np.maximum(np.abs(center), 1.0))
+    member.center = torch.as_tensor(center, device=engine.primary)
+    member.scale = torch.as_tensor(scale, device=engine.primary)
+    member.varying = torch.as_tensor(varying, device=engine.primary)
+    if config.warm_start:
+        target_rows = engine.target[ordered]
+        warm = fit_model(values, [tuple(np.asarray(engine.label_names)[row > 0]) for row in target_rows],
+                         None, weights=weights_np / weights_np.sum() * len(weights_np), classes=engine.label_names,
+                         decision=member.decision, max_iter=120, coefficient_bound=config.classifier_bound)
+        # Express the convex decision in this member's standardization.
+        ratio = scale / warm.scale
+        shift = (center - warm.center) / warm.scale
+        w = warm.weights * ratio[:, None]
+        b = warm.bias + shift @ warm.weights
+        q = np.zeros_like(warm.weights)
+        if warm.quadratic is not None:
+            q = warm.quadratic * (ratio ** 2)[:, None]
+            w = w + 2 * (ratio * shift)[:, None] * warm.quadratic
+            b = b + (shift ** 2) @ warm.quadratic
+        with torch.no_grad():
+            member.weight.copy_(torch.as_tensor(np.clip(w, -config.classifier_bound, config.classifier_bound)))
+            member.bias.copy_(torch.as_tensor(b))
+            member.quadratic.copy_(torch.as_tensor(np.clip(q, -config.classifier_bound, config.classifier_bound)))
+        initial_records[id(member)] = {"warm_start_iterations": warm.diagnostics.get("iterations")}
+
+
+def _prepare_rest(engine, members, micro, statistical_batch, config, devices, started_wall, initial_records,
+                  numerical, isolate):
+    torch = engine.torch
     # Precision selection, verified on a probe batch against float64.
     precision_report = {"requested": config.precision, "selected": "float64"}
     probe = engine.chunks(engine.train_rows, min(micro, 256))[0]
@@ -1814,15 +2011,17 @@ def _prepare(expressions, inputs, labels, speakers, *, specs, layouts, fft_sizes
         autotune_report = {"measurements": timings, "selected_micro_batch": micro}
     micro = max(1, min(micro, statistical_batch))
 
-    # Gradient verification on the first member and probe batch (float64 graph).
-    gradient_checks, initial_norms = [], {}
+    # Gradient verification of every member on the probe batch (float64 graph).
+    gradient_checks, initial_norms = {}, {}
     if config.gradient_check:
         saved_precision = engine.precision
         if saved_precision != "float64":
             engine.precision = "float64"
             engine.context["precision"] = "float64"
             engine.build_store("float64")
-        gradient_checks, initial_norms = _gradient_checks(engine, members[0][1], probe)
+        # Every member is verified, as when each formula is fitted alone.
+        for _, member in members:
+            gradient_checks[id(member)], initial_norms[id(member)] = _gradient_checks(engine, member, probe)
         if saved_precision != "float64":
             engine.precision = saved_precision
             engine.context["precision"] = saved_precision
@@ -1831,6 +2030,7 @@ def _prepare(expressions, inputs, labels, speakers, *, specs, layouts, fft_sizes
     # Loss balancing: no auxiliary term may start above the classification term.
     eval_size = max(micro, 256)
     initial_monitor = {}
+    engine.share_inputs(len(members) > 1)
     for _, member in members:
         objective_value, terms = engine.evaluate(member, engine.train_rows, "train", eval_size)
         if config.balance == "initial":
@@ -1843,13 +2043,23 @@ def _prepare(expressions, inputs, labels, speakers, *, specs, layouts, fft_sizes
                 # logit-variance terms rewards flat, uninformative logits).
                 member.multipliers[key] = float(np.clip(base / value, 0.1, 1.0))
         initial_monitor[id(member)] = engine.evaluate(member, engine.monitor_rows, "monitor", eval_size)
+    engine.share_inputs(False)
 
     return (engine, members, micro, eval_size, initial_monitor, statistical_batch, gradient_checks, initial_norms,
             precision_report, compile_report, autotune_report, initial_records, started_wall)
 
 
-def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch):
+def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch, errors="raise"):
     torch, config = engine.torch, engine.config
+    numerical = (FormulaError, ConstantFeatures, ValueError, FloatingPointError, OverflowError)
+
+    def fail(member, state, error):
+        # collect mode: one formula leaving its domain stops only that member.
+        if errors == "raise":
+            raise error
+        for parameter in member.trainable.values():
+            parameter.grad = None
+        state.update(stopped=True, stop_reason="formula_error", failed=error)
     steps = config.steps
     eval_every = config.eval_every or max(1, steps // 16)
     states = []
@@ -1871,8 +2081,12 @@ def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch
     checkpoint = config.checkpoint
     if config.resume and checkpoint and Path(checkpoint).exists():
         payload = _load_checkpoint(torch, checkpoint)
-        if payload["identity"] != engine.identity or payload["config"] != config.to_dict() | {"resume": payload["config"]["resume"],
-                                                                                                "stop_after": payload["config"]["stop_after"]}:
+        # Keys that cannot change the optimized values are not compared: resuming may use
+        # another stop point, cache budget or micro-batch (accumulation is exact).
+        volatile = {"resume", "stop_after", "input_cache_mb", "micro_batch", "checkpoint_every"}
+        saved_config = {key: value for key, value in payload["config"].items() if key not in volatile}
+        current_config = {key: value for key, value in config.to_dict().items() if key not in volatile}
+        if payload["identity"] != engine.identity or saved_config != current_config:
             raise ValueError("checkpoint belongs to other data or another configuration")
         start_step, epoch, cursor = payload["step"], payload["epoch"], payload["cursor"]
         seen = payload["seen"]
@@ -1884,8 +2098,12 @@ def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch
                         "nan_recoveries", "stopped", "stop_reason", "trace", "evaluations", "optimizer_kind",
                         "comparison", "max_gradients", "clip_events", "initial_objective"):
                 state[key] = saved[key]
+            state["best_is_average"] = saved.get("best_is_average", False)
             state["best"] = saved["best"]
             state["initial"] = saved["initial"]
+            state["average"] = saved.get("average")
+            if saved.get("failed_message") is not None:
+                state["failed"] = FormulaError(saved["failed_message"])
         for index, ((_, member), state, saved) in enumerate(zip(members, states, payload["members"])):
             optimizers[index] = _optimizer(torch, state["optimizer_kind"], member, config, state["lr_scale"])
             optimizers[index].load_state_dict(saved["optimizer"])
@@ -1939,24 +2157,49 @@ def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch
         cursor += 1
         seen[batch] = True
         factor = _schedule(config, step, steps)
+        engine.share_inputs(len(members) > 1 or micro < len(batch))
         for index, ((_, member), state) in enumerate(zip(members, states)):
             if state["stopped"]:
                 continue
             started = perf_counter()
-            _update(engine, member, optimizers[index], batch, micro, state["optimizer_kind"], factor * state["lr_scale"],
-                    state, record=True, step=step)
+            try:
+                _update(engine, member, optimizers[index], batch, micro, state["optimizer_kind"],
+                        factor * state["lr_scale"], state, record=True, step=step)
+                if config.average:
+                    _accumulate_average(member, state, config.average)
+            except numerical as error:
+                fail(member, state, error)
             backward_seconds += perf_counter() - started
+        engine.share_inputs(False)
         step += 1
         if step % eval_every == 0 or step == steps:
+            engine.share_inputs(len(members) > 1)
             for index, ((_, member), state) in enumerate(zip(members, states)):
                 if state["stopped"]:
                     continue
-                objective_value, terms = engine.evaluate(member, engine.monitor_rows, "monitor", eval_size)
-                state["evaluations"].append({"step": step, "monitor_objective": objective_value})
+                try:
+                    objective_value, terms = engine.evaluate(member, engine.monitor_rows, "monitor", eval_size)
+                    candidate = member.snapshot()
+                    averaged, used_average = None, False
+                    if config.average and state.get("average") is not None:
+                        # The parameter average is scored on the same monitor; training continues
+                        # from the current iterate either way.
+                        current = candidate
+                        member.restore(state["average"])
+                        averaged, averaged_terms = engine.evaluate(member, engine.monitor_rows, "monitor", eval_size)
+                        if np.isfinite(averaged) and (not np.isfinite(objective_value) or averaged < objective_value):
+                            objective_value, terms, candidate = averaged, averaged_terms, member.snapshot()
+                            used_average = True
+                        member.restore(current)
+                except numerical as error:
+                    fail(member, state, error)
+                    continue
+                state["evaluations"].append({"step": step, "monitor_objective": objective_value}
+                                            | ({"averaged_objective": averaged} if averaged is not None else {}))
                 improved = np.isfinite(objective_value) and objective_value < state["best_objective"] * (1 - config.min_delta)
                 if improved:
                     state.update(best_objective=objective_value, best_terms=terms, best_step=step,
-                                 best=member.snapshot(), patience=0)
+                                 best=candidate, patience=0, best_is_average=used_average)
                     continue
                 state["patience"] += 1
                 if not np.isfinite(objective_value):
@@ -1966,6 +2209,7 @@ def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch
                         _restart(engine, member, state, index, optimizers)
                     else:
                         state.update(stopped=True, stop_reason="early_stopping_patience_exhausted")
+            engine.share_inputs(False)
         if checkpoint and config.checkpoint_every and step % config.checkpoint_every == 0:
             _save_checkpoint(torch, checkpoint, _payload(engine, members, states, optimizers, step, epoch, cursor,
                                                          seen, backward_seconds))
@@ -1982,10 +2226,25 @@ def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch
             "backward_seconds": backward_seconds}
 
 
+def _accumulate_average(member, state, decay):
+    """Exponential average of every parameter (Polyak averaging), detached from the graph."""
+    current = member.snapshot()
+    average = state.get("average")
+    if average is None:
+        state["average"] = current
+        return
+    for key, value in current.items():
+        if key.startswith("__"):
+            average[key] = value  # standardization follows the iterate
+        else:
+            average[key].mul_(decay).add_(value, alpha=1 - decay)
+
+
 def _restart(engine, member, state, index, optimizers):
     """Return to the best state, reduce the step size and perturb the law (escape a plateau)."""
     torch, config = engine.torch, engine.config
     member.restore(state["best"])
+    state["average"] = None
     state["restarts"] += 1
     state["lr_scale"] *= config.restart_decay
     state["patience"] = 0
@@ -2024,6 +2283,8 @@ def _update(engine, member, optimizer, batch, micro, kind, lr_factor, state, *, 
                 if not _is_oom(torch, error) or micro_size <= 1:
                     raise
                 engine.stats["oom_events"] += 1
+                if engine.input_cache is not None:
+                    engine.share_inputs(True)  # release shared inputs before retrying
                 if engine.devices[0].type == "cuda":
                     torch.cuda.empty_cache()
                 for parameter in member.trainable.values():
@@ -2117,7 +2378,9 @@ def _payload(engine, members, states, optimizers, step, epoch, cursor, seen, bac
                                                          "restarts", "lr_scale", "nan_recoveries", "stopped",
                                                          "stop_reason", "trace", "evaluations", "optimizer_kind",
                                                          "comparison", "max_gradients", "clip_events",
-                                                         "initial_objective", "best", "initial")}}
+                                                         "initial_objective", "best", "initial")},
+                         "failed_message": str(state["failed"]) if state.get("failed") is not None else None,
+                         "average": state.get("average"), "best_is_average": state.get("best_is_average", False)}
                         for (_, member), state, optimizer in zip(members, states, optimizers)]}
 
 
@@ -2130,7 +2393,8 @@ def _finish(engine, member, state, result, micro, eval_size, gradient_checks, in
     member.restore(state["initial"])
     representation["initial"] = _representation(engine, member, rows_for_report, eval_size)
     member.restore(state["best"])
-    selected = "initial" if state["best_step"] == 0 else "best_monitored"
+    selected = "initial" if state["best_step"] == 0 else (
+        "best_monitored_parameter_average" if state.get("best_is_average") else "best_monitored")
     # Final convex polish of the decision on the selected representation.
     polish = None
     if config.polish:
@@ -2174,6 +2438,7 @@ def _finish(engine, member, state, result, micro, eval_size, gradient_checks, in
         if not bool((span > torch.finfo(observed.dtype).eps * 32 * magnitude).any()):
             raise ConstantFeatures("joint model yields constant training features")
     final_objective, final_terms = engine.evaluate(member, engine.train_rows, "train", eval_size)
+    invariance = _invariance(engine, member, eval_size)
     result_laws = {
         name: {"layout": member.laws[name], "reference": member.references[name], "degree": config.degree,
                "enabled": sorted(member.enabled), "interpolation": config.interpolation,
@@ -2216,7 +2481,7 @@ def _finish(engine, member, state, result, micro, eval_size, gradient_checks, in
         "hard_negative_rows": engine.hard_negative_rows, "temporal_pairs": engine.temporal_pairs_total,
         "transform_parameters": sum(value.numel() for value in transform_tensors),
         "formula_cost": member.result_spec.cost, "symbolic_nodes": member.ast_nodes,
-        "representation": representation,
+        "representation": representation, "invariance": invariance,
         "training_wall_seconds": perf_counter() - started_wall,
         "backward_wall_dispatch_seconds": result["backward_seconds"],
         "timing_device_synchronization": "implicit_in_metric_copies",

@@ -253,3 +253,89 @@ def test_pipeline_autotuner_returns_measured_bounds():
     fastest = max(result["measurements"], key=lambda row: row["candidate_window_evaluations_per_second"])
     assert result["recommended"] == {key: fastest[key] for key in ("anchor_rows", "formulas")}
     assert all(row["profile_seconds"] > 0 for row in result["measurements"])
+
+
+def test_joint_research_fits_formulas_of_one_terminal_set_together(tmp_path):
+    """Grouped joint fits (one extraction, shared RFFT) record exactly what one-by-one fits record."""
+    corpus = tmp_path / "corpus"
+    assert cli.main(["synth", "--output", str(corpus), "--speakers", "8", "--repeats", "1",
+                     "--sample-rate", "8000"]) == 0
+    outcomes = {}
+    for group_size in (0, 1):
+        results = tmp_path / f"group-{group_size}"
+        joint = json.dumps({"steps": 4, "gradient_check": False, "group_size": group_size})
+        assert cli.main(["discover", "--dataset", str(corpus), "--results", str(results), "--device", "cpu",
+                         "--training-mode", "joint", "--windows", "32", "--flows", "fast", "--properties", "complex",
+                         "--histories", "2", "--full-spectra-only", "--operators", "abs,abslog,mean", "--depth", "1",
+                         "--experiments", "13", "--batch-size", "13", "--joint", joint, "--quiet"]) == 0
+        with Journal(results / "research.sqlite3") as journal:
+            trials = list(journal.trials())
+        # The finite domain is still enumerated completely and in order.
+        assert [item["finite_index"] for item in trials] == list(range(13))
+        outcomes[group_size] = {item["finite_index"]: item for item in trials}
+    fitted = [index for index, item in outcomes[0].items() if (item.get("optimizer") or {}).get("loss") is not None]
+    assert len(fitted) >= 3
+    assert {outcomes[0][index]["optimizer"]["shared_training"]["group_formulas"] for index in fitted} == {len(fitted)}
+    assert {outcomes[1][index]["optimizer"]["shared_training"]["group_formulas"] for index in fitted} == {1}
+    for index, grouped in outcomes[0].items():
+        single = outcomes[1][index]
+        assert grouped["status"] == single["status"]
+        if index in fitted:
+            assert grouped["optimizer"]["loss"] == pytest.approx(single["optimizer"]["loss"], rel=1e-10)
+            assert grouped["score"] == pytest.approx(single["score"], rel=1e-9, abs=1e-12)
+
+
+def _noise_corpus(corpus, seed=911):
+    wav = corpus / "wav"
+    wav.mkdir(parents=True)
+    rng = np.random.default_rng(seed)
+    rows = []
+    for speaker in range(12):
+        split = "train" if speaker < 6 else "val" if speaker < 10 else "test"
+        for label in ("ŋ", "ʃ", "t͡s"):
+            path = f"{len(rows)}.wav"
+            wavfile.write(wav / path, 8000, np.round(rng.normal(0.0, 0.04, 600) * 32767).astype(np.int16))
+            rows.append(f"{path}|voice-{speaker}|{label}||generated-control|{split}")
+    (corpus / "transcript.txt").write_text("file|speaker|phoneme|emotion|condition|split\n" + "\n".join(rows) + "\n",
+                                           encoding="utf-8")
+
+
+def test_invariance_is_verified_before_the_classifier_and_can_gate_formulas(tmp_path):
+    corpus, synthetic = tmp_path / "noise", tmp_path / "synthetic"
+    _noise_corpus(corpus)
+    # Ten TRAIN speakers: with few recordings the recording-level permutation test cannot reach 0.05.
+    assert cli.main(["synth", "--output", str(synthetic), "--speakers", "16", "--repeats", "2",
+                     "--sample-rate", "8000"]) == 0
+    common = ["--device", "cpu", "--windows", "32", "--properties", "amplitude", "--flows", "fast",
+              "--analysis-ms", "5", "--bin-stride", "8", "--depth", "0", "--experiments", "7", "--quiet"]
+    reports = {}
+    for name, dataset, gate in (("noise-open", corpus, []), ("noise-gated", corpus, ["--invariance-gate"]),
+                                ("synthetic-gated", synthetic, ["--invariance-gate"])):
+        results = tmp_path / name
+        assert cli.main(["discover", "--dataset", str(dataset), "--results", str(results), *common, *gate]) == 0
+        with Journal(results / "research.sqlite3") as journal:
+            reports[name] = list(journal.trials())
+    open_trials = [item for item in reports["noise-open"] if "invariance" in item]
+    assert open_trials and all(item["invariance"]["status"] == "evaluated" for item in open_trials)
+    assert not any(item["invariance"]["verified"] for item in open_trials)
+    gated = [item for item in reports["noise-gated"] if "invariance" in item]
+    assert gated and all(item["status"] == "rejected" and "model" not in item for item in gated)
+    assert all("fără clasificator" in item["error"] for item in gated)
+    passed = [item for item in reports["synthetic-gated"] if (item.get("invariance") or {}).get("verified")]
+    assert passed and all("model" in item for item in passed)
+
+
+def test_command_line_mappings_survive_powershell_quote_stripping(tmp_path):
+    from phonolab.textmap import parse_mapping
+
+    expected = {"steps": 80, "gradient_check": False, "objective": {"worst_pair": 0.3}, "optimizer": "adamw",
+                "checkpoint_dir": "runs/train/joint-ckpt", "compare": ["adam", "sgd"], "seed": None}
+    strict = json.dumps(expected)
+    assert parse_mapping(strict) == expected
+    # What Windows PowerShell 5.1 passes to python for '{"steps":80,...}'.
+    assert parse_mapping(strict.replace('"', "")) == expected
+    stored = tmp_path / "joint.json"
+    stored.write_text(json.dumps({"checkpoint_dir": "C:\\\\runs\\\\ckpt"}), encoding="utf-8")
+    assert parse_mapping(f"@{stored}") == {"checkpoint_dir": "C:\\\\runs\\\\ckpt"}
+    with pytest.raises(ValueError):
+        parse_mapping("[1, 2]")

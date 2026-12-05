@@ -42,10 +42,12 @@ def _operators(text):
 
 
 def _mapping(text):
-    result = json.loads(text)
-    if not isinstance(result, dict):
-        raise argparse.ArgumentTypeError("Valoarea trebuie să fie un obiect JSON.")
-    return result
+    from .textmap import parse_mapping
+
+    try:
+        return parse_mapping(text)
+    except (ValueError, OSError) as error:
+        raise argparse.ArgumentTypeError(f"Valoarea trebuie să fie un obiect JSON (sau @fișier.json): {error}")
 
 
 def _augmentation(text):
@@ -137,6 +139,9 @@ def parser():
     search.add_argument("--acceptance", type=_mapping, default={})
     search.add_argument("--decision", choices=("auto", "quadratic", "linear"), default="auto",
                         help="regula de decizie: quadratic detectează intervale ale unei formule scalare; linear permite exportul fixed-point")
+    search.add_argument("--invariance-gate", action="store_true",
+                        help="respinge, înaintea clasificatorului, formulele fără relație invariantă verificată "
+                             "(centroizi cu un vorbitor exclus peste șansă și test de permutare pe înregistrări)")
     search.add_argument("--label-separator", default="+",
                         help="separatorul etichetelor simultane din transcript (ex. a+i); 'none' dezactivează")
     search.add_argument("--input-scale", choices=("full_scale", "native"), default="full_scale",
@@ -266,7 +271,7 @@ def _config(args):
         joint=args.joint, analysis_hop=args.analysis_hop, analysis_ms=args.analysis_ms,
         target=args.target, background_controls=not args.no_background_controls,
         objective=args.objective, acceptance=args.acceptance, alignment=args.alignment,
-        decision=args.decision, input_scale=args.input_scale,
+        decision=args.decision, input_scale=args.input_scale, invariance_gate=args.invariance_gate,
         label_separator=None if args.label_separator.lower() == "none" else args.label_separator,
     )
 

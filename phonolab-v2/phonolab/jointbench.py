@@ -46,6 +46,16 @@ def _corpus():
     return module
 
 
+def _parse_mapping(text):
+    """The shell-tolerant parser next to this file (see textmap.py)."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("_phonolab_textmap", Path(__file__).with_name("textmap.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.parse_mapping(text)
+
+
 def build(args, phonolab=None):
     corpus = _corpus()
     CorpusSpec, generate = corpus.CorpusSpec, corpus.generate
@@ -112,9 +122,26 @@ def score(model, transform, parameters, node, part, specs, labels):
         if sel.any():
             conditions[condition] = float(np.mean(truth[sel][np.arange(sel.sum()), winner[sel]]))
     predicted_classes = len(set(winner[single].tolist()))
+    # Weakest pair: for rows of classes a and b, the share ranking the true class above the other one.
+    own = truth[single].argmax(axis=1)
+    scores_single = probabilities[single]
+    pairs = {}
+    for a in range(len(labels)):
+        for b in range(a + 1, len(labels)):
+            rows = (own == a) | (own == b)
+            if not rows.any():
+                continue
+            other = np.where(own[rows] == a, b, a)
+            correct = scores_single[rows, own[rows]] > scores_single[rows, other]
+            pairs[f"{labels[a]}|{labels[b]}"] = float(np.mean(correct))
+    recalls = {labels[k]: float(np.mean(winner[single][own == k] == k)) for k in range(len(labels)) if (own == k).any()}
+    worst_pair = min(pairs, key=pairs.get) if pairs else None
     return {"accuracy": accuracy, "macro_precision": float(np.mean(precision)), "overlap_exact": overlap,
             "overlap_top2": top2_hit if multi.any() else None, "by_condition": conditions,
-            "distinct_predicted_classes": predicted_classes}
+            "distinct_predicted_classes": predicted_classes,
+            "worst_pair": worst_pair, "worst_pair_accuracy": pairs.get(worst_pair) if pairs else None,
+            "mean_pair_accuracy": float(np.mean(list(pairs.values()))) if pairs else None,
+            "worst_class_recall": min(recalls.values()) if recalls else None}
 
 
 def arguments(parser):
@@ -135,6 +162,9 @@ def arguments(parser):
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--gpu-count", type=int, default=1)
+    parser.add_argument("--objective", default="{}", help="JSON overrides of the joint objective weights")
+    parser.add_argument("--together", action="store_true",
+                        help="optimize all chosen formulas in one fit_joint_many call (shared batches and RFFT)")
     return parser
 
 
@@ -159,23 +189,43 @@ def run(args):
     results = {"package": str(Path(phonolab.__file__).parent), "labels": labels,
                "rows": {split: int(len(part["x"])) for split, part in data.items()}, "formulas": {}}
     train = data["train"]
+    options = dict(steps=args.steps, max_rows=args.max_rows, seed=args.seed)
+    if not args.legacy:
+        options.update(_parse_mapping(args.options))
+    common = dict(specs=specs, layouts={"x": "time-frequency"}, fft_sizes={"x": args.window},
+                  time_frames={"x": train["frames"]}, conditions=train["conditions"], owners=train["owners"],
+                  record_ids=train["records"], classes=labels, device=args.device, gpu_count=args.gpu_count)
+    objective = _parse_mapping(getattr(args, "objective", "{}") or "{}")
+    if objective:
+        common["objective"] = objective
+    grouped = {}
+    if getattr(args, "together", False):
+        from phonolab.end_to_end import fit_joint_many
+
+        started = time.perf_counter()
+        nodes = [Node.from_dict(tree) for tree in chosen.values()]
+        fits = fit_joint_many(nodes, {"x": train["x"]}, train["labels"], train["speakers"],
+                              config=JointConfig(**options), errors="collect", **common)
+        total = time.perf_counter() - started
+        results["together"] = {"seconds": total, "formulas": len(nodes)}
+        grouped = {name: (fit, total / len(nodes)) for name, fit in zip(chosen, fits)}
     for name, tree in chosen.items():
         node = Node.from_dict(tree)
-        options = dict(steps=args.steps, max_rows=args.max_rows, seed=args.seed)
-        if not args.legacy:
-            options.update(json.loads(args.options))
         started = time.perf_counter()
         try:
-            fit = fit_joint(node, {"x": train["x"]}, train["labels"], train["speakers"], specs=specs,
-                            layouts={"x": "time-frequency"}, fft_sizes={"x": args.window},
-                            time_frames={"x": train["frames"]}, conditions=train["conditions"],
-                            owners=train["owners"], record_ids=train["records"], classes=labels,
-                            config=JointConfig(**options), device=args.device, gpu_count=args.gpu_count)
+            if grouped:
+                fit, seconds = grouped[name]
+                if isinstance(fit, BaseException):
+                    raise fit
+            else:
+                fit = fit_joint(node, {"x": train["x"]}, train["labels"], train["speakers"],
+                                config=JointConfig(**options), **common)
         except Exception as exc:  # recorded, never hidden
             results["formulas"][name] = {"error": f"{type(exc).__name__}: {exc}"}
             print(name, "ERROR", exc, flush=True)
             continue
-        seconds = time.perf_counter() - started
+        if not grouped:
+            seconds = time.perf_counter() - started
         trace = [row["loss"] for row in fit.diagnostics["trace"]]
         entry = {"seconds": seconds, "loss_first": trace[0], "loss_max": max(trace), "loss_last_step": trace[-1],
                  "loss_returned": fit.diagnostics["loss"], "rows_used": fit.diagnostics.get("rows_used"),

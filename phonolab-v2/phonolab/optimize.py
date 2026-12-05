@@ -378,6 +378,60 @@ def _group_contrasts(matrix, targets, groups, weights, within=None):
     return np.asarray(contrasts).reshape(len(contrasts), matrix.shape[1])
 
 
+WORST_PAIR_WEIGHT = 0.0  # measured: no effect on fixed formula outputs (docs/ETAPA-2.md); enable via objective
+WORST_PAIR_TEMPERATURE = 0.25
+
+
+def _worst_pair_setup(target, weights):
+    """Rows with one label, their class and per-class mass; None when fewer than two classes occur."""
+    single = target.sum(axis=1) == 1
+    if single.sum() < 2 or target.shape[1] < 2:
+        return None
+    labels = target[single].argmax(axis=1)
+    rows_weights = weights[single]
+    mass = np.bincount(labels, weights=rows_weights, minlength=target.shape[1])
+    present = np.flatnonzero(mass > 0)
+    if len(present) < 2:
+        return None
+    first, second = np.triu_indices(len(present), 1)
+    return single, labels, rows_weights, mass, present[first], present[second]
+
+
+def _worst_pair(logits, setup, temperature=WORST_PAIR_TEMPERATURE, derivative=True):
+    """Log-mean-exp over class pairs of the weighted pairwise ranking loss, and d/dlogits.
+
+    For a row of class a and a rival b the loss is softplus(l_b - l_a); each
+    direction is a weighted mean over the rows of its class and each pair
+    averages both directions. Between the mean (temperature -> inf) and the
+    maximum (temperature -> 0) over pairs.
+    """
+    single, labels, rows_weights, mass, first, second = setup
+    rows = logits[single]
+    count = len(rows)
+    difference = rows - rows[np.arange(count), labels][:, None]
+    loss = np.logaddexp(0.0, difference)
+    classes = logits.shape[1]
+    directed = np.zeros((classes, classes))
+    np.add.at(directed, labels, rows_weights[:, None] * loss)
+    directed /= np.where(mass > 0, mass, 1.0)[:, None]
+    pairs = 0.5 * (directed[first, second] + directed[second, first])
+    peak = pairs.max()
+    exponent = np.exp((pairs - peak) / temperature)
+    value = peak + temperature * np.log(exponent.mean())
+    if not derivative:
+        return float(value), None
+    share = exponent / exponent.sum()
+    weight = np.zeros((classes, classes))
+    np.add.at(weight, (first, second), 0.5 * share)
+    np.add.at(weight, (second, first), 0.5 * share)
+    rival = weight[labels] * (rows_weights / mass[labels])[:, None] * expit(difference)
+    own = rival.sum(axis=1)
+    rival[np.arange(count), labels] -= own
+    gradient = np.zeros_like(logits)
+    gradient[single] = rival
+    return float(value), gradient
+
+
 DEFAULT_OBJECTIVE = {
     "classification": 1.0,
     "separation": 0.05,
@@ -385,6 +439,8 @@ DEFAULT_OBJECTIVE = {
     "condition_stability": 0.035,
     "paired_stability": 0.07,
     "regularization": 0.002,
+    # Smooth maximum over class pairs of the pairwise ranking loss (weakest pair).
+    "worst_pair": WORST_PAIR_WEIGHT,
 }
 
 
@@ -416,6 +472,7 @@ def classifier_objective(matrix, target, weights, *, speakers=None, conditions=N
             if len(contrast):
                 penalties.append((key, coefficients[key] / (len(contrast) * classes), contrast))
     n_features = matrix.shape[1]
+    pair_setup = _worst_pair_setup(target, weights) if coefficients["worst_pair"] else None
 
     def evaluate(flat, *, breakdown=False, derivative=True):
         projection = flat[:n_features * classes].reshape(n_features, classes)
@@ -428,9 +485,15 @@ def classifier_objective(matrix, target, weights, *, speakers=None, conditions=N
         loss = classification + separation + regularization
         metrics = {"classification": float(classification), "separation": float(separation),
                    "regularization": float(regularization)}
+        if pair_setup is not None:
+            worst, d_worst = _worst_pair(logits, pair_setup, derivative=derivative and not breakdown)
+            loss += coefficients["worst_pair"] * worst
+            metrics["worst_pair"] = float(coefficients["worst_pair"] * worst)
         if derivative and not breakdown:
             d_logits = coefficients["classification"] * normalized * (expit(logits) - target)
             d_logits -= 2 * coefficients["separation"] * normalized * signed * gap
+            if pair_setup is not None:
+                d_logits += coefficients["worst_pair"] * d_worst
             d_weights = matrix.T @ d_logits + 2 * coefficients["regularization"] * projection
             d_bias = d_logits.sum(axis=0) + 2 * coefficients["regularization"] * bias
         for key, penalty, contrast in penalties:
