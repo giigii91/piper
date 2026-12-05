@@ -883,6 +883,29 @@ _STATUSES = {
 }
 
 
+def false_positive_count(report: Mapping[str, Any]) -> int:
+    """All false positives of a report: per recording, per (eligible) window and in every directional comparison.
+
+    A false positive is a decision for a class on a recording or window that
+    does not contain it (another phoneme, silence, noise or any other
+    background). High sensitivity never compensates for it.
+    """
+    total = 0
+    scopes = [report.get("per_record"), report.get("per_eligible_window", report.get("per_window"))]
+    for scope in scopes:
+        if scope:
+            total += sum(int(row.get("false_positive") or 0) for row in scope.get("per_label", {}).values())
+    comparisons = list(report.get("pairwise", ()))
+    comparisons += [comparison for directions in report.get("background", {}).values()
+                    for comparison in directions.values() if isinstance(comparison, Mapping)]
+    for comparison in comparisons:
+        for level in ("per_record", "per_eligible_window", "per_window"):
+            result = comparison.get(level)
+            if isinstance(result, Mapping):
+                total += int(result.get("false_positive") or 0)
+    return total
+
+
 def _performance_checks(report: Mapping[str, Any], criteria: AcceptanceCriteria) -> dict[str, bool]:
     record = report["per_record"]
     window = report.get("per_eligible_window", report["per_window"]) if criteria.strict else report["per_window"]
@@ -908,6 +931,9 @@ def _performance_checks(report: Mapping[str, Any], criteria: AcceptanceCriteria)
         "speaker_count": report["counts"]["speakers"] >= criteria.min_speakers,
         "label_support": all(row["support"] >= criteria.min_label_support for row in per_label.values()),
         "label_speakers": all(row["support_speakers"] >= criteria.min_label_speakers for row in per_label.values()),
+        # Unconditional (strict or not): no accepted formula may produce a false
+        # positive, whatever its sensitivity.
+        "zero_false_positives": false_positive_count(report) == 0,
     }
 
 

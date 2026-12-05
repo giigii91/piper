@@ -112,6 +112,11 @@ class JointConfig:
     representation_rows: int = 4096
     input_cache_mb: float | None = None  # inputs/RFFT shared by all members in one update; None: automatic
     batch_unit: int = 2                  # consecutive rows of one recording kept together (0: whole recording)
+    # Aggregation of the representation separation over class pairs: None is the
+    # arithmetic mean of the pair penalties (2.6.0); a positive temperature T uses
+    # the log-mean-exp T*log(mean(exp(penalty/T))), which lies between that mean
+    # and the worst pair and cannot be lowered by trading one pair for others.
+    pair_temperature: float | None = None
 
     def __post_init__(self):
         if self.mode not in {"joint", "alternating"}:
@@ -151,6 +156,8 @@ class JointConfig:
             raise ValueError("micro_batch must be positive")
         if self.input_cache_mb is not None and not (np.isfinite(self.input_cache_mb) and self.input_cache_mb >= 0):
             raise ValueError("input_cache_mb must be a nonnegative number or None")
+        if self.pair_temperature is not None and not (np.isfinite(self.pair_temperature) and self.pair_temperature > 0):
+            raise ValueError("pair_temperature must be None or a positive number")
         if self.group_lr is not None and (set(self.group_lr) - set(DEFAULT_GROUP_LR)
                                           or any(not np.isfinite(v) or v < 0 for v in self.group_lr.values())):
             raise ValueError(f"group_lr keys must be among {sorted(DEFAULT_GROUP_LR)}")
@@ -614,6 +621,26 @@ def _nested_variance(torch, values, weights, target, child, parent=None):
     return residual.square().mean()
 
 
+def tied_extreme(torch, values, valid, *, largest):
+    """Row maximum (or minimum) of ``values`` over ``valid`` with an order-independent subgradient.
+
+    The value is exactly ``max``/``min``. Where several entries tie for the
+    extreme, ``torch.max``/``torch.min`` send the whole gradient to the first
+    of them, i.e. to the class that comes first in label order. Here the
+    gradient is shared equally between all tied entries: a valid subgradient
+    that does not depend on the order of the classes. Where the extreme is
+    unique, value and gradient are those of ``torch.max``/``torch.min`` bit
+    for bit. Rows without a valid entry keep the value of the old code
+    (+/-1e4) with zero gradient.
+    """
+    fill = torch.full_like(values, -1e4 if largest else 1e4)
+    masked = torch.where(valid, values, fill)
+    extreme = (masked.max(dim=1) if largest else masked.min(dim=1)).values.detach()
+    tied = valid & (masked.detach() == extreme[:, None])
+    share = tied.to(values.dtype) / tied.sum(dim=1, keepdim=True).clamp_min(1).to(values.dtype)
+    return extreme + (share * (values - values.detach())).sum(dim=1)
+
+
 def _class_geometry(torch, z, weights, labels, count):
     """Weighted class centroids and mean within-class variance per coordinate."""
     mass = z.new_zeros(count).index_add(0, labels, weights)
@@ -625,7 +652,7 @@ def _class_geometry(torch, z, weights, labels, count):
     return centroids, spread, present
 
 
-def _representation_terms(torch, z, weights, single, labels, speakers, count, margin=4.0):
+def _representation_terms(torch, z, weights, single, labels, speakers, count, margin=4.0, temperature=None):
     """All-pairs separation and speaker invariance of the formula outputs.
 
     Both terms are invariant to a global rescaling of z, so they cannot be
@@ -650,7 +677,7 @@ def _representation_terms(torch, z, weights, single, labels, speakers, count, ma
         upper = torch.triu_indices(len(index), len(index), 1, device=z.device)
         ratio = distance[upper[0], upper[1]] / pooled[upper[0], upper[1]]
         penalty = torch.nn.functional.softplus(math.log(margin) - torch.log(ratio + 1e-12))
-        separation = penalty.mean()
+        separation = penalty.mean() if temperature is None else smooth_worst(torch, penalty, temperature)
         worst = smooth_worst(torch, penalty)
     if speakers is None:
         return separation, z.new_zeros(()), worst
@@ -1365,9 +1392,10 @@ class _Engine:
                   "false_negative": (balanced * target * (1 - probability).square()).sum() * scale}
         positive = target > 0
         active = positive.any(dim=1) & (~positive).any(dim=1)
-        large = torch.full_like(logits, 1e4)
-        hardest_positive = torch.where(positive, logits, large).min(dim=1).values
-        hardest_negative = torch.where(~positive, logits, -large).max(dim=1).values
+        # Exact hardest positive/negative; ties (all logits equal at the zero
+        # initialization) share the subgradient instead of favouring label order.
+        hardest_positive = tied_extreme(torch, logits, positive, largest=False)
+        hardest_negative = tied_extreme(torch, logits, ~positive, largest=True)
         pairs = torch.nn.functional.relu(0.75 + hardest_negative - hardest_positive).square()
         result["separation"] = (weights * active * pairs).sum()
         codes = {key: (None if value is None else value.index_select(0, index)) for key, value in self.t.items()
@@ -1418,7 +1446,8 @@ class _Engine:
         single = self.t["single"].index_select(0, index)
         labels = self.t["single_label"].index_select(0, index)
         separation, speaker, worst_pair = _representation_terms(torch, z, weights, single, labels, codes["speaker"],
-                                                                len(self.label_names))
+                                                                len(self.label_names),
+                                                                temperature=self.config.pair_temperature)
         result["representation_separation"] = separation
         result["representation_speaker"] = speaker
         result["representation_worst_pair"] = worst_pair
@@ -1577,11 +1606,67 @@ def _is_oom(torch, error):
 # Diagnostics: gradient checks and representation separation.
 # --------------------------------------------------------------------------- #
 
+GRADIENT_TOLERANCE = 2e-5
+
+
+def _compare_directional(evaluate, analytic, step, tolerance=GRADIENT_TOLERANCE, refinements=2):
+    """Compare an analytic directional derivative with finite differences of ``evaluate(t)``.
+
+    ``evaluate(t)`` is the objective at the base point moved by ``t`` along the
+    direction. The central difference is tried at ``step`` and, when it does
+    not match, at ``step/16`` and ``step/256``:
+
+    * it must equal the analytic value within the relative tolerance at one of
+      these steps (``kind="gradient"``). A correct gradient of a C1 function
+      that is not C2 (cubic interpolation, a near tie of a max at distance
+      below the step) only matches at a smaller step; a wrong gradient keeps
+      the same discrepancy at every step and fails;
+    * when the jump between the one-sided derivatives does not shrink with the
+      step, the point is a genuine kink (e.g. exactly tied scores under a hard
+      max/min). The central difference then averages two different slopes and
+      is not a derivative; the analytic value must be a valid directional
+      subgradient, i.e. lie between the one-sided derivatives
+      (``kind="subgradient"``, ``differentiable=False``).
+    """
+    base = None
+    jumps = []
+    row = {"analytic": analytic, "differentiable": True, "kind": "gradient", "passed": False}
+    for level in range(refinements + 1):
+        h = step / 16 ** level
+        plus, minus = evaluate(h), evaluate(-h)
+        numeric = (plus - minus) / (2 * h)
+        error = abs(numeric - analytic)
+        scale = max(1.0, abs(numeric), abs(analytic))
+        if level == 0:
+            row.update(finite_difference=numeric, absolute_error=error, step=h)
+        if error <= tolerance * scale:
+            row.update(passed=True, finite_difference=numeric, absolute_error=error, step=h)
+            if level:
+                row["refined_from_step"] = step
+            return row
+        if base is None:
+            base = evaluate(0.0)
+        right, left = (plus - base) / h, (base - minus) / h
+        jumps.append(abs(right - left))
+        row.update(left_derivative=left, right_derivative=right, one_sided_jump=jumps[-1])
+        if level and jumps[-1] > tolerance * scale and jumps[-1] > 0.5 * jumps[-2]:
+            low, high = min(left, right), max(left, right)
+            margin = tolerance * scale
+            row.update(differentiable=False, kind="subgradient", step=h,
+                       passed=bool(low - margin <= analytic <= high + margin))
+            return row
+    return row
+
+
 def _gradient_checks(engine, member, rows):
-    """Central finite differences per block plus one random global direction."""
+    """Central finite differences per block, one random global direction and the windowed PCM.
+
+    Every row says whether the point is differentiable in the checked
+    direction; at a kink the analytic value is checked as a subgradient
+    (see ``_compare_directional``).
+    """
     torch = engine.torch
     checks = []
-    tolerance = 2e-5
 
     def objective():
         features = engine.features(member, rows)
@@ -1613,38 +1698,36 @@ def _gradient_checks(engine, member, rows):
         gradient = parameter.grad.flatten()
         index = int(gradient.abs().argmax())
         original = flat[index].item()
-        step = 1e-6 * max(1.0, abs(original))
-        with torch.no_grad():
-            flat[index] = original + step
-            plus = objective().item()
-            flat[index] = original - step
-            minus = objective().item()
-            flat[index] = original
-        numeric = (plus - minus) / (2 * step)
-        analytic = gradient[index].item()
-        error = abs(numeric - analytic)
-        checks.append({"block": block, "analytic": analytic, "finite_difference": numeric, "absolute_error": error,
-                       "passed": error <= tolerance * max(1.0, abs(numeric), abs(analytic))})
+
+        def at(delta, flat=flat, index=index, original=original):
+            with torch.no_grad():
+                flat[index] = original + delta
+                try:
+                    return objective().item()
+                finally:
+                    flat[index] = original
+
+        row = _compare_directional(at, gradient[index].item(), 1e-6 * max(1.0, abs(original)))
+        checks.append({"block": block, "coordinate": key, "index": index, **row})
     # One random direction through every trainable coefficient at once.
     generator = torch.Generator(device="cpu").manual_seed(engine.config.seed + 17)
     directions = {key: torch.randn(p.shape, generator=generator, dtype=torch.float64).to(p.device)
                   for key, p in member.trainable.items() if p.grad is not None}
     norm = math.sqrt(sum(float(d.square().sum()) for d in directions.values())) or 1.0
     analytic = sum(float((member.trainable[key].grad * d).sum()) for key, d in directions.items()) / norm
-    step = 1e-6
-    with torch.no_grad():
-        for key, d in directions.items():
-            member.trainable[key].add_(d, alpha=step / norm)
-        plus = objective().item()
-        for key, d in directions.items():
-            member.trainable[key].add_(d, alpha=-2 * step / norm)
-        minus = objective().item()
-        for key, d in directions.items():
-            member.trainable[key].add_(d, alpha=step / norm)
-    numeric = (plus - minus) / (2 * step)
-    error = abs(numeric - analytic)
-    checks.append({"block": "all_coefficients_random_direction", "analytic": analytic, "finite_difference": numeric,
-                   "absolute_error": error, "passed": error <= tolerance * max(1.0, abs(numeric), abs(analytic))})
+    originals = {key: member.trainable[key].detach().clone() for key in directions}
+
+    def along(delta):
+        with torch.no_grad():
+            for key, d in directions.items():
+                member.trainable[key].copy_(originals[key] + (delta / norm) * d)
+            try:
+                return objective().item()
+            finally:
+                for key in directions:
+                    member.trainable[key].copy_(originals[key])
+
+    checks.append({"block": "all_coefficients_random_direction", **_compare_directional(along, analytic, 1e-6)})
     if engine.time_frames and pcm and pcm[0]:
         name, frames = next(iter(pcm[0].items()))
         if frames.grad is not None:
@@ -1673,14 +1756,68 @@ def _gradient_checks(engine, member, rows):
                 finally:
                     engine.fetch_inputs = original_fetch
 
-            numeric = (perturbed(step) - perturbed(-step)) / (2 * step)
-            error = abs(numeric - analytic)
-            checks.append({"block": "windowed_pcm", "analytic": analytic, "finite_difference": numeric,
-                           "absolute_error": error,
-                           "passed": error <= tolerance * max(1.0, abs(numeric), abs(analytic))})
+            checks.append({"block": "windowed_pcm", **_compare_directional(perturbed, analytic, step)})
     for parameter in member.trainable.values():
         parameter.grad = None
     return checks, norms
+
+
+def _verify_gradients(engine, member, rows, *, differentiable_point=False):
+    """Gradient checks in a float64 graph, optionally at a nearby differentiable point.
+
+    With ``differentiable_point`` every trainable coefficient is moved by a
+    seeded random displacement of 1e-3 (relative to its magnitude, at least
+    absolute 1e-3) before checking, which breaks exact ties (the zero
+    initialization of the decision makes every logit equal); the coefficients
+    are restored bit for bit afterwards. Returns the check rows (with
+    ``point`` set) and the gradient norms.
+    """
+    torch = engine.torch
+    saved_precision = engine.precision
+    if saved_precision != "float64":
+        engine.precision = "float64"
+        engine.context["precision"] = "float64"
+        engine.build_store("float64")
+    originals = {key: value.detach().clone() for key, value in member.trainable.items()}
+    try:
+        if differentiable_point:
+            generator = torch.Generator(device="cpu").manual_seed(engine.config.seed + 29)
+            with torch.no_grad():
+                for key, value in member.trainable.items():
+                    noise = torch.randn(value.shape, generator=generator, dtype=torch.float64).to(value.device)
+                    value.add_(1e-3 * noise * value.detach().abs().clamp_min(1.0))
+        checks, norms = _gradient_checks(engine, member, rows)
+    finally:
+        with torch.no_grad():
+            for key, value in member.trainable.items():
+                value.copy_(originals[key])
+                value.grad = None
+        if saved_precision != "float64":
+            engine.precision = saved_precision
+            engine.context["precision"] = saved_precision
+            engine.build_store(saved_precision)
+    point = "perturbed_differentiable" if differentiable_point else "current"
+    return [{**row, "point": point} for row in checks], norms
+
+
+def gradient_verification_summary(initial, differentiable, final):
+    """Overall verdict: strict at differentiable points, subgradient only at genuine kinks."""
+    groups = {"initial": initial, "differentiable_point": differentiable, "after_training": final}
+    rows = [row for group in groups.values() for row in group or ()]
+    return {
+        "passed": bool(rows) and all(row["passed"] for row in rows),
+        "strict_rows": sum(row["kind"] == "gradient" for row in rows),
+        "subgradient_rows": sum(row["kind"] == "subgradient" for row in rows),
+        "failed": [{"phase": phase, "block": row["block"], "kind": row["kind"], "absolute_error": row["absolute_error"]}
+                   for phase, group in groups.items() for row in group or () if not row["passed"]],
+        "nondifferentiable": [{"phase": phase, "block": row["block"]}
+                              for phase, group in groups.items() for row in group or () if not row["differentiable"]],
+        # Wherever the objective is differentiable the analytic gradient matched
+        # the central difference within tolerance (no subgradient allowance).
+        "strict_at_differentiable_points": all(row["passed"] for row in rows if row["differentiable"]),
+        # The perturbed points, when used, must be differentiable in every checked direction.
+        "perturbed_points_differentiable": all(row["differentiable"] for row in differentiable or ()),
+    }
 
 
 def representation_report(values, labels, speakers=None):
@@ -1710,6 +1847,7 @@ def representation_report(values, labels, speakers=None):
     worst = min(pair)
     report = {"fisher_ratio": between / max(within_total, 1e-300), "worst_pair": [worst[1], worst[2]],
               "worst_pair_distance_ratio": worst[0], "median_pair_distance_ratio": float(np.median([p[0] for p in pair])),
+              "pair_distance_ratios": {f"{a}|{b}": ratio for ratio, a, b in pair},
               "rows": int(len(values)), "classes": int(len(classes))}
     if speakers is not None:
         speakers = np.asarray(speakers)
@@ -1736,6 +1874,29 @@ def representation_report(values, labels, speakers=None):
                 seen += int(held.sum())
             report["leave_one_speaker_out_nearest_centroid_accuracy"] = correct / seen
     return report
+
+
+def pair_changes(initial, selected):
+    """Every class pair before and after training: the mean (Fisher) can rise while single pairs fall.
+
+    Reports how many pairs lost separation, the largest relative loss, and the
+    weakest pair before and after, so that an improvement of the average is
+    never mistaken for a simultaneous improvement of all classes.
+    """
+    before, after = initial.get("pair_distance_ratios"), selected.get("pair_distance_ratios")
+    if not before or not after:
+        return None
+    common = sorted(set(before) & set(after))
+    change = {key: after[key] / max(before[key], 1e-300) for key in common}
+    worsened = sorted((key for key in common if change[key] < 1), key=change.get)
+    return {"pairs": len(common), "pairs_worsened": len(worsened),
+            "largest_relative_loss": None if not worsened else 1 - change[worsened[0]],
+            "most_worsened_pair": worsened[0] if worsened else None,
+            "fisher_ratio": [initial["fisher_ratio"], selected["fisher_ratio"]],
+            "worst_pair_distance_ratio": [initial["worst_pair_distance_ratio"], selected["worst_pair_distance_ratio"]],
+            "mean_improved_while_worst_pair_fell": bool(
+                selected["fisher_ratio"] > initial["fisher_ratio"]
+                and selected["worst_pair_distance_ratio"] < initial["worst_pair_distance_ratio"])}
 
 
 def _invariance(engine, member, size):
@@ -2083,18 +2244,14 @@ def _prepare_rest(engine, members, micro, statistical_batch, config, devices, st
     # Gradient verification of every member on the probe batch (float64 graph).
     gradient_checks, initial_norms = {}, {}
     if config.gradient_check:
-        saved_precision = engine.precision
-        if saved_precision != "float64":
-            engine.precision = "float64"
-            engine.context["precision"] = "float64"
-            engine.build_store("float64")
-        # Every member is verified, as when each formula is fitted alone.
+        # Every member is verified, as when each formula is fitted alone: at the
+        # starting point and, when that point is not differentiable in some
+        # checked direction (exact ties), strictly at a nearby differentiable point.
         for _, member in members:
-            gradient_checks[id(member)], initial_norms[id(member)] = _gradient_checks(engine, member, probe)
-        if saved_precision != "float64":
-            engine.precision = saved_precision
-            engine.context["precision"] = saved_precision
-            engine.build_store(saved_precision)
+            initial, initial_norms[id(member)] = _verify_gradients(engine, member, probe)
+            if any(not row["differentiable"] for row in initial):
+                initial = initial + _verify_gradients(engine, member, probe, differentiable_point=True)[0]
+            gradient_checks[id(member)] = initial
 
     # Loss balancing: no auxiliary term may start above the classification term.
     eval_size = max(micro, 256)
@@ -2501,6 +2658,11 @@ def _finish(engine, member, state, result, micro, eval_size, gradient_checks, in
             member.restore(before)
             polish["accepted"] = False
     representation["selected"] = _representation(engine, member, rows_for_report, eval_size)
+    representation["pair_changes"] = {
+        space: pair_changes(representation["initial"][space], representation["selected"][space])
+        for space in ("features", "spectrum_log_magnitude")
+        if isinstance(representation["initial"].get(space), dict) and isinstance(representation["selected"].get(space), dict)
+    }
     with torch.no_grad():
         observed = engine.all_features(member, engine.train_rows, eval_size)
         magnitude = observed.abs().amax(dim=0)
@@ -2511,6 +2673,19 @@ def _finish(engine, member, state, result, micro, eval_size, gradient_checks, in
             raise ConstantFeatures("joint model yields constant training features")
     final_objective, final_terms = engine.evaluate(member, engine.train_rows, "train", eval_size)
     invariance = _invariance(engine, member, eval_size)
+    gradient_final = []
+    if config.gradient_check:
+        # The gradient is verified again on the selected (updated) coefficients.
+        probe = engine.chunks(engine.train_rows, min(micro, 256))[0]
+        gradient_final = _verify_gradients(engine, member, probe)[0]
+        if any(not row["differentiable"] for row in gradient_final):
+            gradient_final = gradient_final + _verify_gradients(engine, member, probe, differentiable_point=True)[0]
+    initial_checks = [row for row in gradient_checks if row["point"] == "current"]
+    perturbed_checks = [row for row in gradient_checks if row["point"] != "current"]
+    perturbed_checks += [row for row in gradient_final if row["point"] != "current"]
+    gradient_summary = (gradient_verification_summary(
+        initial_checks, perturbed_checks, [row for row in gradient_final if row["point"] == "current"])
+        if config.gradient_check else None)
     result_laws = {
         name: {"layout": member.laws[name], "reference": member.references[name], "degree": config.degree,
                "enabled": sorted(member.enabled), "interpolation": config.interpolation,
@@ -2549,7 +2724,9 @@ def _finish(engine, member, state, result, micro, eval_size, gradient_checks, in
                          "two_pass_micro_batches": engine.stats.get("two_pass_micro_batches", 0),
                          "micro_batch_changes_after_oom": list(engine.stats["micro_batch_changes"])},
         "host_to_device_bytes": engine.stats["host_to_device_bytes"], "oom_events": engine.stats["oom_events"],
-        "gradient_max_norms": maximum_gradients, "gradient_checks": gradient_checks, "fft": engine.fft_audit,
+        "gradient_max_norms": maximum_gradients, "gradient_checks": gradient_checks,
+        "gradient_checks_after_training": gradient_final, "gradient_verification": gradient_summary,
+        "fft": engine.fft_audit,
         "aggregate": "full" if len(engine.selected) == engine.count else "deterministic_sample",
         "rows_used": int(len(engine.selected)), "rows_total": engine.count, "sample_seed": config.seed,
         "sampled_row_indices": engine.selected.tolist() if len(engine.selected) != engine.count else None,

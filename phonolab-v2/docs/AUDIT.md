@@ -1,5 +1,31 @@
 # Audit Phonolab 2
 
+## Versiunea 2.6.1 (remedierea auditului independent al versiunii 2.6.0)
+
+Cauzele constatărilor din audit, reproduse pe corpusuri sintetice cu 2–6 clase (datele auditului nu au fost disponibile):
+
+- **Eșecul verificării gradientului** (`classifier_bias`, direcția aleatoare) nu provenea dintr-o eroare a gradientului. La decizia inițială zero toate logiturile sunt egale, iar min/max din termenul `separation` stau într-un colț. Diferențele finite centrale nu sunt acolo o derivată, iar valoarea analitică era un subgradient valid.
+- **Defecte reale corectate:**
+  - subgradientul la egalitate depindea de ordinea alfabetică a fonemelor (`tied_extreme` îl împarte acum egal, simetric);
+  - verificarea modifica antrenarea (restaurare prin adunări; acum prin copiere, verificat bit cu bit);
+  - cu `strict=False` se accepta o formulă cu fals pozitive la sensibilitate 100% (verificarea nouă `zero_false_positives` se aplică în ambele moduri).
+- **Verificarea gradientului:**
+  - detectează colțurile prin derivate laterale și rafinează pasul (h, h/16, h/256);
+  - verifică strict într-un punct diferențiabil apropiat și după antrenare.
+
+  Pe 6 clase × 6 formule × 3 seed-uri, 18/18 antrenări trec.
+- **Fisher crește, iar cea mai slabă pereche scade:**
+  - Fenomenul se reproduce în 39–44% din antrenări (spectru log|X'|).
+  - Cauza: obiectivul face media penalizărilor pe perechi, practic media geometrică a raporturilor.
+  - Raportul nou `pair_changes` arată fiecare pereche degradată.
+  - Opțiunea `pair_temperature` (log-mean-exp) există, dar nicio agregare testată nu îmbunătățește semnificativ cea mai slabă pereche pe TEST, așa că implicitul rămâne media.
+- **Efecte măsurate:**
+  - Cercetarea clasică e neschimbată.
+  - Antrenarea comună fără egalități e identică bit cu bit cu 2.6.0.
+  - Cu egalități, rezultatele se schimbă de la primul pas (acuratețe TEST −0,021 ± 0,015, nesemnificativ).
+
+Suita: 224 de teste trecute, 3 omise (CUDA, fără GPU). [Remediere 2.6.1](REMEDIERE-2.6.1.md)
+
 ## Versiunea 2.6.0 (etapa 6: fuziune manuală de kerneluri)
 
 Locurile fierbinți găsite prin profilare au fost fuzionate pe CPU, la nivel NumPy, cu rezultate **identice bit cu bit** cu 2.5.0:

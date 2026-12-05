@@ -103,6 +103,25 @@ Pierderea echilibrează exemplele pozitive și negative pentru fiecare fonem. Pe
 
 Pierderea clasificatorului are gradient analitic. Optimizarea poate utiliza L-BFGS-B, gradient proiectat sau Powell. Funcția `ast.value_and_grad` propagă automat un Jacobian înainte pentru parametrii reali ai expresiilor compatibile. Operațiile nesigure pentru diferențiere, inclusiv rangul și descompunerile spectrale dependente de parametri, pot folosi căutarea fără gradient. Verificarea derivatelor folosește diferențe finite centrale. Optimizarea parametrilor din AST ajustează mai întâi o regulă de decizie pentru valorile inițiale, o ține fixă în timpul pasului de optimizare simbolic-numeric și o reajustează pe ieșirile noii formule. În cercetarea evolutivă, mutarea și recombinarea structurii folosesc rezultatele TRAIN. Scorurile VALIDATION ordonează candidații, iar enumerarea finită continuă să reprezinte formulele fără a filtra terminalele după scorul lor individual.
 
+### Colțuri ale obiectivului comun și subgradienți (2.6.1)
+
+În optimizarea comună, termenul de separare al deciziei este, pentru un rând cu clasele pozitive $P$ și negative $N$,
+
+$$
+s=\max\bigl(0,\;0{,}75+\max_{j\in N} g_j-\min_{i\in P} g_i\bigr)^2 .
+$$
+
+Termenul este convex în logituri. Este nediferențiabil doar acolo unde extremele sunt atinse de mai multe clase. La decizia inițială ($W=0$, $b=0$), toate logiturile sunt egale, deci punctul de start este un astfel de colț.
+
+- **Subgradientul ales.** Pentru maximul atins pe mulțimea $T$, gradientul $\partial/\partial g_j = 1/|T|$ pentru $j\in T$ este un subgradient. Spre deosebire de alegerea primului indice, el este simetric la orice permutare a claselor.
+- **Ce verifică diferențele finite în colț.** Pe o direcție $d$, derivatele laterale sunt $f'_+(d)=\max_{j\in T}d_j$ și $f'_-(d)=\min_{j\in T}d_j$. Diferența centrală este media lor și nu e o derivată. Verificarea cere atunci $f'_-(d)\le \nabla f\cdot d\le f'_+(d)$ (în toleranță).
+- **În punctele diferențiabile** cere egalitatea cu diferența centrală, la unul dintre pașii $h$, $h/16$, $h/256$. Interpolarea cubică este doar $C^1$, iar o egalitate aproape exactă poate cădea între $\pm h$. O eroare reală de gradient nu dispare odată cu micșorarea pasului.
+
+Separarea reprezentării este media pe perechile $(a,b)$ a $\operatorname{softplus}(\log m-\log r_{ab})$, cu $r_{ab}=d^2_{ab}/(s_a+s_b)$.
+
+- **Sub marjă ($r\ll m$)** media este aproximativ $\log m-\overline{\log r}$, adică logaritmul mediei geometrice a raporturilor: o pereche poate pierde dacă altele câștigă.
+- **Varianta `pair_temperature` $T$** înlocuiește media cu $T\log\frac1P\sum e^{\text{penalizare}/T}$. Ea se află între medie și perechea cea mai slabă; implicitul rămâne media (măsurători în [Remediere 2.6.1](REMEDIERE-2.6.1.md)).
+
 ## Evaluare și semnificație statistică
 
 Rezultatele echilibrează întâi vorbitorii, apoi fragmentele fiecărui vorbitor și apoi ferestrele fiecărui fragment. Măsurătorile pe fereastră moștenesc etichetele de fragment. Această evaluare are rezoluția anotării disponibile, inclusiv în amestecurile în care anumite ferestre pot conține doar una dintre etichetele fragmentului. O abținere reduce acoperirea și rata de potrivire exactă. Măsurătorile matricei de confuzie sunt condiționate de predicțiile disponibile. Rapoartele separă exemplele naturale de cele sintetice și arată precizie, sensibilitate, F1, specificitate, rate de fals pozitiv și fals negativ, suport, separarea scorurilor și marje. O clasă fără exemple pozitive sau negative poate avea măsurători nedefinite, înregistrate ca valori lipsă. Pentru $S$ vorbitori, $R_s$ fragmente ale vorbitorului $s$ și $T_{s,r}$ ferestre ale fragmentului $r$, greutatea fiecărei ferestre este proporțională cu $1/(S R_s T_{s,r})$. F1 pe clasă se calculează din numărătorile ponderate ca $2 TP/(2 TP+FP+FN)$, iar F1 macro are greutate egală între clasele pentru care măsurarea este definită.
