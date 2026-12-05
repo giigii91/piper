@@ -5,7 +5,7 @@ for spec in sys.argv[1:]:
     label, pattern = spec.split("=", 1)
     rows = []
     for path in sorted(glob.glob(pattern)):
-        data = json.load(open(path))
+        data = json.load(open(path, encoding="utf-8"))
         for name, entry in data["formulas"].items():
             if "error" in entry:
                 continue

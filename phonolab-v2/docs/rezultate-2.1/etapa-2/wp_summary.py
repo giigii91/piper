@@ -6,7 +6,7 @@ out = {}
 for mode in sys.argv[1].split(","):
     agg = {}
     for seed in range(3):
-        d = json.load(open(f"{S}/wp-{mode}-seed{seed}.json"))
+        d = json.load(open(f"{S}/wp-{mode}-seed{seed}.json", encoding="utf-8"))
         for f, v in d["formulas"].items():
             for split in ("val", "test"):
                 for k in keys:
@@ -16,4 +16,4 @@ for mode in sys.argv[1].split(","):
     out[mode]["per_formula_test_accuracy"] = {f: float(np.mean(agg[("test", "accuracy", f)])) for f in d["formulas"]}
     print(mode, {s: {k: round(v, 4) for k, v in out[mode][s].items()} for s in ("val", "test")})
 if len(sys.argv) > 2:
-    json.dump(out, open(sys.argv[2], "w"), indent=1)
+    json.dump(out, open(sys.argv[2], "w", encoding="utf-8"), indent=1)

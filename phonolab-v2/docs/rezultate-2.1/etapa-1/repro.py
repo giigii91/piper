@@ -24,7 +24,7 @@ for name in sys.argv[2].split(","):
         row = fit.diagnostics["trace"][0]
         out.setdefault(name, {})[micro] = {"loss": row["loss"], "terms": row["terms"], "grad": row["gradient_norms"],
                                            "seconds": fit.diagnostics["training_wall_seconds"]}
-json.dump(out, open(sys.argv[3], "w"), indent=1)
+json.dump(out, open(sys.argv[3], "w", encoding="utf-8"), indent=1)
 for name, rows in out.items():
     print(name)
     keys = sorted(rows[512]["terms"])

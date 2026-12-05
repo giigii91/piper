@@ -19,7 +19,7 @@ import fake_cuda  # noqa: E402
 from phonolab import pipeline  # noqa: E402
 from phonolab.fourier import SpectralEngine, WindowSpec  # noqa: E402
 from phonolab.hardware import retry_batches  # noqa: E402
-from phonolab.pipeline import Prefetcher, StreamedRFFT, pipelined_batches  # noqa: E402
+from phonolab.pipeline import Prefetcher, StreamedRFFT, event_done, pipelined_batches  # noqa: E402
 
 
 def test_prefetcher_keeps_order_works_ahead_and_raises_in_place():
@@ -115,7 +115,8 @@ def test_cuda_streamed_fft_is_correct_only_because_it_waits(monkeypatch):
         def synchronize(self):
             pass
 
-        def query(self):
+        @property
+        def done(self):
             return True
 
     cupy = fake_cuda.make()
@@ -156,14 +157,52 @@ def test_a_slot_is_rewritten_only_after_its_copy_completed():
     streamed = StreamedRFFT(cupy, 0)
     first = np.ones((3, 8, 1))
     token = streamed.launch(first)
-    # Nothing ran yet: the host buffer of slot 0 still holds the frames to copy.
-    assert token[0].query() is False
+    # Nothing ran yet: launch returned without waiting for the copies (no blocking download),
+    # and the host buffer of slot 0 still holds the frames to copy.
+    assert token[0].done is False and event_done(token[0]) is False
     streamed.launch(np.zeros((3, 8, 1)))
     third = streamed.launch(np.full((3, 8, 1), 2.0))  # reuses slot 0: must wait for the first copy
     assert streamed.stats["stream_slot_waits"] == 1
+    assert streamed.stats["async_downloads"] == 3 and "blocking_downloads" not in streamed.stats
     # Had the slot been rewritten without waiting, the first copy would have read 2.0 (DC 16).
     np.testing.assert_array_equal(streamed.finish(token)[:, 0, 0], np.full(3, 8.0))
     np.testing.assert_array_equal(streamed.finish(third)[:, 0, 0], np.full(3, 16.0))
+
+
+def test_event_completion_is_read_through_both_event_apis():
+    """CuPy events have only ``done``; PyTorch events only ``query()`` (M1000M regression)."""
+    cupy_event, torch_event = fake_cuda.Event(), fake_cuda.TorchEvent()
+    assert not hasattr(cupy_event, "query")
+    stream = fake_cuda.Stream()
+    for event in (cupy_event, torch_event):
+        stream.enqueue(lambda: None)
+        event.record(stream)
+        assert event_done(event) is False
+        event.synchronize()
+        assert event_done(event) is True
+    with pytest.raises(TypeError, match="neither"):
+        event_done(object())
+
+
+def test_old_cupy_without_the_blocking_argument_falls_back_to_a_blocking_download(monkeypatch):
+    samples, spec = _samples(), WindowSpec(128, 1, "hann", alignment="causal")
+    anchors = np.arange(0, 6000, 7)
+    expected = SpectralEngine("cpu", cache_bytes=0).at(samples, 16000, spec, anchors).coefficients
+    cupy = fake_cuda.make(legacy_get=True)
+    engine = _engine(monkeypatch, cupy, "auto")
+    np.testing.assert_array_equal(engine.at(samples, 16000, spec, anchors).coefficients, expected)
+    assert engine.stats["blocking_downloads"] == engine.stats["stream_launches"] > 2
+    assert "async_downloads" not in engine.stats
+    # A TypeError unrelated to the argument is not swallowed.
+    streamed = StreamedRFFT(fake_cuda.make(), 0)
+
+    class Broken(fake_cuda.ndarray):
+        def get(self, *args, **kwargs):
+            raise TypeError("unsupported dtype")
+
+    with pytest.raises(TypeError, match="unsupported dtype"):
+        from phonolab.pipeline import async_download
+        async_download(Broken(np.zeros(2)), None, np.zeros(2), streamed._download)
 
 
 def test_cpu_overlap_gives_identical_spectra_and_research_is_unchanged(tmp_path):
@@ -220,3 +259,4 @@ def test_doctor_measures_the_pipeline_on_a_simulated_device(monkeypatch):
     monkeypatch.setitem(sys.modules, "cupy", fake_cuda.make())
     result = doctor._fft_pipeline("cuda", seconds_of_audio=1, repeats=1)
     assert result["identical"] and result["pipelined_batches"] > 1 and result["passed"]
+    assert result["async_downloads"] > 0 and result["blocking_downloads"] == 0

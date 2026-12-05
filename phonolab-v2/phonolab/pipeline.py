@@ -20,7 +20,11 @@ synchronization into wrong numbers).
   pinned input buffer, a pinned output buffer, a non-blocking stream and a
   completion event. Host->device copy, cuFFT and device->host copy of one
   slot run on its stream while the host fills the other slot. A slot is
-  rewritten only after its event has completed.
+  rewritten only after its event has completed. The device->host copy is
+  issued with ``blocking=False`` where CuPy accepts it: ``ndarray.get`` blocks
+  the host by default, which would serialize ``launch`` with the transfer.
+* ``event_done`` - non-blocking completion test for both event APIs: CuPy
+  events expose a ``done`` property, PyTorch events a ``query()`` method.
 """
 
 from __future__ import annotations
@@ -154,6 +158,45 @@ class ThreadOverlap:
                 pass
 
 
+def event_done(event):
+    """True when every operation recorded before ``event`` has completed, without waiting.
+
+    CuPy (``cupy.cuda.Event``) exposes completion as the ``done`` property and
+    has no ``query`` method; PyTorch (``torch.cuda.Event``) exposes ``query()``.
+    On the user's Quadro M1000M (CC 5.0) with CuPy, the earlier ``query()``
+    call failed and ``done`` made the doctor pass all nine checks.
+    """
+    done = getattr(event, "done", None)
+    if done is not None and not callable(done):
+        return bool(done)
+    query = getattr(event, "query", None)
+    if callable(query):
+        return bool(query())
+    raise TypeError(f"{type(event).__name__} has neither a done property nor a query() method")
+
+
+def async_download(array, stream, out, state):
+    """Device->host copy of ``array`` into pinned ``out`` on ``stream``; return True if it is asynchronous.
+
+    CuPy copies without blocking the host only with ``blocking=False``;
+    versions without that argument always block (still correct, the
+    stream work is then complete when ``launch`` returns). ``state`` caches the
+    answer: ``{"async": None | bool}``.
+    """
+    if state.get("async") is not False:
+        try:
+            array.get(stream=stream, out=out, blocking=False)
+        except TypeError as error:
+            if "blocking" not in str(error):
+                raise
+            state["async"] = False
+        else:
+            state["async"] = True
+            return True
+    array.get(stream=stream, out=out)
+    return False
+
+
 def pinned_empty(cupy, count, dtype):
     """A NumPy view of page-locked host memory (owned by the returned array's base)."""
     dtype = np.dtype(dtype)
@@ -178,6 +221,7 @@ class StreamedRFFT:
         self.slots = [{"stream": None, "host_in": None, "host_out": None, "done": None, "keep": None}
                       for _ in range(2)]
         self.next = 0
+        self._download = {"async": None}
 
     def _buffer(self, slot, key, count, dtype):
         buffer = slot[key]
@@ -195,7 +239,7 @@ class StreamedRFFT:
         with cupy.cuda.Device(self.device_id):
             if slot["done"] is not None:
                 # The previous use of this slot must have finished reading host_in and writing host_out.
-                if not slot["done"].query():
+                if not event_done(slot["done"]):
                     self.stats["stream_slot_waits"] = self.stats.get("stream_slot_waits", 0) + 1
                 slot["done"].synchronize()
                 slot["keep"] = None
@@ -211,7 +255,7 @@ class StreamedRFFT:
                     device_in = cupy.empty(frames.shape, dtype=frames.dtype)
                     device_in.set(host_in, stream=stream)
                     device_out = cupy.fft.rfft(device_in, axis=1)
-                    device_out.get(stream=stream, out=host_out)
+                    asynchronous = async_download(device_out, stream, host_out, self._download)
                     done = cupy.cuda.Event()
                     done.record(stream)
             except Exception as error:
@@ -222,6 +266,8 @@ class StreamedRFFT:
             slot["done"], slot["keep"] = done, (device_in, device_out)
         self.stats["stream_launches"] = self.stats.get("stream_launches", 0) + 1
         self.stats["pinned_upload_bytes"] = self.stats.get("pinned_upload_bytes", 0) + frames.nbytes
+        key = "async_downloads" if asynchronous else "blocking_downloads"
+        self.stats[key] = self.stats.get(key, 0) + 1
         # The token carries this launch's own event: the slot may be relaunched before finish.
         return done, host_out
 

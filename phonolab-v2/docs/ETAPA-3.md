@@ -8,6 +8,8 @@
 
 Rezultatele de pe placă vor exista numai după ce rulezi comenzile din secțiunea 6.
 
+> **Actualizare 2.6.2:** utilizatorul a rulat `phonolab doctor` pe M1000M (2.6.1 cu corecția `.done`): 9/9 verificări trecute, `passed=true`. Sonda de precizie `auto` descrisă mai jos era vacuă la decizia inițială zero și a fost corectată. Detalii: [Remediere 2.6.2](REMEDIERE-2.6.2.md).
+
 ## 1. Ce era greșit sau lipsea pentru M1000M
 
 | Problemă | Efect pe M1000M |
@@ -45,7 +47,7 @@ Profilul apare în `benchmark --inventory-only`, în `doctor` și în diagnostic
 **Precizia pe GPU-uri cu FP64 lent** (`JointConfig.hardware_profile`, implicit `"auto"`):
 
 - Se aplică pe CUDA când toate plăcile au FP64 ≤ 1/8 din FP32. O cerere Float64 devine `precision="auto"`.
-- Float32 este acceptat numai dacă logiturile lui coincid cu Float64 pe un lot-sondă, în `precision_tolerance` (1e-4 relativ). Altfel antrenarea rămâne în Float64.
+- Float32 este acceptat numai dacă logiturile lui coincid cu Float64 pe un lot-sondă, în `precision_tolerance` (1e-4 relativ). Altfel antrenarea rămâne în Float64. *(2.6.2: la decizia inițială zero logiturile sunt identic 0, deci comparația era vacuă; acum se compară și trăsăturile standardizate și se reverifică starea selectată.)*
 - Verificarea gradientului rulează în continuare în Float64.
 - Nu se schimbă nimic pe CPU, pe plăci cu FP64 complet (A100, P100, V100, H100) sau dacă ai cerut explicit Float32.
 - `{"hardware_profile":"off"}` păstrează configurația exact cum ai dat-o.
@@ -110,7 +112,7 @@ Testele GPU simulate verifică logica din partea de host, nu placa. Testul real 
   - Dacă lipsește, ultimul build cu CUDA 11.8 din index este 2.7.1 (`cu118`, și pentru Python 3.13). Din câte știu, acesta include `sm_50`, dar nici asta nu am verificat; se confirmă cu aceeași comandă.
 - **Driverul:** din câte știu, NVIDIA a anunțat ramura R580 ca ultima cu suport pentru Maxwell. Pentru `cu126` e nevoie de un driver care raportează CUDA 12.x în `nvidia-smi` (ideal ≥ 12.6).
 - **WDDM:** pe Windows, driverul resetează placa dacă un kernel rulează peste ~2 s (TDR). Kernelele noastre sunt scurte, dar comportamentul nu a fost măsurat. La o resetare, fixează `micro_batch` mai mic (de exemplu `{"micro_batch":128}`).
-- **Precizia:** precizia `auto` se decide o singură dată, pe lotul-sondă. Abaterea Float32 pe parcursul antrenării nu este monitorizată.
+- **Precizia:** precizia `auto` se decide pe lotul-sondă la start. Din 2.6.2 se reverifică la coeficienții selectați (evaluarea finală trece în Float64 dacă reverificarea eșuează), dar abaterea Float32 nu este monitorizată pas cu pas.
 - **FFT-ul de cercetare (CuPy)** rămâne în Float64, fără pierdere de informație. Pe M1000M, FFT-ul Float64 poate fi mai lent decât pe CPU; `doctor` raportează ambele debite. Alegerea automată CPU/GPU după măsurătoare ține de autotuning (punctul 10).
 - Fluxurile CUDA, memoria pinned și dubla bufferizare există de dinainte; optimizarea lor ține de punctul 4.
 

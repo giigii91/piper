@@ -1,0 +1,7 @@
+{
+ "joint_float64_median_seconds": 0.2597174750000022,
+ "joint_auto_median_seconds": 0.30325992300004145,
+ "cpu_pipeline_median_speedup": 1.1722777186330067,
+ "cpu_pipeline_median_sequential": 0.09382385499998236,
+ "cpu_pipeline_median_pipelined": 0.08005815199999233
+}

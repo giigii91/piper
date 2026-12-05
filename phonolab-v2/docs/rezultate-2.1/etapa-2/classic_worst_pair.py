@@ -47,4 +47,4 @@ for name, by_weight in result.items():
             split: {key: float(np.mean([run[split][key] for run in runs]))
                     for key in ("accuracy", "worst_pair_accuracy", "mean_pair_accuracy", "worst_class_recall")}
             for split in ("val", "test")}
-json.dump({"runs": result, "mean_over_seeds": summary}, open(sys.argv[1], "w"), indent=1)
+json.dump({"runs": result, "mean_over_seeds": summary}, open(sys.argv[1], "w", encoding="utf-8"), indent=1)

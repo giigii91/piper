@@ -46,6 +46,7 @@ import numpy as np
 from .ast import FormulaError, Node, Spec, _apply, infer, operation_spec
 from .optimize import (ConstantFeatures, FormulaModel, _node_paths, _targets, _weighted_samples, fit_model,
                        resolve_decision)
+from .pipeline import event_done
 
 OPTIMIZERS = ("adam", "adamw", "sgd", "lbfgs")
 DEFAULT_GROUP_LR = {"classifier": 1.0, "ast": 1.0, "gain_phase": 1.0, "matrix": 1.0, "warp": 1.0}
@@ -766,8 +767,22 @@ class _RowStore:
     def _to_tensor(self, value, device):
         if type(value).__module__.startswith("cupy"):
             return self.torch.from_dlpack(value).to(device=device, dtype=self._dtype(value))
-        array = np.ascontiguousarray(value)
-        return self.torch.as_tensor(array, device=device).to(self._dtype(array))
+        array = np.asarray(value)
+        dtype = self._dtype(array)
+        if array.flags.writeable and array.flags.c_contiguous:
+            return self.torch.as_tensor(array, device=device).to(dtype)
+        # Read-only (``np.memmap`` mode "r", ``to_host`` coefficients) or strided input:
+        # ``torch.as_tensor`` would wrap non-writable memory (undefined behaviour on write,
+        # a UserWarning). Rows are copied in bounded writable blocks, never the whole array at once.
+        result = self.torch.empty(array.shape, dtype=dtype, device=device)
+        rows = max(1, (64 * 1024 ** 2) // max(1, array[:1].nbytes)) if array.ndim else 1
+        if array.ndim == 0:
+            result.copy_(self.torch.as_tensor(np.array(array)))
+            return result
+        for start in range(0, len(array), rows):
+            block = np.array(array[start:start + rows], order="C")
+            result[start:start + len(block)].copy_(self.torch.from_numpy(block))
+        return result
 
     def fetch(self, name, indices, device):
         torch = self.torch
@@ -790,7 +805,7 @@ class _RowStore:
         if pending is not None:
             # The asynchronous copy issued from this pinned slot two fetches ago may still be
             # reading it: the CPU must not overwrite the slot before that copy has finished.
-            if not pending.query():
+            if not event_done(pending):
                 self.stats["staging_waits"] = self.stats.get("staging_waits", 0) + 1
             pending.synchronize()
         host = torch.from_numpy(rows) if rows.flags.writeable else torch.as_tensor(rows.copy())
@@ -2161,6 +2176,51 @@ def _initialize_member(engine, member, micro, config, initial_records):
         initial_records[id(member)] = {"warm_start_iterations": warm.diagnostics.get("iterations")}
 
 
+def _set_precision(engine, precision):
+    if engine.precision != precision:
+        engine.precision = precision
+        engine.context["precision"] = precision
+        engine.build_store(precision)
+
+
+def _precision_probe(engine, members, rows, tolerance):
+    """Float32 against float64 on ``rows``: standardized features and logits; leaves the engine in float32.
+
+    The decision starts at zero coefficients (``warm_start=False``), where every
+    logit is the same constant in both precisions: a logit comparison alone is
+    then vacuous (difference exactly 0 whatever the features). The standardized
+    features ``z = (f - center) / scale`` that the decision consumes are
+    therefore compared too; since the logits are ``z W + b`` (+ ``(z*z) Q``),
+    their float32 error is bounded through ``z`` for any later coefficients.
+    Both comparisons use the same relative criterion
+    ``max |a64 - a32| <= tolerance * max(1, max |a64|)``.
+    """
+    torch = engine.torch
+    _set_precision(engine, "float64")
+    with torch.no_grad():
+        reference = [member.logits(engine.features(member, rows)) for member in members]
+        _set_precision(engine, "float32")
+        reduced = [member.logits(engine.features(member, rows)) for member in members]
+    feature_errors, logit_errors, agreements, finite = [], [], [], True
+    feature_scale = logit_scale = 1.0
+    informative = False
+    for (z_ref, logits_ref), (z_red, logits_red) in zip(reference, reduced):
+        finite = finite and bool(torch.isfinite(z_red).all()) and bool(torch.isfinite(logits_red).all())
+        feature_errors.append(float((z_ref - z_red).abs().max()))
+        logit_errors.append(float((logits_ref - logits_red).abs().max()))
+        feature_scale = max(feature_scale, float(z_ref.abs().max()))
+        logit_scale = max(logit_scale, float(logits_ref.abs().max()))
+        agreements.append(float((logits_ref.argmax(1) == logits_red.argmax(1)).double().mean()))
+        # Logits that do not vary over rows do not depend on the features: their comparison is vacuous.
+        informative = informative or bool(float((logits_ref - logits_ref[:1]).abs().max()) > 0)
+    feature_error, logit_error = max(feature_errors), max(logit_errors)
+    accepted = bool(finite and feature_error <= tolerance * feature_scale and logit_error <= tolerance * logit_scale)
+    return {"max_standardized_feature_difference": feature_error, "standardized_feature_scale": feature_scale,
+            "max_logit_difference": logit_error, "logit_scale": logit_scale, "logit_check_informative": informative,
+            "argmax_agreement": min(agreements), "finite": finite, "rows": int(len(rows)),
+            "tolerance": tolerance, "accepted": accepted}
+
+
 def _prepare_rest(engine, members, micro, statistical_batch, config, devices, started_wall, initial_records,
                   numerical, isolate):
     torch = engine.torch
@@ -2168,27 +2228,12 @@ def _prepare_rest(engine, members, micro, statistical_batch, config, devices, st
     precision_report = {"requested": config.precision, "selected": "float64"}
     probe = engine.chunks(engine.train_rows, min(micro, 256))[0]
     if config.precision in {"float32", "auto"}:
-        with torch.no_grad():
-            reference = [engine.features(member, probe) for _, member in members]
-            engine.precision = "float32"
-            engine.context["precision"] = "float32"
-            engine.build_store("float32")
-            reduced = [engine.features(member, probe) for _, member in members]
-            errors = []
-            agreements = []
-            for (_, member), ref, red in zip(members, reference, reduced):
-                logits_ref = member.logits(ref)[1]
-                logits_red = member.logits(red)[1]
-                errors.append(float((logits_ref - logits_red).abs().max()))
-                agreements.append(float((logits_ref.argmax(1) == logits_red.argmax(1)).double().mean()))
-        accepted = max(errors) <= config.precision_tolerance * max(1.0, max(
-            float(member.logits(ref)[1].detach().abs().max()) for (_, member), ref in zip(members, reference)))
-        precision_report.update(max_logit_difference=max(errors), argmax_agreement=min(agreements),
-                                tolerance=config.precision_tolerance, accepted=bool(accepted or config.precision == "float32"))
-        if config.precision == "auto" and not accepted:
-            engine.precision = "float64"
-            engine.context["precision"] = "float64"
-            engine.build_store("float64")
+        probe_report = _precision_probe(engine, [member for _, member in members], probe, config.precision_tolerance)
+        precision_report.update(probe_report)
+        # An explicit float32 request is honoured but never reported as verified when the probe failed.
+        precision_report["forced"] = bool(config.precision == "float32" and not probe_report["accepted"])
+        if config.precision == "auto" and not probe_report["accepted"]:
+            _set_precision(engine, "float64")
         precision_report["selected"] = engine.precision
     # Optional graph compilation.
     compile_report = {"requested": config.compile, "used": False}
@@ -2615,6 +2660,43 @@ def _payload(engine, members, states, optimizers, step, epoch, cursor, seen, bac
 
 def _finish(engine, member, state, result, micro, eval_size, gradient_checks, initial_norms, precision_report,
             compile_report, autotune_report, warm, started_wall, population):
+    """Final evaluation; reduced precision is verified again at the selected coefficients.
+
+    The probe that selected float32 ran at the starting point. Training moves
+    the AST, the spectral laws and the decision, so the comparison is repeated
+    on the selected state. If it fails under ``precision="auto"``, this
+    member's final evaluation (representation, objective, invariance, report)
+    runs in float64; the engine returns to float32 afterwards so that other
+    members are unaffected. Under an explicit ``float32`` the failure is
+    reported, not hidden.
+    """
+    precision_report = dict(precision_report)
+    switched = False
+    if engine.precision == "float32":
+        working = member.snapshot()
+        member.restore(state["best"])
+        probe = engine.chunks(engine.train_rows, min(micro, 256))[0]
+        final = _precision_probe(engine, [member], probe, engine.config.precision_tolerance)
+        member.restore(working)
+        precision_report["selected_state_check"] = final
+        if not final["accepted"] and engine.config.precision == "auto":
+            _set_precision(engine, "float64")
+            switched = True
+            precision_report["final_evaluation"] = "float64"
+        else:
+            precision_report["final_evaluation"] = "float32"
+            if not final["accepted"]:
+                precision_report["forced"] = True
+    try:
+        return _finish_evaluation(engine, member, state, result, micro, eval_size, gradient_checks, initial_norms,
+                                  precision_report, compile_report, autotune_report, warm, started_wall, population)
+    finally:
+        if switched:
+            _set_precision(engine, "float32")
+
+
+def _finish_evaluation(engine, member, state, result, micro, eval_size, gradient_checks, initial_norms,
+                       precision_report, compile_report, autotune_report, warm, started_wall, population):
     torch, config = engine.torch, engine.config
     representation = {}
     # Representation before (initial state) and after (selected state).

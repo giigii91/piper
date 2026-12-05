@@ -1,0 +1,21 @@
+{
+  "source": "user-reported measurement on real hardware; not executed in the development container (no GPU there)",
+  "device": "NVIDIA Quadro M1000M",
+  "compute_capability": "5.0",
+  "code": "phonolab 2.6.1 with the local change slot[\"done\"].query() -> slot[\"done\"].done in phonolab/pipeline.py",
+  "doctor": {"checks_passed": 9, "checks_total": 9, "passed": true},
+  "fft_pipeline": {
+    "frames": 32000,
+    "batches": 125,
+    "sequential_best_seconds": 0.3492427,
+    "pipelined_best_seconds": 0.2858285,
+    "speedup": 1.22186,
+    "identical": true,
+    "stream_slot_waits": 0
+  },
+  "notes": [
+    "Measured before 2.6.2: ndarray.get(stream=..., out=...) was called without blocking=False, so each launch waited for its own device->host copy.",
+    "stream_slot_waits = 0 is consistent with that: when launch returns, the slot's event has already completed.",
+    "2.6.2 issues the copy with blocking=False; its effect on this GPU has not been measured."
+  ]
+}

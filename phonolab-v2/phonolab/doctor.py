@@ -242,6 +242,10 @@ def _fft_pipeline(device, seconds_of_audio=8, repeats=3):
         if mode == "auto":
             result["pipelined_batches"] = engine.stats.get("pipelined_batches", 0)
             result["stream_slot_waits"] = engine.stats.get("stream_slot_waits", 0)
+            # Device->host copies issued without blocking the host (CuPy ``blocking=False``)
+            # versus blocking ones (CuPy without that argument): both give identical values.
+            result["async_downloads"] = engine.stats.get("async_downloads", 0)
+            result["blocking_downloads"] = engine.stats.get("blocking_downloads", 0)
     best = {mode: min(result[f"{mode}_seconds"]) for mode in ("off", "auto")}
     result.update(frames=len(anchors), sequential_best_seconds=best["off"], pipelined_best_seconds=best["auto"],
                   speedup=best["off"] / best["auto"] if best["auto"] else None,

@@ -30,4 +30,4 @@ for size in (256, 512, 1024, 2048):
             base = row["batched"]["seconds"]
             print(size, hop, window, len(ref), "  ".join(f"{a}:{row[a]['seconds']:.3f}s(x{base/row[a]['seconds']:.2f},err {row[a]['rel_error']:.0e})" for a in algorithms if a in row), flush=True)
             rows.append(row)
-json.dump(rows, open(sys.argv[1], "w"), indent=1)
+json.dump(rows, open(sys.argv[1], "w", encoding="utf-8"), indent=1)

@@ -7,6 +7,14 @@ device->host copies write the host buffer when they run. Code that reuses a
 pinned buffer, or reads a result, before waiting for the corresponding event
 therefore produces wrong numbers here, as it could on a real device.
 
+The API follows CuPy where it differs from PyTorch: ``Event`` exposes
+completion as the ``done`` property and has no ``query()`` (a call to it
+raises ``AttributeError``, as on the Quadro M1000M run reported by the user),
+and ``ndarray.get(stream=..., out=...)`` blocks the host until the copy has
+run unless ``blocking=False`` is passed. ``make(legacy_get=True)`` models a
+CuPy without the ``blocking`` argument. ``TorchEvent`` is the PyTorch-shaped
+event (``query()``) for code paths that use ``torch.cuda.Event``.
+
 Nothing here measures performance or exercises a real driver.
 """
 
@@ -64,6 +72,8 @@ def current_stream():
 
 
 class Event:
+    """CuPy-shaped event: ``done`` property, ``record``, ``synchronize``; no ``query``."""
+
     def __init__(self, *args, **kwargs):
         self.stream, self.mark = None, 0
 
@@ -71,12 +81,22 @@ class Event:
         self.stream = stream or current_stream()
         self.mark = self.stream.enqueued
 
-    def query(self):
+    @property
+    def done(self):
         return self.stream is None or self.stream.executed >= self.mark
 
     def synchronize(self):
         if self.stream is not None:
             self.stream.run_until(self.mark)
+
+
+class TorchEvent(Event):
+    """PyTorch-shaped event: ``query()`` instead of the ``done`` property."""
+
+    done = None
+
+    def query(self):
+        return self.stream is None or self.stream.executed >= self.mark
 
 
 class ndarray:
@@ -87,21 +107,33 @@ class ndarray:
     def set(self, host, stream=None):
         (stream or current_stream()).enqueue(lambda: np.copyto(self.data, host))
 
-    def get(self, stream=None, out=None):
+    def get(self, stream=None, order="C", out=None, blocking=True):
+        """Like CuPy: blocks the host until the copy ran, unless ``blocking=False`` with ``out``."""
         stream = stream or current_stream()
         if out is None:
             stream.synchronize()
             return self.data.copy()
         stream.enqueue(lambda: np.copyto(out, self.data))
+        if blocking:
+            stream.synchronize()
         return out
 
 
-def make(device_count=1, *, capability=(5, 0), runtime=12060, memory=2 * 1024 ** 3, fail_rows=None):
+class legacy_ndarray(ndarray):
+    """A CuPy without the ``blocking`` argument: every copy into ``out`` blocks."""
+
+    def get(self, stream=None, order="C", out=None):
+        return super().get(stream=stream, order=order, out=out, blocking=True)
+
+
+def make(device_count=1, *, capability=(5, 0), runtime=12060, memory=2 * 1024 ** 3, fail_rows=None,
+         legacy_get=False):
     """A module object shaped like ``cupy``; ``fail_rows``: rfft of more rows raises out of memory."""
     state = {"rfft_calls": 0, "pinned_bytes": 0, "launched_rows": []}
+    array_type = legacy_ndarray if legacy_get else ndarray
 
     def empty(shape, dtype=np.float64):
-        return ndarray(np.empty(shape, dtype=dtype))
+        return array_type(np.empty(shape, dtype=dtype))
 
     def rfft(array, axis=-1):
         if fail_rows is not None and array.shape[0] > fail_rows:
@@ -109,7 +141,7 @@ def make(device_count=1, *, capability=(5, 0), runtime=12060, memory=2 * 1024 **
         shape = list(array.shape)
         shape[axis] = shape[axis] // 2 + 1
         dtype = np.complex64 if array.dtype == np.float32 else np.complex128
-        out = ndarray(np.empty(shape, dtype=dtype))
+        out = array_type(np.empty(shape, dtype=dtype))
         state["rfft_calls"] += 1
         state["launched_rows"].append(array.shape[0])
 
@@ -137,7 +169,7 @@ def make(device_count=1, *, capability=(5, 0), runtime=12060, memory=2 * 1024 **
         __version__="simulated", cuda=cuda, ndarray=ndarray, empty=empty,
         fft=types.SimpleNamespace(rfft=rfft, config=types.SimpleNamespace(get_plan_cache=lambda: plan_cache)),
         get_default_memory_pool=lambda: types.SimpleNamespace(free_all_blocks=lambda: None),
-        asarray=lambda values: ndarray(np.array(values)),
+        asarray=lambda values: array_type(np.array(values)),
         asnumpy=lambda values: values.get() if isinstance(values, ndarray) else np.asarray(values),
         state=state)
     return module

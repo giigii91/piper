@@ -44,4 +44,4 @@ for name in ("F1 abslog(x)", "F2 mean(abslog(x))"):
             value = float(np.median(times[1:]))
             result.setdefault(name, {}).setdefault(str(micro), {})[label] = value
             print(name, micro, label, f"{value*1000:.1f} ms", flush=True)
-json.dump(result, open(sys.argv[1], "w"), indent=1)
+json.dump(result, open(sys.argv[1], "w", encoding="utf-8"), indent=1)

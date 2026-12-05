@@ -199,7 +199,7 @@ def _nvidia_smi() -> list[dict]:
     try:
         result = subprocess.run(
             ["nvidia-smi", "--query-gpu=index,name,memory.free,memory.total", "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=3, check=True,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3, check=True,
         )
         rows = [line.split(", ") for line in result.stdout.splitlines() if line.strip()]
         return [

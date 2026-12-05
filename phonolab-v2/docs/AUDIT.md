@@ -1,5 +1,25 @@
 # Audit Phonolab 2
 
+## Versiunea 2.6.2 (CuPy pe hardware real, D2H, precizie adaptivă, UTF-8, read-only)
+
+**Măsurători reale pe Quadro M1000M (CC 5.0), raportate de utilizator** (2.6.1 cu corecția locală `.done`):
+- `doctor` trece 9/9 verificări, `passed=true`.
+- Pipeline FFT pe 32.000 de cadre în 125 de loturi: 0,3492427 s secvențial, 0,2858285 s în pipeline, accelerare 1,22186×.
+- Identitate numerică exactă; `stream_slot_waits` = 0.
+- Nu au fost reproduse în mediul de dezvoltare (fără GPU). 2.6.2 nu a rulat încă pe placă.
+
+Defecte corectate:
+- **Evenimentul CuPy** (confirmat pe placă): `cupy.cuda.Event` are `done`, nu `query()`. `pipeline.event_done` le tratează pe amândouă. Simulatorul are acum API-ul CuPy și reproduce eroarea versiunii 2.6.1.
+- **D2H blocant:** `ndarray.get(stream, out)` bloca gazda la fiecare lot (de aici 0 așteptări pe M1000M). Copia se face acum cu `blocking=False`; versiunile CuPy fără acest argument revin la copia blocantă. Contoare noi: `async_downloads`, `blocking_downloads`.
+- **Precizia adaptivă:**
+  - Sonda era vacuă la decizia inițială zero: diferența logiturilor era exact 0, deci Float32 era acceptat fără verificare. Acum se compară și trăsăturile standardizate, cu aceeași toleranță 10⁻⁴.
+  - Precizia se reverifică la coeficienții selectați; dacă eșuează, evaluarea finală se face în Float64.
+  - Float32 explicit nu mai e raportat „acceptat” când sonda eșuează (`forced`).
+- **UTF-8:** stdout/stderr CLI în pagina cp1252 dădeau `UnicodeEncodeError` la etichete IPA și diacritice. Ieșirea e acum reconfigurată la UTF-8; `nvidia-smi` și scripturile de rezultate folosesc UTF-8 explicit.
+- **Read-only:** copiile rezidente CUDA (`_RowStore._to_tensor`) foloseau `torch.as_tensor` pe memmap-uri sau coeficienți read-only. Copia se face acum pe blocuri scriibile, fără alias și fără avertisment. Toate celelalte puncte de intrare au trecut testul dinamic cu intrări read-only.
+
+Rezultate CPU identice cu 2.6.1: jurnalele de cercetare clasică și comună, antrenările Float64 și `auto` (bit cu bit). Toleranțele sunt neschimbate. Suita: 236 de teste trecute, 3 omise. [Remediere 2.6.2](REMEDIERE-2.6.2.md)
+
 ## Versiunea 2.6.1 (remedierea auditului independent al versiunii 2.6.0)
 
 Cauzele constatărilor din audit, reproduse pe corpusuri sintetice cu 2–6 clase (datele auditului nu au fost disponibile):

@@ -287,8 +287,30 @@ def _config(args):
     )
 
 
-def _print(value, file=sys.stdout):
-    print(json_text(value), file=file, flush=True)
+def _print(value, file=None):
+    print(json_text(value), file=sys.stdout if file is None else file, flush=True)
+
+
+def utf8_streams(streams=None):
+    """Write the JSON lines and messages of the CLI as UTF-8 whatever the console code page.
+
+    Labels (IPA, Romanian diacritics) are written with ``ensure_ascii=False``;
+    on Windows a redirected or piped stdout uses the ANSI code page (cp1252
+    has neither ``ə`` nor ``ș``), which raised ``UnicodeEncodeError``. Streams
+    that cannot be reconfigured are left unchanged. Returns the streams changed.
+    """
+    changed = []
+    for stream in (sys.stdout, sys.stderr) if streams is None else streams:
+        encoding = (getattr(stream, "encoding", None) or "").replace("_", "-").lower()
+        reconfigure = getattr(stream, "reconfigure", None)
+        if encoding in ("utf-8", "utf8") or not callable(reconfigure):
+            continue
+        try:
+            reconfigure(encoding="utf-8")
+        except (ValueError, OSError):
+            continue
+        changed.append(stream)
+    return changed
 
 
 def _verify(args):
@@ -387,6 +409,7 @@ def _stream(args):
 
 
 def main(argv=None):
+    utf8_streams()
     command = parser()
     args = command.parse_args(argv)
     if getattr(args, "overlap", None):

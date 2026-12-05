@@ -2,6 +2,8 @@
 
 **Pe GPU nu a rulat nimic: mediul de dezvoltare nu are placă video.** Traseele CUDA sunt verificate cu un simulator (secțiunea 3.1), care verifică logica, nu placa. Debitul real se măsoară pe M1000M cu `phonolab doctor` (secțiunea 6). Pe CPU, aceeași structură de pipeline a fost măsurată și dă rezultate identice bit cu bit.
 
+> **Actualizare 2.6.2 (secțiunea 7):** pipeline-ul a rulat pe Quadro M1000M la utilizator. Pe CuPy real, `Event.query()` nu există și a fost înlocuit cu `done`. Copia device→host bloca gazda și se face acum cu `blocking=False`. Simulatorul a fost aliniat la API-ul CuPy.
+
 ## 1. Ce lipsea sau era greșit
 
 | Traseu | Înainte (2.3.0) | Efect |
@@ -143,3 +145,18 @@ Measure-Command { & $py -m phonolab discover --dataset runs/synth16 --results ru
 Measure-Command { & $py -m phonolab discover --dataset runs/synth16 --results runs/e4-cpu-off --device cpu --overlap off --windows 64,128 --properties amplitude,phase --flows fast --depth 1 --experiments 12 --batch-size 6 --quiet }
 Measure-Command { & $py -m phonolab discover --dataset runs/synth16 --results runs/e4-cpu-auto --device cpu --overlap auto --windows 64,128 --properties amplitude,phase --flows fast --depth 1 --experiments 12 --batch-size 6 --quiet }
 ```
+
+## 7. Măsurători reale pe Quadro M1000M (actualizare 2.6.2)
+
+Rulat de utilizator pe 2.6.1 cu corecția locală `slot["done"].query()` → `slot["done"].done`; nu a fost reprodus în mediul de dezvoltare.
+
+| `cupy_streamed_fft_pipeline` | Valoare |
+|---|---|
+| `doctor` | 9/9 verificări trecute, `passed=true` |
+| Cadre / loturi | 32.000 / 125 |
+| Secvențial / pipeline | 0,3492427 s / 0,2858285 s |
+| Accelerare | 1,22186× |
+| Identic cu secvențialul | `true` |
+| `stream_slot_waits` | 0 |
+
+Cele 0 așteptări de slot se explicau prin copia D2H blocantă: `launch` revenea abia după terminarea lotului său. Din 2.6.2 copia nu mai blochează; accelerarea nouă pe placă nu a fost măsurată. Simulatorul nou detectează ambele defecte ale versiunii 2.6.1. [Remediere 2.6.2](REMEDIERE-2.6.2.md)

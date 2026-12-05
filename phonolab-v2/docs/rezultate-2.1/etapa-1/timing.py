@@ -38,4 +38,4 @@ for name in ("F1 abslog(x)", "F2 mean(abslog(x))"):
         per_update = float(np.median(reps))
         result.setdefault(name, {})[micro] = per_update
         print(name, micro, f"{per_update*1000:.1f} ms/update", flush=True)
-json.dump(result, open(sys.argv[2], "w"), indent=1)
+json.dump(result, open(sys.argv[2], "w", encoding="utf-8"), indent=1)
