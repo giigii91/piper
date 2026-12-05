@@ -1,0 +1,1 @@
+ok {'passed': True, 'strict_rows': 20, 'subgradient_rows': 0, 'failed': [], 'nondifferentiable': [], 'strict_at_differentiable_points': True, 'perturbed_points_differentiable': True}

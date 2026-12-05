@@ -1,4 +1,8 @@
-# Remediere 2.6.2 — CuPy pe hardware real, transfer D2H, precizie adaptivă, UTF-8, tablouri read-only
+# Remediere 2.6.2 — CuPy pe hardware real, transfer D2H, precizie adaptivă, UTF-8, tablouri read-only, cercetarea pe GPU
+
+Arhiva cumulativă 2.6.2 are două părți:
+- secțiunile 0–6: prima parte (CuPy, D2H, precizie, UTF-8, read-only);
+- secțiunea 7: a doua parte, cu cele două defecte găsite de utilizator în cercetarea pe Quadro M1000M și auditul erorilor software față de respingerile matematice.
 
 ## 0. Ce a rulat și unde
 
@@ -162,6 +166,8 @@ Regula `*.log` din `.gitignore` excludea jurnalele de măsurători din `docs/rez
 
 ## 6. Comenzi (PowerShell)
 
+Comenzile complete pentru arhiva cumulativă, inclusiv cercetarea pe GPU, sunt în secțiunea 7.7. Cele de mai jos verifică prima parte.
+
 ```powershell
 Expand-Archive .\phonolab-v2.6.2-remediere.zip -DestinationPath . -Force
 cd .\phonolab-v2
@@ -185,3 +191,218 @@ $d.checks.joint_fit_hardware_profile.precision | ConvertTo-Json -Depth 5
 ```
 
 Dacă structura JSON a raportului `doctor` diferă pe mașina dumneavoastră, `Get-Content runs\doctor-2.6.2.json -Encoding UTF8` afișează raportul complet.
+
+## 7. A doua parte: cercetarea pe GPU (defecte raportate de utilizator pe M1000M)
+
+### 7.0 Ce a rulat și unde
+
+- **Pe Quadro M1000M, rulat de utilizator:** cercetarea pe 2.6.1 (codul primei părți 2.6.2 avea aceleași două defecte).
+  - Din 100 de formule: 81 „respinse” cu `too many values to unpack (expected 2)`, 14 pentru rezultate AST invalide, 5 pentru proprietăți constante; zero iterații de optimizare.
+  - După corecția locală a primului defect: oprire cu `KeyError: 'stream_launches'`.
+  - Utilizatorul a verificat independent ambele corecții locale: testul sintetic fără cadre PCM trece 20/20 verificări ale gradientului, iar calculul statisticilor a fost verificat separat.
+  - **Cercetarea completă pe GPU cu 2.6.2 nu a rulat încă pe placă.**
+- **În mediul de dezvoltare (CPU, fără GPU):**
+  - reproducerea ambelor defecte, exact ca pe placă: același mesaj, aceeași linie, aceeași ordine de apariție;
+  - corecțiile, auditul și testele;
+  - cercetarea completă pe CPU și pe dispozitivul CUDA simulat (`tests/fake_cuda.make_device`, CuPy pe NumPy, PyTorch pe CPU).
+
+  Simulatorul verifică logica traseului: terminale rezidente fără PCM, contoare GPU dinamice, fluxuri. Nu verifică placa.
+
+### 7.1 Defectul 1: verificarea gradientului fără cadre PCM
+
+**Cauza.** `_Engine.features(member, rows, want_spectra=False, pcm_grad=False)` returna trei forme, în funcție de argumente:
+- tensorul trăsăturilor;
+- perechea (trăsături, spectre);
+- perechea (trăsături, PCM), dar numai când `pcm_grad` era adevărat.
+
+`_gradient_checks` despacheta mereu o pereche: `features, pcm = engine.features(member, rows, pcm_grad=bool(engine.time_frames))`.
+
+Pe GPU terminalele sunt rezidente (`direct_pcm = not resident`), deci `time_frames` e gol. Atunci se întorcea doar tensorul, iar despachetarea parcurgea rândurile lui: `ValueError: too many values to unpack (expected 2)`. Pe CPU traseul implicit are cadre PCM, de aceea defectul nu apărea în testele CPU.
+
+**Corecția.** Corecția locală a utilizatorului (un `if` în `_gradient_checks`) este echivalentă cu cea integrată. Am eliminat însă cauza: fiecare funcție are acum o singură formă de retur.
+- `features(member, rows)` → tensor.
+- `features_with_pcm(member, rows)` → (tensor, listă PCM). Lista e goală fără `time_frames`.
+- `features_with_spectra(member, rows)` → (tensor, dicționar de spectre).
+- `_Member.shard_features` → tensor, folosit de `torch.compile`; `shard_features_with_spectra` → pereche.
+- `FeatureExtractor.inputs(...)` → dicționar. Varianta cu validitate este `inputs_with_validity(...)` → (dicționar, `FeatureValidity`).
+
+**Celelalte funcții cu forme de retur dependente de parametri.** Am scanat AST-ul întregului pachet ([tipuri_returnate_inainte.txt](rezultate-2.1/remediere-2.6.2/audit-cercetare/tipuri_returnate_inainte.txt), [tipuri_returnate_dupa.txt](rezultate-2.1/remediere-2.6.2/audit-cercetare/tipuri_returnate_dupa.txt)). Cele trei de mai sus au fost corectate. Cele rămase au formă consistentă:
+- Întorc un tuplu de lungime variabilă, folosit ca valoare și niciodată despachetat: `labels`, `number_grid`, `_concat_components`, `_background_groups`, `oom_types`.
+- Întorc mereu o pereche: `fetch_inputs`, `_rank_group`.
+- `optimize.evaluate`: forma depinde de un argument, dar toate cele 5 apeluri o despachetează corect.
+- `optimize.value_at`: forma depinde de o constantă a închiderii, nu de un argument al apelului.
+
+**Defect de izolare găsit la audit.**
+- În `fit_joint_many(errors="collect")`, verificarea inițială a gradientului rula fără izolare per formulă. O excepție la o singură formulă oprea tot grupul, iar cercetarea o atribuia fiecărei formule din grup.
+- La fel, când toate formulele eșuau în pregătire, se ridica prima excepție în loc să se întoarcă câte una per formulă.
+- Acum fiecare formulă își primește propria excepție, iar celelalte continuă.
+
+### 7.2 Defectul 2: contoarele GPU dinamice
+
+**Cauza.** `discover` calcula `delta = {key: value - prior_stats[key] ...}`. Contoarele GPU, ca `stream_launches`, `stream_slot_waits`, `pinned_upload_bytes` sau `async_downloads`, apar în `engine.stats` abia după primul lot transmis prin fluxuri. Instantaneul de la începutul rulării nu le conține.
+
+Pe CPU cheile nu apar niciodată, de aceea defectul nu se vedea. Pe GPU apare doar după remedierea defectului 1, fiindcă înainte toate antrenările eșuau înainte de primul flux.
+
+**Corecția.** Funcția `state.stats_delta(prior, current)` → (contoare, maxime):
+- o cheie absentă înainte valorează 0;
+- un contor care scade (motor recreat) contribuie cu valoarea curentă;
+- gabaritele (`cache_bytes`) și valorile nenumerice nu se acumulează;
+- maximele (`incremental_max_check_error`) se combină în SQLite cu `max`, nu prin adunare. Acesta era un defect separat: suma maximelor pe loturi nu are sens.
+
+**Agregare, raportare, salvare și reluare, verificate.**
+- `Journal.commit(counts, maxima)` adună contoarele noi la cele stocate și creează cheile lipsă.
+- `summary()["totals"]` și `profile_last_run.spectral` le raportează.
+- Reluarea unui jurnal existent fără aceste chei (și a unui jurnal scris de codul anterior) le adaugă fără eroare.
+- O a doua reluare continuă suma.
+- `_inherit` resetează contoarele numai pentru un jurnal nou.
+
+### 7.3 Auditul: erori software separate de respingerile matematice
+
+**Problema.** Cercetarea prindea `NUMERICAL_ERRORS = (ValueError, FloatingPointError, OverflowError, LinAlgError)` și marca formula `rejected`. Orice `ValueError` intern (despachetare, broadcasting, contract încălcat) devenea astfel o „respingere matematică”. Exact așa au fost „respinse” cele 81 de formule.
+
+**Taxonomia nouă** (`phonolab/failures.py`):
+- **Respingeri matematice legitime**, care depind de formulă sau de date:
+  - `Rejection` (subclasă `ValueError`, pentru compatibilitate);
+  - `FormulaError`: domeniu numeric, tipuri, buget, ieșire vidă sau nefinită;
+  - `ConstantFeatures`;
+  - `InsufficientData` / `InsufficientEvidence`: o clasă fără negative, un singur vorbitor, canal sau frecvență indisponibile;
+  - excepțiile IEEE: `FloatingPointError`, `OverflowError`, `LinAlgError`.
+
+  Primesc statusul `rejected` sau `insufficient_evidence` și câmpul `rejection = {"kind": "mathematical", "type", "stage"}`.
+- **Erori software:** orice altă excepție (`ValueError` simplu, `KeyError`, `TypeError`, `AttributeError`, `IndexError`, `RuntimeError` etc.).
+  - Statusul este `software_error`, nu `rejected`; formula nu primește scor.
+  - Se salvează `software_error`: tip, mesaj, **etapă**, amprenta defectului (`Tip@fișier:linie`, cel mai interior cadru Phonolab), **traceback complet**, **formula**, semnătura, indexul finit, versiunea.
+  - Etapele sunt `screening_alignment_parameters`, `window_evaluation`, `invariance_fit_validation`, `joint_group_fit`, `joint_fit`, `joint_validation`.
+  - O eroare software într-o fereastră nu mai devine fereastră NaN.
+- `MemoryError` rămâne tratată separat, prin împărțirea lucrului.
+- Mesajele explicite din cod care descriu date sau formule insuficiente au fost convertite la subclasele de respingere. Celelalte `ValueError` explicite sunt erori de contract sau configurație și sunt tratate ca erori software.
+
+**Oprirea pe defect sistematic.**
+- `SoftwareErrorMonitor` numără erorile per amprentă. Când același defect atinge `--software-error-limit` formule (implicit 3), lotul curent se comite, iar `stopped_for_software_error` se scrie în jurnal cu amprenta, numărul, etapa, tipul, mesajul, traceback-ul și formula.
+- Se scriu rapoartele: `archive/software_errors.jsonl` și secțiunea „Erori software” din `audit.md`.
+- Cercetarea se oprește cu `SystematicSoftwareError`, cod de ieșire 2.
+- Cu limita implicită, cele 81 de formule de pe M1000M ar fi oprit cercetarea după primul lot cu 3 erori, în loc să fie respinse.
+
+**Reevaluarea după remediere.**
+- `--retry-software-errors`, în `discover` sau `resume`, pe același jurnal.
+  - Formulele `software_error` trec în tabela `software_error_history`, cu înregistrarea completă, și se evaluează din nou, înaintea formulelor noi și în afara bugetului `--experiments`.
+  - Operația rezistă la întreruperi: o formulă eliberată, dar nejurnalizată din nou, se reia la următorul `--retry-software-errors`.
+  - Oprirea înregistrată trece în `software_error_stops`.
+- `resume --from-results VECHI --dataset ... --replay-filter software_errors|error:TEXT|all`: reevaluare într-un jurnal nou, a tuturor formulelor selectate, în afara bugetului `--experiments`. Calea aceasta servește jurnalele din altă versiune, inclusiv cele 2.6.1 în care defectul apărea ca `rejected`: `--replay-filter "error:too many values to unpack"` selectează exact formulele respinse eronat. Manifestul `replay_archive.filter` păstrează filtrul.
+- `summary()["software_errors"]` raportează: `current`, `retried`, `last_run`, `stopped`, `earlier_stops`.
+
+**Raportarea iterațiilor.** Cercetarea număra iterațiile comune din `steps` (bugetul configurat). Acum folosește `steps_run` (pașii efectiv rulați).
+
+### 7.4 Verificarea traseului complet (CPU și CUDA)
+
+- **`phonolab doctor` are o verificare nouă: `research_end_to_end_cpu_vs_cuda`.** Rulează `discover` pe un corpus sintetic, pe CPU și pe placă:
+  - cercetare clasică, 12 formule;
+  - cercetare comună, 13 formule, `gradient_check: true`.
+
+  Verificarea trece numai dacă:
+  - ambele rulări se termină cu cod 0, fără nicio eroare software;
+  - fiecare formulă comună antrenată trece verificarea gradientului;
+  - pe placă rulează pași de optimizare;
+  - formulele încercate sunt aceleași pe CPU și pe placă, iar cercetarea clasică dă aceleași statusuri (scoruri în 10⁻⁶).
+
+  Raportul include contoarele GPU (`stream_launches`, `pinned_upload_bytes`, `resident_fft_frames`...).
+- **Simulatorul** ([cercetare-cuda-simulata.log](rezultate-2.1/remediere-2.6.2/audit-cercetare/cercetare-cuda-simulata.log)), cu `discover --device cuda`:
+
+| Cod | Cercetare clasică | Cercetare comună cu `gradient_check` |
+|---|---|---|
+| înainte (HEAD) | 12 rezultate, fără eroare | formula antrenabilă `rejected: too many values to unpack (expected 2)`; 0 fluxuri |
+| înainte + corecția locală 1 a utilizatorului | — | `KeyError: 'stream_launches'` la `research.py:1094`, lotul pierdut (`batches: 0`) |
+| 2.6.2 | 12 rezultate, identice | antrenată, gradient verificat, `stream_launches` = 42, 0 erori software |
+
+- **Pe CPU, înainte/după** ([cpu_cercetare_inainte.json](rezultate-2.1/remediere-2.6.2/audit-cercetare/cpu_cercetare_inainte.json), [cpu_cercetare_dupa.json](rezultate-2.1/remediere-2.6.2/audit-cercetare/cpu_cercetare_dupa.json)):
+
+| Rulare | Înainte | După |
+|---|---|---|
+| clasică, 24 de formule | 24 `rejected` | identic (indice, status, scor) |
+| comună cu PCM, 13 formule, `gradient_check` | 9 `rejected`, 2 `insufficient_evidence`, 2 `proven_equivalent`; 4/4 gradiente trecute | identic (inclusiv pierderile) |
+| comună fără PCM (`direct_pcm: false`, traseul GPU forțat pe CPU) | 4/4 formule antrenabile „respinse” cu `too many values to unpack`, 0 antrenări | 4 antrenate, 4/4 gradiente trecute; statusuri după validare: 2 `rejected`, 2 `insufficient_evidence` |
+
+- **Fără PCM, testul utilizatorului** ([fara_pcm_inainte.log](rezultate-2.1/remediere-2.6.2/audit-cercetare/fara_pcm_inainte.log), [fara_pcm_dupa.log](rezultate-2.1/remediere-2.6.2/audit-cercetare/fara_pcm_dupa.log)): înainte `ValueError: too many values to unpack (expected 2)`; după, 20 de verificări stricte, toate trecute, 0 subgradiente.
+- **Toleranțele, verificarea gradientului și principiile matematice sunt neschimbate.** Formulele care trec acum ar fi trecut și înainte, dacă defectul nu le-ar fi oprit.
+
+### 7.5 Teste
+
+Suita completă: **253 de teste trecute, 3 omise** (CUDA real; nu există GPU). pyflakes: fără avertismente.
+
+`tests/test_research_audit.py` are 16 funcții de test noi (17 cazuri; înainte de această parte suita avea 236 de teste trecute):
+- **Fără PCM:**
+  - `fit_joint` și `fit_joint_many` cu `gradient_check=True`;
+  - aceleași blocuri verificate cu și fără PCM;
+  - formele de retur ale `features*` și `inputs_with_validity`;
+  - izolarea unei formule defecte în grup.
+- **Statistici:**
+  - `stats_delta` cu chei noi, gabarite, maxime și contoare care scad;
+  - `commit` cu chei noi și maxime;
+  - contoare apărute în timpul cercetării la reluarea unui jurnal fără ele, urmată de a doua reluare.
+- **Audit:**
+  - clasificarea fiecărui tip de excepție;
+  - cercetarea comună fără PCM pe CPU;
+  - defectul 2.6.1 reintrodus: oprire sistematică cu cod 2, traceback, etapă, formulă, rapoarte, apoi `--retry-software-errors` după remediere;
+  - `--replay-filter software_errors` și `error:TEXT`.
+- **Traseul complet:**
+  - cercetare clasică și comună pe dispozitivul CUDA simulat, comparată cu CPU;
+  - verificarea `doctor` nouă, pe simulator, și eșecul ei la o eroare software.
+
+### 7.6 Ce rămâne neverificat
+
+- **Cercetarea pe M1000M cu 2.6.2.** Nu a rulat pe placă. Sunt necesare comenzile din 7.7, în special `doctor` (`research_end_to_end_cpu_vs_cuda`) și o cercetare comună reală cu `--device cuda`.
+- **Simulatorul** rulează PyTorch pe CPU. Antrenarea comună pe CUDA real (memorie, sincronizare, precizie `auto` pe placă) este verificată doar de `doctor` (`joint_fit_cpu_vs_cuda_float64`) și de cercetarea reală.
+- **Pragul „sistematic”** (3 formule cu aceeași amprentă) este o alegere operațională, nu una matematică. O eroare software izolată nu oprește cercetarea, dar rămâne marcată `software_error` și vizibilă în raport.
+- **Statusurile reclasificate.** O formulă respinsă înainte pentru date insuficiente în antrenarea clasică (o clasă fără negative, un singur vorbitor) apare acum ca `insufficient_evidence` în loc de `rejected`. În rulările de comparație nu a apărut niciun astfel de caz.
+
+### 7.7 Comenzi (PowerShell) pentru verificarea pe hardware real
+
+```powershell
+Expand-Archive .\phonolab-v2.6.2-cumulativ.zip -DestinationPath . -Force
+cd .\phonolab-v2
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -U pip
+python -m pip install -e .
+python -m pip install torch --index-url https://download.pytorch.org/whl/cu126
+python -m pip install cupy-cuda12x
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new()
+python -m pytest -q
+python -m pytest -q tests\test_research_audit.py tests\test_pipeline_overlap.py tests\test_hardware_remediation.py
+
+# 1. doctor: componentele și traseul complet de cercetare CPU vs CUDA
+New-Item -ItemType Directory -Force runs | Out-Null
+python -m phonolab doctor --output runs\doctor-2.6.2.json
+$d = Get-Content runs\doctor-2.6.2.json -Raw -Encoding UTF8 | ConvertFrom-Json
+$d.passed
+$d.checks.PSObject.Properties | ForEach-Object { "{0}: {1}" -f $_.Name, $_.Value.passed }
+$d.checks.research_end_to_end_cpu_vs_cuda | ConvertTo-Json -Depth 6
+$d.checks.cupy_streamed_fft_pipeline | Select-Object frames,pipelined_batches,sequential_best_seconds,pipelined_best_seconds,speedup,identical,stream_slot_waits,async_downloads,blocking_downloads
+
+# 2. Cercetare comună reală pe GPU, cu verificarea gradientului (corpusul dumneavoastră în .\foneme)
+python -m phonolab discover --dataset .\foneme --results runs\gpu-joint --device cuda `
+  --training-mode joint --joint '{"gradient_check":true}' --experiments 100 --batch-size 8
+python -m phonolab report --results runs\gpu-joint
+$a = Get-Content runs\gpu-joint\audit.json -Raw -Encoding UTF8 | ConvertFrom-Json
+$a.statuses
+$a.software_errors | ConvertTo-Json -Depth 6
+$a.totals | Select-Object batches,stream_launches,stream_slot_waits,pinned_upload_bytes,async_downloads,software_errors
+$a.profile_last_run.optimization_iterations
+Get-Content runs\gpu-joint\audit.md -Encoding UTF8
+
+# 3. Dacă cercetarea s-a oprit pe un defect sistematic (cod 2): detaliile complete
+Get-Content runs\gpu-joint\archive\software_errors.jsonl -Encoding UTF8 -TotalCount 1
+# după remediere: reevaluarea formulelor afectate în același jurnal
+python -m phonolab resume --results runs\gpu-joint --device cuda --retry-software-errors --experiments 0
+
+# 4. Jurnalul 2.6.1 în care 81 de formule au fost respinse eronat: reevaluare doar a acestora, în jurnal nou
+python -m phonolab resume --from-results runs\VECHI-2.6.1 --dataset .\foneme --results runs\reevaluare-2.6.2 `
+  --device cuda --replay-filter "error:too many values to unpack" --experiments 0
+python -m phonolab report --results runs\reevaluare-2.6.2
+(Get-Content runs\reevaluare-2.6.2\audit.json -Raw -Encoding UTF8 | ConvertFrom-Json).statuses
+```
+
+Înlocuiți `runs\VECHI-2.6.1` cu directorul cercetării 2.6.1. Opțiunile de domeniu (`--windows`, `--operators` etc.) trebuie să fie cele folosite la cercetarea pe care o verificați; la reevaluare configurația se citește din jurnalul vechi.
+- `--retry-software-errors --experiments 0` reevaluează doar formulele cu eroare software, care nu consumă din buget.
+- Cu `--from-results` și `--replay-filter`, formulele selectate se evaluează toate, tot în afara bugetului. `--experiments 0` le reevaluează doar pe ele. `replay_archive.stored_structures` din `audit.json` arată câte au fost selectate.
+- Fără `--replay-filter`, comportamentul vechi rămâne: toate structurile, în bugetul `--experiments`.

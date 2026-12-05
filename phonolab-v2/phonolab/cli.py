@@ -20,6 +20,13 @@ from .research import calibrate, discover, independent_test
 from .state import Journal, digest, json_text, write_json
 
 
+def _non_negative(text):
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError("Este necesar un întreg nenegativ.")
+    return value
+
+
 def _positive(text):
     value = int(text)
     if value < 1:
@@ -76,13 +83,18 @@ def _add_run(parser, *, hardware=True):
 
 def _add_discovery(parser):
     _add_run(parser)
-    parser.add_argument("--experiments", type=_positive, default=64, help="formule noi în această invocare")
+    parser.add_argument("--experiments", type=_non_negative, default=64,
+                        help="formule noi în această invocare (0 cu --retry-software-errors: doar reevaluarea)")
     parser.add_argument("--batch-size", type=_positive, default=8, help="formule per checkpoint atomic")
     parser.add_argument("--quiet", action="store_true")
     parser.add_argument("--autotune", action="store_true", help="măsoară loturile FFT și folosește dimensiunea aleasă")
     parser.add_argument("--fft-algorithm", choices=("batched", "sliding", "auto"), default="batched",
                         help="batched: FFT directă (implicit); sliding: DFT incrementală verificată pe rulaje uniforme; "
                              "auto: incrementală doar unde o măsurătoare pe această mașină arată câștig")
+    parser.add_argument("--software-error-limit", type=_positive, default=3,
+                        help="oprește cercetarea când același defect software apare la atâtea formule (implicit 3)")
+    parser.add_argument("--retry-software-errors", action="store_true",
+                        help="reevaluează formulele marcate software_error în acest jurnal (după remedierea defectului)")
 
 
 def _add_source(parser, *, required=False):
@@ -155,6 +167,9 @@ def parser():
     _add_discovery(resume)
     _add_source(resume)
     resume.add_argument("--from-results", type=Path, help="reevaluează structurile arhivate în noul corpus și jurnal")
+    resume.add_argument("--replay-filter", default=None,
+                        help="cu --from-results: all (implicit), software_errors sau error:TEXT (doar formulele "
+                             "al căror mesaj de eroare conține TEXT, de ex. respinse eronat de un bug)")
 
     test = commands.add_parser("test", help="evaluează o formulă fixată pe TEST, în Float64")
     _add_run(test)
@@ -419,6 +434,8 @@ def main(argv=None):
         if args.command in {"discover", "train", "resume"}:
             replay = getattr(args, "from_results", None)
             config = None
+            if getattr(args, "replay_filter", None) and not replay:
+                raise ValueError("--replay-filter necesită --from-results.")
             if args.command != "resume":
                 config = _config(args)
             elif replay:
@@ -430,7 +447,9 @@ def main(argv=None):
                               resume=args.command == "resume" and replay is None, replay=replay,
                               progress=None if args.quiet else lambda status: _print(status, file=sys.stderr),
                               inherit=getattr(args, "inherit_results", None), autotune=args.autotune,
-                              fft_algorithm=args.fft_algorithm, **_hardware(args))
+                              fft_algorithm=args.fft_algorithm, replay_filter=getattr(args, "replay_filter", None),
+                              software_error_limit=args.software_error_limit,
+                              retry_software_errors=args.retry_software_errors, **_hardware(args))
             _print({key: value for key, value in result.items() if key != "best"})
         elif args.command == "test":
             if args.external and not args.dataset:

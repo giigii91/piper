@@ -10,11 +10,13 @@ from typing import Any, Mapping, MutableMapping, Sequence
 
 import numpy as np
 
+from .failures import Rejection
+
 
 _DEFAULT_INDEX = {"take": 0, "row": 0, "col": 0, "lag": 1, "autocorrelation": 1}
 
 
-class FormulaError(ValueError):
+class FormulaError(Rejection):
     """The formula is ill-typed, outside its domain, or exceeds its budget."""
 
 

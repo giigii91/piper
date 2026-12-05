@@ -32,6 +32,13 @@ Proprietățile de fază și frecvență observată se calculează din coeficien
 
 `research.py` orchestrează loturi de formule și vizitează înregistrările pe rând. `state.py` salvează în `research.sqlite3` configurația, amprenta TRAIN/VALIDATION, versiunea algoritmului, descrierea domeniului, AST-urile, scorurile, coeficienții și diagnosticele disponibile. O tranzacție SQLite în mod WAL publică împreună înregistrările lotului, cursorul și starea evoluției, inclusiv starea generatorului aleatoriu. Unicitatea semnăturii și a indexului finit previne evaluările dublate în jurnal. Cursorul este verificat înaintea publicării pentru a detecta scrieri concurente.
 
+`failures.py` separă respingerile matematice de erorile software.
+- **Respingeri matematice:** `Rejection` (`FormulaError`, `ConstantFeatures`, `InsufficientData`) și excepțiile IEEE. Statusul este `rejected` sau `insufficient_evidence`.
+- **Erori software:** orice altă excepție. Statusul este `software_error`, cu traceback, etapă și formulă.
+- `SoftwareErrorMonitor` oprește cercetarea când același defect se repetă.
+- Formulele afectate trec, la `--retry-software-errors`, în tabela `software_error_history` și se evaluează din nou.
+- Contoarele motorului spectral se acumulează în jurnal prin `state.stats_delta`. Cheile apărute în timpul rulării (de exemplu contoarele fluxurilor CUDA) pornesc de la 0, iar maximele se combină cu `max`.
+
 Reluarea pornește din ultima tranzacție finalizată. Un lot nepublicat poate fi recalculat, inclusiv optimizarea numerică din acel lot. Dimensiunea loturilor FFT și dispozitivul pot fi schimbate. Pentru modul exhaustiv, indexarea structurală rămâne aceeași. În modul adaptiv, granulația lotului cercetării poate schimba momentul la care rezultatele devin disponibile pentru următoarele propuneri. Egalitatea numerică între dispozitive și biblioteci se evaluează prin toleranțe și controale la precizie ridicată.
 
 Modificarea configurației matematice, a versiunii algoritmului sau a manifestului TRAIN/VALIDATION necesită un jurnal separat. Fișierele TEST și manifestul lor sunt folosite la fixarea testului independent. `test` înregistrează semnătura formulei și amprenta setului înaintea evaluării, apoi scrie `independent.json`. `report` extrage `audit.json`, `audit.md`, `provenance.json`, `formulas.csv` și `accepted.json` din jurnal. `calibrate` scrie separat `calibration.json`. Cache-ul Fourier este local procesului și se reface din surse după repornire.

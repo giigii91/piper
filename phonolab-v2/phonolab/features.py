@@ -180,9 +180,17 @@ class FeatureExtractor:
             combined &= valid
         return FeatureValidity(combined, result)
 
+    def inputs_with_validity(self, samples, sample_rate, specs, anchors, *, offset=0, identity=None,
+                             device_resident=False, device_id=None):
+        """``(inputs, validity)``: ``inputs`` and, per anchor, whether its whole history lies inside the audio."""
+        result = self.inputs(samples, sample_rate, specs, anchors, offset=offset, identity=identity,
+                             device_resident=device_resident, device_id=device_id)
+        return result, self.validity(specs, np.asarray(anchors, dtype=np.int64), sample_rate, offset=offset,
+                                     sample_count=len(samples))
+
     def inputs(self, samples, sample_rate, specs, anchors, *, offset=0, identity=None, device_resident=False,
-               device_id=None, return_validity=False):
-        """Evaluate selected features at global sample indices using only their past."""
+               device_id=None):
+        """Evaluate selected features at global sample indices using only their past (always a mapping)."""
         backend = self.engine.backend
         xp = backend.array_module(device_resident=device_resident)
         if xp is np and device_id is not None:
@@ -191,15 +199,11 @@ class FeatureExtractor:
             samples = np.asarray(samples)
         elif device_id is None and isinstance(samples, xp.ndarray):
             device_id = samples.device.id
-        original_offset = offset
-        count = len(samples)
         anchors = np.asarray(anchors, dtype=np.int64)
         with backend.context(device_id) if xp is not np else nullcontext():
             if xp is not np and not isinstance(samples, xp.ndarray):
                 samples, offset = self._device_audio(samples, sample_rate, specs, anchors, offset, device_id)
             result = self._inputs(samples, sample_rate, specs, anchors, offset, identity, xp, device_id)
-        if return_validity:
-            return result, self.validity(specs, anchors, sample_rate, offset=original_offset, sample_count=count)
         return result
 
     def _device_audio(self, samples, sample_rate, specs, anchors, offset, device_id):

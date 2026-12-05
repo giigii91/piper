@@ -46,6 +46,7 @@ import numpy as np
 from .ast import FormulaError, Node, Spec, _apply, infer, operation_spec
 from .optimize import (ConstantFeatures, FormulaModel, _node_paths, _targets, _weighted_samples, fit_model,
                        resolve_decision)
+from .failures import InsufficientData
 from .pipeline import event_done
 
 OPTIMIZERS = ("adam", "adamw", "sgd", "lbfgs")
@@ -584,7 +585,7 @@ def _select_rows(count, maximum, target, records, seed):
         chosen = rng.choice(count, maximum, replace=False)
     sampled = target[chosen]
     if np.any((sampled.sum(axis=0) == 0) | (sampled.sum(axis=0) == len(chosen))):
-        raise ValueError("sampled joint loss lacks positive or negative support for a class; increase max_rows")
+        raise InsufficientData("sampled joint loss lacks positive or negative support for a class; increase max_rows")
     return np.sort(chosen)
 
 
@@ -1043,7 +1044,15 @@ class _Member:
         return tensor
 
     # -- forward -----------------------------------------------------------
-    def shard_features(self, xp, tensors, *, want_spectra=False):
+    def shard_features(self, xp, tensors):
+        """Formula outputs of one device shard: one tensor (the function ``torch.compile`` wraps)."""
+        return self._shard(xp, tensors)[0]
+
+    def shard_features_with_spectra(self, xp, tensors):
+        """``(features, transformed spectra)`` of one device shard."""
+        return self._shard(xp, tensors)
+
+    def _shard(self, xp, tensors):
         transformed = dict(tensors)
         precision = self.context["precision"]
         cast = (lambda value: value.to(xp.device, dtype=self.torch.float32)) if precision == "float32" else (
@@ -1054,9 +1063,7 @@ class _Member:
                                      self.laws[name], self.enabled, self.config.interpolation)
         output = _torch_evaluate(self.expression, transformed, cast(self.ast), self.context["specs"], xp)
         features = _torch_model_features(output, xp)
-        if want_spectra:
-            return features, {name: transformed[name] for name in self.law_params}
-        return features
+        return features, {name: transformed[name] for name in self.law_params}
 
     def logits(self, features):
         z = (features - self.center) / self.scale
@@ -1361,8 +1368,29 @@ class _Engine:
                 tensors[name] = self.store.fetch(name, indices, device)
         return tensors, pcm
 
-    def features(self, member, indices, *, want_spectra=False, pcm_grad=False):
-        """Formula outputs for ``indices`` (sharded over devices, gathered on primary)."""
+    def features(self, member, indices):
+        """Formula outputs for ``indices`` (sharded over devices, gathered on primary): one tensor."""
+        return self._evaluate_features(member, indices, want_spectra=False, pcm_grad=False)[0]
+
+    def features_with_pcm(self, member, indices):
+        """``(features, pcm)``: ``pcm`` lists, per device shard, the windowed PCM leaves that receive gradients.
+
+        Always a pair. Without ``time_frames`` (spectral inputs only) every shard
+        dict is empty. Before 2.6.2 a single ``features(..., pcm_grad=...)``
+        returned a tensor or a pair depending on ``pcm_grad``; the gradient check
+        unpacked a pair even when ``pcm_grad`` was False and failed on every
+        formula without PCM frames.
+        """
+        result, _, pcm = self._evaluate_features(member, indices, want_spectra=False, pcm_grad=bool(self.time_frames))
+        return result, pcm
+
+    def features_with_spectra(self, member, indices):
+        """``(features, spectra)``: ``spectra`` maps each transformed input to its tensor ({} without laws)."""
+        result, spectra, _ = self._evaluate_features(member, indices, want_spectra=True, pcm_grad=False)
+        return result, spectra
+
+    def _evaluate_features(self, member, indices, *, want_spectra, pcm_grad):
+        """Always ``(features, spectra_dict, pcm_list)``; the public wrappers select fixed parts."""
         torch = self.torch
         chunks, spectra, pcm_all = [], [], []
         parts = np.array_split(np.asarray(indices), len(self.devices)) if len(self.devices) > 1 else [np.asarray(indices)]
@@ -1374,18 +1402,15 @@ class _Engine:
             pcm_all.append(pcm)
             forward = member.compiled or member.shard_features
             if want_spectra:
-                values, laws = member.shard_features(xp, tensors, want_spectra=True)
+                values, laws = member.shard_features_with_spectra(xp, tensors)
                 spectra.append({name: value.detach().to(self.primary) for name, value in laws.items()})
             else:
                 values = forward(xp, tensors)
             chunks.append(values.to(self.primary, dtype=torch.float64))
         result = torch.cat(chunks, dim=0)
-        if want_spectra:
-            merged = {name: torch.cat([item[name] for item in spectra]) for name in spectra[0]} if spectra and spectra[0] else {}
-            return result, merged
-        if pcm_grad:
-            return result, pcm_all
-        return result
+        merged = ({name: torch.cat([item[name] for item in spectra]) for name in spectra[0]}
+                  if spectra and spectra[0] else {})
+        return result, merged, pcm_all
 
     # -- objective ------------------------------------------------------------
     def terms(self, member, features, indices, split="train"):
@@ -1689,7 +1714,7 @@ def _gradient_checks(engine, member, rows):
 
     for parameter in member.trainable.values():
         parameter.grad = None
-    features, pcm = engine.features(member, rows, pcm_grad=bool(engine.time_frames))
+    features, pcm = engine.features_with_pcm(member, rows)
     value = engine.total(member, engine.terms(member, features, rows))
     value.backward()
     norms = {}
@@ -1954,7 +1979,7 @@ def _representation(engine, member, rows, size):
     spectra_parts, feature_parts = [], []
     with torch.no_grad():
         for chunk in engine.chunks(rows, size):
-            features, spectra = engine.features(member, chunk, want_spectra=True)
+            features, spectra = engine.features_with_spectra(member, chunk)
             feature_parts.append(((features - member.center) / member.scale).cpu().numpy())
             if spectra:
                 spectra_parts.append(np.concatenate([np.log1p(np.abs(value.cpu().numpy())).reshape(len(chunk), -1)
@@ -1993,6 +2018,14 @@ def fit_joint(expression, inputs, labels, speakers, *, specs, layouts, fft_sizes
                           gpu_count=gpu_count, enabled=enabled, fit_ast=fit_ast, fit_transform=fit_transform)[0]
 
 
+class _EveryFormulaFailed(Exception):
+    """Internal: no member survived preparation; ``failures`` maps each expression to its exception."""
+
+    def __init__(self, failures):
+        super().__init__("every formula failed")
+        self.failures = failures
+
+
 def fit_joint_many(expressions: Sequence[Node], inputs, labels, speakers, *, specs, layouts, fft_sizes=None,
                    time_frames=None, conditions=None, owners=None, record_ids=None, weights=None, classes=None,
                    config=None, objective=None, device="cpu", gpu_count=1, enabled=None, fit_ast=True,
@@ -2015,11 +2048,18 @@ def fit_joint_many(expressions: Sequence[Node], inputs, labels, speakers, *, spe
     """
     if errors not in {"raise", "collect"}:
         raise ValueError("errors must be raise or collect")
-    prepared = _prepare(expressions, inputs, labels, speakers, specs=specs, layouts=layouts, fft_sizes=fft_sizes,
-                        time_frames=time_frames, conditions=conditions, owners=owners, record_ids=record_ids,
-                        weights=weights, classes=classes, config=config, objective=objective, device=device,
-                        gpu_count=gpu_count, enabled=enabled, fit_ast=fit_ast, fit_transform=fit_transform,
-                        errors=errors)
+    try:
+        prepared = _prepare(expressions, inputs, labels, speakers, specs=specs, layouts=layouts, fft_sizes=fft_sizes,
+                            time_frames=time_frames, conditions=conditions, owners=owners, record_ids=record_ids,
+                            weights=weights, classes=classes, config=config, objective=objective, device=device,
+                            gpu_count=gpu_count, enabled=enabled, fit_ast=fit_ast, fit_transform=fit_transform,
+                            errors=errors)
+    except _EveryFormulaFailed as failed:
+        # Every formula failed during preparation: still one result (its own exception) per formula,
+        # so each failure stays attributed to its formula and stage.
+        if errors == "raise":
+            raise next(iter(failed.failures.values())) from None
+        return [failed.failures[index] for index in range(len(expressions))]
     (engine, members, micro, eval_size, initial_monitor, statistical_batch, gradient_checks, initial_norms,
      precision_report, compile_report, autotune_report, initial_records, started_wall) = prepared
     failures = engine.failures
@@ -2091,7 +2131,7 @@ def _prepare(expressions, inputs, labels, speakers, *, specs, layouts, fft_sizes
                 isolate(expression_index, error)
                 break
     if not members:
-        raise next(iter(engine.failures.values()))
+        raise _EveryFormulaFailed(engine.failures)
     statistical_batch = config.rows_per_update
     micro = config.micro_batch if isinstance(config.micro_batch, int) else statistical_batch
     engine.build_store("float64")
@@ -2129,7 +2169,7 @@ def _prepare(expressions, inputs, labels, speakers, *, specs, layouts, fft_sizes
     engine.share_inputs(False)
     members = [(index, member) for index, member in valid if index not in engine.failures]
     if not members:
-        raise next(iter(engine.failures.values()))
+        raise _EveryFormulaFailed(engine.failures)
     return _prepare_rest(engine, members, micro, statistical_batch, config, devices, started_wall, initial_records,
                          numerical, isolate)
 
@@ -2292,11 +2332,21 @@ def _prepare_rest(engine, members, micro, statistical_batch, config, devices, st
         # Every member is verified, as when each formula is fitted alone: at the
         # starting point and, when that point is not differentiable in some
         # checked direction (exact ties), strictly at a nearby differentiable point.
-        for _, member in members:
-            initial, initial_norms[id(member)] = _verify_gradients(engine, member, probe)
-            if any(not row["differentiable"] for row in initial):
-                initial = initial + _verify_gradients(engine, member, probe, differentiable_point=True)[0]
+        # A failure is isolated to its formula (collect mode), never attributed to the whole group.
+        for expression_index, member in members:
+            if expression_index in engine.failures:
+                continue
+            try:
+                initial, initial_norms[id(member)] = _verify_gradients(engine, member, probe)
+                if any(not row["differentiable"] for row in initial):
+                    initial = initial + _verify_gradients(engine, member, probe, differentiable_point=True)[0]
+            except numerical as error:
+                isolate(expression_index, error)
+                continue
             gradient_checks[id(member)] = initial
+        members = [(index, member) for index, member in members if index not in engine.failures]
+        if not members:
+            raise _EveryFormulaFailed(engine.failures)
 
     # Loss balancing: no auxiliary term may start above the classification term.
     eval_size = max(micro, 256)

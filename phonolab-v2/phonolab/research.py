@@ -13,6 +13,8 @@ import psutil
 from . import __version__
 
 from .ast import FormulaError, Node, evaluate, evaluate_many, infer
+from .failures import (InsufficientData, SoftwareErrorMonitor, SystematicSoftwareError, is_mathematical,
+                       record_failure)
 from .augment import plan_augmentations
 from .config import ResearchConfig
 from .dataset import load_dataset, resample_audio
@@ -25,14 +27,14 @@ from .optimize import ConstantFeatures, Evolution, fit_alignment, fit_formula_pa
 from .protocol import observed_classes, select_valid, split_development, summarize_masks
 from .recognize import STATUS_CODE, STATUSES, RecognizerModel
 from .simplify import simplify
-from .state import Journal, digest, write_json
+from .state import stats_delta, Journal, digest, write_json
 from .validation import AcceptanceCriteria, Observation, Prediction, classify, evaluate as validate
 
 NUMERICAL_ERRORS = (ValueError, FloatingPointError, OverflowError, np.linalg.LinAlgError)
 PREDICTION_ERRORS = NUMERICAL_ERRORS + (MemoryError,)
 
 
-class InsufficientEvidence(ValueError):
+class InsufficientEvidence(InsufficientData):
     """The corpus cannot establish a test with the required support."""
 
 
@@ -125,8 +127,10 @@ def _known_classes(records):
 
 class Experiment:
     def __init__(self, config, *, device="auto", max_memory=None, gpu_count=None, workers=1,
-                 fft_algorithm="batched", autotune=False):
+                 fft_algorithm="batched", autotune=False, software_error_limit=3):
         self.config = config
+        # Internal defects are never formula rejections; a repeated one stops the research.
+        self.software_errors = SoftwareErrorMonitor(software_error_limit)
         self.alignment = {}
         self.control_cache = {}
         self.positions = {"requested": 0, "eligible": 0, "formula_window_evaluations": 0}
@@ -546,7 +550,9 @@ class Experiment:
         )
         candidate["weakest_pair"] = _weakest_pair(val_report)
         candidate.update(_classification(criteria, train_report, val_report, candidate))
-        self.fit_iterations += int(diagnostics.get("iterations", diagnostics.get("steps", 0)) or 0) if diagnostics else 0
+        # Joint fits report the updates actually run (steps_run); "steps" is only the configured budget.
+        done = diagnostics and diagnostics.get("iterations", diagnostics.get("steps_run", diagnostics.get("steps", 0)))
+        self.fit_iterations += int(done or 0)
 
     def evaluate_group(self, candidates, train, val, sources, specs, criteria, cal=()):
         vocabulary = _known_classes(train)
@@ -583,16 +589,17 @@ class Experiment:
                 if optimized:
                     candidate["ast_optimization"] = optimized
                 viable[candidate["signature"]] = (candidate, node, parameters, measure)
-            except InsufficientEvidence as exc:
-                candidate.update(status="insufficient_evidence", error=str(exc))
-            except NUMERICAL_ERRORS as exc:
-                candidate.update(status="rejected", error=str(exc))
+            except MemoryError:
+                raise
+            except Exception as exc:
+                record_failure(candidate, exc, "screening_alignment_parameters", self.software_errors)
         for selected, members in joint_groups.values():
             self._evaluate_joint_group(members, selected, specs, train, cal, val, classes, vocabulary, criteria)
         if not viable:
             return
 
         outputs = {key: [] for key in viable}
+        failures = {}
         needed = {name: sources[name] for _, node, _, _ in viable.values() for name in node.inputs()}
         resident = bool(self.engine.backend.devices) and not self.alignment and not any(item[2] for item in viable.values())
         memo_bytes = 0
@@ -622,7 +629,12 @@ class Experiment:
                             result = self.output(node, data, count, specs, parameters) if parameters else results[key]
                             if isinstance(result, FormulaError):
                                 raise result
-                        except NUMERICAL_ERRORS as exc:
+                        except MemoryError:
+                            raise
+                        except Exception as exc:
+                            if not is_mathematical(exc):
+                                # A defect, not a numerical domain: never hidden as NaN windows.
+                                failures.setdefault(key, (exc, "window_evaluation"))
                             candidate.setdefault("invalid_numeric_windows", 0)
                             candidate["invalid_numeric_windows"] += count
                             candidate["last_invalid_domain"] = str(exc)
@@ -642,6 +654,10 @@ class Experiment:
                 outputs[key].append((values, mask))
 
         for key, (candidate, node, parameters, _) in viable.items():
+            if key in failures:
+                error, stage = failures[key]
+                record_failure(candidate, error, stage, self.software_errors)
+                continue
             items = outputs[key]
             features = [value[np.isfinite(value).reshape(len(value), math.prod(value.shape[1:])).all(axis=1)]
                         if len(value) else value for value, _ in items[:len(train)]]
@@ -667,10 +683,10 @@ class Experiment:
                              (scores[:len(train)], scores[len(train):len(train) + len(cal)], scores[len(train) + len(cal):]),
                              vocabulary, criteria)
                 self.timings["validation_seconds"] += time.perf_counter() - started
-            except InsufficientEvidence as exc:
-                candidate.update(status="insufficient_evidence", error=str(exc))
-            except NUMERICAL_ERRORS as exc:
-                candidate.update(status="rejected", error=str(exc))
+            except MemoryError:
+                raise
+            except Exception as exc:
+                record_failure(candidate, exc, "invariance_fit_validation", self.software_errors)
 
     def invariance(self, features, records):
         """Classifier-free invariance report of per-record formula outputs (TRAIN rows)."""
@@ -710,13 +726,12 @@ class Experiment:
             started = time.perf_counter()
             try:
                 results = self._joint_models([node for _, node in part], selected, specs, train, classes)
-            except InsufficientEvidence as exc:
+            except MemoryError:
+                raise
+            except Exception as exc:
+                # A failure of the shared group (inputs, engine) is attributed to every formula in it.
                 for candidate, _ in part:
-                    candidate.update(status="insufficient_evidence", error=str(exc))
-                continue
-            except NUMERICAL_ERRORS as exc:
-                for candidate, _ in part:
-                    candidate.update(status="rejected", error=str(exc))
+                    record_failure(candidate, exc, "joint_group_fit", self.software_errors)
                 continue
             finally:
                 self.timings["fit_seconds"] += time.perf_counter() - started
@@ -734,10 +749,11 @@ class Experiment:
                               for group in (train, cal, val)]
                     self._finish(candidate, model, diagnostics, train, cal, val, chunks, vocabulary, criteria)
                     self.timings["validation_seconds"] += time.perf_counter() - started
-                except InsufficientEvidence as exc:
-                    candidate.update(status="insufficient_evidence", error=str(exc))
-                except NUMERICAL_ERRORS as exc:
-                    candidate.update(status="rejected", error=str(exc))
+                except MemoryError:
+                    raise
+                except Exception as exc:
+                    stage = "joint_fit" if isinstance(result, BaseException) else "joint_validation"
+                    record_failure(candidate, exc, stage, self.software_errors)
 
     def predict(self, model, records):
         for record, audio in self._loaded(records, model.sample_rate):
@@ -749,7 +765,10 @@ class Experiment:
                     return np.empty((0, count))
                 try:
                     return model.predict_scores(audio.samples, audio.sample_rate, anchors=block, extractor=self.extractor)
-                except PREDICTION_ERRORS:
+                except PREDICTION_ERRORS as exc:
+                    # Only numerical domains and memory become NaN windows; defects propagate.
+                    if not (is_mathematical(exc) or isinstance(exc, MemoryError)):
+                        raise
                     if len(block) == 1:
                         return np.full((1, count), np.nan)
                 middle = len(block) // 2
@@ -905,7 +924,27 @@ def _inherit(journal, directory, config, identity, space):
             journal._set("counts", {"batches": 0, "inherited_trials": imported})
 
 
-def _replay(journal, directory, space):
+REPLAY_FILTERS = ("all", "software_errors")
+
+
+def _replay_selected(record, replay_filter):
+    """Whether an older trial is re-evaluated: all of them, only software errors, or an error text."""
+    if replay_filter in (None, "all"):
+        return True
+    if replay_filter == "software_errors":
+        return record.get("status") == "software_error"
+    if replay_filter.startswith("error:"):
+        return replay_filter[len("error:"):] in (record.get("error") or "")
+    raise ValueError(f"Filtru de reevaluare necunoscut: {replay_filter}")
+
+
+def _chain(first, second):
+    yield from first
+    yield from second
+
+
+def _replay(journal, directory, space, replay_filter=None):
+    """Prepare the re-evaluation archive now (table, manifest, refusals); return the lazy structure stream."""
     manifest = journal.get("replay_archive")
     if directory is not None:
         source_path = (Path(directory) / "research.sqlite3").resolve()
@@ -929,6 +968,8 @@ def _replay(journal, directory, space):
                 def structures():
                     for row in old.conn.execute("SELECT sequence, record FROM trials WHERE sequence <= ? ORDER BY sequence", (end,)):
                         previous = json.loads(row["record"])
+                        if not _replay_selected(previous, replay_filter):
+                            continue
                         node = Node.from_dict(previous["ast"])
                         try:
                             index = space.rank(node)
@@ -937,13 +978,18 @@ def _replay(journal, directory, space):
                         yield row["sequence"], str(index), json.dumps(space.unrank(index).to_dict()), previous["signature"]
 
                 journal.conn.executemany("INSERT OR IGNORE INTO replay_structures VALUES(?,?,?,?)", structures())
-                manifest = {"path": str(source_path), "sequence_limit": end, "stored_structures":
+                manifest = {"path": str(source_path), "sequence_limit": end, "filter": replay_filter or "all",
+                            "stored_structures":
                             journal.conn.execute("SELECT COUNT(*) FROM replay_structures").fetchone()[0]}
                 journal._set("replay_archive", manifest)
         elif str(source_path) != manifest["path"]:
             raise ValueError("Jurnalul are deja altă arhivă pentru reevaluare.")
     if manifest is None:
-        return
+        return iter(())
+    return _replay_rows(journal)
+
+
+def _replay_rows(journal):
     rows = journal.conn.execute("SELECT finite_index, ast, prior_signature FROM replay_structures ORDER BY sequence")
     for row in rows:
         node = Node.from_dict(json.loads(row["ast"]))
@@ -954,7 +1000,18 @@ def _replay(journal, directory, space):
 
 def discover(roots, directory, config, *, experiments, batch_size, resume=False, device="auto",
              max_memory=None, gpu_count=None, workers=1, progress=None, inherit=None,
-             fft_algorithm="batched", autotune=False, replay=None):
+             fft_algorithm="batched", autotune=False, replay=None, replay_filter=None,
+             software_error_limit=3, retry_software_errors=False):
+    """Search formulas and journal every trial.
+
+    Software errors (``phonolab.failures``) are journaled with status
+    ``software_error``, never as rejections. When one defect repeats
+    ``software_error_limit`` times the batch is committed, the reports are
+    written and ``SystematicSoftwareError`` stops the research.
+    ``retry_software_errors`` re-evaluates the formulas of this journal that
+    ended in a software error (same version); ``replay`` with ``replay_filter``
+    re-evaluates selected formulas of an older journal in a new one.
+    """
     directory = Path(directory)
     with Journal(directory / "research.sqlite3", create=not resume) as journal:
         if resume:
@@ -988,9 +1045,16 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
                                         "assessment_ids": [item.id for item in assessment_records]})
         if inherit:
             _inherit(journal, inherit, config, ident, space)
-        replay_rows = _replay(journal, replay, space)
+        replay_rows = _replay(journal, replay, space, replay_filter)
+        retried = journal.release_software_errors() if retry_software_errors else []
+        if retried:
+            # Previously failed by a defect: evaluated again first, outside the experiment budget.
+            replay_rows = _chain([(item, Node.from_dict(item["ast"])) for item in
+                                  (_candidate(Node.from_dict(row["ast"]), row["mode"],
+                                              None if row["finite_index"] is None else int(row["finite_index"]))
+                                   for row in retried)], replay_rows)
         session = Experiment(config, device=device, max_memory=max_memory, gpu_count=gpu_count, workers=workers,
-                             fft_algorithm=fft_algorithm, autotune=autotune)
+                             fft_algorithm=fft_algorithm, autotune=autotune, software_error_limit=software_error_limit)
         with journal.conn:
             journal._set("hardware_last_run", {"device": session.engine.backend.name,
                                                 "batch_rows": session.engine.batch_rows,
@@ -998,7 +1062,15 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
         criteria = AcceptanceCriteria(**config.acceptance)
         evolution = Evolution.from_dict(journal.get("evolution")) if journal.get("evolution") else Evolution(config.seed)
         cursor = journal.get("cursor")
-        target = journal.summary()["totals"]["trials"] + experiments
+        selected = 0
+        if replay is not None and replay_filter is not None:
+            # A filtered re-evaluation (for example of formulas failed by a defect) is outside the budget:
+            # every selected structure is evaluated, --experiments counts only new formulas.
+            selected = journal.conn.execute("""
+                SELECT COUNT(*) FROM replay_structures AS r
+                 WHERE NOT EXISTS (SELECT 1 FROM trials AS t WHERE t.finite_index = r.finite_index)
+            """).fetchone()[0]
+        target = journal.summary()["totals"]["trials"] + experiments + len(retried) + selected
         started = time.perf_counter()
         initial_count = journal.summary()["totals"]["trials"]
         starting_count = initial_count
@@ -1091,12 +1163,24 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
                 for item, node in work:
                     evolution.observe(node, item.get("objective_score", -1.0))
             current_stats = dict(session.engine.stats)
-            delta = {key: value - prior_stats[key] for key, value in current_stats.items() if key != "cache_bytes"}
+            delta, maxima = stats_delta(prior_stats, current_stats)
             prior_stats = current_stats
             journal.commit(_cursor_order(recent + equivalents), cursor, evolution.to_dict(), expected_cursor=initial_cursor,
                            counts={**delta, "estimated_ast_operations": sum(item.get("estimated_operations", 0) for item in recent),
-                                   "proven_equivalent_skipped": len(equivalents)})
+                                   "proven_equivalent_skipped": len(equivalents),
+                                   "software_errors": sum(item.get("status") == "software_error" for item in recent)},
+                           maxima=maxima)
             initial_count += len(recent)
+            systematic = session.software_errors.systematic()
+            if systematic is not None:
+                fingerprint_, count_, report_ = systematic
+                with journal.conn:
+                    journal._set("stopped_for_software_error", {
+                        "fingerprint": fingerprint_, "count": count_, "limit": session.software_errors.limit,
+                        "stage": report_["stage"], "type": report_["type"], "message": report_["message"],
+                        "traceback": report_["traceback"], "formula": report_["formula"], "at": time.time()})
+                journal.write_reports(directory)
+                raise SystematicSoftwareError(fingerprint_, count_, report_)
             if progress:
                 status = _emit_progress(journal.summary(), time.perf_counter() - started, recent)
                 status.update(files=len(dataset.records), speakers=len(dataset.speakers), phonemes=len(classes),
@@ -1110,6 +1194,7 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
                 progress(status)
         elapsed = max(time.perf_counter() - started, 1e-12)
         with journal.conn:
+            journal._set("software_errors_last_run", session.software_errors.to_dict())
             journal._set("profile_last_run", {
                 "seconds": elapsed, "stages": dict(session.timings), "spectral": dict(session.engine.stats), "pipeline": dict(session.pipeline_stats),
                 "temporal_counts": dict(session.positions), "optimization_iterations": session.fit_iterations,

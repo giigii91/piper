@@ -87,6 +87,17 @@ Etichetele simultane se scriu cu `+` în coloana `phoneme` (de exemplu `a+i`): r
 
 A doua comandă preia structurile indexabile și le antrenează și evaluează de la zero pe noul vocabular. Jurnalul sursă rămâne auditabil, iar dovezile vechi de validare nu sunt preluate. Pentru o gramatică mai largă pe același corpus poți folosi `discover --inherit-results runs/discover` către un director nou. Această opțiune verifică identitatea datelor și configurația de evaluare înaintea reutilizării scorurilor.
 
+### Erori software și reevaluare
+
+O formulă este `rejected` sau `insufficient_evidence` numai dintr-un motiv matematic, care depinde de formulă sau de date: domeniu numeric, trăsături constante sau nefinite, dovezi insuficiente. Orice excepție internă primește statusul `software_error`, nu este o respingere. Jurnalul păstrează etapa, formula și traceback-ul complet (`archive/software_errors.jsonl`, secțiunea „Erori software” din `audit.md`). Când același defect apare la `--software-error-limit` formule (implicit 3), cercetarea se oprește cu cod 2, ca să nu respingă eronat mii de formule.
+
+```powershell
+& $py -m phonolab resume --results runs/train --device cpu --retry-software-errors --experiments 0
+& $py -m phonolab resume --from-results runs/vechi --dataset foneme --results runs/reevaluare --device cpu --replay-filter "error:too many values to unpack" --experiments 0
+```
+
+Prima comandă reevaluează, după remediere, formulele cu eroare software din același jurnal. A doua reevaluează într-un jurnal nou doar formulele unui jurnal vechi selectate de filtru: `software_errors`, `error:TEXT` sau `all`. Formulele selectate nu consumă din `--experiments`. [Remediere 2.6.2](docs/REMEDIERE-2.6.2.md)
+
 ### Calibrare, TEST și controale
 
 ```powershell

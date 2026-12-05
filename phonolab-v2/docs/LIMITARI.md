@@ -27,12 +27,21 @@
 
 - Din 2.6.1, verificarea gradientului face o comparație strictă în punctele diferențiabile. În colțuri (scoruri exact egale, de exemplu decizia inițială zero) verifică doar că valoarea analitică se află între derivatele laterale pe direcția verificată: o condiție necesară, nu o demonstrație completă de subgradient. Separarea celei mai slabe perechi nu e garantată: obiectivul face media penalizărilor pe perechi, iar alternativele testate (`pair_temperature`, `representation_worst_pair`) nu au îmbunătățit-o pe corpusul sintetic. `representation.pair_changes` raportează fiecare pereche degradată. Separarea spectrului log|X'| e un diagnostic, nu un termen al funcției de eroare. [Remediere 2.6.1](REMEDIERE-2.6.1.md)
 
+- Din 2.6.2, erorile software (orice excepție care nu este o respingere matematică declarată) au statusul `software_error`, cu traceback, etapă și formulă. Nu mai apar ca respingeri. Limitări:
+  - pragul de oprire (același defect la `--software-error-limit` formule, implicit 3) este operațional, nu matematic;
+  - clasificarea depinde de tipul excepției: un defect care ar ridica explicit o `Rejection` ar fi tratat drept respingere. Codul ridică `Rejection` doar pentru domenii numerice, trăsături constante sau nefinite și date insuficiente;
+  - formulele respinse eronat în jurnalele 2.6.1 apar acolo ca `rejected` și se recuperează doar prin filtrul de text (`--replay-filter "error:..."`).
+
+  [Remediere 2.6.2](REMEDIERE-2.6.2.md)
+
 ## Hardware, performanță și export
 
 - **Quadro M1000M (CC 5.0), măsurat de utilizator pe 2.6.1 cu corecția `.done`:**
   - `doctor` 9/9 verificări trecute;
   - pipeline FFT 1,22186× (0,3492427 s → 0,2858285 s, 32.000 de cadre, 125 de loturi);
   - identitate exactă, 0 așteptări de slot.
+
+  Cercetarea comună pe GPU (2.6.1) a eșuat pe placă din cauza a două defecte software, corectate în 2.6.2: verificarea gradientului fără cadre PCM și contoarele GPU dinamice. Cercetarea completă pe M1000M cu 2.6.2 nu a rulat încă; `doctor` o verifică acum (`research_end_to_end_cpu_vs_cuda`).
 
   Din 2.6.2, copia device→host nu mai blochează gazda (`blocking=False`). Efectul pe placă, decizia de precizie `auto` pe datele reale și antrenarea comună pe GPU nu sunt încă măsurate. Precizia `auto` verifică acum trăsăturile standardizate și starea selectată; o divergență Float32 apărută în timpul antrenării afectează doar pașii deja făcuți, iar evaluarea finală trece în Float64. [Remediere 2.6.2](REMEDIERE-2.6.2.md)
 - Din 2.6.0, decizia per fereastră, acumularea metricilor, invarianța și construirea cadrelor STFT sunt fuzionate manual pe CPU (NumPy), cu rezultate identice bit cu bit cu 2.5.0. Căile GPU sunt neschimbate și nemăsurate. Antrenarea comună (PyTorch) nu a fost fuzionată: singura variantă încercată era mai lentă. Recurența incrementală cu nucleu rămâne mai lentă decât FFT-ul direct; fuziunea ei cere cod compilat (etapa 7). [Etapa 6](ETAPA-6.md)

@@ -1,0 +1,69 @@
+### before formula (phonolab din /tmp/claude-0/-home-user-piper/46348c8d-e663-5d11-81ad-9e7b208bb946/scratchpad/head262/phonolab-v2, simulator din /home/user/piper/phonolab-v2/tests)
+rejected Expresia depinde doar de constante sau de grile Fourier nominale.
+rejected Expresia depinde doar de constante sau de grile Fourier nominale.
+rejected Expresia depinde doar de constante sau de grile Fourier nominale.
+rejected 
+rejected 
+rejected 
+rejected 
+rejected 
+rejected 
+rejected 
+rejected 
+rejected 
+{'batches': 2, 'cache_hits': 42, 'cache_misses': 42, 'direct_fft_frames': 141, 'estimated_ast_operations': 0, 'fft_frames': 141, 'fft_host_seconds': 0.012396919000366324, 'fft_transforms': 141, 'gpu_audio_upload_bytes': 639808, 'gpu_coefficient_download_bytes'
+cupy state {'rfft_calls': 42, 'pinned_bytes': 0, 'uploads': 756, 'downloads': 462}
+### before joint (phonolab din /tmp/claude-0/-home-user-piper/46348c8d-e663-5d11-81ad-9e7b208bb946/scratchpad/head262/phonolab-v2, simulator din /home/user/piper/phonolab-v2/tests)
+rejected Expresia depinde doar de constante sau de grile Fourier nominale.
+rejected Expresia depinde doar de constante sau de grile Fourier nominale.
+rejected Expresia depinde doar de constante sau de grile Fourier nominale.
+rejected too many values to unpack (expected 2)
+proven_equivalent 
+proven_equivalent 
+rejected Expresia depinde doar de constante sau de grile Fourier nominale.
+rejected Expresia depinde doar de constante sau de grile Fourier nominale.
+{'batches': 1, 'cache_hits': 0, 'cache_misses': 28, 'direct_fft_frames': 174, 'estimated_ast_operations': 0, 'fft_frames': 174, 'fft_host_seconds': 0.0060864009979013645, 'fft_transforms': 174, 'gpu_audio_upload_bytes': 200528, 'gpu_coefficient_download_bytes'
+cupy state {'rfft_calls': 28, 'pinned_bytes': 0, 'uploads': 168, 'downloads': 0}
+### after formula (phonolab din /home/user/piper/phonolab-v2, simulator din /home/user/piper/phonolab-v2/tests)
+rejected Expresia depinde doar de constante sau de grile Fourier nominale.
+rejected Expresia depinde doar de constante sau de grile Fourier nominale.
+rejected Expresia depinde doar de constante sau de grile Fourier nominale.
+rejected 
+rejected 
+rejected 
+rejected 
+rejected 
+rejected 
+rejected 
+rejected 
+rejected 
+{'batches': 2, 'cache_hits': 42, 'cache_misses': 42, 'direct_fft_frames': 141, 'estimated_ast_operations': 0, 'fft_frames': 141, 'fft_host_seconds': 0.017312656001649884, 'fft_transforms': 141, 'gpu_audio_upload_bytes': 639808, 'gpu_coefficient_download_bytes'
+cupy state {'rfft_calls': 42, 'pinned_bytes': 0, 'uploads': 756, 'downloads': 462}
+### after joint (phonolab din /home/user/piper/phonolab-v2, simulator din /home/user/piper/phonolab-v2/tests)
+rejected Expresia depinde doar de constante sau de grile Fourier nominale.
+rejected Expresia depinde doar de constante sau de grile Fourier nominale.
+rejected Expresia depinde doar de constante sau de grile Fourier nominale.
+rejected 
+proven_equivalent 
+proven_equivalent 
+rejected Expresia depinde doar de constante sau de grile Fourier nominale.
+rejected Expresia depinde doar de constante sau de grile Fourier nominale.
+{'async_downloads': 42, 'batches': 1, 'cache_hits': 0, 'cache_misses': 70, 'direct_fft_frames': 456, 'estimated_ast_operations': 0, 'fft_frames': 456, 'fft_host_seconds': 0.02427711400196131, 'fft_transforms': 456, 'gpu_audio_upload_bytes': 200528, 'gpu_coeffi
+cupy state {'rfft_calls': 70, 'pinned_bytes': 10560, 'uploads': 168, 'downloads': 0}
+### before + doar remedierea locală 1 a utilizatorului (_gradient_checks), joint
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-piper/46348c8d-e663-5d11-81ad-9e7b208bb946/scratchpad/r262b/sim_research.py", line 23, in <module>
+    cli.main(["discover", "--dataset", str(tmp / "c"), "--results", str(tmp / "r"), "--device", "cuda", *extra, "--quiet"])
+    ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-0/-home-user-piper/46348c8d-e663-5d11-81ad-9e7b208bb946/scratchpad/head262/phonolab-v2/phonolab/cli.py", line 429, in main
+    result = discover(args.dataset, args.results, config, experiments=args.experiments, batch_size=args.batch_size,
+                      resume=args.command == "resume" and replay is None, replay=replay,
+                      progress=None if args.quiet else lambda status: _print(status, file=sys.stderr),
+                      inherit=getattr(args, "inherit_results", None), autotune=args.autotune,
+                      fft_algorithm=args.fft_algorithm, **_hardware(args))
+  File "/tmp/claude-0/-home-user-piper/46348c8d-e663-5d11-81ad-9e7b208bb946/scratchpad/head262/phonolab-v2/phonolab/research.py", line 1094, in discover
+    delta = {key: value - prior_stats[key] for key, value in current_stats.items() if key != "cache_bytes"}
+                          ~~~~~~~~~~~^^^^^
+KeyError: 'stream_launches'
+{'batches': 0}
+cupy state {'rfft_calls': 70, 'pinned_bytes': 10560, 'uploads': 168, 'downloads': 0}

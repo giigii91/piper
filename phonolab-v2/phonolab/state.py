@@ -30,6 +30,35 @@ def write_json(path, value):
     temporary.replace(path)
 
 
+# Engine statistics are monotone counters unless listed here. Counters may appear at any
+# time (the CUDA pipeline creates ``stream_launches``, ``stream_slot_waits``,
+# ``pinned_upload_bytes``, ``async_downloads``... on first use): a key absent from the
+# previous snapshot counts from zero.
+GAUGE_STATS = frozenset({"cache_bytes"})                     # current level: not accumulated
+MAXIMUM_STATS = frozenset({"incremental_max_check_error"})   # running maximum: accumulated by max
+
+
+def stats_delta(prior, current):
+    """``(counters, maxima)`` accumulated between two snapshots of engine statistics.
+
+    * counters: ``current - prior`` with missing prior keys taken as 0; a counter
+      lower than before (engine recreated) contributes its current value;
+    * maxima: the current running maximum (combined with ``max`` when stored);
+    * gauges and non-numeric entries are not accumulated.
+    """
+    counters, maxima = {}, {}
+    for key, value in current.items():
+        if key in GAUGE_STATS or isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        if key in MAXIMUM_STATS:
+            maxima[key] = value
+            continue
+        before = prior.get(key, 0)
+        before = before if isinstance(before, (int, float)) and not isinstance(before, bool) else 0
+        counters[key] = value - before if value >= before else value
+    return counters, maxima
+
+
 class Journal:
     def __init__(self, path, *, create=False):
         self.path = Path(path)
@@ -97,7 +126,7 @@ class Journal:
             return self.conn.execute("SELECT 1 FROM trials WHERE signature=?", (signature,)).fetchone() is not None
         return self.conn.execute("SELECT 1 FROM trials WHERE finite_index=?", (str(finite_index),)).fetchone() is not None
 
-    def commit(self, records, cursor, evolution, *, counts=None, expected_cursor=None):
+    def commit(self, records, cursor, evolution, *, counts=None, maxima=None, expected_cursor=None):
         with self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
             if expected_cursor is not None and self.get("cursor") != expected_cursor:
@@ -115,7 +144,57 @@ class Journal:
             previous["batches"] = previous.get("batches", 0) + 1
             for key, value in (counts or {}).items():
                 previous[key] = previous.get(key, 0) + value
+            for key, value in (maxima or {}).items():
+                previous[key] = max(previous.get(key, value), value)
             self._set("counts", previous)
+
+    def release_software_errors(self):
+        """Move the trials that ended in a software error to ``software_error_history``; return their records.
+
+        The released formulas are no longer ``seen`` and are evaluated again;
+        their earlier records (traceback, stage, version) stay in the history
+        table and are counted in ``software_errors_retried``. The returned list
+        also holds formulas released by an earlier, interrupted retry that were
+        not journaled again (crash-safe: a release is never lost). A recorded
+        systematic stop moves to ``software_error_stops``.
+        """
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            self.conn.execute("""
+                CREATE TABLE IF NOT EXISTS software_error_history (
+                    id INTEGER PRIMARY KEY, released_at REAL NOT NULL, signature TEXT NOT NULL,
+                    finite_index TEXT, record TEXT NOT NULL)
+            """)
+            rows = self.conn.execute(
+                "SELECT signature, finite_index, record FROM trials WHERE status='software_error' ORDER BY sequence"
+            ).fetchall()
+            now = time.time()
+            self.conn.executemany(
+                "INSERT INTO software_error_history(released_at, signature, finite_index, record) VALUES(?,?,?,?)",
+                [(now, row["signature"], row["finite_index"], row["record"]) for row in rows])
+            self.conn.execute("DELETE FROM trials WHERE status='software_error'")
+            counts = self.get("counts", {})
+            counts["software_errors_retried"] = counts.get("software_errors_retried", 0) + len(rows)
+            self._set("counts", counts)
+            stopped = self.get("stopped_for_software_error")
+            if stopped:
+                self._set("software_error_stops", [*self.get("software_error_stops", []), stopped])
+                self._set("stopped_for_software_error", None)
+            pending = self.conn.execute("""
+                SELECT record FROM software_error_history AS h
+                 WHERE id = (SELECT MAX(id) FROM software_error_history WHERE signature = h.signature)
+                   AND NOT EXISTS (SELECT 1 FROM trials WHERE trials.signature = h.signature)
+                 ORDER BY id
+            """).fetchall()
+        return [json.loads(row[0]) for row in pending]
+
+    def software_error_history(self):
+        exists = self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='software_error_history'").fetchone()
+        if not exists:
+            return []
+        return [json.loads(row[0]) for row in self.conn.execute(
+            "SELECT record FROM software_error_history ORDER BY id")]
 
     def best(self, signature=None, *, production=False):
         if signature is not None:
@@ -178,6 +257,12 @@ class Journal:
             "hardware_last_run": self.get("hardware_last_run"), "inherited_from": self.get("inherited_from"),
             "independent": self.get("independent"), "replay_archive": self.get("replay_archive"),
             "profile_last_run": self.get("profile_last_run"),
+            # Internal defects, kept apart from mathematical rejections.
+            "software_errors": {"current": statuses.get("software_error", 0),
+                                "retried": self.get("counts", {}).get("software_errors_retried", 0),
+                                "last_run": self.get("software_errors_last_run"),
+                                "stopped": self.get("stopped_for_software_error"),
+                                "earlier_stops": len(self.get("software_error_stops") or [])},
             "calibration_current": (self.get("calibration", {}).get("scoped_trials") == row["trials"]),
         }
 
@@ -193,7 +278,8 @@ class Journal:
         from contextlib import ExitStack
 
         categories = ("raw_properties", "intermediate_relations", "experimental_formulas", "discriminatory_candidates",
-                      "accepted_invariants", "independently_validated", "rejected", "insufficient_evidence")
+                      "accepted_invariants", "independently_validated", "rejected", "insufficient_evidence",
+                      "software_errors")
         csv_file = directory / "formulas.csv"
         temp = csv_file.with_suffix(".tmp")
         with ExitStack() as stack:
@@ -219,6 +305,9 @@ class Journal:
                     tags.append(status)
                 for tag in tags:
                     handles[tag].write(json_text(summary_row) + "\n")
+                if status == "software_error":
+                    # Full report: type, message, stage, formula, traceback, version.
+                    handles["software_errors"].write(json_text({**summary_row, "software_error": trial.get("software_error")}) + "\n")
                 if trial["status"] in {"experimental_invariant", "independently_validated"}:
                     accepted.append(trial)
         temp.replace(csv_file)
@@ -236,5 +325,15 @@ class Journal:
         ]
         for status, count in sorted(summary["statuses"].items()):
             lines.append(f"- {status} {count}")
+        software = summary["software_errors"]
+        lines += ["", "## Erori software (nu sunt respingeri matematice)", "",
+                  f"- Formule cu eroare software în jurnal {software['current']}",
+                  f"- Formule reevaluate după erori software {software['retried']}"]
+        if software["stopped"]:
+            stop = software["stopped"]
+            lines.append(f"- Cercetare oprită: defect sistematic {stop['fingerprint']} ({stop['count']} formule, "
+                         f"etapa {stop['stage']}): {stop['type']}: {stop['message']}")
+        if software["current"]:
+            lines.append("- Detalii complete (traceback, etapă, formulă): archive/software_errors.jsonl")
         (directory / "audit.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
         return summary

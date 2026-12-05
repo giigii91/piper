@@ -9,6 +9,9 @@ import numpy as np
 from scipy.optimize import minimize
 from scipy.special import expit
 
+from .ast import FormulaError
+from .failures import InsufficientData, Rejection
+
 
 @dataclass(frozen=True)
 class OptimizationResult:
@@ -179,13 +182,13 @@ def _matrix(features, expected_shape=None, complex_features=None):
         raise ValueError("model expects real-valued features")
     width = int(np.prod(shape, dtype=np.int64)) if shape else 1
     if width == 0:
-        raise ValueError("empty feature output")
+        raise FormulaError("empty feature output")
     array = array.reshape(array.shape[0], width)
     if is_complex or complex_features:
         array = np.concatenate((array.real, array.imag), axis=1)
     array = np.ascontiguousarray(array, dtype=np.float64)
     if not np.isfinite(array).all():
-        raise ValueError("formula produced nonfinite features")
+        raise FormulaError("formula produced nonfinite features")
     return array, shape, is_complex
 
 
@@ -319,7 +322,7 @@ class FormulaModel:
                    data.get("min_margin", 0.0), data.get("diagnostics"), data.get("quadratic"))
 
 
-class ConstantFeatures(ValueError):
+class ConstantFeatures(Rejection):
     """Every feature is numerically constant in the training data."""
 
 
@@ -327,12 +330,12 @@ def _targets(labels, classes=None):
     sets = [frozenset((label,)) if isinstance(label, str) else frozenset(label) for label in labels]
     vocabulary = tuple(sorted(set().union(*sets))) if classes is None else tuple(classes)
     if len(set(vocabulary)) < 2 or len(set(vocabulary)) != len(vocabulary) or any(not label for label in vocabulary):
-        raise ValueError("training requires at least two unique nonempty phoneme labels")
+        raise InsufficientData("training requires at least two unique nonempty phoneme labels")
     if set().union(*sets) - set(vocabulary):
         raise ValueError("training target outside configured classes")
     target = np.asarray([[label in row for label in vocabulary] for row in sets], dtype=np.float64)
     if not len(target) or np.any(target.sum(axis=0) == 0) or np.any(target.sum(axis=0) == len(target)):
-        raise ValueError("every class requires positive and negative training observations")
+        raise InsufficientData("every class requires positive and negative training observations")
     return vocabulary, target
 
 

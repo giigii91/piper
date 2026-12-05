@@ -38,7 +38,7 @@ class FeatureTests(unittest.TestCase):
         slow = analysis_anchors(len(samples), 1000, interval_ms=2.5)
         self.assertEqual(len(slow), 7)
         grid = {"grid": FeatureSpec(10, property="frequency", history=2)}
-        outputs, support = self.extractor.inputs(samples, 1000, grid, anchors, return_validity=True)
+        outputs, support = self.extractor.inputs_with_validity(samples, 1000, grid, anchors)
         np.testing.assert_array_equal(outputs["grid"][0, 1], np.fft.rfftfreq(10, 1 / 1000))
         self.assertTrue(support.combined.all())
         self.assertEqual(self.engine.stats["fft_frames"], 0)

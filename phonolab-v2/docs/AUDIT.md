@@ -1,5 +1,39 @@
 # Audit Phonolab 2
 
+## Versiunea 2.6.2, partea a doua (cercetarea pe GPU: defecte raportate de utilizator pe M1000M)
+
+Raportat de utilizator, pe Quadro M1000M:
+- în cercetarea comună pe GPU, 81 din 100 de formule au fost „respinse” cu `too many values to unpack (expected 2)`, cu zero iterații de optimizare;
+- după corecția locală, cercetarea s-a oprit cu `KeyError: 'stream_launches'`.
+
+Ambele defecte sunt reproduse în mediul de dezvoltare (CPU și dispozitiv CUDA simulat), cu același mesaj, la aceeași linie și în aceeași ordine.
+
+- **Defectul 1: verificarea gradientului fără cadre PCM.**
+  - Cauza: `_Engine.features` returna un tensor sau o pereche, în funcție de argumente. Pe GPU terminalele rezidente nu au `time_frames`, iar `_gradient_checks` despacheta un tensor.
+  - Corecția: fiecare metodă are acum o singură formă de retur (`features`, `features_with_pcm`, `features_with_spectra`; `FeatureExtractor.inputs_with_validity`). Scanarea AST a întregului pachet nu mai arată alte funcții cu formă dependentă de argumente care să fie despachetate inconsistent.
+  - Defect de izolare găsit la audit: în `fit_joint_many(errors="collect")`, o excepție la verificarea gradientului unei formule oprea tot grupul și era atribuită tuturor formulelor. Acum este izolată per formulă.
+- **Defectul 2: contoarele GPU dinamice.**
+  - Cauza: delta statisticilor presupunea că toate cheile există la începutul rulării.
+  - `state.stats_delta`: o cheie lipsă valorează 0, un contor care scade contribuie cu valoarea curentă, gabaritele sunt excluse.
+  - Defect separat corectat: maximele (`incremental_max_check_error`) se combinau prin adunare; acum se combină cu `max` în SQLite.
+  - Reluarea jurnalelor existente, scrise fără aceste chei, este testată.
+- **Auditul: erori software ≠ respingeri matematice** (`phonolab/failures.py`).
+  - Până acum orice `ValueError` intern era marcat `rejected`.
+  - Respingerile legitime au acum clase proprii (`Rejection`: `FormulaError`, `ConstantFeatures`, `InsufficientData`), alături de excepțiile IEEE.
+  - Orice altă excepție primește statusul `software_error`, cu traceback complet, etapă, formulă, amprentă și versiune, fără scor.
+  - Cercetarea se oprește (cod 2, `SystematicSoftwareError`) când același defect atinge `--software-error-limit` formule (implicit 3), după comiterea lotului și scrierea rapoartelor.
+  - Reevaluarea după remediere: `--retry-software-errors` (același jurnal, rezistent la întreruperi) sau `resume --from-results ... --replay-filter software_errors|error:TEXT` (jurnal nou; și pentru jurnalele 2.6.1, unde defectul apărea ca `rejected`). Formulele selectate nu consumă din `--experiments`.
+- **Traseul complet de cercetare.**
+  - Noua verificare `doctor` `research_end_to_end_cpu_vs_cuda` rulează `discover` clasic și comun (cu `gradient_check`) pe CPU și pe placă. Cere zero erori software, gradiente verificate, pași de optimizare rulați și aceleași statusuri.
+  - Pe simulator trece. Pe placă nu a rulat încă.
+- **Înainte/după pe CPU:**
+  - cercetarea clasică și cercetarea comună cu PCM sunt identice (indice, status, scor, pierdere);
+  - pe traseul comun fără PCM (traseul GPU), înainte 4/4 formule antrenabile erau „respinse” de defect; după, sunt antrenate cu 4/4 gradiente verificate.
+- **Neschimbate:** toleranțele, verificarea gradientului și principiile matematice.
+- Raportarea iterațiilor comune folosește acum `steps_run` (pașii efectiv rulați), nu bugetul.
+
+Suita: 253 de teste trecute, 3 omise. **Cercetarea completă pe M1000M cu 2.6.2 rămâne de confirmat pe placă** (comenzile sunt în [Remediere 2.6.2](REMEDIERE-2.6.2.md), secțiunea 7.7).
+
 ## Versiunea 2.6.2 (CuPy pe hardware real, D2H, precizie adaptivă, UTF-8, read-only)
 
 **Măsurători reale pe Quadro M1000M (CC 5.0), raportate de utilizator** (2.6.1 cu corecția locală `.done`):

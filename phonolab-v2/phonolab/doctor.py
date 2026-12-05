@@ -14,7 +14,10 @@ in one JSON file:
   staging race fixed in 2.3.0), and a small joint fit CPU vs CUDA in Float64;
 * measurements: FP32 and FP64 matrix throughput (the measured FP64/FP32
   ratio), RFFT throughput, pageable and pinned host->device bandwidth, peak
-  VRAM, and the precision selected by the hardware profile.
+  VRAM, and the precision selected by the hardware profile;
+* the complete research path (``discover`` formula and joint with gradient
+  verification) on the CPU and on the device: zero software errors, verified
+  gradients, optimizer steps run, identical formula statuses (2.6.2).
 
 Every check is independent: a failure is recorded with its error and the
 other checks continue. ``passed`` is true only if every executed check passed,
@@ -225,6 +228,90 @@ def _joint_profile(device):
             "loss": fit.diagnostics["loss"]}
 
 
+RESEARCH_RUNS = {
+    "formula": ["--windows", "32", "--properties", "amplitude,phase", "--flows", "fast", "--depth", "1",
+                "--experiments", "12", "--batch-size", "6"],
+    "joint": ["--training-mode", "joint", "--windows", "32", "--flows", "fast", "--properties", "complex",
+              "--histories", "2", "--full-spectra-only", "--operators", "abs,abslog,mean", "--depth", "1",
+              "--experiments", "13", "--batch-size", "13", "--joint", '{"steps": 3, "gradient_check": true}'],
+}
+
+
+def _research_end_to_end(device, runs=None):
+    """``discover`` end to end on a synthetic corpus, on the CPU and on ``device``.
+
+    The complete research path (records, STFT, resident terminals, joint fits
+    with gradient verification, journal and statistics), not only components:
+    no formula may end in a software error, every fitted joint formula must
+    pass its gradient verification and run optimizer steps, and the formula
+    search must give the same statuses on both devices (scores within 1e-6).
+    """
+    import contextlib
+    import io
+    import tempfile
+
+    from . import cli
+    from .state import Journal
+
+    runs = runs or RESEARCH_RUNS
+    result = {"device": str(device), "runs": {}}
+    passed = True
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli.main(["synth", "--output", str(root / "corpus"), "--speakers", "8", "--repeats", "1",
+                      "--sample-rate", "8000"])
+        for name, options in runs.items():
+            outcome = {}
+            for target in ("cpu", str(device)):
+                results = root / f"{name}-{target.replace(':', '_')}"
+                started = time.perf_counter()
+                errors = io.StringIO()
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(errors):
+                        code = cli.main(["discover", "--dataset", str(root / "corpus"), "--results", str(results),
+                                         "--device", target, *options, "--quiet"])
+                except SystemExit as stop:  # for example a systematic software error (exit code 2)
+                    code = stop.code
+                with Journal(results / "research.sqlite3") as journal:
+                    trials = list(journal.trials())
+                    summary = journal.summary()
+                fitted = [item for item in trials if "optimizer" in item and name == "joint"]
+                outcome[target] = {
+                    "exit_code": code, "stderr": errors.getvalue()[-1500:],
+                    "seconds": time.perf_counter() - started, "trials": len(trials), "statuses": summary["statuses"],
+                    "software_errors": summary["software_errors"]["current"],
+                    "software_error_examples": [item["software_error"]["traceback"][-1200:]
+                                                for item in trials if item["status"] == "software_error"][:2],
+                    "joint_fitted": len(fitted),
+                    "gradient_verification_passed": all(item["optimizer"]["gradient_verification"]["passed"]
+                                                        for item in fitted),
+                    "optimizer_steps": sum(int(item["optimizer"].get("steps_run") or 0) for item in fitted),
+                    "device_counters": {key: summary["totals"].get(key) for key in
+                                        ("stream_launches", "stream_slot_waits", "pinned_upload_bytes",
+                                         "resident_fft_frames", "gpu_audio_upload_bytes")},
+                    "hardware": summary["hardware_last_run"]["device"],
+                    "_rows": [(item["finite_index"], item["status"], item.get("score")) for item in trials]}
+            cpu, gpu = outcome["cpu"], outcome[str(device)]
+            ok = all(item["exit_code"] == 0 and item["software_errors"] == 0 and item["gradient_verification_passed"]
+                     for item in (cpu, gpu))
+            if name == "joint":
+                ok = ok and gpu["joint_fitted"] > 0 and gpu["optimizer_steps"] > 0
+                same = [row[0] for row in cpu["_rows"]] == [row[0] for row in gpu["_rows"]]
+            else:
+                same = len(cpu["_rows"]) == len(gpu["_rows"]) and all(
+                    left[:2] == right[:2] and (left[2] is None) == (right[2] is None)
+                    and (left[2] is None or abs(left[2] - right[2]) <= 1e-6 * max(1.0, abs(left[2])))
+                    for left, right in zip(cpu["_rows"], gpu["_rows"]))
+            for item in (cpu, gpu):
+                item.pop("_rows", None)  # the same dict twice when device is the CPU
+            outcome.update(cpu_device_agree=same, passed=bool(ok and same))
+            result["runs"][name] = outcome
+            passed = passed and outcome["passed"]
+    result["passed"] = passed
+    return result
+
+
 def _fft_pipeline(device, seconds_of_audio=8, repeats=3):
     """Sequential vs pipelined STFT (pinned double buffers and streams on CUDA, a worker thread on CPU)."""
     from .fourier import SpectralEngine, WindowSpec
@@ -386,6 +473,7 @@ def run(device="auto", *, output=None, quick=False):
                 if not quick:
                     _check(report, "joint_fit_cpu_vs_cuda_float64", lambda: _joint_parity(target))
                     _check(report, "joint_fit_hardware_profile", lambda: _joint_profile(target))
+                    _check(report, "research_end_to_end_cpu_vs_cuda", lambda: _research_end_to_end(target))
                 section["peak_memory_bytes"] = int(torch.cuda.max_memory_allocated(target))
     try:
         import cupy
