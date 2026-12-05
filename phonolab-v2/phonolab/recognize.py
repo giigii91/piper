@@ -21,6 +21,9 @@ RECOGNIZED = "RECOGNIZED"
 UNKNOWN = "UNKNOWN"
 AMBIGUOUS = "AMBIGUOUS"
 INSUFFICIENT_HISTORY = "INSUFFICIENT_HISTORY"
+#: Status codes of ``DecisionRule.decide_codes`` index this tuple.
+STATUSES = (UNKNOWN, INSUFFICIENT_HISTORY, AMBIGUOUS, RECOGNIZED)
+STATUS_CODE = {name: code for code, name in enumerate(STATUSES)}
 
 
 def _matrix(value: Any) -> np.ndarray:
@@ -137,52 +140,75 @@ class DecisionRule:
             raise FormulaError("Invalid numeric result at decision projection")
         return expit(logits)
 
+    def decide_codes(
+        self, scores: np.ndarray, valid: np.ndarray | None = None, *, multilabel: bool = False,
+        target: str | None = None,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Fused decision kernel: ``(label mask [rows, labels], status code [rows])`` for every row at once.
+
+        The same comparisons, in the same floating-point operations, as the
+        row-by-row rule (thresholds, background competition, margins, target,
+        multilabel), evaluated as whole-array masks. Status codes index
+        ``STATUSES``.
+        """
+        scores = np.asarray(scores, dtype=np.float64)
+        if scores.ndim != 2 or scores.shape[1] != len(self.labels):
+            raise ValueError("decision scores must have one column per class")
+        rows, width = scores.shape
+        eligible = np.ones(rows, dtype=bool) if valid is None else np.asarray(valid, dtype=bool)
+        if eligible.shape != (rows,):
+            raise ValueError("invalid shape for history eligibility")
+        if target is not None and (target not in self.labels or target in self.background_labels):
+            raise ValueError("the target must be a non-background classifier label")
+        background = np.isin(self.labels, self.background_labels)
+        codes = np.full(rows, STATUS_CODE[UNKNOWN], dtype=np.int8)
+        codes[~eligible] = STATUS_CODE[INSUFFICIENT_HISTORY]
+        chosen = np.zeros((rows, width), dtype=bool)
+        if not rows:
+            return chosen, codes
+        everywhere = np.arange(rows)
+        with np.errstate(invalid="ignore"):
+            active = eligible & np.all(np.isfinite(scores) & (scores >= 0) & (scores <= 1), axis=1)
+            passed = scores >= self.thresholds
+            accepted = passed & ~background
+            if target is not None:
+                accepted &= np.arange(width) == self.labels.index(target)
+            active &= accepted.any(axis=1)
+            # First maximum among the accepted classes (the row rule's argmax over ascending indices).
+            best = np.argmax(np.where(accepted, scores, -np.inf), axis=1)
+            best_score = scores[everywhere, best]
+            background_score = np.max(np.where(passed & background, scores, -np.inf), axis=1)
+            unknown = (background_score > best_score) & (background_score - best_score >= self.min_margin)
+            background_close = np.isfinite(background_score) & (best_score - background_score < self.min_margin)
+            others = scores.copy()
+            others[everywhere, best] = -np.inf
+            runner_up = np.max(others, axis=1)
+            close = best_score - runner_up < self.min_margin
+        undecided = active & ~unknown
+        ambiguous = undecided & background_close
+        undecided &= ~background_close
+        if multilabel and target is None:
+            recognized = undecided
+            chosen[recognized] = accepted[recognized]
+        else:
+            ambiguous |= undecided & close
+            recognized = undecided & ~close
+            chosen[everywhere[recognized], best[recognized]] = True
+        codes[ambiguous] = STATUS_CODE[AMBIGUOUS]
+        codes[recognized] = STATUS_CODE[RECOGNIZED]
+        return chosen, codes
+
     def decide_status(
         self, scores: np.ndarray, valid: np.ndarray | None = None, *, multilabel: bool = False,
         target: str | None = None,
     ) -> tuple[list[tuple[str, ...]], list[str]]:
         """Apply calibrated thresholds and explicit abstention to every observation."""
-        scores = np.asarray(scores, dtype=np.float64)
-        if scores.ndim != 2 or scores.shape[1] != len(self.labels):
-            raise ValueError("decision scores must have one column per class")
-        eligible = np.ones(len(scores), dtype=bool) if valid is None else np.asarray(valid, dtype=bool)
-        if eligible.shape != (len(scores),):
-            raise ValueError("invalid shape for history eligibility")
-        if target is not None and (target not in self.labels or target in self.background_labels):
-            raise ValueError("the target must be a non-background classifier label")
-        background = np.isin(self.labels, self.background_labels)
-        target_idx = None if target is None else self.labels.index(target)
-        indices = np.arange(len(self.labels))
-        decisions: list[tuple[str, ...]] = []
-        statuses: list[str] = []
-        for row, full_history in zip(scores, eligible):
-            labels: tuple[str, ...] = ()
-            status = UNKNOWN
-            if not full_history:
-                status = INSUFFICIENT_HISTORY
-            elif np.all(np.isfinite(row) & (row >= 0) & (row <= 1)):
-                passed = row >= self.thresholds
-                accepted = np.flatnonzero(passed & ~background)
-                if target_idx is not None:
-                    accepted = accepted[accepted == target_idx]
-                if len(accepted):
-                    best = accepted[np.argmax(row[accepted])]
-                    bg_score = np.max(row[passed & background], initial=-np.inf)
-                    if bg_score > row[best] and bg_score - row[best] >= self.min_margin:
-                        status = UNKNOWN
-                    elif np.isfinite(bg_score) and row[best] - bg_score < self.min_margin:
-                        status = AMBIGUOUS
-                    elif multilabel and target is None:
-                        labels = tuple(self.labels[index] for index in accepted)
-                        status = RECOGNIZED
-                    elif row[best] - np.max(row[indices != best], initial=-np.inf) < self.min_margin:
-                        status = AMBIGUOUS
-                    else:
-                        labels = (self.labels[best],)
-                        status = RECOGNIZED
-            decisions.append(labels)
-            statuses.append(status)
-        return decisions, statuses
+        chosen, codes = self.decide_codes(scores, valid, multilabel=multilabel, target=target)
+        labels = self.labels
+        decisions: list[tuple[str, ...]] = [()] * len(codes)
+        for row in np.flatnonzero(chosen.any(axis=1)):
+            decisions[row] = tuple(labels[index] for index in np.flatnonzero(chosen[row]))
+        return decisions, [STATUSES[code] for code in codes.tolist()]
 
     def decide(self, scores: np.ndarray, *, multilabel: bool = False, target: str | None = None) -> list[tuple[str, ...]]:
         return self.decide_status(scores, multilabel=multilabel, target=target)[0]
@@ -388,6 +414,11 @@ class RecognizerModel:
                       multilabel: bool | None = None) -> tuple[list[tuple[str, ...]], list[str]]:
         return self.classifier.decide_status(scores, valid, target=self.target,
                                              multilabel=self.multilabel if multilabel is None else multilabel)
+
+    def decide_codes(self, scores: np.ndarray, valid: np.ndarray | None = None, *,
+                     multilabel: bool | None = None) -> tuple[np.ndarray, np.ndarray]:
+        return self.classifier.decide_codes(scores, valid, target=self.target,
+                                            multilabel=self.multilabel if multilabel is None else multilabel)
 
 
 class _StreamFourier(SpectralEngine):

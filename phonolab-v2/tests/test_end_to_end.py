@@ -305,8 +305,8 @@ def _non_trivial_state(member, seed):
 
 
 def _objective_and_gradient(engine, member, rows, micro):
-    for parameter in member.trainable.values():
-        parameter.grad = None
+    for tensor in member.trainable.values():
+        tensor.grad = None
     value, terms, _, _ = engine.batch_objective(member, rows, micro)
     return value, terms, {key: p.grad.detach().clone() for key, p in member.trainable.items() if p.grad is not None}
 

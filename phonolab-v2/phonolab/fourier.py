@@ -112,6 +112,43 @@ def _segment(samples: np.ndarray, lower: int, upper: int, dtype: np.dtype) -> np
     return segment
 
 
+def gather_frames(samples: np.ndarray, starts: np.ndarray, size: int, taper: np.ndarray, dtype) -> np.ndarray:
+    """Fused CPU frame builder: tapered frames ``[frame, sample, channel]`` with zeros outside the audio.
+
+    One gather from a strided window view of the samples, then one taper
+    multiply, instead of building an index array, a validity mask, clipping,
+    gathering, casting and zeroing separately. The values (including the sign
+    of zeros under negative taper coefficients) are those of the unfused
+    builder; ``None`` is returned when padding would copy far more samples
+    than the frames hold (sparse frames hanging over an edge).
+    """
+    dtype = np.dtype(dtype)
+    count, channels = len(starts), samples.shape[1]
+    if not count:
+        return np.empty((0, size, channels), dtype=dtype)
+    # min/max, not first/last: the frame positions need not be sorted.
+    lower, upper = int(starts.min()), int(starts.max()) + size
+    if lower >= 0 and upper <= len(samples):
+        source = samples[lower:upper]
+    else:
+        if upper - lower > 4 * count * size + 4096:
+            return None
+        source = np.zeros((upper - lower, channels), dtype=samples.dtype)
+        first, last = max(lower, 0), min(upper, len(samples))
+        if last > first:
+            source[first - lower:last - lower] = samples[first:last]
+    windows = np.lib.stride_tricks.as_strided(
+        source, shape=(len(source) - size + 1, size, channels),
+        strides=(source.strides[0], source.strides[0], source.strides[1]), writeable=False)
+    # Basic advanced indexing of the strided view: a fresh contiguous copy
+    # (``np.take`` on such a view is an order of magnitude slower).
+    frames = windows[starts - lower]
+    if frames.dtype != dtype:
+        frames = frames.astype(dtype)  # the same cast as the unfused builder
+    frames *= taper[None, :, None]
+    return frames
+
+
 def _calibrated_decision(key, rfft, interval: int, kernel: Kernel) -> dict:
     """Measure, once per process and configuration, direct versus incremental on synthetic noise."""
     if key in _DECISIONS:
@@ -872,6 +909,10 @@ class SpectralEngine:
             batch_size = self.backend.bounded_rows(batch_size, byte_estimate, device_id)
 
         def build(start: int, stop: int):
+            if xp is np:
+                frames = gather_frames(samples, axes.starts[rows[start:stop]] - origin, spec.size, taper, self.dtype)
+                if frames is not None:
+                    return frames
             indices = self._upload_metadata(axes.starts[rows[start:stop], None] - origin, xp) + offsets
             valid = (indices >= 0) & (indices < len(samples))
             xp.clip(indices, 0, len(samples) - 1, out=indices)

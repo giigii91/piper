@@ -23,7 +23,7 @@ from .hardware import benchmark, default_memory_limit
 from .pipeline import Prefetcher, mode as pipeline_mode
 from .optimize import ConstantFeatures, Evolution, fit_alignment, fit_formula_parameters, fit_model
 from .protocol import observed_classes, select_valid, split_development, summarize_masks
-from .recognize import RecognizerModel
+from .recognize import STATUS_CODE, STATUSES, RecognizerModel
 from .simplify import simplify
 from .state import Journal, digest, write_json
 from .validation import AcceptanceCriteria, Observation, Prediction, classify, evaluate as validate
@@ -64,18 +64,16 @@ def prediction(item, scores, model, eligible=None):
         eligible = np.ones(len(scores), dtype=bool)
     available = eligible & np.all(np.isfinite(scores), axis=1)
     record_scores = scores[available].mean(axis=0) if available.any() else np.full(scores.shape[1], np.nan)
-    records, record_status = model.decide_status(record_scores[None, :], np.array([eligible.any()]))
-    frames, frame_status = model.decide_status(scores, eligible)
-    labels = model.classifier.labels
-    blocked = {"AMBIGUOUS", "INSUFFICIENT_HISTORY"}
+    # Fused decision kernel: label masks and status codes for the recording and all its windows.
+    record_labels, record_codes = model.decide_codes(record_scores[None, :], np.array([eligible.any()]))
+    frame_labels, frame_codes = model.decide_codes(scores, eligible)
+    blocked = (frame_codes == STATUS_CODE["AMBIGUOUS"]) | (frame_codes == STATUS_CODE["INSUFFICIENT_HISTORY"])
+    record_status = STATUSES[record_codes[0]]
 
-    return Prediction(observation(item), record_scores, scores, np.isin(labels, records[0]),
-                      np.asarray([np.isin(labels, frame) for frame in frames], dtype=bool).reshape(-1, len(labels)),
-                      abstained=record_status[0] in blocked,
-                      window_abstained=np.asarray([status in blocked for status in frame_status], dtype=bool),
-                      window_eligible=eligible, unknown=record_status[0] == "UNKNOWN",
-                      window_unknown=np.asarray([status == "UNKNOWN" for status in frame_status], dtype=bool))
-
+    return Prediction(observation(item), record_scores, scores, record_labels[0], frame_labels,
+                      abstained=record_status in ("AMBIGUOUS", "INSUFFICIENT_HISTORY"),
+                      window_abstained=blocked, window_eligible=eligible, unknown=record_status == "UNKNOWN",
+                      window_unknown=frame_codes == STATUS_CODE["UNKNOWN"])
 
 
 def evaluate_model(predictions, model, vocabulary, *, groups=True):

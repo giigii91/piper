@@ -1,5 +1,21 @@
 # Audit Phonolab 2
 
+## Versiunea 2.6.0 (etapa 6: fuziune manuală de kerneluri)
+
+Locurile fierbinți găsite prin profilare au fost fuzionate pe CPU, la nivel NumPy, cu rezultate **identice bit cu bit** cu 2.5.0:
+- decizia pe toate ferestrele deodată (`DecisionRule.decide_codes`), fără buclă Python: de 19,3× mai rapidă;
+- acumularea metricilor de validare (`_summary_totals`, aceeași ordine a adunărilor prin `cumsum`): de 7,7× mai rapidă;
+- leave-one-speaker-out și permutările de invarianță pe coduri întregi și centroizi tabelari: de 1,44× mai rapide;
+- construirea cadrelor STFT dintr-un singur gather pe o vedere cu pas (`gather_frames`): STFT de 1,5–2,2× mai rapid.
+
+Cercetarea cap-coadă pe CPU, cu jurnale identice: clasică de 1,65× mai rapidă, comună de 1,09×, densă (`--analysis-hop 1`) de 3,0–3,3×.
+
+Corectat pe parcurs: o primă variantă a constructorului de cadre era mai lentă cu salt mare (`np.take` pe vedere cu pas) și nu trata poziții nesortate. Ambele au fost corectate înainte de livrare și sunt testate.
+
+Respins după măsurare: fuziunea gather-urilor cubice din antrenarea comună (de 1,7–2,1× mai lentă, gradienți diferiți cu 4·10⁻¹⁵).
+
+pyflakes curat. Doar CPU; pe GPU nu a rulat nimic, iar căile GPU sunt neschimbate. Suita: 214 teste trecute, 3 omise (CUDA, fără GPU). [Etapa 6 — schimbări, verificări, limitări, comenzi](ETAPA-6.md)
+
 ## Versiunea 2.5.0 (etapa 5: Fourier incremental)
 
 Varianta incrementală a STFT-ului a fost rescrisă (`phonolab/incremental.py`):

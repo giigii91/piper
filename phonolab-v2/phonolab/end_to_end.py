@@ -34,9 +34,8 @@ law at inference consumes spectra alone.
 from __future__ import annotations
 
 import hashlib
-import json
 import math
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, replace
 from math import log, prod
 from pathlib import Path
 from time import perf_counter

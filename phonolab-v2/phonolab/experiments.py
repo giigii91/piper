@@ -9,7 +9,7 @@ import numpy as np
 
 from .ast import Node, leaf
 from .config import ResearchConfig
-from .dataset import load_dataset, resample_audio
+from .dataset import load_dataset
 from .distill import distill_teacher
 from .export import export_model
 from .protocol import disjoint_components, observed_classes, split_development

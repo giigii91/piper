@@ -1,4 +1,3 @@
-import numpy as np
 import pytest
 
 from phonolab.ast import Node, Spec, leaf

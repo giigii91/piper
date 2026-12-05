@@ -181,46 +181,68 @@ def _mean(values: Iterable[float | None]) -> float | None:
     return float(np.mean(known)) if known else None
 
 
+def _sequential_sum(values: np.ndarray, shape: tuple[int, ...]) -> np.ndarray:
+    """Sum along axis 0 strictly in row order (``np.cumsum`` is sequential), like a Python ``+=`` loop."""
+    if not len(values):
+        return np.zeros(shape, dtype=np.float64)
+    return np.cumsum(values, axis=0)[-1]
+
+
+def _summary_totals(rows: Sequence[tuple[Observation, _Counts]], width: int) -> dict[str, Any]:
+    """Accumulators of ``_summary``, computed by one fused pass over the stacked counts.
+
+    Integer totals are exact; weighted floating totals are summed in the same
+    order as the row loop they replace, so every metric is bit-identical.
+    """
+    used = [(obs, counts) for obs, counts in rows if counts.units]
+    speaker_records = Counter(obs.speaker_key for obs, _ in used)
+    count = len(used)
+    unit = np.fromiter((counts.units for _, counts in used), dtype=np.int64, count=count)
+    covered_units = np.fromiter((counts.covered for _, counts in used), dtype=np.int64, count=count)
+    matched = np.fromiter((counts.matches for _, counts in used), dtype=np.int64, count=count)
+    margin_counts = np.fromiter((counts.margin_count for _, counts in used), dtype=np.int64, count=count)
+    margin_sums = np.fromiter((counts.margin_sum for _, counts in used), dtype=np.float64, count=count)
+    records_per_speaker = np.fromiter((speaker_records[obs.speaker_key] for obs, _ in used), dtype=np.int64, count=count)
+    weight = 1.0 / (records_per_speaker * unit)
+    truth = np.asarray([counts.truth for _, counts in used], dtype=bool).reshape(count, width)
+    confusion = np.asarray([counts.confusion for _, counts in used], dtype=np.int64).reshape(count, 4, width)
+    score_sums = np.asarray([counts.score_sums for _, counts in used], dtype=np.float64).reshape(count, 2, width)
+    absent = np.stack((truth, ~truth), axis=1) * (unit - covered_units)[:, None, None]
+
+    units, covered, matches = int(unit.sum()), int(covered_units.sum()), int(matched.sum())
+    total_weight, covered_weight, match_weight, margin_weight, margin_sum = (
+        float(value) for value in _sequential_sum(
+            np.stack((weight * unit, weight * covered_units, weight * matched, weight * margin_counts,
+                      weight * margin_sums), axis=1), (5,)))
+    minima = [counts.margin_min for _, counts in used if counts.margin_min is not None]
+    margin_min = min(minima) if minima else None
+    raw = confusion.sum(axis=0) if count else np.zeros((4, width), dtype=np.int64)
+    balanced = _sequential_sum(weight[:, None, None] * confusion, (4, width))
+    sums = _sequential_sum(weight[:, None, None] * score_sums, (2, width))
+    all_support = (unit[:, None] * truth).sum(axis=0) if count else np.zeros(width, dtype=np.int64)
+    abstentions = absent.sum(axis=0) if count else np.zeros((2, width), dtype=np.int64)
+    balanced_abstentions = _sequential_sum(weight[:, None, None] * absent, (2, width))
+    speakers = np.empty(count, dtype=object)
+    speakers[:] = [obs.speaker_key for obs, _ in used]
+    return {
+        "units": units, "covered": covered, "matches": matches, "total_weight": total_weight,
+        "covered_weight": covered_weight, "match_weight": match_weight, "margin_weight": margin_weight,
+        "margin_sum": margin_sum, "margin_min": margin_min, "raw": raw, "balanced": balanced, "sums": sums,
+        "all_support": all_support, "abstentions": abstentions, "balanced_abstentions": balanced_abstentions,
+        "support_speakers": [set(speakers[truth[:, index]].tolist()) for index in range(width)],
+        "negative_speakers": [set(speakers[~truth[:, index]].tolist()) for index in range(width)],
+        "speakers": len(speaker_records),
+    }
+
+
 def _summary(rows: Sequence[tuple[Observation, _Counts]], labels: tuple[str, ...]) -> dict[str, Any]:
-    width = len(labels)
-    raw = np.zeros((4, width), dtype=np.int64)
-    balanced = np.zeros((4, width), dtype=np.float64)
-    sums = np.zeros((2, width), dtype=np.float64)
-    all_support = np.zeros(width, dtype=np.int64)
-    abstentions = np.zeros((2, width), dtype=np.int64)
-    balanced_abstentions = np.zeros((2, width), dtype=np.float64)
-    support_speakers: list[set[str]] = [set() for _ in labels]
-    negative_speakers: list[set[str]] = [set() for _ in labels]
-    units = covered = matches = 0
-    total_weight = covered_weight = match_weight = margin_weight = margin_sum = 0.0
-    margin_min = None
-    speaker_records = Counter(obs.speaker_key for obs, counts in rows if counts.units)
-    for obs, counts in rows:
-        if not counts.units:
-            continue
-        weight = 1.0 / (speaker_records[obs.speaker_key] * counts.units)
-        units += counts.units
-        covered += counts.covered
-        matches += counts.matches
-        total_weight += weight * counts.units
-        covered_weight += weight * counts.covered
-        match_weight += weight * counts.matches
-        margin_weight += weight * counts.margin_count
-        margin_sum += weight * counts.margin_sum
-        if counts.margin_min is not None:
-            margin_min = counts.margin_min if margin_min is None else min(margin_min, counts.margin_min)
-        raw += counts.confusion
-        balanced += weight * counts.confusion
-        sums += weight * counts.score_sums
-        all_support += counts.units * counts.truth
-        skipped = counts.units - counts.covered
-        absent = np.stack((counts.truth, ~counts.truth)) * skipped
-        abstentions += absent
-        balanced_abstentions += weight * absent
-        for index in np.flatnonzero(counts.truth):
-            support_speakers[index].add(obs.speaker_key)
-        for index in np.flatnonzero(~counts.truth):
-            negative_speakers[index].add(obs.speaker_key)
+    totals = _summary_totals(rows, len(labels))
+    units, covered, matches = totals["units"], totals["covered"], totals["matches"]
+    total_weight, covered_weight, match_weight = totals["total_weight"], totals["covered_weight"], totals["match_weight"]
+    margin_weight, margin_sum, margin_min = totals["margin_weight"], totals["margin_sum"], totals["margin_min"]
+    raw, balanced, sums, all_support = totals["raw"], totals["balanced"], totals["sums"], totals["all_support"]
+    abstentions, balanced_abstentions = totals["abstentions"], totals["balanced_abstentions"]
+    support_speakers, negative_speakers = totals["support_speakers"], totals["negative_speakers"]
     per_label = {}
     for index, label in enumerate(labels):
         tp, fp, tn, fn = balanced[:, index]
@@ -275,7 +297,7 @@ def _summary(rows: Sequence[tuple[Observation, _Counts]], labels: tuple[str, ...
         "macro_recall": _mean(metric["recall"] for metric in per_label.values()),
         "margin": _ratio(margin_sum, margin_weight),
         "minimum_margin": margin_min,
-        "speakers": len(speaker_records),
+        "speakers": totals["speakers"],
         "per_label": per_label,
     }
 
