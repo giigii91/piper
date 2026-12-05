@@ -53,7 +53,7 @@ PyTorch este necesar pentru `joint`, `joint-symbolic` și ablațiile E–F. Infe
 & $py -m phonolab verify --device cuda:0 --output runs/verify-cuda.json
 ```
 
-Pentru un GPU cu memorie redusă folosește `--memory-mb 192 --batch-size 2` și verifică întâi compatibilitatea CUDA. Pentru A100 poți folosi `--device cuda:0 --memory-mb 8192 --batch-size 16 --autotune`, cu RAM suficient. Pe Maxwell, compatibilitatea PyTorch, CuPy, toolkit și driver trebuie verificată pe placă. Comenzile CPU funcționează și pe un sistem care nu are un stack CUDA compatibil.
+Pentru un GPU cu memorie redusă folosește `--memory-mb 192 --batch-size 2` și verifică întâi compatibilitatea CUDA. Pentru A100 poți folosi `--device cuda:0 --memory-mb 8192 --batch-size 16 --autotune`, cu RAM suficient. Pe Maxwell (Quadro M1000M) folosește PyTorch `cu126` și `cupy-cuda12x`, apoi rulează `phonolab doctor --output runs/doctor.json`, care verifică build-urile, paritatea cu CPU Float64 și debitul pe placă ([Etapa 3](docs/ETAPA-3.md)). Comenzile CPU funcționează și pe un sistem care nu are un stack CUDA compatibil.
 
 ### TRAIN și DISCOVER
 
@@ -143,4 +143,4 @@ Corpusul măsurat se găsește și în `examples/ipa-sintetic`.
 & $py -m phonolab test --results runs/joint-control --device cpu
 ```
 
-[Remediere 2.1](docs/REMEDIERE-2.1.md) · [Etapa 1: acumulare exactă](docs/ETAPA-1.md) · [Etapa 2: cercetare comună și invarianță](docs/ETAPA-2.md) · [Arhitectură](docs/ARHITECTURA.md) · [Matematică](docs/MATEMATICA.md) · [Optimizare](docs/OPTIMIZARE.md) · [Audit](docs/AUDIT.md) · [Limitări](docs/LIMITARI.md)
+[Remediere 2.1](docs/REMEDIERE-2.1.md) · [Etapa 1: acumulare exactă](docs/ETAPA-1.md) · [Etapa 2: cercetare comună și invarianță](docs/ETAPA-2.md) · [Etapa 3: Quadro M1000M](docs/ETAPA-3.md) · [Arhitectură](docs/ARHITECTURA.md) · [Matematică](docs/MATEMATICA.md) · [Optimizare](docs/OPTIMIZARE.md) · [Audit](docs/AUDIT.md) · [Limitări](docs/LIMITARI.md)

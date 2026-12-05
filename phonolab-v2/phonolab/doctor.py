@@ -1,0 +1,339 @@
+"""On-target verification of the CUDA paths (``phonolab doctor``).
+
+The development environment has no GPU, so nothing CUDA-specific can be
+measured there. This command runs on the user's machine (for example a
+laptop with a Quadro M1000M, Maxwell, compute capability 5.0) and records,
+in one JSON file:
+
+* the inventory and the documented profile of every device;
+* whether the installed PyTorch and CuPy builds have kernels for the device
+  (and the exact reason when they do not);
+* numerical parity with the CPU Float64 reference: RFFT in Float64 and
+  Float32 (PyTorch and CuPy), an NVRTC-compiled CuPy kernel, the pinned
+  double-buffered host->device row store against NumPy indexing (catches the
+  staging race fixed in 2.3.0), and a small joint fit CPU vs CUDA in Float64;
+* measurements: FP32 and FP64 matrix throughput (the measured FP64/FP32
+  ratio), RFFT throughput, pageable and pinned host->device bandwidth, peak
+  VRAM, and the precision selected by the hardware profile.
+
+Every check is independent: a failure is recorded with its error and the
+other checks continue. ``passed`` is true only if every executed check passed,
+and null when no CUDA check could run.
+"""
+
+from __future__ import annotations
+
+import json
+import platform
+import time
+import traceback
+from pathlib import Path
+
+import numpy as np
+from scipy import fft as scipy_fft
+
+from . import __version__
+from .hardware import arch_list_supports, cuda_profile, inventory, toolkit_supports
+
+RFFT_TOLERANCE = {"float64": 1e-12, "float32": 2e-5}
+
+
+def _check(report, name, function):
+    started = time.perf_counter()
+    try:
+        result = function()
+        result.setdefault("passed", True)
+    except Exception as error:  # every failure is a finding, never a crash
+        result = {"passed": False, "error": f"{type(error).__name__}: {error}",
+                  "traceback": traceback.format_exc(limit=4)[-1500:]}
+    result["seconds"] = time.perf_counter() - started
+    report["checks"][name] = result
+    return result
+
+
+def _relative(actual, expected):
+    actual, expected = np.asarray(actual), np.asarray(expected)
+    return float(np.max(np.abs(actual - expected)) / max(float(np.max(np.abs(expected))), 1e-300))
+
+
+def _frames(rows, size, seed=5):
+    return np.random.default_rng(seed).standard_normal((rows, size))
+
+
+def _torch_rfft(torch, device):
+    frames = _frames(512, 1024)
+    reference = scipy_fft.rfft(frames, axis=1)
+    result = {}
+    for precision in ("float64", "float32"):
+        dtype = getattr(torch, precision)
+        values = torch.as_tensor(frames, dtype=dtype, device=device)
+        actual = torch.fft.rfft(values, dim=1)
+        torch.cuda.synchronize(device)
+        error = _relative(actual.cpu().numpy().astype(np.complex128), reference)
+        start, stop = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+        start.record()
+        for _ in range(10):
+            torch.fft.rfft(values, dim=1)
+        stop.record()
+        stop.synchronize()
+        seconds = start.elapsed_time(stop) / 1000 / 10
+        result[precision] = {"max_relative_error": error, "tolerance": RFFT_TOLERANCE[precision],
+                             "passed": error <= RFFT_TOLERANCE[precision],
+                             "frames_per_second": 512 / seconds if seconds else None}
+    started = time.perf_counter()
+    for _ in range(3):
+        scipy_fft.rfft(frames, axis=1)
+    result["cpu_float64_frames_per_second"] = 3 * 512 / (time.perf_counter() - started)
+    result["passed"] = all(item["passed"] for item in result.values() if isinstance(item, dict))
+    return result
+
+
+def _matmul_throughput(torch, device):
+    result = {}
+    size = 1024
+    for precision in ("float32", "float64"):
+        dtype = getattr(torch, precision)
+        a = torch.randn(size, size, dtype=dtype, device=device)
+        b = torch.randn(size, size, dtype=dtype, device=device)
+        torch.matmul(a, b)
+        torch.cuda.synchronize(device)
+        start, stop = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+        repeats = 10
+        start.record()
+        for _ in range(repeats):
+            torch.matmul(a, b)
+        stop.record()
+        stop.synchronize()
+        seconds = start.elapsed_time(stop) / 1000 / repeats
+        result[precision] = {"gflops": 2 * size ** 3 / seconds / 1e9 if seconds else None}
+        expected = a[:64].double().cpu().numpy() @ b.double().cpu().numpy()
+        result[precision]["max_relative_error_first_rows"] = _relative(
+            torch.matmul(a[:64], b).double().cpu().numpy(), expected)
+    if result["float32"]["gflops"] and result["float64"]["gflops"]:
+        result["measured_fp64_to_fp32"] = result["float64"]["gflops"] / result["float32"]["gflops"]
+    return result
+
+
+def _bandwidth(torch, device):
+    count = 16 * 1024 * 1024 // 4  # 64 MiB of float32
+    pageable = torch.empty(count, dtype=torch.float32)
+    pinned = torch.empty(count, dtype=torch.float32).pin_memory()
+    target = torch.empty(count, dtype=torch.float32, device=device)
+    result = {}
+    for name, host in (("pageable", pageable), ("pinned", pinned)):
+        target.copy_(host, non_blocking=name == "pinned")
+        torch.cuda.synchronize(device)
+        start = time.perf_counter()
+        for _ in range(5):
+            target.copy_(host, non_blocking=name == "pinned")
+        torch.cuda.synchronize(device)
+        seconds = (time.perf_counter() - start) / 5
+        result[f"host_to_device_{name}_gb_per_second"] = host.numel() * 4 / seconds / 1e9
+    start = time.perf_counter()
+    for _ in range(5):
+        pinned.copy_(target, non_blocking=True)
+    torch.cuda.synchronize(device)
+    result["device_to_host_pinned_gb_per_second"] = count * 4 * 5 / (time.perf_counter() - start) / 1e9
+    return result
+
+
+def _row_store(torch, device):
+    """Many back-to-back host-resident fetches compared with NumPy indexing (exact)."""
+    from .end_to_end import _RowStore
+
+    rng = np.random.default_rng(3)
+    arrays = {"spectral": rng.standard_normal((2048, 3, 33)) + 1j * rng.standard_normal((2048, 3, 33)),
+              "pcm": rng.standard_normal((2048, 3, 64))}
+    stats = {"host_to_device_bytes": 0}
+    store = _RowStore(torch, arrays, (device,), "float64", "host", stats)
+    mismatches, fetched = 0, []
+    for step in range(64):
+        indices = np.sort(rng.choice(2048, 256 + 17 * (step % 5), replace=False))
+        tensors = {name: store.fetch(name, indices, device) for name in arrays}
+        fetched.append((indices, tensors))
+    torch.cuda.synchronize(device)
+    for indices, tensors in fetched:
+        for name, tensor in tensors.items():
+            if not np.array_equal(tensor.cpu().numpy(), arrays[name][indices]):
+                mismatches += 1
+    return {"mode": store.mode, "fetches": 128, "mismatched_fetches": mismatches,
+            "staging_waits": stats.get("staging_waits", 0), "passed": mismatches == 0}
+
+
+def _specimens(seed=12):
+    rng = np.random.default_rng(seed)
+    length, streams, labels, speakers, records, conditions = 32, [], [], [], [], []
+    index = np.arange(length)
+    for number, (shift, loudness) in enumerate(((-0.15, 0.65), (0.25, 1.15), (0.05, 0.9))):
+        for label, carrier in (("a", 6), ("e", 10)):
+            for condition, multiplier in (("clean", 1.0), ("perturbed", 1.65)):
+                for repeat in range(2):
+                    phase = rng.normal(0.0, 0.1, size=(3, 1)) + repeat * 0.13
+                    pcm = (np.sin(2 * np.pi * index * (carrier + shift) / length + phase)
+                           + 0.42 * np.sin(2 * np.pi * index * (3 + 0.25 * shift) / length + phase * 0.3))
+                    pcm = pcm * loudness * multiplier * np.array([0.75, 1.0, 0.8])[:, None]
+                    streams.append(pcm + rng.normal(0, 0.015 * loudness, pcm.shape))
+                    labels.append(label)
+                    speakers.append(f"s{number}")
+                    records.append(f"{number}:{label}:{condition}")
+                    conditions.append(condition)
+    pcm = np.asarray(streams)
+    return pcm, np.fft.rfft(pcm, axis=-1), labels, speakers, records, conditions
+
+
+def _joint(device, **options):
+    from .ast import Node, Spec, leaf, parameter
+    from .end_to_end import JointConfig, fit_joint
+
+    pcm, coefficients, labels, speakers, records, conditions = _specimens()
+    expression = Node("abs", (Node("mul", (parameter(0), leaf("spectral"))),))
+    config = JointConfig(**{"steps": 6, "gradient_check": False, "rank": 1, "seed": 19, **options})
+    started = time.perf_counter()
+    fit = fit_joint(expression, {"spectral": coefficients}, labels, speakers,
+                    specs={"spectral": Spec((3, 17), "complex")}, layouts={"spectral": "time-frequency"},
+                    fft_sizes={"spectral": 32}, time_frames={"spectral": pcm}, conditions=conditions,
+                    owners=records, record_ids=records, config=config, device=device)
+    elapsed = time.perf_counter() - started
+    features = fit.transform.apply({"spectral": coefficients})["spectral"]
+    return fit, features, elapsed
+
+
+def _joint_parity(device):
+    cpu, cpu_features, cpu_seconds = _joint("cpu", hardware_profile="off")
+    result = {"precision": "float64", "loss_cpu": cpu.diagnostics["loss"], "cpu_seconds": cpu_seconds,
+              "tolerance": 1e-6}
+    passed = True
+    # Device-resident inputs, then host inputs streamed through the pinned double buffer.
+    for resident in ("device", "host"):
+        cuda, cuda_features, cuda_seconds = _joint(str(device), hardware_profile="off", resident=resident)
+        loss_difference = abs(cpu.diagnostics["loss"] - cuda.diagnostics["loss"])
+        feature_error = _relative(cuda_features, cpu_features)
+        ok = loss_difference <= 1e-6 * max(1.0, abs(cpu.diagnostics["loss"])) and feature_error <= 1e-6
+        result[resident] = {"loss_cuda": cuda.diagnostics["loss"], "loss_absolute_difference": loss_difference,
+                            "transform_max_relative_difference": feature_error, "cuda_seconds": cuda_seconds,
+                            "data_residency": cuda.diagnostics.get("data_residency"), "passed": ok}
+        passed = passed and ok
+    result["passed"] = passed
+    return result
+
+
+def _joint_profile(device):
+    fit, _, seconds = _joint(str(device), hardware_profile="auto")
+    hardware = fit.diagnostics.get("hardware") or {}
+    return {"applied": hardware.get("applied"), "precision": fit.diagnostics["precision"], "seconds": seconds,
+            "cuda_peak_memory_bytes": fit.diagnostics.get("cuda_peak_memory_bytes"),
+            "loss": fit.diagnostics["loss"]}
+
+
+def _cupy_checks(report, cupy):
+    from .hardware import FFTBackend
+
+    runtime = cupy.cuda.runtime.runtimeGetVersion()
+    section = {"version": cupy.__version__, "cuda_runtime": runtime, "devices": []}
+    for identifier in range(cupy.cuda.runtime.getDeviceCount()):
+        props = cupy.cuda.runtime.getDeviceProperties(identifier)
+        capability = (int(props["major"]), int(props["minor"]))
+        supported, reason = toolkit_supports(capability, runtime)
+        section["devices"].append({"id": identifier, "compute_capability": list(capability),
+                                   "runtime_supports_device": supported, "reason": reason})
+    report["cupy"] = section
+    if not any(item["runtime_supports_device"] is not False for item in section["devices"]):
+        return
+
+    def fft_check():
+        backend = FFTBackend(f"cuda:{next(item['id'] for item in section['devices'] if item['runtime_supports_device'] is not False)}")
+        frames = _frames(256, 1024)[:, :, None]
+        reference = scipy_fft.rfft(frames, axis=1)
+        result = {}
+        for precision in ("float64", "float32"):
+            error = _relative(backend.rfft(frames.astype(precision)).astype(np.complex128), reference)
+            result[precision] = {"max_relative_error": error, "tolerance": RFFT_TOLERANCE[precision],
+                                 "passed": error <= RFFT_TOLERANCE[precision]}
+        result["passed"] = all(item["passed"] for item in result.values())
+        return result
+
+    def kernel_check():
+        kernel = cupy.ElementwiseKernel("float64 x, float64 y", "float64 z", "z = x * y + sin(x)", "phonolab_doctor")
+        x = cupy.linspace(0, 1, 4097)
+        y = cupy.linspace(1, 2, 4097)
+        expected = cupy.asnumpy(x) * cupy.asnumpy(y) + np.sin(cupy.asnumpy(x))
+        error = _relative(cupy.asnumpy(kernel(x, y)), expected)
+        return {"nvrtc_compiled": True, "max_relative_error": error, "passed": error <= 1e-14}
+
+    _check(report, "cupy_rfft_vs_cpu_float64", fft_check)
+    _check(report, "cupy_nvrtc_kernel", kernel_check)
+
+
+def run(device="auto", *, output=None, quick=False):
+    """Run every applicable check and return (and optionally write) the report."""
+    report = {"phonolab": __version__, "platform": platform.platform(), "python": platform.python_version(),
+              "requested_device": device, "checks": {}}
+    report["inventory"] = inventory()
+    try:
+        import torch
+    except ImportError:
+        torch = None
+    if torch is None:
+        report["torch"] = {"installed": False}
+    else:
+        section = {"installed": True, "version": torch.__version__, "cuda": torch.version.cuda,
+                   "cuda_available": torch.cuda.is_available(),
+                   "device_count": torch.cuda.device_count() if torch.cuda.is_available() else 0,
+                   "arch_list": torch.cuda.get_arch_list() if torch.cuda.is_available() else [], "devices": []}
+        report["torch"] = section
+        if section["cuda_available"]:
+            runtime = None
+            if torch.version.cuda:
+                major, _, minor = torch.version.cuda.partition(".")
+                runtime = 1000 * int(major) + 10 * int((minor or "0").split(".")[0])
+            for identifier in range(section["device_count"]):
+                props = torch.cuda.get_device_properties(identifier)
+                capability = torch.cuda.get_device_capability(identifier)
+                supported, image = arch_list_supports(section["arch_list"], capability)
+                section["devices"].append({
+                    "id": identifier, "name": props.name, "compute_capability": list(capability),
+                    "torch_build_supports_device": supported, "kernel_image": image,
+                    "profile": cuda_profile(capability, name=props.name, total_memory=int(props.total_memory),
+                                            runtime_version=runtime, torch_arch_list=section["arch_list"])})
+            usable = [item["id"] for item in section["devices"] if item["torch_build_supports_device"] is not False]
+            chosen = None
+            if device in {"auto", "cuda", "gpu"}:
+                chosen = usable[0] if usable else None
+            elif str(device).startswith("cuda:"):
+                chosen = int(str(device).split(":", 1)[1])
+            if chosen is None:
+                report["checks"]["torch_cuda_kernels"] = {
+                    "passed": False, "error": "the installed PyTorch has no kernels for any visible device; "
+                                              "install the CUDA 12.6 build: pip install torch --index-url "
+                                              "https://download.pytorch.org/whl/cu126"}
+            else:
+                target = torch.device(f"cuda:{chosen}")
+                section["tested_device"] = str(target)
+                torch.cuda.reset_peak_memory_stats(target)
+                _check(report, "torch_rfft_vs_cpu_float64", lambda: _torch_rfft(torch, target))
+                _check(report, "torch_matmul_throughput", lambda: _matmul_throughput(torch, target))
+                _check(report, "host_device_bandwidth", lambda: _bandwidth(torch, target))
+                _check(report, "pinned_row_store_exact", lambda: _row_store(torch, target))
+                if not quick:
+                    _check(report, "joint_fit_cpu_vs_cuda_float64", lambda: _joint_parity(target))
+                    _check(report, "joint_fit_hardware_profile", lambda: _joint_profile(target))
+                section["peak_memory_bytes"] = int(torch.cuda.max_memory_allocated(target))
+    try:
+        import cupy
+    except ImportError:
+        report["cupy"] = {"installed": False}
+    else:
+        try:
+            _cupy_checks(report, cupy)
+        except Exception as error:
+            report["cupy"] = {"installed": True, "error": f"{type(error).__name__}: {error}"}
+    if not report["checks"]:
+        report["note"] = "no CUDA device usable by PyTorch or CuPy: only the inventory was recorded"
+    # No executed check means nothing was verified: the verdict is null, not true.
+    report["passed"] = (all(item.get("passed", True) for item in report["checks"].values())
+                        if report["checks"] else None)
+    if output is not None:
+        output = Path(output)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
+    return report

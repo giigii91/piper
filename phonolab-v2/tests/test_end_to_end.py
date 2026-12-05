@@ -193,6 +193,25 @@ def test_checkpoint_resume_is_exact(tmp_path):
         fit(data, config=JointConfig(**{**base, "seed": 5}, checkpoint=str(path), resume=True))
 
 
+def test_checkpoints_written_before_new_options_existed_still_resume(tmp_path):
+    # A 2.1.1 checkpoint has no "average" nor "hardware_profile": 2.2.0 refused it.
+    data = specimens([(-0.4, 0.55), (0.3, 0.95), (0.0, 1.15)], 6)
+    base = dict(steps=8, rank=1, batch_size=12, gradient_check=False, seed=4, eval_every=2)
+    full = fit(data, config=JointConfig(**base))
+    path = tmp_path / "joint.pt"
+    fit(data, config=JointConfig(**base, checkpoint=str(path), stop_after=3))
+    payload = torch.load(path, map_location="cpu", weights_only=False)
+    for key in ("average", "hardware_profile"):
+        payload["config"].pop(key)
+    payload.pop("average", None)
+    torch.save(payload, path)
+    resumed = fit(data, config=JointConfig(**base, checkpoint=str(path), resume=True))
+    assert abs(full.diagnostics["loss"] - resumed.diagnostics["loss"]) < 1e-10
+    # A missing option is read as its default, so a non-default value still differs.
+    with pytest.raises(ValueError, match="other data or another configuration"):
+        fit(data, config=JointConfig(**base, average=0.9, checkpoint=str(path), resume=True))
+
+
 def test_optimizer_comparison_population_and_many_formulas():
     data = specimens([(-0.4, 0.55), (0.3, 0.95), (0.0, 1.15)], 9)
     pcm, coefficients, labels, speakers, records, owners, conditions = data

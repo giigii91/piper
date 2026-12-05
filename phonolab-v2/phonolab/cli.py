@@ -202,6 +202,11 @@ def parser():
     bench.add_argument("--joint-formulas", default="all")
     bench.add_argument("--joint-options", default="{}", help="JSON cu suprascrieri JointConfig")
 
+    doctor = commands.add_parser("doctor", help="verifică pe hardware-ul local traseele CUDA (PyTorch, CuPy) față de CPU Float64")
+    doctor.add_argument("--device", default="auto", help="auto, cuda sau cuda:<id>")
+    doctor.add_argument("--output", type=Path, default=Path("runs/doctor.json"))
+    doctor.add_argument("--quick", action="store_true", help="fără antrenarea comună CPU vs CUDA")
+
     verify = commands.add_parser("verify", help="verifică numeric FFT și STFT reconstructibile")
     _add_hardware(verify)
     verify.add_argument("--wav", type=Path)
@@ -449,6 +454,15 @@ def main(argv=None):
             if args.output:
                 write_json(args.output, result)
             _print(result)
+        elif args.command == "doctor":
+            from .doctor import run as run_doctor
+            result = run_doctor(args.device, output=args.output, quick=args.quick)
+            summary = {name: check.get("passed") for name, check in result["checks"].items()}
+            _print({"passed": result["passed"], "checks": summary, "note": result.get("note"),
+                    "torch": {key: result["torch"].get(key) for key in ("version", "cuda", "cuda_available", "arch_list")},
+                    "devices": [{key: item.get(key) for key in ("name", "compute_capability", "torch_build_supports_device")}
+                                for item in result["torch"].get("devices", [])],
+                    "report": str(args.output)})
         elif args.command == "verify":
             _verify(args)
         elif args.command == "spectrum":

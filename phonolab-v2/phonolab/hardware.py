@@ -20,12 +20,127 @@ Result = TypeVar("Result")
 MIB = 1024 * 1024
 
 
+ARCHITECTURES = {3: "Kepler", 5: "Maxwell", 6: "Pascal", 7: "Volta/Turing", 8: "Ampere/Ada", 9: "Hopper",
+                 10: "Blackwell", 12: "Blackwell"}
+# FP64 over FP32 arithmetic throughput per SM and clock (CUDA C++ Programming Guide,
+# "Arithmetic Instructions" throughput table). Unknown capabilities stay None.
+_FP64_RATIO = {(3, 0): 1 / 24, (3, 2): 1 / 24, (3, 5): 1 / 3, (3, 7): 1 / 3, (5, 0): 1 / 32, (5, 2): 1 / 32,
+               (5, 3): 1 / 32, (6, 0): 1 / 2, (6, 1): 1 / 32, (6, 2): 1 / 32, (7, 0): 1 / 2, (7, 5): 1 / 32,
+               (8, 0): 1 / 2, (8, 6): 1 / 64, (8, 7): 1 / 64, (8, 9): 1 / 64, (9, 0): 1 / 2, (12, 0): 1 / 64}
+# Oldest compute capability each CUDA toolkit major version can compile for or run.
+_TOOLKIT_MINIMUM = {10: (3, 0), 11: (3, 5), 12: (5, 0), 13: (7, 5)}
+SLOW_FP64_RATIO = 1 / 8
+
+
+def toolkit_supports(capability, runtime_version) -> tuple[bool | None, str | None]:
+    """Whether a CUDA runtime (encoded as 1000*major + 10*minor) still supports a device."""
+    if runtime_version is None:
+        return None, None
+    major = int(runtime_version) // 1000
+    minimum = _TOOLKIT_MINIMUM.get(major)
+    if minimum is None:
+        minimum = max(_TOOLKIT_MINIMUM.values()) if major > max(_TOOLKIT_MINIMUM) else None
+    if minimum is None:
+        return None, None
+    if tuple(capability) >= minimum:
+        return True, None
+    return False, (f"CUDA {major}.x supports compute capability >= {minimum[0]}.{minimum[1]}; "
+                   f"this device is {capability[0]}.{capability[1]}")
+
+
+def arch_list_supports(arch_list, capability) -> tuple[bool | None, str | None]:
+    """Whether a binary built for ``arch_list`` (``torch.cuda.get_arch_list()``) runs on a device.
+
+    A cubin ``sm_XY`` runs on X.Z with Z >= Y (same major); PTX ``compute_XY`` is
+    JIT-compiled by the driver for any device of capability >= X.Y.
+    """
+    if not arch_list:
+        return None, None
+    major, minor = capability
+    for entry in arch_list:
+        kind, _, digits = str(entry).partition("_")
+        if not digits.isdigit() or len(digits) < 2:
+            continue
+        built = (int(digits[:-1]), int(digits[-1]))
+        if kind == "sm" and built[0] == major and built[1] <= minor:
+            return True, entry
+        if kind == "compute" and built <= (major, minor):
+            return True, entry
+    return False, None
+
+
+def cuda_profile(capability, *, name="NVIDIA GPU", total_memory=None, runtime_version=None, torch_arch_list=None):
+    """Capabilities and safe settings for one CUDA device, from its compute capability.
+
+    Nothing here is measured: it is the documented behaviour of the architecture.
+    ``phonolab doctor`` measures the same quantities on the device itself.
+    """
+    major, minor = int(capability[0]), int(capability[1])
+    ratio = _FP64_RATIO.get((major, minor))
+    toolkit, toolkit_reason = toolkit_supports((major, minor), runtime_version)
+    torch_ok, torch_entry = arch_list_supports(torch_arch_list, (major, minor))
+    slow_fp64 = ratio is not None and ratio <= SLOW_FP64_RATIO
+    small = total_memory is not None and total_memory <= 4 * 1024 ** 3
+    notes = []
+    if slow_fp64:
+        notes.append(f"FP64 runs at 1/{round(1 / ratio)} of FP32: joint training verifies Float32 against Float64 "
+                     "(precision auto) instead of training in Float64")
+    if (major, minor) < (7, 0):
+        notes.append("no tensor cores and no torch.compile/Triton backend: eager PyTorch kernels")
+    if (major, minor) not in {(5, 3), (6, 0), (6, 2)} and major < 7:
+        notes.append("no fast FP16 arithmetic: half precision is never used")
+    if small:
+        notes.append("4 GB of VRAM or less: inputs usually stay on the host and stream through pinned buffers")
+    if torch_ok is False:
+        notes.append("the installed PyTorch has no kernels for this device")
+    if toolkit is False:
+        notes.append(toolkit_reason)
+    return {
+        "name": name, "compute_capability": [major, minor], "architecture": ARCHITECTURES.get(major),
+        "fp64_to_fp32_throughput": ratio, "slow_fp64": slow_fp64,
+        "fast_fp16": (major, minor) in {(5, 3), (6, 0), (6, 2)} or major >= 7,
+        "bfloat16": major >= 8, "tensor_cores": major >= 7, "tf32": major >= 8,
+        "torch_compile_backend": major >= 7,
+        "vram_total_bytes": total_memory, "small_vram": small,
+        "cuda_runtime_supports_device": toolkit, "torch_build_supports_device": torch_ok,
+        "torch_kernel_image": torch_entry,
+        "joint_precision": "auto" if slow_fp64 else "float64",
+        "notes": notes,
+    }
+
+
+def torch_support(torch, device) -> tuple[bool, str | None]:
+    """Whether the installed PyTorch can launch kernels on ``device``."""
+    capability = torch.cuda.get_device_capability(device)
+    arch_list = torch.cuda.get_arch_list()
+    supported, _ = arch_list_supports(arch_list, capability)
+    if supported is False:
+        name = torch.cuda.get_device_name(device)
+        return False, (f"PyTorch {torch.__version__} (CUDA {torch.version.cuda}) was built for {' '.join(arch_list)} "
+                       f"and has no kernels for {name} (compute capability {capability[0]}.{capability[1]}). "
+                       "Install a build that lists this device, e.g. "
+                       "pip install torch --index-url https://download.pytorch.org/whl/cu126, "
+                       "and check it with: phonolab doctor")
+    return True, None
+
+
 def _cuda() -> tuple[object | None, str | None]:
     try:
         import cupy
 
-        if cupy.cuda.runtime.getDeviceCount() < 1:
+        count = cupy.cuda.runtime.getDeviceCount()
+        if count < 1:
             return None, "No CUDA device is visible to CuPy"
+        runtime = cupy.cuda.runtime.runtimeGetVersion()
+        reasons = []
+        for identifier in range(count):
+            props = cupy.cuda.runtime.getDeviceProperties(identifier)
+            supported, reason = toolkit_supports((int(props["major"]), int(props["minor"])), runtime)
+            if supported is False:
+                reasons.append(f"device {identifier}: {reason}")
+        if len(reasons) == count:
+            return None, ("CuPy uses a CUDA runtime that cannot run on the visible devices (" + "; ".join(reasons)
+                          + "). Install the CuPy package for CUDA 12 (pip install cupy-cuda12x).")
     except (ImportError, OSError, RuntimeError) as error:
         return None, f"{type(error).__name__}: {error}"
     return cupy, None
@@ -60,12 +175,13 @@ def _gpu_details(cupy: object, identifier: int) -> dict:
     major, minor = int(props.get("major", 0)), int(props.get("minor", 0))
     clock_khz, width_bits = props.get("memoryClockRate"), props.get("memoryBusWidth")
     bandwidth = 2 * clock_khz * 1000 * width_bits / 8 if clock_khz and width_bits else None
-    architecture = {3: "Kepler", 5: "Maxwell", 6: "Pascal", 7: "Volta/Turing", 8: "Ampere/Ada", 9: "Hopper", 10: "Blackwell", 12: "Blackwell"}
     return {
         "id": identifier,
         "name": name,
         "compute_capability": [major, minor],
-        "architecture": architecture.get(major),
+        "architecture": ARCHITECTURES.get(major),
+        "profile": cuda_profile((major, minor), name=name, total_memory=int(total),
+                                runtime_version=cupy.cuda.runtime.runtimeGetVersion()),
         "vram_available_bytes": int(free),
         "vram_total_bytes": int(total),
         "fp32_supported_by_architecture": major >= 1,
@@ -157,12 +273,14 @@ class FFTBackend:
         self.cupy = None
         self.devices: tuple[int, ...] = ()
         self.gpu_memory_bytes: tuple[int, ...] = ()
+        self.fallback_reason: str | None = None
         if device == "cpu":
             return
         self.cupy, error = _cuda()
         if self.cupy is None:
             if device != "auto":
                 raise RuntimeError(f"CUDA backend is unavailable. {error}")
+            self.fallback_reason = error
             return
         available = self.cupy.cuda.runtime.getDeviceCount()
         start = int(device.split(":", 1)[1]) if ":" in device else 0
@@ -170,6 +288,16 @@ class FFTBackend:
         if start < 0 or start + count > available:
             raise ValueError(f"Requested CUDA devices {start} through {start + count - 1}, found {available}")
         self.devices = tuple(range(start, start + count))
+        runtime = self.cupy.cuda.runtime.runtimeGetVersion()
+        for identifier in self.devices:
+            props = self.cupy.cuda.runtime.getDeviceProperties(identifier)
+            supported, reason = toolkit_supports((int(props["major"]), int(props["minor"])), runtime)
+            if supported is False:
+                if device == "auto":
+                    self.cupy, self.devices = None, ()
+                    self.fallback_reason = f"CUDA device {identifier}: {reason}"
+                    return
+                raise RuntimeError(f"CUDA device {identifier}: {reason}. Install cupy-cuda12x.")
         self.gpu_memory_bytes = tuple(_gpu_details(self.cupy, identifier)["vram_available_bytes"] for identifier in self.devices)
 
     @property

@@ -104,6 +104,7 @@ class JointConfig:
     precision_tolerance: float = 1e-4
     compile: str = "off"                 # off | auto | on (torch.compile, CUDA cc >= 7.0 for auto)
     resident: str = "auto"               # auto | device | host
+    hardware_profile: str = "auto"       # auto: device-dependent safe defaults (see _apply_hardware_profile) | off
     # Checkpoints.
     checkpoint: str | None = None
     checkpoint_every: int = 0
@@ -132,6 +133,8 @@ class JointConfig:
             raise ValueError("unknown precision or compile mode")
         if self.resident not in {"auto", "device", "host"}:
             raise ValueError("unknown residency")
+        if self.hardware_profile not in {"auto", "off"}:
+            raise ValueError("hardware_profile must be auto or off")
         numbers = [self.bounds, self.learning_rate, self.classifier_bound]
         if not np.isfinite(numbers).all() or min(numbers) <= 0:
             raise ValueError("joint learning rate and bounds must be finite and positive")
@@ -476,23 +479,72 @@ _CONSTANT_TERMS = ("complexity", "cost")
 
 
 def _torch_devices(device, gpu_count):
+    """Torch module, devices and a hardware report.
+
+    ``auto`` uses CUDA only when the installed PyTorch has kernels for the
+    device (a build without ``sm_50`` cannot run on a Maxwell Quadro M1000M);
+    otherwise it falls back to the CPU and says why. An explicit CUDA request
+    on such a build fails with the reason instead of a late kernel-image error.
+    """
     try:
         import torch
     except ImportError as exc:
         raise RuntimeError("joint spectral training requires the optional PyTorch dependency") from exc
+    from .hardware import cuda_profile, torch_support
+    report = {"requested_device": device, "torch": torch.__version__, "torch_cuda": torch.version.cuda}
     if device == "auto":
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = "cpu"
+        if torch.cuda.is_available():
+            supported, reason = torch_support(torch, 0)
+            if supported:
+                device = "cuda"
+            else:
+                report["fallback_reason"] = reason
     if device == "gpu":
         device = "cuda"
     if device == "cpu":
-        return torch, (torch.device("cpu"),)
+        report["devices"] = ["cpu"]
+        return torch, (torch.device("cpu"),), report
     if device != "cuda" and not device.startswith("cuda:"):
         raise ValueError(f"unknown joint optimization device {device}")
     first = int(device.partition(":")[2] or 0)
     gpu_count = gpu_count or 1
     if first < 0 or gpu_count < 1 or first + gpu_count > torch.cuda.device_count():
         raise RuntimeError("requested CUDA devices are unavailable to PyTorch")
-    return torch, tuple(torch.device(f"cuda:{index}") for index in range(first, first + gpu_count))
+    devices = tuple(torch.device(f"cuda:{index}") for index in range(first, first + gpu_count))
+    runtime = None
+    if torch.version.cuda:
+        major, _, minor = torch.version.cuda.partition(".")
+        runtime = 1000 * int(major) + 10 * int((minor or "0").split(".")[0])
+    profiles = []
+    for item in devices:
+        supported, reason = torch_support(torch, item)
+        if not supported:
+            raise RuntimeError(reason)
+        props = torch.cuda.get_device_properties(item)
+        profiles.append(cuda_profile(torch.cuda.get_device_capability(item), name=props.name,
+                                     total_memory=int(props.total_memory), runtime_version=runtime,
+                                     torch_arch_list=torch.cuda.get_arch_list()))
+    report.update(devices=[str(item) for item in devices], profiles=profiles)
+    return torch, devices, report
+
+
+def _apply_hardware_profile(config, report):
+    """Device-dependent defaults; never applied on CPU, never overriding a reduced precision.
+
+    On GPUs whose FP64 throughput is at most 1/8 of FP32 (Maxwell, consumer and
+    mobile Pascal to Blackwell), a Float64 request becomes ``precision="auto"``:
+    Float32 is used only if its logits match Float64 on a probe batch within
+    ``precision_tolerance``, otherwise training stays in Float64. ``hardware_profile="off"``
+    keeps the configuration exactly as given.
+    """
+    profiles = report.get("profiles") or []
+    applied = {}
+    if config.hardware_profile == "auto" and profiles and all(item["slow_fp64"] for item in profiles):
+        if config.precision == "float64":
+            applied["precision"] = "auto"
+    report["applied"] = applied
+    return replace(config, **applied) if applied else config
 
 
 def _pair_indices(record_ids):
@@ -705,21 +757,37 @@ class _RowStore:
             tensor = torch.from_numpy(rows) if rows.flags.writeable else torch.as_tensor(rows.copy())
             return tensor.to(dtype)
         key = (device, name)
-        buffers = self.staging.setdefault(key, [None, None, 0])
-        slot = buffers[2]
-        buffers[2] ^= 1
-        host = torch.from_numpy(rows.copy())
-        if buffers[slot] is None or buffers[slot].numel() < host.numel() or buffers[slot].dtype != host.dtype:
-            buffers[slot] = torch.empty(host.numel(), dtype=host.dtype).pin_memory()
-        staged = buffers[slot][:host.numel()].view(host.shape)
+        slots = self.staging.setdefault(key, {"buffers": [None, None], "events": [None, None], "next": 0})
+        slot = slots["next"]
+        slots["next"] ^= 1
+        pending = slots["events"][slot]
+        if pending is not None:
+            # The asynchronous copy issued from this pinned slot two fetches ago may still be
+            # reading it: the CPU must not overwrite the slot before that copy has finished.
+            if not pending.query():
+                self.stats["staging_waits"] = self.stats.get("staging_waits", 0) + 1
+            pending.synchronize()
+        host = torch.from_numpy(rows) if rows.flags.writeable else torch.as_tensor(rows.copy())
+        buffer = slots["buffers"][slot]
+        if buffer is None or buffer.numel() < host.numel() or buffer.dtype != host.dtype:
+            buffer = slots["buffers"][slot] = self._pin(torch.empty(host.numel(), dtype=host.dtype))
+        staged = buffer[:host.numel()].view(host.shape)
         staged.copy_(host)
         stream = self.streams[device]
         with torch.cuda.stream(stream):
             result = staged.to(device, non_blocking=True)
+            event = torch.cuda.Event()
+            event.record(stream)
+        slots["events"][slot] = event
         torch.cuda.current_stream(device).wait_stream(stream)
-        result.record_stream(torch.cuda.current_stream(device))
+        if result.is_cuda:
+            result.record_stream(torch.cuda.current_stream(device))
         self.stats["host_to_device_bytes"] += rows.nbytes
         return result.to(dtype)
+
+    @staticmethod
+    def _pin(tensor):
+        return tensor.pin_memory()
 
 
 class SpillPool:
@@ -1822,7 +1890,8 @@ def _prepare(expressions, inputs, labels, speakers, *, specs, layouts, fft_sizes
     """Data, members, initial decision, precision, autotuning, gradient checks and loss balance."""
     numerical = (FormulaError, ConstantFeatures, ValueError, FloatingPointError, OverflowError)
     config = config or JointConfig()
-    torch, devices = _torch_devices(device, gpu_count)
+    torch, devices, hardware = _torch_devices(device, gpu_count)
+    config = _apply_hardware_profile(config, hardware)
     started_wall = perf_counter()
     engine = _Engine(torch, devices, list(expressions), inputs, labels, speakers, specs=specs, layouts=layouts,
                      fft_sizes=fft_sizes, time_frames=time_frames, conditions=conditions, owners=owners,
@@ -1830,6 +1899,7 @@ def _prepare(expressions, inputs, labels, speakers, *, specs, layouts, fft_sizes
                      enabled=enabled, fit_ast=fit_ast, fit_transform=fit_transform)
     members = []
     engine.failures = {}
+    engine.hardware = hardware
 
     def isolate(expression_index, error):
         if errors == "raise":
@@ -2084,7 +2154,10 @@ def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch
         # Keys that cannot change the optimized values are not compared: resuming may use
         # another stop point, cache budget or micro-batch (accumulation is exact).
         volatile = {"resume", "stop_after", "input_cache_mb", "micro_batch", "checkpoint_every"}
-        saved_config = {key: value for key, value in payload["config"].items() if key not in volatile}
+        # Options added in later versions are absent from older checkpoints: they took their
+        # default value then, so the defaults fill the gap (an older run had no such option).
+        saved_config = {**JointConfig().to_dict(), **payload["config"]}
+        saved_config = {key: value for key, value in saved_config.items() if key not in volatile}
         current_config = {key: value for key, value in config.to_dict().items() if key not in volatile}
         if payload["identity"] != engine.identity or saved_config != current_config:
             raise ValueError("checkpoint belongs to other data or another configuration")
@@ -2467,6 +2540,9 @@ def _finish(engine, member, state, result, micro, eval_size, gradient_checks, in
         "loss_balance_multipliers": dict(member.multipliers),
         "config": config.to_dict(),
         "backend": "torch_reverse_mode", "devices": [str(item) for item in engine.devices],
+        "hardware": getattr(engine, "hardware", None),
+        "cuda_peak_memory_bytes": ([int(engine.torch.cuda.max_memory_allocated(item)) for item in engine.devices]
+                                   if engine.devices[0].type == "cuda" else None),
         "precision": precision_report, "compile": compile_report, "micro_batch": micro,
         "micro_batch_autotune": autotune_report, "data_residency": engine.store.mode if engine.store else None,
         "accumulation": {"method": "exact_two_pass_feature_vjp" if micro < engine.config.rows_per_update
