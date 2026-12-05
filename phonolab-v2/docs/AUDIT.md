@@ -1,5 +1,30 @@
 # Audit Phonolab 2
 
+## Versiunea 2.5.0 (etapa 5: Fourier incremental)
+
+Varianta incrementală a STFT-ului a fost rescrisă (`phonolab/incremental.py`):
+- Se calculează direct din eșantioane, fără construirea cadrelor.
+- Acceptă orice salt constant, cu tabele de rotație reduse modulo N (fără derivă de fază).
+- Acoperă ferestrele de tip sumă de cosinusuri (Hann, Hamming, Blackman, Blackman-Harris, flat-top), printr-un nucleu spectral exact derivat din fereastra motorului. Bartlett rămâne pe FFT directă.
+- Verificarea e relativă la scară, cu ancore FFT partajate la cel mult 64 de cadre și recalcul direct pe bloc.
+
+Defecte corectate în varianta veche:
+- eroare de fază de 2·10⁻¹⁴ (acum ~10⁻¹⁵);
+- toleranță dependentă de scara semnalului;
+- viteză de 3,4–3,9× mai mică decât FFT-ul direct;
+- opțiunea `sliding` încetinea și calculele directe.
+
+`--fft-algorithm` acceptă `batched` (implicit, identic bit cu bit cu 2.4.0), `sliding` și `auto` (alege calea incrementală doar unde o măsurătoare pe mașină arată ≥ 1,1×).
+
+Rezultate măsurate pe CPU:
+- Fereastra dreptunghiulară: `sliding` e de 1,17–1,82× mai rapid decât FFT-ul direct și de 1,5–6,0× mai rapid decât varianta din 2.4.0.
+- Ferestrele cu nucleu sunt mai lente în NumPy (0,41–0,98×), deci `auto` le lasă pe FFT directă. Fuziunea aparține etapei 6.
+- Cercetarea densă (`--analysis-hop 1`): 98,3% din cadre sunt calculate incremental, FFT-ul e de 1,52× mai rapid, iar statusurile și scorurile sunt identice.
+- Cercetarea implicită nu se schimbă.
+- `phonolab doctor` raportează `cpu_incremental_fourier`.
+
+Doar CPU; pe GPU nu a rulat nimic. Suita: 200 de teste trecute, 3 omise (CUDA, fără GPU). [Etapa 5 — schimbări, verificări, limitări, comenzi](ETAPA-5.md)
+
 ## Versiunea 2.4.0 (etapa 4: pipeline GPU, fluxuri CUDA, memorie pinned, dublă bufferizare)
 
 **Nimic nu a rulat pe GPU.** FFT-ul de cercetare nerezident lucrează acum în pipeline. Pe CUDA are două sloturi pe placă, cu buffere pinned de intrare și de ieșire, un flux non-blocking și un eveniment pe slot: copierea, cuFFT și copierea înapoi ale unui lot se suprapun cu construirea lotului următor. Pe CPU, FFT-ul rulează pe un fir de lucru cât timp se construiesc cadrele următoare. Înregistrările se decodează și se resamplează în avans, iar antrenarea comună nu mai decodează de două ori fiecare înregistrare. La lipsă de memorie, pipeline-ul se golește și lotul se înjumătățește, ca înainte. Rezultatele sunt identice bit cu bit cu 2.3.0, verificat pe spectre și pe cercetări clasice și comune complete. Pe CPU, STFT-ul e cu 25–41% mai rapid, iar raportul de invarianță de 1,78× mai rapid (identic). Cercetarea cap-coadă pe corpusul de test nu se schimbă măsurabil, fiind dominată de validare. Logica CUDA e verificată cu un simulator în care copierile rulează doar la așteptarea evenimentului. Simulatorul a găsit și un defect latent în `StreamedRFFT.finish`, corectat înainte de livrare. Suita: 181 de teste trecute, 3 omise (CUDA, fără GPU). [Etapa 4 — schimbări, verificări, limitări, comenzi](ETAPA-4.md)

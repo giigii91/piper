@@ -33,13 +33,31 @@ Lungimea ferestrei $N/f_s$, distanța dintre binurile nominale $\Delta f=f_s/N$ 
 
 Fluxul rapid folosește un pas în eșantioane. Fluxul lent convertește intervalul configurat în milisecunde într-un pas întreg, cu 30 ms implicit. Grila de analiză matematică și grila de decizie au pași configurați separat. Pentru o decizie la eșantionul $a$ și un decalaj de $\ell$ cadre, cea mai recentă fereastră cauzală se termină la $(\lfloor a/H\rfloor-\ell)H$. Istoricul unei proprietăți poate adăuga ferestre anterioare. Ferestrele dinaintea începutului folosesc completare cu zero. Măștile de validitate măsoară suportul real al fiecărei dependențe. Un rezultat fără suport integral este exclus din optimizare, iar recunoașterea emite `INSUFFICIENT_HISTORY`. Auditul include acoperirea tuturor pozițiilor cerute și a submulțimii eligibile.
 
-Aceeași fereastră la aceeași poziție reutilizează coeficienții calculați când tipul, dimensiunea, alinierea, sursa audio și precizia coincid. Motorul spectral are și o recurență pentru ferestre dreptunghiulare consecutive
+Aceeași fereastră la aceeași poziție reutilizează coeficienții calculați când tipul, dimensiunea, alinierea, sursa audio și precizia coincid.
+
+Motorul spectral are și o variantă incrementală (din 2.5.0, `phonolab/incremental.py`), aleasă cu `--fft-algorithm sliding|auto`; implicit rămâne FFT-ul direct. Pentru cadre care avansează cu un pas constant $h$, spectrul dreptunghiular satisface identitatea exactă
 
 $$
-X_{s+1}[k]=e^{2\pi i k/N}\bigl(X_s[k]+x[s+N]-x[s]\bigr).
+X_{t+1}[k]=e^{2\pi i k h/N}\Bigl(X_t[k]+\sum_{j<h}\bigl(x[p_t+N+j]-x[p_t+j]\bigr)e^{-2\pi i k j/N}\Bigr),
 $$
 
-Blocurile incrementale pornesc dintr-o FFT directă și își verifică rezultatul la capătul blocului. Motorul revine la transformate directe pentru blocul care depășește toleranța numerică.
+adică intră $h$ eșantioane, ies $h$, iar originea cadrului se mută cu $h$. Ancorată într-o FFT directă $X_a$, cu $R_s[k]=e^{2\pi i\,(s h k \bmod N)/N}$,
+
+$$
+X_{a+s}[k]=R_s[k]\Bigl(X_a[k]+\sum_{u<s}\overline{R_u[k]}\,D_u[k]\Bigr),\qquad D_u[k]=\sum_{j<h}d_{u,j}\,e^{-2\pi i\,(jk \bmod N)/N}.
+$$
+
+Unghiurile se reduc modulo $N$ în aritmetică întreagă, deci tabelele de rotație nu acumulează eroare de fază. Pentru $h>1$, $D_u$ este un produs matriceal real × complex (BLAS).
+
+Ferestrele periodice de tip sumă de cosinusuri (Hann, Hamming, Blackman, Blackman-Harris, flat-top, dreptunghiulară) au o transformată cu $2M+1$ binuri nenule, $w[n]=\sum_{|m|\le M}W_m e^{2\pi i m n/N}$. Atunci, exact,
+
+$$
+\mathrm{DFT}(x\,w)[k]=\sum_{|m|\le M}W_m\,X[k-m],\qquad X[-j]=\overline{X[j]},\quad X[N-j]=\overline{X[j]}\ \text{(semnal real)}.
+$$
+
+Nucleul $W$ se calculează numeric din fereastra folosită efectiv de motor și se acceptă numai dacă o reconstruiește la nivelul rotunjirii ($16\varepsilon$). Bartlett nu are nucleu scurt și rămâne pe FFT directă. Nicio fereastră și niciun coeficient nu sunt aproximați: spectrul complet, cu fază, este același până la rotunjire.
+
+Verificare: un rulaj uniform se împarte în blocuri de cel mult `incremental_check_interval` pași (implicit 64), ale căror capete sunt FFT-uri directe, partajate de blocurile vecine. Recurența fiecărui bloc trebuie să reproducă ancora următoare în $64\,\varepsilon\max|X|$ (toleranță relativă, independentă de scara semnalului). Un bloc care nu trece se recalculează cu FFT directe. Cadrele-ancoră sunt întotdeauna directe. Eroarea relativă măsurată față de FFT-ul direct: ≤ 2,7·10⁻¹⁵ în Float64 și ≤ 5,9·10⁻⁷ în Float32, pe toate ferestrele și pașii testați.
 
 Din $X$ se pot obține partea reală, partea imaginară, amplitudinea $\lvert X\rvert$, faza $\arg X$ și energia per coeficient $\lvert X\rvert^2$. Acestea sunt vederi, iar coeficientul complex rămâne disponibil pentru reconstruire. Operatorii cauzali pentru amplitudine folosesc diferențe înapoi cu pasul fizic $\Delta t=H/f_s$. De exemplu, $\dot A_m=(A_m-A_{m-1})/\Delta t$, iar $\ddot A_m=(A_m-2A_{m-1}+A_{m-2})/\Delta t^2$. Apariția și dispariția din gramatica de descoperire marchează trecerea dintre zero și nenul. Persistența și durata dintr-un istoric finit numără cadrele active. În semnal zgomotos, criteriul nenul poate marca activitate aproape continuă. Proprietățile `activity_score` și `soft_persistence` oferă criterii relative la spectrul complet al canalului, cu prag configurabil pentru observabilele discrete. Interfața de inspecție a tensorului permite un prag explicit pentru aceste măsurători, păstrând toți coeficienții.
 

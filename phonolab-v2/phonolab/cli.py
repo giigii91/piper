@@ -80,7 +80,9 @@ def _add_discovery(parser):
     parser.add_argument("--batch-size", type=_positive, default=8, help="formule per checkpoint atomic")
     parser.add_argument("--quiet", action="store_true")
     parser.add_argument("--autotune", action="store_true", help="măsoară loturile FFT și folosește dimensiunea aleasă")
-    parser.add_argument("--fft-algorithm", choices=("batched", "sliding"), default="batched")
+    parser.add_argument("--fft-algorithm", choices=("batched", "sliding", "auto"), default="batched",
+                        help="batched: FFT directă (implicit); sliding: DFT incrementală verificată pe rulaje uniforme; "
+                             "auto: incrementală doar unde o măsurătoare pe această mașină arată câștig")
 
 
 def _add_source(parser, *, required=False):
@@ -226,6 +228,8 @@ def parser():
     inspect.add_argument("--hop", type=_positive, default=120)
     inspect.add_argument("--window", default="rectangular")
     inspect.add_argument("--precision", choices=("float32", "float64"), default="float64")
+    inspect.add_argument("--fft-algorithm", choices=("batched", "sliding", "auto"), default="batched",
+                         help="batched: FFT directă; sliding/auto: DFT incrementală verificată (doar CPU)")
 
     export = commands.add_parser("export", help="exportă motorul matematic selectat")
     _add_run(export, hardware=False)
@@ -324,7 +328,7 @@ def _verify(args):
 def _spectrum(args):
     audio = read_audio(args.wav)
     spec = WindowSpec(args.size, args.hop, args.window)
-    engine = SpectralEngine(precision=args.precision, **_hardware(args))
+    engine = SpectralEngine(precision=args.precision, algorithm=args.fft_algorithm, **_hardware(args))
     tensor = engine.stft(audio.samples, audio.sample_rate, spec)
     tensor.istft()
     full = forward_fft(audio.samples, audio.sample_rate, args.precision)

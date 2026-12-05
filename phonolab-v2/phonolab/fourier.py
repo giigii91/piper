@@ -16,6 +16,7 @@ import numpy as np
 from scipy import fft, signal
 
 from .hardware import FFTBackend, default_memory_limit, retry_batches
+from .incremental import Kernel, incremental_run, uniform_runs, window_kernel
 from .pipeline import pipelined_batches
 
 
@@ -88,6 +89,63 @@ class WindowSpec:
     @property
     def overlap(self) -> int:
         return max(0, self.size - self.hop)
+
+
+#: ``batched``: direct FFT of every frame (default, bit-identical to earlier versions).
+#: ``sliding``: incremental DFT on every run of >= 3 equally spaced frames (windows with a short spectral kernel).
+#: ``auto``: incremental only where a one-time measurement on this machine shows it is faster.
+ALGORITHMS = ("batched", "sliding", "auto")
+#: Shortest run the ``auto`` policy transforms incrementally.
+AUTO_MIN_RUN = 16
+#: Speedup the ``auto`` policy requires before choosing the incremental path.
+AUTO_MIN_SPEEDUP = 1.1
+
+_DECISIONS: dict = {}
+
+
+def _segment(samples: np.ndarray, lower: int, upper: int, dtype: np.dtype) -> np.ndarray:
+    """Samples ``[lower, upper)`` as ``dtype``, zero outside the recording (like the direct path)."""
+    segment = np.zeros((upper - lower, samples.shape[1]), dtype=dtype)
+    first, last = max(lower, 0), min(upper, len(samples))
+    if last > first:
+        segment[first - lower:last - lower] = samples[first:last]
+    return segment
+
+
+def _calibrated_decision(key, rfft, interval: int, kernel: Kernel) -> dict:
+    """Measure, once per process and configuration, direct versus incremental on synthetic noise."""
+    if key in _DECISIONS:
+        return _DECISIONS[key]
+    size, hop, _, precision, channels = key
+    dtype = np.dtype(precision)
+    complex_dtype = np.dtype(np.complex64 if dtype == np.float32 else np.complex128)
+    frames = 4 * interval + 1
+    rng = np.random.default_rng(size * 7919 + hop)
+    segment = rng.standard_normal(((frames - 1) * hop + size, channels)).astype(dtype)
+    taper = np.real(np.exp(2j * np.pi * (np.outer(np.arange(size), kernel.offsets) % size) / size)
+                    @ np.asarray(kernel.weights)).astype(dtype)
+    starts = np.arange(frames) * hop
+
+    def direct():
+        block = segment[starts[:, None] + np.arange(size)]
+        block *= taper[None, :, None]
+        return rfft(block)
+
+    def incremental():
+        return incremental_run(segment, size, hop, frames, interval, rfft, complex_dtype, kernel, taper)[0]
+
+    timings = {"direct": [], "incremental": []}
+    for _ in range(2):
+        direct(), incremental()
+    for _ in range(5):
+        for name, function in (("direct", direct), ("incremental", incremental)):
+            then = perf_counter()
+            function()
+            timings[name].append(perf_counter() - then)
+    speedup = float(np.median(timings["direct"]) / max(np.median(timings["incremental"]), 1e-12))
+    decision = {"incremental": speedup >= AUTO_MIN_SPEEDUP, "measured_speedup": speedup, "frames": frames}
+    _DECISIONS[key] = decision
+    return decision
 
 
 @lru_cache(maxsize=64)
@@ -410,29 +468,6 @@ def _sample_digest(samples: np.ndarray) -> bytes:
     return digest.digest()
 
 
-def _sliding_batch(frames: np.ndarray, backend: FFTBackend) -> tuple[np.ndarray, int, float]:
-    """Batched unrolled rectangular DFT recurrence, reset against a direct end check."""
-    references = backend.rfft(np.concatenate((frames[:1], frames[-1:])))
-    _, length, _ = frames.shape
-    steps = 2j * np.pi * np.arange(references.shape[1]) / length
-    rotations = np.exp(np.arange(len(frames))[:, None, None] * steps[None, :, None]).astype(references.dtype)
-    delta = (frames[1:, -1, :] - frames[:-1, 0, :])[:, None, :]
-    sums = np.cumsum(delta * rotations[:-1].conj(), axis=0)
-    output = np.empty((len(frames), *references.shape[1:]), dtype=references.dtype)
-    output[0] = references[0]
-    output[1:] = rotations[1:] * (references[0] + sums)
-    # DC and, for even windows, the Nyquist endpoint are real for real input.
-    output[:, 0] = output[:, 0].real
-    if length % 2 == 0:
-        output[:, -1] = output[:, -1].real
-    error = float(np.max(np.abs(output[-1] - references[1])))
-    tolerance = 64 * np.finfo(frames.dtype).eps * max(1.0, float(np.max(np.abs(references))))
-    if not math.isfinite(error) or error > tolerance:
-        return backend.rfft(frames), len(frames) + 2, error
-    output[-1] = references[-1]
-    return output, 2, error
-
-
 class SpectralEngine:
     """One read-only LRU for Fourier tiles shared across formulas and hop schedules."""
 
@@ -456,7 +491,7 @@ class SpectralEngine:
         self.cache_limit = self.max_memory // 4 if cache_bytes is None else int(cache_bytes)
         if self.max_memory <= 0 or not 0 <= self.cache_limit <= self.max_memory // 2 or batch_rows < 1:
             raise ValueError("Invalid memory or FFT batch configuration")
-        if algorithm not in ("batched", "sliding") or incremental_check_interval < 2:
+        if algorithm not in ALGORITHMS or incremental_check_interval < 2:
             raise ValueError("Invalid Fourier algorithm or incremental check interval")
         self.dtype = np.dtype(precision)
         self.complex_dtype = np.dtype(np.complex64 if precision == "float32" else np.complex128)
@@ -465,13 +500,15 @@ class SpectralEngine:
         self.batch_rows = batch_rows
         self.algorithm = algorithm
         self.incremental_check_interval = incremental_check_interval
+        # (size, hop, taps, precision, channels) -> decision of the ``auto`` policy, for reports.
+        self.incremental_decisions: dict = {}
         self._cache: OrderedDict = OrderedDict()
         self._cached_bytes = 0
         self.stats = {
             "fft_frames": 0, "fft_transforms": 0, "tiles": 0, "cache_hits": 0,
             "cache_misses": 0, "rows_reused": 0, "cache_bytes": 0, "oom_retries": 0,
             "incremental_frames": 0, "incremental_checks": 0, "incremental_fallbacks": 0,
-            "incremental_max_check_error": 0.0, "direct_fft_frames": 0,
+            "incremental_max_check_error": 0.0, "direct_fft_frames": 0, "incremental_runs": 0,
             "resident_fft_frames": 0, "gpu_audio_upload_bytes": 0, "gpu_metadata_upload_bytes": 0,
             "gpu_frame_upload_bytes": 0, "gpu_coefficient_download_bytes": 0,
             "fft_host_seconds": 0.0, "pipelined_batches": 0,
@@ -737,26 +774,96 @@ class SpectralEngine:
         self, samples: np.ndarray, axes: SpectralAxes, origin: int, rows: np.ndarray, coefficients: np.ndarray, output_bytes: int,
         xp=np, device_id=None,
     ) -> None:
+        kernel = self._incremental_kernel(axes.spec, xp, device_id)
+        if kernel is not None:
+            rows = self._compute_incremental(samples, axes, origin, rows, coefficients, output_bytes, kernel)
+            if not len(rows):
+                return
+        self._compute_direct(samples, axes, origin, rows, coefficients, output_bytes, xp, device_id)
+
+    def _incremental_kernel(self, spec: WindowSpec, xp, device_id):
+        """The window's spectral kernel when the incremental path may be used here, else None."""
+        if self.algorithm == "batched" or xp is not np or device_id is not None or self.backend.name != "cpu":
+            return None
+        return window_kernel(window_values(spec, "float64"))
+
+    def _compute_incremental(self, samples, axes, origin, rows, coefficients, output_bytes, kernel) -> np.ndarray:
+        """Transform the uniform runs of ``rows`` incrementally; return the rows left for direct FFTs."""
+        spec = axes.spec
+        size, channels = spec.size, samples.shape[1]
+        positions = axes.starts[rows] - origin
+        minimum = 3 if self.algorithm == "sliding" else AUTO_MIN_RUN
+        bins = size // 2 + 1
+        frame_bytes = bins * channels * self.complex_dtype.itemsize * 3 + size * self.dtype.itemsize
+        budget = self.max_memory - self.cache_limit - output_bytes
+        piece = max(self.incremental_check_interval + 1, budget // max(frame_bytes, 1) if budget > 0 else 0)
+        taper = window_values(spec, self.dtype)
+        remaining = []
+        then = perf_counter()
+        try:
+            for first, stop, hop in uniform_runs(positions):
+                # Too short, no overlap, a memory cap below one verified block, or (auto) not faster
+                # here: these frames keep the direct FFT.
+                if stop - first < minimum or not 0 < hop < size or budget < frame_bytes * (
+                        self.incremental_check_interval + 1) or (
+                        self.algorithm == "auto" and not self._incremental_pays(size, hop, kernel, channels)):
+                    remaining.append(np.arange(first, stop))
+                    continue
+                for start in range(first, stop, piece):
+                    end = min(stop, start + piece)
+                    if end - start < 2:
+                        remaining.append(np.arange(start, end))
+                        continue
+                    lower = int(positions[start])
+                    segment = _segment(samples, lower, int(positions[end - 1]) + size, self.dtype)
+                    first_row, last_row = int(rows[start]), int(rows[end - 1])
+                    # Contiguous rows: the spectra are written straight into the result.
+                    target = coefficients[first_row:last_row + 1] if last_row - first_row == end - start - 1 else None
+                    values, report = incremental_run(segment, size, hop, end - start, self.incremental_check_interval,
+                                                     self.backend.rfft, self.complex_dtype, kernel, taper, out=target)
+                    if target is None:
+                        coefficients[rows[start:end]] = values
+                    frames = end - start
+                    self.stats["fft_frames"] += frames
+                    self.stats["fft_transforms"] += frames * channels
+                    self.stats["direct_fft_frames"] += report["direct_frames"]
+                    self.stats["incremental_frames"] += report["incremental_frames"]
+                    self.stats["incremental_checks"] += report["checks"]
+                    self.stats["incremental_fallbacks"] += report["fallbacks"]
+                    self.stats["incremental_runs"] += 1
+                    self.stats["incremental_max_check_error"] = max(self.stats["incremental_max_check_error"],
+                                                                    report["max_check_error"])
+        finally:
+            self.stats["fft_host_seconds"] += perf_counter() - then
+        return rows[np.concatenate(remaining)] if remaining else rows[:0]
+
+    def _incremental_pays(self, size, hop, kernel, channels) -> bool:
+        key = (size, hop, kernel.taps, self.dtype.name, channels)
+        decision = _calibrated_decision(key, self.backend.rfft, self.incremental_check_interval, kernel)
+        self.incremental_decisions[key] = decision
+        return decision["incremental"]
+
+    def _compute_direct(
+        self, samples: np.ndarray, axes: SpectralAxes, origin: int, rows: np.ndarray, coefficients: np.ndarray, output_bytes: int,
+        xp=np, device_id=None,
+    ) -> None:
         spec = axes.spec
         taper = self._upload_metadata(window_values(spec, self.dtype), xp)
         offsets = xp.arange(spec.size)
-        use_sliding = self.algorithm == "sliding" and spec.window == "rectangular" and self.backend.name == "cpu"
-        working_arrays = 14 if use_sliding else 6
+        working_arrays = 6
         byte_estimate = spec.size * (20 + samples.shape[1] * (samples.dtype.itemsize + working_arrays * self.dtype.itemsize))
         working_budget = self.max_memory - self.cache_limit - output_bytes
         if device_id is not None:
             working_budget -= samples.nbytes
         if byte_estimate > working_budget:
             raise MemoryError("The configured memory cap cannot fit one FFT frame")
-        overlap = None if use_sliding or device_id is not None else self.backend.overlap()
+        overlap = None if device_id is not None else self.backend.overlap()
         # With a pipeline, ``depth`` batches coexist (one being built, the others in flight):
         # the memory cap is shared between them.
         in_flight = getattr(overlap, "depth", 2) if overlap is not None else 1
         batch_size = min(self.batch_rows, working_budget // (byte_estimate * in_flight))
         if batch_size < 1:
             overlap, batch_size = None, min(self.batch_rows, working_budget // byte_estimate)
-        if use_sliding:
-            batch_size = min(batch_size, self.incremental_check_interval)
         if overlap is not None and self.backend.devices:
             # Round-robin: a whole batch goes to one device, which holds two slots of it.
             device_budget = min(self.backend.gpu_memory_bytes) // 3
@@ -773,32 +880,23 @@ class SpectralEngine:
             frames *= taper[None, :, None]
             return frames
 
-        def compute(start: int, stop: int) -> tuple[np.ndarray, int, float | None]:
+        def compute(start: int, stop: int) -> np.ndarray:
             frames = build(start, stop)
             if device_id is not None:
-                return self.backend.rfft_resident(frames), len(frames), None
-            if use_sliding and len(frames) > 2 and np.all(np.diff(axes.starts[rows[start:stop]]) == 1):
-                return _sliding_batch(frames, self.backend)
-            return self.backend.rfft(frames), len(frames), None
+                return self.backend.rfft_resident(frames)
+            return self.backend.rfft(frames)
 
-        def commit(start: int, stop: int, result: tuple[np.ndarray, int, float | None]) -> None:
-            values, direct_frames, check_error = result
+        def commit(start: int, stop: int, values: np.ndarray) -> None:
             coefficients[self._upload_metadata(rows[start:stop], xp)] = values
             frames = stop - start
             self.stats["fft_frames"] += frames
             self.stats["fft_transforms"] += frames * coefficients.shape[2]
-            self.stats["direct_fft_frames"] += direct_frames
+            self.stats["direct_fft_frames"] += frames
             if device_id is not None:
                 self.stats["resident_fft_frames"] += frames
             elif self.backend.devices:
                 self.stats["gpu_frame_upload_bytes"] += frames * spec.size * coefficients.shape[2] * self.dtype.itemsize
                 self.stats["gpu_coefficient_download_bytes"] += values.nbytes
-            if check_error is not None:
-                self.stats["incremental_checks"] += 1
-                self.stats["incremental_fallbacks"] += int(direct_frames > frames)
-                self.stats["incremental_frames"] += max(0, frames - direct_frames)
-                if math.isfinite(check_error):
-                    self.stats["incremental_max_check_error"] = max(self.stats["incremental_max_check_error"], check_error)
 
         # Host frames, then a transform in flight while the next frames are built
         # (CUDA streams and pinned double buffers, or one CPU worker thread).
@@ -812,12 +910,12 @@ class SpectralEngine:
                 )
             else:
                 def finish(token):
-                    values = overlap.finish(token[0])
+                    values = overlap.finish(token)
                     self.stats["pipelined_batches"] += 1
-                    return values, token[1], None
+                    return values
 
                 self.stats["oom_retries"] += pipelined_batches(
-                    len(rows), batch_size, build, lambda start, stop, frames: (overlap.launch(frames), len(frames)),
+                    len(rows), batch_size, build, lambda start, stop, frames: overlap.launch(frames),
                     finish, commit, depth=getattr(overlap, "depth", 2), oom_types=self.backend.oom_types,
                     release=self.backend.release, drain=getattr(overlap, "drain", None),
                 )

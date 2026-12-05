@@ -1,0 +1,430 @@
+{
+  "phonolab": "2.5.0",
+  "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "requested_device": "auto",
+  "checks": {},
+  "inventory": {
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "logical_cpus": 4,
+    "physical_cpus": 4,
+    "available_cpus": 4,
+    "ram_available_bytes": 16239886336,
+    "ram_total_bytes": 16868786176,
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "cupy": null,
+    "cuda_runtime": null,
+    "cuda_driver": null,
+    "cuda_unavailable_reason": "ModuleNotFoundError: No module named 'cupy'",
+    "gpus": []
+  },
+  "torch": {
+    "installed": true,
+    "version": "2.15.0+cpu",
+    "cuda": null,
+    "cuda_available": false,
+    "device_count": 0,
+    "arch_list": [],
+    "devices": []
+  },
+  "cupy": {
+    "installed": false
+  },
+  "note": "no CUDA device usable by PyTorch or CuPy: only the inventory was recorded",
+  "cpu_fft_pipeline": {
+    "off_seconds": [
+      0.2422229219998826,
+      0.20105618499997036,
+      0.17288554599986128
+    ],
+    "auto_seconds": [
+      0.16404689499995584,
+      0.15271209499996985,
+      0.14555717899997944
+    ],
+    "pipelined_batches": 125,
+    "stream_slot_waits": 0,
+    "frames": 32000,
+    "sequential_best_seconds": 0.17288554599986128,
+    "pipelined_best_seconds": 0.14555717899997944,
+    "speedup": 1.1877500456359193,
+    "identical": true,
+    "passed": true
+  },
+  "cpu_incremental_fourier": {
+    "size": 512,
+    "rows": [
+      {
+        "window": "rectangular",
+        "hop": 1,
+        "spectral_kernel_taps": 1,
+        "incremental_frames": 31499,
+        "fallbacks": 0,
+        "auto_decisions": [
+          {
+            "key": [
+              512,
+              1,
+              1,
+              "float64",
+              1
+            ],
+            "incremental": true,
+            "measured_speedup": 1.206310825562841,
+            "frames": 257
+          }
+        ],
+        "max_relative_error": 1.1414578102323428e-15,
+        "seconds": {
+          "batched": 0.14060239899981752,
+          "sliding": 0.10061386799998218,
+          "auto": 0.12195938599984402
+        },
+        "passed": true
+      },
+      {
+        "window": "rectangular",
+        "hop": 4,
+        "spectral_kernel_taps": 1,
+        "incremental_frames": 7874,
+        "fallbacks": 0,
+        "auto_decisions": [
+          {
+            "key": [
+              512,
+              4,
+              1,
+              "float64",
+              1
+            ],
+            "incremental": true,
+            "measured_speedup": 1.131989986663458,
+            "frames": 257
+          }
+        ],
+        "max_relative_error": 8.952060306256516e-16,
+        "seconds": {
+          "batched": 0.04734374400004526,
+          "sliding": 0.04076164899993273,
+          "auto": 0.05457893899983901
+        },
+        "passed": true
+      },
+      {
+        "window": "hann",
+        "hop": 1,
+        "spectral_kernel_taps": 3,
+        "incremental_frames": 31499,
+        "fallbacks": 0,
+        "auto_decisions": [
+          {
+            "key": [
+              512,
+              1,
+              3,
+              "float64",
+              1
+            ],
+            "incremental": false,
+            "measured_speedup": 0.7287331182173737,
+            "frames": 257
+          }
+        ],
+        "max_relative_error": 9.997626987567018e-16,
+        "seconds": {
+          "batched": 0.17085746899988408,
+          "sliding": 0.20957494000003862,
+          "auto": 0.15239267199990536
+        },
+        "passed": true
+      },
+      {
+        "window": "hann",
+        "hop": 4,
+        "spectral_kernel_taps": 3,
+        "incremental_frames": 7874,
+        "fallbacks": 0,
+        "auto_decisions": [
+          {
+            "key": [
+              512,
+              4,
+              3,
+              "float64",
+              1
+            ],
+            "incremental": false,
+            "measured_speedup": 0.650945516189802,
+            "frames": 257
+          }
+        ],
+        "max_relative_error": 9.032976544142039e-16,
+        "seconds": {
+          "batched": 0.03678772900002514,
+          "sliding": 0.044399961999943116,
+          "auto": 0.053908199000034074
+        },
+        "passed": true
+      },
+      {
+        "window": "hamming",
+        "hop": 1,
+        "spectral_kernel_taps": 3,
+        "incremental_frames": 31499,
+        "fallbacks": 0,
+        "auto_decisions": [
+          {
+            "key": [
+              512,
+              1,
+              3,
+              "float64",
+              1
+            ],
+            "incremental": false,
+            "measured_speedup": 0.7287331182173737,
+            "frames": 257
+          }
+        ],
+        "max_relative_error": 1.1246798627032106e-15,
+        "seconds": {
+          "batched": 0.135911551999925,
+          "sliding": 0.16313167999987854,
+          "auto": 0.14788951399987127
+        },
+        "passed": true
+      },
+      {
+        "window": "hamming",
+        "hop": 4,
+        "spectral_kernel_taps": 3,
+        "incremental_frames": 7874,
+        "fallbacks": 0,
+        "auto_decisions": [
+          {
+            "key": [
+              512,
+              4,
+              3,
+              "float64",
+              1
+            ],
+            "incremental": false,
+            "measured_speedup": 0.650945516189802,
+            "frames": 257
+          }
+        ],
+        "max_relative_error": 8.90517148980112e-16,
+        "seconds": {
+          "batched": 0.037313259000029575,
+          "sliding": 0.04794602400011172,
+          "auto": 0.04004814599989004
+        },
+        "passed": true
+      },
+      {
+        "window": "blackman",
+        "hop": 1,
+        "spectral_kernel_taps": 5,
+        "incremental_frames": 31499,
+        "fallbacks": 0,
+        "auto_decisions": [
+          {
+            "key": [
+              512,
+              1,
+              5,
+              "float64",
+              1
+            ],
+            "incremental": false,
+            "measured_speedup": 0.4858583666158696,
+            "frames": 257
+          }
+        ],
+        "max_relative_error": 1.1161464030210884e-15,
+        "seconds": {
+          "batched": 0.15792933000011544,
+          "sliding": 0.23585340399995403,
+          "auto": 0.1789593819999027
+        },
+        "passed": true
+      },
+      {
+        "window": "blackman",
+        "hop": 4,
+        "spectral_kernel_taps": 5,
+        "incremental_frames": 7874,
+        "fallbacks": 0,
+        "auto_decisions": [
+          {
+            "key": [
+              512,
+              4,
+              5,
+              "float64",
+              1
+            ],
+            "incremental": false,
+            "measured_speedup": 0.4941034316181372,
+            "frames": 257
+          }
+        ],
+        "max_relative_error": 9.09002473872951e-16,
+        "seconds": {
+          "batched": 0.03705233400000907,
+          "sliding": 0.05909855799995967,
+          "auto": 0.05603958300002887
+        },
+        "passed": true
+      },
+      {
+        "window": "blackman-harris",
+        "hop": 1,
+        "spectral_kernel_taps": 7,
+        "incremental_frames": 31499,
+        "fallbacks": 0,
+        "auto_decisions": [
+          {
+            "key": [
+              512,
+              1,
+              7,
+              "float64",
+              1
+            ],
+            "incremental": false,
+            "measured_speedup": 0.36296285244085325,
+            "frames": 257
+          }
+        ],
+        "max_relative_error": 8.859632517071038e-16,
+        "seconds": {
+          "batched": 0.1636191800000688,
+          "sliding": 0.35126832799983276,
+          "auto": 0.18285879499990187
+        },
+        "passed": true
+      },
+      {
+        "window": "blackman-harris",
+        "hop": 4,
+        "spectral_kernel_taps": 7,
+        "incremental_frames": 7874,
+        "fallbacks": 0,
+        "auto_decisions": [
+          {
+            "key": [
+              512,
+              4,
+              7,
+              "float64",
+              1
+            ],
+            "incremental": false,
+            "measured_speedup": 0.38389401913904736,
+            "frames": 257
+          }
+        ],
+        "max_relative_error": 7.925275823306357e-16,
+        "seconds": {
+          "batched": 0.037843359999897075,
+          "sliding": 0.07463344100005997,
+          "auto": 0.06118633000005502
+        },
+        "passed": true
+      },
+      {
+        "window": "flat-top",
+        "hop": 1,
+        "spectral_kernel_taps": 9,
+        "incremental_frames": 31499,
+        "fallbacks": 0,
+        "auto_decisions": [
+          {
+            "key": [
+              512,
+              1,
+              9,
+              "float64",
+              1
+            ],
+            "incremental": false,
+            "measured_speedup": 0.3278106954830366,
+            "frames": 257
+          }
+        ],
+        "max_relative_error": 8.186861825370076e-16,
+        "seconds": {
+          "batched": 0.14017236599988792,
+          "sliding": 0.4038990860001377,
+          "auto": 0.17511808700010079
+        },
+        "passed": true
+      },
+      {
+        "window": "flat-top",
+        "hop": 4,
+        "spectral_kernel_taps": 9,
+        "incremental_frames": 7874,
+        "fallbacks": 0,
+        "auto_decisions": [
+          {
+            "key": [
+              512,
+              4,
+              9,
+              "float64",
+              1
+            ],
+            "incremental": false,
+            "measured_speedup": 0.29828047945212055,
+            "frames": 257
+          }
+        ],
+        "max_relative_error": 7.486920455186588e-16,
+        "seconds": {
+          "batched": 0.045687941999858594,
+          "sliding": 0.14859864000004563,
+          "auto": 0.08994716399979552
+        },
+        "passed": true
+      },
+      {
+        "window": "bartlett",
+        "hop": 1,
+        "spectral_kernel_taps": null,
+        "incremental_frames": 0,
+        "fallbacks": 0,
+        "auto_decisions": [],
+        "max_relative_error": 0.0,
+        "seconds": {
+          "batched": 0.1591787940001268,
+          "sliding": 0.14185455699998784,
+          "auto": 0.1503639210000074
+        },
+        "passed": true
+      },
+      {
+        "window": "bartlett",
+        "hop": 4,
+        "spectral_kernel_taps": null,
+        "incremental_frames": 0,
+        "fallbacks": 0,
+        "auto_decisions": [],
+        "max_relative_error": 0.0,
+        "seconds": {
+          "batched": 0.04047116700007791,
+          "sliding": 0.044759588000033546,
+          "auto": 0.03977628600000571
+        },
+        "passed": true
+      }
+    ],
+    "tolerance": 1e-12,
+    "passed": true
+  },
+  "passed": null
+}

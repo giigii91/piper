@@ -250,6 +250,41 @@ def _fft_pipeline(device, seconds_of_audio=8, repeats=3):
     return result
 
 
+def _incremental_fourier(seconds_of_audio=2, size=512, hops=(1, 4)):
+    """Incremental (sliding) DFT against the direct FFT on this CPU: error, speed and the ``auto`` decision."""
+    from .fourier import WINDOWS, SpectralEngine, WindowSpec
+    from .incremental import window_kernel
+    from .fourier import window_values
+
+    samples = np.random.default_rng(9).standard_normal((16000 * seconds_of_audio, 1))
+    rows, passed = [], True
+    for window in WINDOWS:
+        for hop in hops:
+            spec = WindowSpec(size, hop, window, alignment="causal")
+            row = {"window": window, "hop": hop,
+                   "spectral_kernel_taps": getattr(window_kernel(window_values(spec)), "taps", None)}
+            values, seconds = {}, {}
+            for algorithm in ("batched", "sliding", "auto"):
+                engine = SpectralEngine("cpu", cache_bytes=0, algorithm=algorithm, max_memory=1024 ** 3)
+                started = time.perf_counter()
+                values[algorithm] = engine.stft(samples, 16000, spec).coefficients
+                seconds[algorithm] = time.perf_counter() - started
+                if algorithm == "sliding":
+                    row["incremental_frames"] = engine.stats["incremental_frames"]
+                    row["fallbacks"] = engine.stats["incremental_fallbacks"]
+                if algorithm == "auto":
+                    row["auto_decisions"] = [dict(key=list(key), **value)
+                                             for key, value in engine.incremental_decisions.items()]
+            scale = float(np.max(np.abs(values["batched"]))) or 1.0
+            row["max_relative_error"] = max(float(np.max(np.abs(values[name] - values["batched"]))) / scale
+                                            for name in ("sliding", "auto"))
+            row["seconds"] = seconds
+            row["passed"] = row["max_relative_error"] <= 1e-12
+            passed &= row["passed"]
+            rows.append(row)
+    return {"size": size, "rows": rows, "tolerance": 1e-12, "passed": passed}
+
+
 def _cupy_checks(report, cupy):
     from .hardware import FFTBackend
 
@@ -364,6 +399,10 @@ def run(device="auto", *, output=None, quick=False):
         report["cpu_fft_pipeline"] = _fft_pipeline("cpu")
     except Exception as error:
         report["cpu_fft_pipeline"] = {"error": f"{type(error).__name__}: {error}"}
+    try:
+        report["cpu_incremental_fourier"] = _incremental_fourier(seconds_of_audio=1 if quick else 2)
+    except Exception as error:
+        report["cpu_incremental_fourier"] = {"error": f"{type(error).__name__}: {error}"}
     # No executed check means nothing was verified: the verdict is null, not true.
     report["passed"] = (all(item.get("passed", True) for item in report["checks"].values())
                         if report["checks"] else None)
