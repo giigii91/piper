@@ -1,0 +1,42 @@
+== seed 0
+classes 6
+F1 abslog(x)                 passed True strict 27 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0861 fd +0.1221 [+0.0621,+0.1821]
+    {'features': (1, 15, True), 'spectrum_log_magnitude': (1, 15, True)}
+F2 mean(abslog(x))           passed True strict 27 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0861 fd +0.1221 [+0.0621,+0.1821]
+    {'features': (1, 15, False), 'spectrum_log_magnitude': (2, 15, False)}
+F3 mean(mean(abslog(x)))     passed True strict 27 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0861 fd +0.1221 [+0.0621,+0.1821]
+    {'features': (2, 15, False), 'spectrum_log_magnitude': (2, 15, False)}
+F4 abs(autocorr1(row2(x)))   passed True strict 27 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0861 fd +0.1221 [+0.0621,+0.1821]
+    {'features': (1, 15, False), 'spectrum_log_magnitude': (3, 15, True)}
+F5 norm(row2(p0*x))          passed True strict 30 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0861 fd +0.1221 [+0.0621,+0.1821]
+    {'features': (0, 15, False), 'spectrum_log_magnitude': (1, 15, True)}
+F6 abslog(row2(x))           passed True strict 27 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0861 fd +0.1221 [+0.0621,+0.1821]
+    {'features': (1, 15, True), 'spectrum_log_magnitude': (0, 15, False)}
+== seed 1
+classes 6
+F1 abslog(x)                 passed True strict 27 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0863 fd +0.1223 [+0.0623,+0.1823]
+    {'features': (9, 15, False), 'spectrum_log_magnitude': (9, 15, False)}
+F2 mean(abslog(x))           passed True strict 27 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0863 fd +0.1223 [+0.0623,+0.1823]
+    {'features': (0, 15, False), 'spectrum_log_magnitude': (3, 15, True)}
+F3 mean(mean(abslog(x)))     passed True strict 27 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0863 fd +0.1223 [+0.0623,+0.1823]
+    {'features': (0, 15, False), 'spectrum_log_magnitude': (2, 15, False)}
+F4 abs(autocorr1(row2(x)))   passed True strict 27 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0863 fd +0.1223 [+0.0623,+0.1823]
+    {'features': (1, 15, False), 'spectrum_log_magnitude': (6, 15, False)}
+F5 norm(row2(p0*x))          passed True strict 30 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0863 fd +0.1223 [+0.0623,+0.1823]
+    {'features': (0, 15, False), 'spectrum_log_magnitude': (4, 15, True)}
+F6 abslog(row2(x))           passed True strict 27 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0863 fd +0.1223 [+0.0623,+0.1823]
+    {'features': (2, 15, True), 'spectrum_log_magnitude': (2, 15, True)}
+== seed 2
+classes 6
+F1 abslog(x)                 passed True strict 27 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0859 fd +0.1219 [+0.0619,+0.1819]
+    {'features': (2, 15, False), 'spectrum_log_magnitude': (2, 15, False)}
+F2 mean(abslog(x))           passed True strict 27 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0859 fd +0.1219 [+0.0619,+0.1819]
+    {'features': (0, 15, False), 'spectrum_log_magnitude': (3, 15, True)}
+F3 mean(mean(abslog(x)))     passed True strict 27 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0859 fd +0.1219 [+0.0619,+0.1819]
+    {'features': (0, 15, False), 'spectrum_log_magnitude': (2, 15, False)}
+F4 abs(autocorr1(row2(x)))   passed True strict 27 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0859 fd +0.1219 [+0.0619,+0.1819]
+    {'features': (1, 15, False), 'spectrum_log_magnitude': (4, 15, False)}
+F5 norm(row2(p0*x))          passed True strict 31 subgrad 2 kinks ['classifier_bias', 'classifier_weight'] bias: an +0.0859 fd +0.1219 [+0.0619,+0.1819]
+    {'features': (0, 15, False), 'spectrum_log_magnitude': (3, 15, False)}
+F6 abslog(row2(x))           passed True strict 27 subgrad 3 kinks ['all_coefficients_random_direction', 'classifier_bias', 'classifier_weight'] bias: an +0.0859 fd +0.1219 [+0.0619,+0.1819]
+    {'features': (3, 15, False), 'spectrum_log_magnitude': (4, 15, True)}

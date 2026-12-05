@@ -1,0 +1,31 @@
+# Cercetare cap-coada pe CPU (OMP_NUM_THREADS=2), secunde; vechi = 2.5.0, nou = 2.6.0. Jurnalele comparate cu compare.py.
+# Masuratori intermediare (inainte de corectia gather_frames):
+classic rep1 old 7.351380363 new 4.268886261
+classic rep2 old 6.714539757 new 4.388536194
+classic rep3 old 7.189266608 new 4.376892205
+/tmp/claude-0/-home-user-piper/46348c8d-e663-5d11-81ad-9e7b208bb946/scratchpad/p6/old/phonolab-v2/phonolab/__init__.py
+/home/user/piper/phonolab-v2/phonolab/__init__.py
+trials 12 12 identical True
+joint rep1 old 7.264552959 new 6.246527457
+joint rep2 old 6.929718252 new 6.324137414
+joint rep3 old 6.934212441 new 6.507950854
+/tmp/claude-0/-home-user-piper/46348c8d-e663-5d11-81ad-9e7b208bb946/scratchpad/p6/old/phonolab-v2/phonolab/__init__.py
+/home/user/piper/phonolab-v2/phonolab/__init__.py
+trials 8 8 identical True
+# Masuratori finale:
+classic rep1 old 6.898982921 new 4.092121985
+classic rep2 old 6.716162400 new 4.058433305
+classic rep3 old 6.733330048 new 4.084756794
+/tmp/claude-0/-home-user-piper/46348c8d-e663-5d11-81ad-9e7b208bb946/scratchpad/p6/old/phonolab-v2/phonolab/__init__.py
+/home/user/piper/phonolab-v2/phonolab/__init__.py
+trials 12 12 identical True
+joint rep1 old 6.934422104 new 6.608183750
+joint rep2 old 6.853920474 new 6.243333830
+joint rep3 old 6.901325606 new 6.330264149
+/tmp/claude-0/-home-user-piper/46348c8d-e663-5d11-81ad-9e7b208bb946/scratchpad/p6/old/phonolab-v2/phonolab/__init__.py
+/home/user/piper/phonolab-v2/phonolab/__init__.py
+trials 8 8 identical True
+dense rep1 old 524.330803265 new 174.498432788
+dense rep1-old-rerun old 583.822300275
+/tmp/claude-0/-home-user-piper/46348c8d-e663-5d11-81ad-9e7b208bb946/scratchpad/p6/old/phonolab-v2/phonolab/__init__.py
+trials 6 6 identical True

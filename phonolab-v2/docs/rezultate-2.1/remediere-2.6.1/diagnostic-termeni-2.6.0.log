@@ -1,0 +1,29 @@
+# phonolab 2.6.0, 5 clase echilibrate, verificarea de gradient la initializare si gradientul fiecarui termen fata de classifier_bias
+frequency                            an -1.678036e-01 fd -1.678034e-01 err 1.75e-07 True
+time                                 an +1.322737e-04 fd +1.322736e-04 err 4.77e-11 True
+amplitude                            an +8.966177e-02 fd +8.966177e-02 err 7.22e-11 True
+phase                                an +5.083012e-19 fd +0.000000e+00 err 5.08e-19 True
+spectral_matrix                      an +0.000000e+00 fd +0.000000e+00 err 0.00e+00 True
+temporal_matrix                      an +0.000000e+00 fd +0.000000e+00 err 0.00e+00 True
+ast                                  an -9.597791e-14 fd +0.000000e+00 err 9.60e-14 True
+classifier_weight                    an -2.083676e-01 fd -1.870285e-01 err 2.13e-02 False
+classifier_bias                      an +7.920000e-02 fd +3.120003e-02 err 4.80e-02 False
+all_coefficients_random_direction    an +7.483468e-02 fd +6.416619e-02 err 1.07e-02 False
+windowed_pcm                         an +1.868439e-03 fd +1.868439e-03 err 4.04e-10 True
+bias [4.0041747707379313e-25, 3.610858231616067e-24, 8.911598886494722e-25, -1.4665161570126157e-24, 1.0119346754478478e-25] logit spread 1.5604373915319982e-22
+classification               weighted max |an-fd| over bias = 5.551e-11
+false_positive               weighted max |an-fd| over bias = 8.758e-13
+false_negative               weighted max |an-fd| over bias = 7.895e-13
+  separation                   j=0 weight 0.08 an +0.07500 fd +0.30000 left -0.30000 right +0.90000
+  separation                   j=1 weight 0.08 an +0.17500 fd +0.30000 left -0.30000 right +0.90000
+  separation                   j=2 weight 0.08 an +0.00000 fd +0.30000 left -0.30000 right +0.90000
+  separation                   j=3 weight 0.08 an -0.10000 fd +0.30000 left -0.30000 right +0.90000
+  separation                   j=4 weight 0.08 an -0.15000 fd +0.30000 left -0.30000 right +0.90000
+separation                   weighted max |an-fd| over bias = 3.600e-02
+speaker_stability            weighted max |an-fd| over bias = 8.816e-41
+condition_stability          weighted max |an-fd| over bias = 0.000e+00
+paired_stability             weighted max |an-fd| over bias = 0.000e+00
+worst_group                  weighted max |an-fd| over bias = 9.533e-12
+temporal                     weighted max |an-fd| over bias = 0.000e+00
+regularization               weighted max |an-fd| over bias = 2.889e-27
+decision_worst_pair          weighted max |an-fd| over bias = 0.000e+00

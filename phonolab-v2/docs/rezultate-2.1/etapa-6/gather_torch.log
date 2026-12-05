@@ -1,0 +1,6 @@
+(64, 40, 129) four 50.39 ms
+(64, 40, 129) one 86.35 ms
+forward equal True grad equal False grad maxdiff 3.552713678800501e-15
+(256, 20, 257) four 221.07 ms
+(256, 20, 257) one 462.71 ms
+forward equal True grad equal False grad maxdiff 3.972054645195637e-15

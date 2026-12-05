@@ -20,3 +20,4 @@ htmlcov
 
 .venv/
 lightning_logs/
+!phonolab-v2/docs/rezultate-2.1/**/*.log

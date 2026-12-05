@@ -1,0 +1,65 @@
+== 2.6.0: 18 fits
+   acc_test                             mean 0.6633  median 0.6385
+   acc_val                              mean 0.6067  median 0.5716
+   class_test                           mean 0.2963  median 0.0208
+   features_fisher_gain                 mean 291.4185  median 62.7758
+   features_tradeoff                    mean 0.1111  median 0.0000
+   features_worst_gain                  mean 14581.7998  median 127.5426
+   features_worst_sel                   mean 0.0966  median 0.0500
+   pair_test                            mean 0.6413  median 0.5169
+   spectrum_log_magnitude_fisher_gain   mean 2.6579  median 2.0245
+   spectrum_log_magnitude_tradeoff      mean 0.3889  median 0.0000
+   spectrum_log_magnitude_worst_gain    mean 1.0406  median 1.0322
+   spectrum_log_magnitude_worst_sel     mean 0.0861  median 0.0672
+== corectat: 18 fits
+   acc_test                             mean 0.6425  median 0.5586
+   acc_val                              mean 0.6028  median 0.5472
+   class_test                           mean 0.2827  median 0.1068
+   features_fisher_gain                 mean 303.7167  median 56.9135
+   features_tradeoff                    mean 0.1667  median 0.0000
+   features_worst_gain                  mean 7758.4172  median 274.4136
+   features_worst_sel                   mean 0.0969  median 0.0706
+   pair_test                            mean 0.6360  median 0.5365
+   spectrum_log_magnitude_fisher_gain   mean 2.7820  median 2.2870
+   spectrum_log_magnitude_tradeoff      mean 0.4444  median 0.0000
+   spectrum_log_magnitude_worst_gain    mean 1.1255  median 1.0675
+   spectrum_log_magnitude_worst_sel     mean 0.0863  median 0.0664
+== T1: 18 fits
+   acc_test                             mean 0.5880  median 0.4835
+   acc_val                              mean 0.5513  median 0.4932
+   class_test                           mean 0.2812  median 0.0599
+   features_fisher_gain                 mean 114.2774  median 36.2918
+   features_tradeoff                    mean 0.1111  median 0.0000
+   features_worst_gain                  mean 8655.9314  median 57.6533
+   features_worst_sel                   mean 0.0956  median 0.0425
+   pair_test                            mean 0.6208  median 0.5339
+   spectrum_log_magnitude_fisher_gain   mean 2.2569  median 1.9511
+   spectrum_log_magnitude_tradeoff      mean 0.5000  median 0.5000
+   spectrum_log_magnitude_worst_gain    mean 0.9434  median 0.9274
+   spectrum_log_magnitude_worst_sel     mean 0.0716  median 0.0496
+== T05: 18 fits
+   acc_test                             mean 0.6160  median 0.5447
+   acc_val                              mean 0.5490  median 0.4655
+   class_test                           mean 0.2940  median 0.0417
+   features_fisher_gain                 mean 110.5123  median 29.7951
+   features_tradeoff                    mean 0.1667  median 0.0000
+   features_worst_gain                  mean 9662.1418  median 443.4007
+   features_worst_sel                   mean 0.1316  median 0.1082
+   pair_test                            mean 0.6412  median 0.5247
+   spectrum_log_magnitude_fisher_gain   mean 2.4431  median 1.6574
+   spectrum_log_magnitude_tradeoff      mean 0.3333  median 0.0000
+   spectrum_log_magnitude_worst_gain    mean 1.1998  median 1.1627
+   spectrum_log_magnitude_worst_sel     mean 0.0871  median 0.0783
+== worst_pair01: 18 fits
+   acc_test                             mean 0.5957  median 0.5113
+   acc_val                              mean 0.5672  median 0.5150
+   class_test                           mean 0.2896  median 0.1484
+   features_fisher_gain                 mean 121.2174  median 38.5969
+   features_tradeoff                    mean 0.0556  median 0.0000
+   features_worst_gain                  mean 8295.8107  median 212.9534
+   features_worst_sel                   mean 0.1330  median 0.0732
+   pair_test                            mean 0.6293  median 0.5521
+   spectrum_log_magnitude_fisher_gain   mean 2.0316  median 1.5979
+   spectrum_log_magnitude_tradeoff      mean 0.3333  median 0.0000
+   spectrum_log_magnitude_worst_gain    mean 1.1884  median 1.2992
+   spectrum_log_magnitude_worst_sel     mean 0.0936  median 0.0770

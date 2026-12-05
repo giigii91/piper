@@ -1,0 +1,21 @@
+new /home/user/piper/phonolab-v2/phonolab/__init__.py
+float64 N= 256 hop= 1 auto 0.0906 s  sha1 748da8513c43
+float64 N= 256 hop= 1 off  0.0985 s  sha1 748da8513c43
+float64 N= 512 hop= 1 auto 0.1609 s  sha1 5d36b667efea
+float64 N= 512 hop= 1 off  0.1984 s  sha1 5d36b667efea
+float64 N= 512 hop=16 auto 0.0081 s  sha1 8b541ed50b21
+float64 N= 512 hop=16 off  0.0105 s  sha1 8b541ed50b21
+float64 N=2048 hop= 4 auto 0.1272 s  sha1 e72fcccfe2f0
+float64 N=2048 hop= 4 off  0.2127 s  sha1 e72fcccfe2f0
+float64 N=2048 hop=16 auto 0.0342 s  sha1 c5cec3c55aac
+float64 N=2048 hop=16 off  0.0559 s  sha1 c5cec3c55aac
+int16   N= 256 hop= 1 auto 0.1142 s  sha1 8bf8dfc2273b
+int16   N= 256 hop= 1 off  0.1130 s  sha1 8bf8dfc2273b
+int16   N= 512 hop= 1 auto 0.1575 s  sha1 33a64459bdb3
+int16   N= 512 hop= 1 off  0.1983 s  sha1 33a64459bdb3
+int16   N= 512 hop=16 auto 0.0101 s  sha1 ff4ec640d399
+int16   N= 512 hop=16 off  0.0102 s  sha1 ff4ec640d399
+int16   N=2048 hop= 4 auto 0.1422 s  sha1 7fae3068111a
+int16   N=2048 hop= 4 off  0.2202 s  sha1 7fae3068111a
+int16   N=2048 hop=16 auto 0.0399 s  sha1 21c7308538a8
+int16   N=2048 hop=16 off  0.0557 s  sha1 21c7308538a8

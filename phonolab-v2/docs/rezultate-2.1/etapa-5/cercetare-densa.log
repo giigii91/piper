@@ -1,0 +1,10 @@
+# Cercetare cu --analysis-hop 1 (fiecare eșantion), ferestre 64,128, flux rapid, istoric 3,
+# corpus sintetic 6 vorbitori la 8 kHz, 8 experimente, CPU, OMP_NUM_THREADS=2.
+batched: 5,72 s total; fft_frames 60922; direct_fft_frames 60922; fft_host_seconds 0,111
+sliding: 5,58 s total; fft_frames 60922; incremental_frames 59876 (98,3%), rulaje 70,
+         direct_fft_frames 1046, fallbacks 0, eroare maximă de verificare 1,87e-15; fft_host_seconds 0,073
+statusuri identice; scoruri identice (diferență maximă 0,0; 5 formule cu scor)
+
+# Cercetare implicită (grilă de decizie 30 ms; corpus 260 de înregistrări de 3 s):
+batched / sliding / auto: statusuri și scoruri identice; incremental_frames 0
+(pozițiile cerute nu formează rulaje de ≥ 3 cadre egal distanțate, deci FFT-ul direct rămâne)

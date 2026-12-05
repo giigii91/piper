@@ -1,0 +1,7 @@
+decide_status 200000x12                      vechi 3.5645 s  nou 0.1849 s  x19.28  identic True
+_summary 3000 inregistrari x 12 clase        vechi 0.0607 s  nou 0.0079 s  x7.65  identic True
+invariance_report 3000 randuri, 19 permutari vechi 0.2227 s  nou 0.1545 s  x1.44  identic True
+STFT 4 s float64 N=512 salt=1 (Hann)         vechi 0.3826 s  nou 0.1929 s  x1.98  identic True
+STFT 4 s float64 N=2048 salt=16 (Hann)       vechi 0.1016 s  nou 0.0613 s  x1.66  identic True
+STFT 4 s int16 N=512 salt=1 (Hann)           vechi 0.3773 s  nou 0.2171 s  x1.74  identic True
+STFT 4 s int16 N=2048 salt=16 (Hann)         vechi 0.0980 s  nou 0.0566 s  x1.73  identic True

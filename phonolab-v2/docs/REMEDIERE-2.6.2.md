@@ -149,6 +149,10 @@ Aplicat pe trei variante ale `pipeline.py` ([simulator-variante.log](rezultate-2
 
   Diferențele sunt în zgomotul măsurării: calea Float64 nu execută cod nou. Sonda `auto` adaugă două reconstrucții ale depozitului de rânduri și o evaluare pe lotul-sondă la final.
 
+### 4.1 Rezultate care lipseau din arhive
+
+Regula `*.log` din `.gitignore` excludea jurnalele de măsurători din `docs/rezultate-2.1/`. 20 de jurnale, din etapele 2, 4, 5, 6 și din remedierea 2.6.1, existau doar în mediul de dezvoltare și lipseau din arhivele livrate, deși documentele le citau. Au fost adăugate neschimbate. O excepție nouă în `.gitignore` le include de acum înainte.
+
 ## 5. Ce rămâne neverificat
 
 - **2.6.2 pe M1000M.** Neverificate: accelerarea cu D2H neblocant, valorile `async_downloads`/`stream_slot_waits` și decizia de precizie `auto` pe datele utilizatorului. `doctor` raportează toate acestea (`checks.cupy_streamed_fft_pipeline`, `checks.joint_fit_hardware_profile.precision`).
