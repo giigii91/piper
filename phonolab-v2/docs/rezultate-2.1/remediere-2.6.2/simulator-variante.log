@@ -1,0 +1,28 @@
+# Simulator CUDA 2.6.2 (tests/fake_cuda.py) aplicat pe trei variante ale phonolab/pipeline.py
+## 2.6.1 (slot["done"].query())
+9 failed, 6 passed in 5.62s
+E               AttributeError: 'Event' object has no attribute 'query'
+E               AttributeError: 'Lazy' object has no attribute 'query'
+E       AttributeError: 'Event' object has no attribute 'query'
+FAILED tests/test_pipeline_overlap.py::test_a_slot_is_rewritten_only_after_its_copy_completed
+FAILED tests/test_pipeline_overlap.py::test_cuda_streamed_fft_equals_the_sequential_and_cpu_results[float32]
+FAILED tests/test_pipeline_overlap.py::test_cuda_streamed_fft_equals_the_sequential_and_cpu_results[float64]
+FAILED tests/test_pipeline_overlap.py::test_cuda_streamed_fft_is_correct_only_because_it_waits
+FAILED tests/test_pipeline_overlap.py::test_doctor_measures_the_pipeline_on_a_simulated_device
+FAILED tests/test_pipeline_overlap.py::test_event_completion_is_read_through_both_event_apis
+FAILED tests/test_pipeline_overlap.py::test_old_cupy_without_the_blocking_argument_falls_back_to_a_blocking_download
+FAILED tests/test_pipeline_overlap.py::test_out_of_memory_inside_the_stream_halves_the_batch_and_keeps_every_row
+FAILED tests/test_pipeline_overlap.py::test_two_devices_alternate_batches_with_identical_results
+phonolab/pipeline.py:198: AttributeError
+phonolab/pipeline.py:243: AttributeError
+## corectura utilizatorului (slot["done"].done, ndarray.get blocant)
+        assert result["identical"] and result["pipelined_batches"] > 1 and result["passed"]
+5 failed, 10 passed in 5.35s
+FAILED tests/test_pipeline_overlap.py::test_a_slot_is_rewritten_only_after_its_copy_completed
+FAILED tests/test_pipeline_overlap.py::test_cuda_streamed_fft_is_correct_only_because_it_waits
+FAILED tests/test_pipeline_overlap.py::test_doctor_measures_the_pipeline_on_a_simulated_device
+FAILED tests/test_pipeline_overlap.py::test_event_completion_is_read_through_both_event_apis
+FAILED tests/test_pipeline_overlap.py::test_old_cupy_without_the_blocking_argument_falls_back_to_a_blocking_download
+## 2.6.2 (event_done + async_download blocking=False)
+15 passed in 5.58s
+Nota: in varianta a doua, test_event_completion... si test_old_cupy... esueaza si pentru ca stub-ul event_done/async_download nu exista in acel cod; testele relevante sunt test_a_slot_is_rewritten_only_after_its_copy_completed (launch blocheaza: done=True imediat) si test_cuda_streamed_fft_is_correct_only_because_it_waits.
