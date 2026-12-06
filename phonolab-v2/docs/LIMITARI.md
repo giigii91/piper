@@ -45,6 +45,15 @@
 
   [Remediere 2.6.2 — optimizator](REMEDIERE-2.6.2-OPTIMIZATOR.md)
 
+- Etapa B (strategia invarianților):
+  - `client_id` din Common Voice identifică un cont de contribuitor, nu o persoană verificată;
+  - segmentele fără dovezi rămân nelegate (analiză între înregistrări-sursă);
+  - potrivirea audio cere clipurile originale și un decodor MP3 (`soundfile` sau `ffmpeg`);
+  - importatorii de negative sunt testați pe fixturi care reproduc structura publicată ESC-50 / FSD50K / MUSAN, nu pe arhivele reale;
+  - excluderea vorbirii din FSD50K se bazează pe etichete slabe.
+
+  [Etapa B](ETAPA-B.md)
+
 ## Hardware, performanță și export
 
 - **Quadro M1000M (CC 5.0), măsurat de utilizator pe 2.6.1 cu corecția `.done`:**

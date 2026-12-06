@@ -45,7 +45,7 @@ Adaugă `audio_origin` sau `provenance` în `transcript.csv` ori în `transcript
 
 Pentru Common Voice, folosește o versiune disponibilă a corpusului oficial și pregătește fragmentele cu o aliniere fonetică externă. Laboratorul consumă fragmentele și transcrierea pregătită. În `dataset.json` poți declara furnizorul, de exemplu `{"source_dataset":"mozilla-foundation/common_voice_17_0","language":"ro"}` dacă acestea sunt versiunea și limba sursei folosite. [Common Voice](https://commonvoice.mozilla.org/)
 
-Păstrează `client_id` ca `source_client_id` și identificatorul clipului original în `source_wav` sau `recording`. Pentru un corpus declarat Common Voice, sunt înțelese și coloanele `client_id` și `path` ale sursei. Identificatorul WAV din `file` aparține fragmentului local, iar `path` aparține clipului original. Exemplul ilustrează metadatele de proveniență pentru primul rând de mai sus.
+Comanda `phonolab speakers` completează automat `source_client_id` din tabelele Common Voice originale ([Etapa B](ETAPA-B.md)); `phonolab negatives` importă sunete non-vocale reale ca înregistrări de fundal. Păstrează `client_id` ca `source_client_id` și identificatorul clipului original în `source_wav` sau `recording`. Pentru un corpus declarat Common Voice, sunt înțelese și coloanele `client_id` și `path` ale sursei. Identificatorul WAV din `file` aparține fragmentului local, iar `path` aparține clipului original. Exemplul ilustrează metadatele de proveniență pentru primul rând de mai sus.
 
 ```csv
 file,client_id,path,word,ipa,ctc_confidence

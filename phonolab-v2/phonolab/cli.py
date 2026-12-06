@@ -276,6 +276,49 @@ def parser():
     stream.add_argument("--chunk", type=_positive, default=512)
     stream.add_argument("--multilabel", action="store_true")
 
+    speakers = commands.add_parser("speakers", help="leagă segmentele de conturile client_id din tabelele Common Voice")
+    speakers.add_argument("--dataset", type=Path, required=True, help="un director foneme (transcript.txt, wav/)")
+    speakers.add_argument("--common-voice", type=Path, action="append", required=True,
+                          help="tabel TSV Common Voice (validated.tsv, invalidated.tsv, other.tsv ...); se poate repeta")
+    speakers.add_argument("--clips", type=Path, help="clipurile originale (MP3/WAV) pentru potrivirea audio, opțional")
+    speakers.add_argument("--decoder", choices=("auto", "wav", "soundfile", "ffmpeg"), default="auto")
+    speakers.add_argument("--min-correlation", type=float, default=0.99)
+    speakers.add_argument("--margin", type=float, default=0.05)
+    speakers.add_argument("--max-candidates", type=_positive, default=200)
+    speakers.add_argument("--unlinked-unit", choices=("unverified", "source_recording"), default="unverified",
+                          help="unitatea declarată pentru segmentele fără client_id")
+    speakers.add_argument("--report", type=Path, required=True)
+    speakers.add_argument("--apply", action="store_true", help="scrie transcript.csv (cu copie de siguranță)")
+    speakers.add_argument("--resplit", action="store_true",
+                          help="cu --apply: golește partițiile declarate, ca persoanele să fie repartizate fără scurgeri")
+
+    negatives = commands.add_parser("negatives", help="importă sunete non-vocale reale ca exemple negative")
+    negatives.add_argument("--format", choices=("esc50", "fsd50k", "musan", "folder"), required=True)
+    negatives.add_argument("--source", type=Path, required=True)
+    negatives.add_argument("--output", type=Path, required=True)
+    negatives.add_argument("--accept-license", help="licența acceptată explicit (ESC-50: 'CC BY-NC 3.0'; FSD50K: "
+                           "listă, de ex. 'CC0,CC-BY'; MUSAN: musan-per-directory)")
+    negatives.add_argument("--license", help="licența înregistrărilor proprii (format folder)")
+    negatives.add_argument("--include-human-vocal", action="store_true",
+                           help="include râs, tuse, respirație etc. ca grup separat (exclus implicit)")
+    negatives.add_argument("--include-unannotated-music", action="store_true")
+    negatives.add_argument("--exclude-labels", help="FSD50K: etichete excluse, separate prin virgulă (înlocuiește lista implicită)")
+    negatives.add_argument("--fractions", default="0.6,0.2,0.2", help="descoperire,validare,final pentru grupurile fără partiție oficială")
+    negatives.add_argument("--folds", help="ESC-50: JSON fold -> rol, implicit 1-3 descoperire, 4 validare, 5 final")
+    negatives.add_argument("--sample-rate", type=_positive)
+    negatives.add_argument("--chunk-seconds", type=float, default=0.0)
+    negatives.add_argument("--seed", type=int, default=0)
+    negatives.add_argument("--update", action="store_true", help="adaugă fișierele noi la un import existent")
+
+    audit = commands.add_parser("dataset-audit", help="verifică identitatea, partițiile, acoperirea și negativele corpusului")
+    _add_source(audit, required=True)
+    audit.add_argument("--output", type=Path, required=True)
+    audit.add_argument("--seed", type=int, default=0)
+    audit.add_argument("--previous-audit", type=Path, action="append", default=[],
+                       help="dataset-fingerprints.json (sau directorul lui) al unui corpus deja folosit; se poate repeta")
+    audit.add_argument("--expect-negatives", help="categorii negative cerute, separate prin virgulă")
+    audit.add_argument("--min-units", type=_positive, default=3)
+
     synthetic = commands.add_parser("synth", help="generează corpusul sintetic cu raport de amplitudine cunoscut")
     synthetic.add_argument("--output", type=Path, required=True)
     synthetic.add_argument("--speakers", type=_positive, default=9)
@@ -568,6 +611,35 @@ def main(argv=None):
             _print({key: value for key, value in result.items() if key != "best"})
         elif args.command == "stream":
             _stream(args)
+        elif args.command == "speakers":
+            from .speakers import link_speakers
+            result = link_speakers(args.dataset, args.common_voice, clips=args.clips, decoder=args.decoder,
+                                   min_correlation=args.min_correlation, margin=args.margin,
+                                   max_candidates=args.max_candidates, unlinked_unit=args.unlinked_unit,
+                                   report=args.report, apply=args.apply, resplit=args.resplit)
+            _print({key: result[key] for key in ("segments", "linked_by_evidence", "unlinked_reasons", "persons",
+                                                 "declared_split_leakage", "apply")})
+        elif args.command == "negatives":
+            from .negatives import import_negatives
+            result = import_negatives(args.format, args.source, args.output, accept_license=args.accept_license,
+                                      include_human_vocal=args.include_human_vocal,
+                                      include_unannotated_music=args.include_unannotated_music,
+                                      exclude_labels=_csv(args.exclude_labels) if args.exclude_labels else None,
+                                      fractions=tuple(float(item) for item in args.fractions.split(",")),
+                                      folds=json.loads(args.folds) if args.folds else None,
+                                      sample_rate=args.sample_rate, chunk_seconds=args.chunk_seconds,
+                                      license_text=args.license, seed=args.seed, update=args.update)
+            _print({key: result[key] for key in ("added", "total_files", "roles", "groups_spanning_roles", "excluded")})
+        elif args.command == "dataset-audit":
+            from .dataset_audit import DEFAULT_EXPECTED_NEGATIVES, audit_dataset
+            expected = _csv(args.expect_negatives) if args.expect_negatives else DEFAULT_EXPECTED_NEGATIVES
+            result = audit_dataset(args.dataset, args.output, seed=args.seed, previous=args.previous_audit,
+                                   expected_negatives=expected, min_units=args.min_units)
+            _print({"identity": result["identity"], "leakage": {key: value for key, value in result["leakage"].items()
+                                                                if key not in {"examples", "note"}},
+                    "negatives": {key: result["negatives"][key] for key in ("groups_spanning_splits",
+                                                                             "missing_for_discovery", "missing_for_validation")},
+                    "quality_flags": result["quality"]["flags"], "previous_use": result["previous_use"]})
         elif args.command == "synth":
             labels = None
             if args.labels:

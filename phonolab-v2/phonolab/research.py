@@ -3,6 +3,7 @@
 import json
 import math
 import time
+from collections import Counter
 from contextlib import nullcontext
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -52,6 +53,17 @@ def dataset_rows(records):
          "encoding": getattr(item, "encoding", None), "metadata": dict(getattr(item, "metadata", {}))}
         for item in records
     ]
+
+
+def speaker_analysis(records):
+    """What the per-speaker statistics of a run compare: persons or source recordings (never assumed)."""
+    speech = [item for item in records if not getattr(item, "background", False)]
+    units = Counter(getattr(item, "speaker_unit", "unverified") for item in speech)
+    persons = units["client_id"] + units["declared_person"]
+    level = ("persons" if speech and persons == len(speech) else "mixed" if persons
+             else "source_recordings_or_unverified")
+    return {"speaker_units": dict(units), "analysis_level": level,
+            "independent_persons": level == "persons"}
 
 
 def observation(item):
@@ -1143,6 +1155,7 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
                            _domain(space, config, sources))
         with journal.conn:
             journal._set("provenance", {"dataset": dataset_manifest, "fingerprint": dataset.fingerprint,
+                                        "speaker_analysis": speaker_analysis(dataset.records),
                                         "issues": [asdict(issue) for issue in dataset.issues],
                                         "augmentation_seed": config.seed, "training_examples": len(train),
                                         "validation_examples": len(val), "known_classes": list(classes),

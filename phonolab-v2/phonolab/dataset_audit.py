@@ -1,0 +1,378 @@
+"""Dataset verification before invariant research (stage B).
+
+The audit loads the corpus without the strict leak check, so that conflicts are
+reported instead of aborting, and writes:
+
+* ``dataset-audit.json`` / ``dataset-audit.md`` - identity and analysis unit,
+  leakage, label coverage per split and unit, repetitions, durations, recording
+  quality, conditions, negative examples and the evidence limits that the
+  number of independent units allows;
+* ``dataset-quality.csv`` - per-segment nuisance variables (duration, level,
+  DC, clipping, edge energy, leading/trailing low energy). They are kept for
+  leakage detection in later stages and never used as formula terminals;
+* ``dataset-fingerprints.json`` - PCM hashes and persons per split, so that a
+  later final corpus can be checked for independence (``--previous-audit``).
+
+Nothing is removed: outliers, uncertain alignments and suspicious segments are
+listed for inspection only.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import math
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Iterable, Sequence
+
+import numpy as np
+
+from .dataset import SPLITS, Dataset, load_dataset
+from . import STRATEGY_STAGE, __version__
+
+#: Negative categories requested for the research (matched as substrings of the imported category names).
+DEFAULT_EXPECTED_NEGATIVES = ("keyboard", "mouse", "rustl", "click", "knock", "wind", "rain", "engine", "fan",
+                              "noise", "music", "silence")
+PERSON_UNITS = ("client_id", "declared_person")
+QUALITY_FIELDS = ("file", "split", "label", "speaker", "speaker_unit", "source", "duration_s", "rms_dbfs",
+                  "peak_dbfs", "dc_offset", "clipping_fraction", "edge_start_db", "edge_end_db",
+                  "low_energy_lead_s", "low_energy_trail_s", "flags")
+_FRAME_SECONDS = 0.002
+_EDGE_SECONDS = 0.005
+_LOW_ENERGY_DB = 40.0
+
+
+def zero_error_bound(units: int, alpha: float = 0.05) -> float | None:
+    """Exact upper (1 - alpha) bound on an error rate after 0 errors in ``units`` independent units."""
+    return None if units <= 0 else 1.0 - alpha ** (1.0 / units)
+
+
+def _db(value: float) -> float:
+    return 20.0 * math.log10(value) if value > 0 else -math.inf
+
+
+def _quality(record) -> dict:
+    audio = record.load()
+    samples = np.asarray(audio.normalized(), dtype=np.float64)
+    mono = samples.mean(axis=1)
+    rate = audio.sample_rate
+    rms = float(np.sqrt(np.mean(samples * samples)))
+    peak = float(np.max(np.abs(samples))) if samples.size else 0.0
+    if audio.pcm is not None:
+        top, bottom = 2 ** (audio.bits - 1) - 1, -(2 ** (audio.bits - 1))
+        if audio.bits == 8:
+            top, bottom = 255, 0
+        clipped = float(np.mean((audio.pcm >= top) | (audio.pcm <= bottom)))
+    else:
+        clipped = float(np.mean(np.abs(samples) >= 1.0))
+    edge = max(1, round(_EDGE_SECONDS * rate))
+    edge_start = _db(float(np.sqrt(np.mean(mono[:edge] ** 2)))) - _db(rms) if rms > 0 else math.nan
+    edge_end = _db(float(np.sqrt(np.mean(mono[-edge:] ** 2)))) - _db(rms) if rms > 0 else math.nan
+    frame = max(1, round(_FRAME_SECONDS * rate))
+    usable = len(mono) // frame * frame
+    lead = trail = 0.0
+    if usable:
+        energy = np.sqrt(np.mean(mono[:usable].reshape(-1, frame) ** 2, axis=1))
+        reference = float(energy.max())
+        if reference > 0:
+            low = energy < reference * 10 ** (-_LOW_ENERGY_DB / 20)
+            lead = (int(np.argmin(low)) if not low.all() else len(low)) * frame / rate
+            trail = (int(np.argmin(low[::-1])) if not low.all() else len(low)) * frame / rate
+    return {"duration_s": len(mono) / rate, "rms_dbfs": _db(rms), "peak_dbfs": _db(peak),
+            "dc_offset": float(np.mean(mono)), "clipping_fraction": clipped,
+            "edge_start_db": edge_start, "edge_end_db": edge_end,
+            "low_energy_lead_s": lead, "low_energy_trail_s": trail}
+
+
+def _quantiles(values: Sequence[float]) -> dict | None:
+    finite = np.asarray([value for value in values if math.isfinite(value)], dtype=np.float64)
+    if not finite.size:
+        return None
+    points = np.quantile(finite, [0.0, 0.05, 0.25, 0.5, 0.75, 0.95, 1.0])
+    return {key: float(value) for key, value in zip(("min", "q05", "q25", "median", "q75", "q95", "max"), points)}
+
+
+def _robust_outliers(items: list[tuple[str, float]], threshold: float = 5.0) -> list[dict]:
+    values = np.asarray([value for _, value in items], dtype=np.float64)
+    if len(values) < 5:
+        return []
+    median = float(np.median(values))
+    scale = 1.4826 * float(np.median(np.abs(values - median)))
+    if scale == 0:  # more than half the values identical: fall back to the mean absolute deviation
+        scale = 1.2533 * float(np.mean(np.abs(values - median)))
+    if scale == 0:
+        return []
+    return [{"file": name, "value": value, "robust_z": (value - median) / scale}
+            for name, value in items if abs(value - median) / scale > threshold]
+
+
+def _person(record) -> str | None:
+    return record.speaker if record.speaker_unit in PERSON_UNITS else None
+
+
+def _stats(values: Iterable[int]) -> dict | None:
+    values = sorted(values)
+    if not values:
+        return None
+    return {"min": values[0], "median": float(np.median(values)), "max": values[-1], "count": len(values)}
+
+
+def _load_previous(paths: Sequence[str | Path]) -> list[dict]:
+    previous = []
+    for path in map(Path, paths):
+        if path.is_dir():
+            path = path / "dataset-fingerprints.json"
+        previous.append({"path": str(path), **json.loads(path.read_text(encoding="utf-8"))})
+    return previous
+
+
+def audit_dataset(roots: str | Path | Sequence[str | Path], output: str | Path, *, seed: int = 0,
+                  previous: Sequence[str | Path] = (), expected_negatives: Sequence[str] = DEFAULT_EXPECTED_NEGATIVES,
+                  min_units: int = 3, label_aliases=None, input_scale: str = "full_scale") -> dict:
+    dataset = load_dataset(roots, label_aliases=label_aliases, seed=seed, strict=False, input_scale=input_scale)
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    speech = [record for record in dataset.records if not record.background]
+    negatives = [record for record in dataset.records if record.background]
+    issue_codes = Counter(issue.code for issue in dataset.issues)
+
+    quality_rows, quality = [], {}
+    for record in dataset.records:
+        try:
+            values = _quality(record)
+        except (OSError, ValueError) as error:
+            values = {"error": str(error)}
+        quality[record.id] = values
+    durations = defaultdict(list)
+    for record in speech:
+        if "duration_s" in quality[record.id]:
+            durations[record.phoneme].append((record.id, quality[record.id]["duration_s"]))
+    outliers = {label: _robust_outliers(items) for label, items in durations.items()}
+    outlier_ids = {item["file"] for items in outliers.values() for item in items}
+    uncertain = {record_id for issue in dataset.issues if issue.code == "uncertain_alignment" for record_id in issue.records}
+    flags_count = Counter()
+    for record in dataset.records:
+        values = quality[record.id]
+        flags = []
+        if "error" in values:
+            flags.append("unreadable")
+        else:
+            if values["clipping_fraction"] > 1e-3:
+                flags.append("clipping")
+            if values["rms_dbfs"] < -60:
+                flags.append("near_silent")
+            if abs(values["dc_offset"]) > 0.01:
+                flags.append("dc_offset")
+            if values["duration_s"] and (values["low_energy_lead_s"] + values["low_energy_trail_s"]) > 0.5 * values["duration_s"]:
+                flags.append("mostly_low_energy")
+        if record.id in outlier_ids:
+            flags.append("duration_outlier")
+        if record.id in uncertain:
+            flags.append("uncertain_alignment")
+        flags_count.update(flags)
+        quality_rows.append({"file": record.id, "split": record.split, "label": "+".join(record.labels) or "",
+                             "speaker": record.speaker, "speaker_unit": record.speaker_unit, "source": record.source,
+                             **{key: (f"{value:.6g}" if isinstance(value, float) else value) for key, value in values.items()
+                                if key != "error"}, "flags": ";".join(flags)})
+    with (output / "dataset-quality.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=QUALITY_FIELDS, extrasaction="ignore", lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(quality_rows)
+
+    report = {
+        "phonolab": {"version": __version__, "stage": STRATEGY_STAGE},
+        "dataset": {"roots": [str(root) for root in dataset.roots], "fingerprint": dataset.fingerprint,
+                    "records": len(dataset.records), "speech_records": len(speech), "negative_records": len(negatives),
+                    "labels": list(dataset.labels), "issues": dict(issue_codes),
+                    "issue_examples": [{"code": issue.code, "message": issue.message, "records": list(issue.records[:5])}
+                                       for issue in dataset.issues[:100]]},
+        "identity": _identity(speech),
+        "leakage": _leakage(dataset, speech),
+        "labels": _labels(speech, min_units),
+        "durations": {label: {"seconds": _quantiles([value for _, value in items]), "outliers": outliers[label][:50],
+                              "outlier_count": len(outliers[label])} for label, items in sorted(durations.items())},
+        "quality": {"flags": dict(flags_count), "per_label": _quality_per_label(speech, quality),
+                    "thresholds": {"clipping_fraction": 1e-3, "near_silent_dbfs": -60, "dc_offset": 0.01,
+                                   "low_energy_db_below_peak_frame": _LOW_ENERGY_DB, "duration_outlier_robust_z": 5.0}},
+        "conditions": _conditions(speech),
+        "negatives": _negatives(negatives, expected_negatives),
+        "independence": _independence(speech, negatives),
+    }
+    fingerprints = {"dataset_fingerprint": dataset.fingerprint,
+                    "pcm_hashes": {split: sorted({r.pcm_hash for r in dataset.records if r.split == split}) for split in SPLITS},
+                    "persons": {split: sorted({p for r in speech if r.split == split and (p := _person(r))}) for split in SPLITS}}
+    (output / "dataset-fingerprints.json").write_text(json.dumps(fingerprints, indent=1), encoding="utf-8")
+    report["previous_use"] = _previous_use(dataset, speech, _load_previous(previous))
+    (output / "dataset-audit.json").write_text(json.dumps(report, ensure_ascii=False, indent=1, default=float),
+                                               encoding="utf-8")
+    (output / "dataset-audit.md").write_text(_markdown(report), encoding="utf-8")
+    return report
+
+
+def _identity(speech) -> dict:
+    units = Counter(record.speaker_unit for record in speech)
+    per_split = {}
+    for split in SPLITS:
+        records = [record for record in speech if record.split == split]
+        per_split[split] = {"files": len(records), "source_recordings": len({r.source for r in records}),
+                            "persons": len({p for r in records if (p := _person(r))}),
+                            "speaker_ids_not_persons": len({r.speaker for r in records if not _person(r)})}
+    person_fraction = sum(units[unit] for unit in PERSON_UNITS) / len(speech) if speech else 0.0
+    level = ("persons" if person_fraction == 1.0 else "mixed" if person_fraction > 0 else "source_recordings_or_unverified")
+    statement = {
+        "persons": "Toate segmentele de vorbire au o persoană (cont client_id sau persoană declarată): analiza între vorbitori este între persoane.",
+        "mixed": "Doar o parte din segmente au persoană confirmată: analiza între vorbitori se raportează separat pe persoane și pe înregistrări-sursă.",
+        "source_recordings_or_unverified": "Niciun segment nu are persoană confirmată: analiza între vorbitori este o analiză între înregistrări-sursă (sau identificatori neverificați), NU între persoane independente.",
+    }[level]
+    return {"speaker_units": dict(units), "person_fraction": person_fraction, "analysis_level": level,
+            "statement": statement, "per_split": per_split}
+
+
+def _leakage(dataset: Dataset, speech) -> dict:
+    def spanning(key):
+        splits = defaultdict(set)
+        for record in dataset.records:
+            value = key(record)
+            if value:
+                splits[value].add(record.split)
+        return {value: sorted(found) for value, found in splits.items() if len(found) > 1}
+
+    persons = spanning(_person)
+    sources = spanning(lambda record: record.source)
+    hashes = spanning(lambda record: record.pcm_hash)
+    return {"split_conflicts_reported_by_loader": sum(issue.code == "split_conflict" for issue in dataset.issues),
+            "persons_in_several_splits": len(persons), "sources_in_several_splits": len(sources),
+            "pcm_duplicates_in_several_splits": len(hashes),
+            "examples": {"persons": dict(list(persons.items())[:20]), "sources": dict(list(sources.items())[:20])},
+            "note": "Încărcarea strictă refuză corpusul dacă partițiile declarate pun aceeași persoană, sursă sau "
+                    "același audio în partiții diferite; auditul încarcă nestrict pentru a raporta toate conflictele."}
+
+
+def _labels(speech, min_units) -> dict:
+    labels = sorted({label for record in speech for label in record.labels})
+    table = {}
+    for label in labels:
+        rows = [record for record in speech if label in record.labels]
+        entry = {}
+        for split in SPLITS:
+            subset = [record for record in rows if record.split == split]
+            entry[split] = {"files": len(subset), "source_recordings": len({r.source for r in subset}),
+                            "persons": len({p for r in subset if (p := _person(r))})}
+        repetitions = Counter((_person(record) or f"source:{record.source}") for record in rows)
+        entry["repetitions_per_unit"] = _stats(repetitions.values())
+        entry["below_min_units"] = sorted(
+            split for split in SPLITS
+            if (entry[split]["persons"] or entry[split]["source_recordings"]) < min_units)
+        table[label] = entry
+    return {"count": len(labels), "min_units": min_units, "per_label": table,
+            "missing_in_split": {split: [label for label in labels if not table[label][split]["files"]] for split in SPLITS}}
+
+
+def _quality_per_label(speech, quality) -> dict:
+    per_label = {}
+    for label in sorted({record.phoneme for record in speech}):
+        rows = [quality[record.id] for record in speech if record.phoneme == label and "error" not in quality[record.id]]
+        per_label[label] = {key: _quantiles([row[key] for row in rows])
+                            for key in ("rms_dbfs", "edge_start_db", "edge_end_db", "low_energy_lead_s", "low_energy_trail_s")}
+    return per_label
+
+
+def _conditions(speech) -> dict:
+    persons = {}
+    for record in speech:
+        person = _person(record)
+        if person and person not in persons:
+            persons[person] = record.metadata
+    return {"condition": dict(Counter(record.condition or "nedeclarat" for record in speech)),
+            "emotion": dict(Counter(record.emotion or "nedeclarat" for record in speech)),
+            "speaker_gender_per_person": dict(Counter(meta.get("speaker_gender") or meta.get("gender") or "necunoscut"
+                                                      for meta in persons.values())),
+            "speaker_age_per_person": dict(Counter(meta.get("speaker_age") or meta.get("age") or "necunoscut"
+                                                   for meta in persons.values()))}
+
+
+def _negatives(negatives, expected) -> dict:
+    per_split = {}
+    for split in SPLITS:
+        rows = [record for record in negatives if record.split == split]
+        per_split[split] = {"files": len(rows), "groups": len({record.source for record in rows}),
+                            "categories": dict(Counter(record.metadata.get("noise_category") or record.condition for record in rows)),
+                            "licenses": dict(Counter(record.metadata.get("license", "nedeclarată") for record in rows)),
+                            "seconds": round(sum(record.frames / record.sample_rate for record in rows), 3)}
+    categories = {split: " ".join(per_split[split]["categories"]).casefold() for split in SPLITS}
+    coverage = {name: {split: name.casefold() in categories[split] for split in SPLITS} for name in expected}
+    groups = defaultdict(set)
+    for record in negatives:
+        groups[record.source].add(record.split)
+    return {"per_split": per_split, "groups_spanning_splits": sum(len(found) > 1 for found in groups.values()),
+            "expected_categories": coverage,
+            "missing_for_discovery": [name for name, splits in coverage.items() if not splits["train"]],
+            "missing_for_validation": [name for name, splits in coverage.items() if not splits["val"]],
+            "without_license": sum(not record.metadata.get("license") for record in negatives)}
+
+
+def _independence(speech, negatives) -> dict:
+    """Independent units per split and label, with the exact zero-error bound each count allows (alpha = 0.05)."""
+    result = {}
+    for split in SPLITS:
+        rows = [record for record in speech if record.split == split]
+        per_label = {}
+        for label in sorted({label for record in rows for label in record.labels}):
+            subset = [record for record in rows if label in record.labels]
+            counts = {"files": len(subset), "source_recordings": len({r.source for r in subset}),
+                      "persons": len({p for r in subset if (p := _person(r))})}
+            per_label[label] = {level: {"units": count, "zero_error_bound_95": zero_error_bound(count)}
+                                for level, count in counts.items()}
+        noise = [record for record in negatives if record.split == split]
+        result[split] = {"labels": per_label,
+                         "negatives": {"files": {"units": len(noise), "zero_error_bound_95": zero_error_bound(len(noise))},
+                                       "groups": {"units": len({r.source for r in noise}),
+                                                  "zero_error_bound_95": zero_error_bound(len({r.source for r in noise}))}}}
+    result["note"] = ("Ferestrele nu sunt unități independente. Limita este 1 - 0,05^(1/n) pentru 0 erori din n unități, "
+                      "înainte de corecția pentru numărul de formule comparate.")
+    return result
+
+
+def _previous_use(dataset, speech, previous) -> dict:
+    if not previous:
+        return {"checked": False}
+    current = {split: {r.pcm_hash for r in dataset.records if r.split == split} for split in SPLITS}
+    persons = {split: {p for r in speech if r.split == split and (p := _person(r))} for split in SPLITS}
+    checks = []
+    for entry in previous:
+        used_pcm = set().union(*map(set, entry.get("pcm_hashes", {}).values())) if entry.get("pcm_hashes") else set()
+        used_persons = set().union(*map(set, entry.get("persons", {}).values())) if entry.get("persons") else set()
+        checks.append({"previous": entry["path"],
+                       "test_pcm_overlap": len(current["test"] & used_pcm),
+                       "test_person_overlap": len(persons["test"] & used_persons),
+                       "validation_pcm_overlap": len(current["val"] & used_pcm),
+                       "validation_person_overlap": len(persons["val"] & used_persons)})
+    independent = all(item["test_pcm_overlap"] == 0 and item["test_person_overlap"] == 0 for item in checks)
+    return {"checked": True, "comparisons": checks, "test_independent_of_previous": independent}
+
+
+def _markdown(report: dict) -> str:
+    identity, leakage, negatives = report["identity"], report["leakage"], report["negatives"]
+    lines = ["# Auditul datasetului (etapa B)", "",
+             f"- Înregistrări: {report['dataset']['records']} (vorbire {report['dataset']['speech_records']}, "
+             f"negative {report['dataset']['negative_records']}); etichete: {len(report['dataset']['labels'])}.",
+             f"- Probleme semnalate la încărcare: {report['dataset']['issues']}.",
+             "", "## Identitate și unitatea de analiză", "",
+             f"- Unități: {identity['speaker_units']}.", f"- **{identity['statement']}**", ""]
+    lines += ["| partiție | fișiere | înregistrări-sursă | persoane | identificatori care nu sunt persoane |", "|---|---|---|---|---|"]
+    lines += [f"| {split} | {row['files']} | {row['source_recordings']} | {row['persons']} | {row['speaker_ids_not_persons']} |"
+              for split, row in identity["per_split"].items()]
+    lines += ["", "## Scurgeri între partiții", "",
+              f"- Conflicte raportate de încărcare: {leakage['split_conflicts_reported_by_loader']}; persoane în mai multe partiții: "
+              f"{leakage['persons_in_several_splits']}; surse: {leakage['sources_in_several_splits']}; audio duplicat: "
+              f"{leakage['pcm_duplicates_in_several_splits']}.",
+              "", "## Etichete", "",
+              f"- Etichete lipsă pe partiții: {report['labels']['missing_in_split']}.",
+              f"- Calitate (semnalări, nimic eliminat): {report['quality']['flags']}.",
+              "", "## Negative", "",
+              f"- Pe partiții: { {split: (row['files'], row['groups']) for split, row in negatives['per_split'].items()} } (fișiere, grupuri).",
+              f"- Grupuri care traversează partițiile: {negatives['groups_spanning_splits']}; fără licență: {negatives['without_license']}.",
+              f"- Categorii cerute lipsă în descoperire: {negatives['missing_for_discovery']}; în validare: {negatives['missing_for_validation']}.",
+              "", "## Utilizare anterioară", "", f"- {report['previous_use']}", ""]
+    return "\n".join(lines)

@@ -25,6 +25,15 @@ _FIXTURE_LABELS = ("fixture-01", "fixture-02", "fixture-03")
 _TRUE_VALUES = {"true", "yes", "1"}
 _ORIGIN_KEYS = ("audio_origin", "provenance", "recording_origin", "origin")
 _PROVIDER_KEYS = ("source_dataset", "source_corpus", "dataset_provider", "provider", "dataset")
+#: What a record's ``speaker`` identifies, from the strongest to the weakest evidence:
+#: ``client_id`` - a Common Voice contributor account (``source_client_id``/``client_id``);
+#: ``declared_person`` - the corpus declares that its speaker column names persons;
+#: ``source_recording`` - the identifier names a source recording, not a person;
+#: ``unverified`` - nothing establishes what the identifier names.
+SPEAKER_UNITS = ("client_id", "declared_person", "source_recording", "unverified")
+_DECLARED_UNITS = {"person": "declared_person", "declared_person": "declared_person",
+                   "source_recording": "source_recording", "recording": "source_recording",
+                   "unverified": "unverified"}
 _ORIGIN_ALIASES = {
     "natural": "natural", "human": "natural", "human_recorded": "natural", "recorded_human": "natural",
     "natural_speech": "natural", "tts": "tts", "text_to_speech": "tts", "generated_speech": "tts",
@@ -113,6 +122,7 @@ class Record:
     source_aliases: tuple[str, ...] = ()
     label_set: tuple[str, ...] = ()
     scale: str = "full_scale"
+    speaker_unit: str = "unverified"
 
     @property
     def file(self) -> str:
@@ -170,6 +180,11 @@ class Dataset:
     @property
     def speakers(self) -> tuple[str, ...]:
         return tuple(sorted({record.speaker for record in self.records}))
+
+    @property
+    def speaker_units(self) -> dict[str, int]:
+        counts = Counter(record.speaker_unit for record in self.records)
+        return {unit: counts[unit] for unit in SPEAKER_UNITS}
 
     @property
     def provenance_counts(self) -> dict[str, int]:
@@ -236,7 +251,8 @@ def _declaration(root: Path) -> dict[str, str]:
         raise DatasetError(f"Invalid dataset declaration in {path}: {error}") from error
     if not isinstance(data, dict):
         raise DatasetError(f"Expected a JSON object in {path}")
-    fields = (*_ORIGIN_KEYS, *_PROVIDER_KEYS, "language", "locale", "synthetic", "is_synthetic", "tts", "is_tts")
+    fields = (*_ORIGIN_KEYS, *_PROVIDER_KEYS, "language", "locale", "synthetic", "is_synthetic", "tts", "is_tts",
+              "speaker_unit")
     return {name: _nfc(str(value)) for name, value in data.items() if name in fields and value is not None}
 
 
@@ -245,6 +261,16 @@ def _background(metadata: Mapping[str, str]) -> bool:
     return any(metadata.get(key, "").casefold() in _TRUE_VALUES for key in ("background", "is_background")) or any(
         _token(metadata.get(key, "")) in conditions for key in ("role", "condition")
     )
+
+
+def _declared_unit(metadata: Mapping[str, str], record_id: str, issues: list[Issue]) -> str:
+    value = _token(metadata.get("speaker_unit", ""))
+    if not value:
+        return "unverified"
+    if value not in _DECLARED_UNITS:
+        issues.append(Issue("unknown_speaker_unit", f"Unknown speaker_unit {metadata['speaker_unit']!r}", (record_id,)))
+        return "unverified"
+    return _DECLARED_UNITS[value]
 
 
 def _declared_origin(metadata: Mapping[str, str]) -> set[str]:
@@ -576,6 +602,7 @@ def _read_root(root: Path, ordinal: int, aliases: Mapping[str, str], threshold: 
             encoding=audio.encoding, bits=audio.bits, metadata=metadata, raw_speaker=row["speaker"],
             source_aliases=sources, origin=origin, origin_evidence=origin_evidence, background=background,
             label_set=label_set, scale=scale,
+            speaker_unit="client_id" if metadata.get("source_client_id") else _declared_unit(metadata, record_id, issues),
         ))
     unknown = [record.id for record in records if record.origin == "unknown"]
     if unknown:
@@ -624,8 +651,12 @@ def _assign_splits(records: list[Record], *, seed: int, strict: bool, issues: li
         if len(clients) > 1:
             issues.append(Issue("ambiguous_speaker_alias", f"A speaker alias links multiple source clients: {clients}", tuple(records[index].id for index in members)))
         canonical = clients[0] if clients else min(records[index].speaker for index in members)
+        units = {records[index].speaker_unit for index in members}
+        # A component linked to a contributor account is that account; otherwise keep the weakest
+        # declaration of the linked identifiers (one unverified alias makes the whole group unverified).
+        unit = "client_id" if clients else max(units, key=SPEAKER_UNITS.index)
         for index in members:
-            records[index] = replace(records[index], speaker=canonical)
+            records[index] = replace(records[index], speaker=canonical, speaker_unit=unit)
     for members in sources.components().values():
         canonical = min(records[index].source for index in members)
         for index in members:

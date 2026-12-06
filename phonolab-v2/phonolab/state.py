@@ -277,6 +277,8 @@ class Journal:
             "optimization_inconclusive": {"current": statuses.get("optimization_inconclusive", 0),
                                           "retried": self.get("counts", {}).get("inconclusive_retried", 0)},
             "algorithm_revision": self.get("algorithm_revision"),
+            # What "speaker" means in every per-speaker statistic of this journal (stage B).
+            "speaker_analysis": (self.get("provenance") or {}).get("speaker_analysis"),
         }
 
     REPORT_FIELDS = ["signature", "finite_index", "mode", "status", "score", "expression", "error", "cost", "bytes"]

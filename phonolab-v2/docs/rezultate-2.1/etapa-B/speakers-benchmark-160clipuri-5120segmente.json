@@ -1,0 +1,31 @@
+{
+ "clips": 160,
+ "segments": 5120,
+ "audio_only_fraction": 0.1,
+ "build_seconds": 2.11,
+ "link_seconds": 71.54,
+ "audit_seconds": 2.59,
+ "segments_linked": {
+  "total": 5120,
+  "linked": 5120,
+  "conflict": 0,
+  "unlinked": 0
+ },
+ "by_evidence": {
+  "metadata": 4608,
+  "speaker_column": 4608,
+  "audio_match": 151,
+  "audio_match_source_group": 361
+ },
+ "persons": 40,
+ "analysis_level": "persons",
+ "persons_per_split": {
+  "train": 24,
+  "val": 8,
+  "test": 8
+ },
+ "leakage": {
+  "persons_in_several_splits": 0,
+  "sources_in_several_splits": 0
+ }
+}

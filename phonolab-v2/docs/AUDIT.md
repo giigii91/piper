@@ -1,5 +1,16 @@
 # Audit Phonolab 2
 
+## Strategia invarianților, etapa B (identitatea vorbitorilor, negative, auditul datasetului)
+
+- **Problema raportată:** cei 161 de identificatori `speaker` ai corpusului real sunt înregistrări-sursă, nu persoane.
+- **Ce s-a adăugat:**
+  - `speakers` leagă segmentele de conturile `client_id` din tabelele Common Voice, pe baza dovezilor textuale (coloane de clip, coloana `speaker`, prefixul fișierului) și a potrivirii audio unice opționale. Dovezile contradictorii sunt conflicte, nu alegeri. Nimic nu se inventează;
+  - `Record.speaker_unit` face unitatea de analiză explicită, iar `speaker_analysis` din jurnalul cercetării spune dacă statisticile „pe vorbitor” sunt între persoane sau între înregistrări-sursă;
+  - `negatives` importă negative reale, cu licența verificată și cu roluri separate (descoperire / validare / final) pe grupuri de independență;
+  - `dataset-audit` verifică identitatea, scurgerile, acoperirea, calitatea, negativele, limitele pe unități independente și independența unui corpus final nou față de cele folosite.
+- **Măsurat** pe CPU, pe un corpus sintetic de tip Common Voice (5.120 de segmente, 40 de conturi): toate segmentele legate, 0 conflicte, 40 de persoane regăsite, 0 scurgeri după `--resplit`.
+- **Neverificat aici:** corpusul real, tabelele Common Voice reale și arhivele reale ESC-50 / FSD50K / MUSAN. [Etapa B](ETAPA-B.md)
+
 ## Versiunea 2.6.2, partea a treia (auditul și remedierea optimizatorului adaptiv)
 
 Raportat de utilizator pe 2.6.1 (M1000M, 27 de foneme, 97 de vorbitori TRAIN): primele opt formule cu F1 0 %, `selected_state=initial`, `steps_run=60` (0,61–0,85 epoci), decizie zero; cu 300 de pași și LR 0,0035, TRAIN 5,82 % și VALIDATION 0 %.

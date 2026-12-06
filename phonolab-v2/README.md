@@ -98,6 +98,22 @@ O formulă este `rejected` sau `insufficient_evidence` numai dintr-un motiv mate
 
 Prima comandă reevaluează, după remediere, formulele cu eroare software din același jurnal. A doua reevaluează într-un jurnal nou doar formulele unui jurnal vechi selectate de filtru: `software_errors`, `error:TEXT` sau `all`. Formulele selectate nu consumă din `--experiments`. [Remediere 2.6.2](docs/REMEDIERE-2.6.2.md)
 
+### Strategia invarianților: etapa B — vorbitori reali, negative, auditul datasetului
+
+Cercetarea se reorientează spre predicate independente pentru fiecare fonem ([arhitectura](docs/ARHITECTURA-INVARIANTI.md)). Etapa B pregătește datele:
+
+```powershell
+python -m phonolab speakers --dataset .\foneme --common-voice D:\cv\ro\validated.tsv --clips D:\cv\ro\clips --report runs\speakers
+python -m phonolab negatives --format esc50 --source D:\date\ESC-50-master --output .\negative\esc50 --accept-license "CC BY-NC 3.0"
+python -m phonolab dataset-audit --dataset .\foneme --dataset .\negative\esc50 --output runs\audit-dataset
+```
+
+- `speakers` leagă segmentele de conturile `client_id` din tabelele Common Voice (dovezi textuale și, opțional, potrivire audio). Nu inventează identități.
+- `negatives` importă ESC-50, FSD50K, MUSAN sau înregistrări proprii, cu licența verificată, vorbirea exclusă și roluri separate pentru descoperire, validare și final.
+- `dataset-audit` raportează unitatea de analiză (persoane sau înregistrări-sursă), scurgerile, acoperirea, calitatea, negativele, limitele statistice pe unități independente și independența unui corpus final nou.
+
+[Etapa B](docs/ETAPA-B.md)
+
 ### Optimizare adaptivă și optimizare neconcludentă (2.6.2)
 
 Optimizarea comună nu mai cere `steps`, `learning_rate` sau `patience`:
@@ -173,4 +189,4 @@ Corpusul măsurat se găsește și în `examples/ipa-sintetic`.
 & $py -m phonolab test --results runs/joint-control --device cpu
 ```
 
-[Remediere 2.1](docs/REMEDIERE-2.1.md) · [Etapa 1: acumulare exactă](docs/ETAPA-1.md) · [Etapa 2: cercetare comună și invarianță](docs/ETAPA-2.md) · [Etapa 3: Quadro M1000M](docs/ETAPA-3.md) · [Etapa 4: pipeline GPU](docs/ETAPA-4.md) · [Etapa 5: Fourier incremental](docs/ETAPA-5.md) · [Etapa 6: fuziune de kerneluri](docs/ETAPA-6.md) · [Remediere 2.6.1](docs/REMEDIERE-2.6.1.md) · [Remediere 2.6.2: M1000M real, D2H, precizie, UTF-8](docs/REMEDIERE-2.6.2.md) · [Arhitectură](docs/ARHITECTURA.md) · [Matematică](docs/MATEMATICA.md) · [Optimizare](docs/OPTIMIZARE.md) · [Audit](docs/AUDIT.md) · [Limitări](docs/LIMITARI.md)
+[Arhitectura invarianților](docs/ARHITECTURA-INVARIANTI.md) · [Etapa B: vorbitori reali și negative](docs/ETAPA-B.md) · [Remediere 2.1](docs/REMEDIERE-2.1.md) · [Etapa 1: acumulare exactă](docs/ETAPA-1.md) · [Etapa 2: cercetare comună și invarianță](docs/ETAPA-2.md) · [Etapa 3: Quadro M1000M](docs/ETAPA-3.md) · [Etapa 4: pipeline GPU](docs/ETAPA-4.md) · [Etapa 5: Fourier incremental](docs/ETAPA-5.md) · [Etapa 6: fuziune de kerneluri](docs/ETAPA-6.md) · [Remediere 2.6.1](docs/REMEDIERE-2.6.1.md) · [Remediere 2.6.2: M1000M real, D2H, precizie, UTF-8](docs/REMEDIERE-2.6.2.md) · [Arhitectură](docs/ARHITECTURA.md) · [Matematică](docs/MATEMATICA.md) · [Optimizare](docs/OPTIMIZARE.md) · [Audit](docs/AUDIT.md) · [Limitări](docs/LIMITARI.md)

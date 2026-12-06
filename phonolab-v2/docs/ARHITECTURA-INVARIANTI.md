@@ -1,6 +1,6 @@
 # Phonolab — arhitectura propusă pentru descoperirea invarianților acustici
 
-Stare: **propunere, neimplementată.** Codul este cel din 2.6.2 cumulativ (commit `c31c099`). Documentul conține etapa A (auditul arhitecturii actuale) și arhitectura matematică supusă aprobării. Etapele B–J încep numai după aprobarea explicită.
+Stare: **direcția generală aprobată** după etapa A, cu 12 completări obligatorii integrate în acest document (rezumate în §20). Etapa B este implementată ([ETAPA-B](ETAPA-B.md)); etapele C–J nu sunt încă implementate. Fiecare etapă se oprește pentru aprobare. Etapa 7 CUDA rămâne suspendată.
 
 Cifrele de pe corpusul real (Macro-F1 strict 11,05 %, argmax 32,34 %, ~68 % decizii ambigue, 51,33 % în auditul independent cu energie relativă și dinamică multirezoluție, comportamentul LIVE al clasificatorului RBF) sunt cele raportate de dumneavoastră. Nu au fost reproduse aici: corpusul nu este disponibil în acest mediu.
 
@@ -13,11 +13,12 @@ Cifrele de pe corpusul real (Macro-F1 strict 11,05 %, argmax 32,34 %, ~68 % deci
 
    | predicate satisfăcute | status |
    |---|---|
-   | niciunul | `UNKNOWN`, sau `NO_VOICE` dacă `N` este satisfăcut sau `V` este fals cu istoric complet |
+   | niciunul | `UNKNOWN`; `NO_VOICE` numai dacă există dovezi pozitive de non-vorbire (`N` adevărat și `V` fals cu istoric complet) |
    | exact unul | `RECOGNIZED(ℓ)` |
    | mai multe | `AMBIGUOUS` (excepție doar cu demonstrarea separată a mai multor surse) |
    | istoric insuficient | `INSUFFICIENT_HISTORY` |
 
+   `V` **nu este un filtru** înaintea predicatelor fonetice: toate `I_ℓ` se evaluează întotdeauna, iar fiecare exclude singur non-vocalul (§8.4). Absența dovezilor pentru un fonem nu este dovadă de non-vorbire.
 3. **Reprezentarea** rămâne STFT complexă, la mai multe rezoluții sincronizate pe o grilă temporală comună. Peste ea se construiesc, fără a o înlocui:
    - vederi derivate: amplitudine, putere, fază, frecvență instantanee, putere relativă;
    - un strat nou de **evenimente**: traiectorii `f(t), A(t), φ(t)`, regiuni de bandă, tranziente.
@@ -148,6 +149,24 @@ Rezoluțiile nu sunt fixate. Fiecare rezoluție primește o prioritate din rezul
 
 Vederile existente din `features.py` rămân valabile. Vederile noi se adaugă ca proprietăți noi, cu același mecanism de istoric cauzal.
 
+### 5.1 Fiabilitatea fazei și a frecvenței instantanee (completarea 5)
+
+Frecvența instantanee nu este definită peste tot. Fiecare valoare derivată din fază are, alături, o **mască de disponibilitate** și o **incertitudine**. Unde măsurarea nu este fiabilă, valoarea este marcată indisponibilă: nu se interpolează și nu se inventează.
+
+| Situație | Tratament |
+|---|---|
+| amplitudine aproape de zero | `|X_h|²` sub podeaua estimată din date a înregistrării (cuantilă + marjă de zgomot): faza și `f̂` sunt indisponibile; raportul `X_{h'}/X_h` nu se calculează (ar diverge) |
+| fază instabilă | dezacordul dintre estimatori independenți (reasignare, avans de fază la două hop-uri, derivata pe ferestre de lungimi apropiate) peste toleranța derivată din zgomot → indisponibil |
+| ambiguitatea fazei (avans între cadre) | valabil doar dacă `|f̂ − f_k| < f_s/(2H)`; altfel se folosește doar reasignarea sau hop mai mic; ambiguitatea este raportată |
+| componente suprapuse în același bin | criteriul de reasignare: `|f̂ − f_k| ≤ Δf_w/2` și concentrare locală (energia reasignată rămâne în celula ei); încălcarea → „componentă nerezolvată la rezoluția w”, se încearcă rezoluția mai fină în frecvență |
+| tranziente | momentul reasignat `t̂` este definit, frecvența instantanee nu; descriptorul de frecvență devine indisponibil, iar evenimentul este tratat ca tranzient (§6.2) |
+| zgomot | incertitudinea lui `f̂` se estimează din raportul semnal/zgomot local (varianța teoretică a estimatorului pentru zgomot aditiv, confirmată prin bootstrap pe cadrele vecine) |
+| componente fără frecvență instantanee bine definită (benzi largi, zgomot fricativ) | sunt descrise ca regiuni (§6.2), nu ca traiectorii |
+
+**Verificarea numerică (etapa C):** sinusoide pure, AM/FM cunoscute, chirp-uri, două sinusoide apropiate, impulsuri și zgomot cu SNR controlat. Se compară `f̂`, `t̂` și incertitudinea raportată cu valorile analitice; se verifică faptul că măștile de disponibilitate resping exact regiunile nedefinite.
+
+Fiecare descriptor de eveniment (§6) poartă `available` (fracția cadrelor fiabile pe care se sprijină) și `uncertainty`. O relație care folosește un descriptor indisponibil este indisponibilă, nu falsă. La evaluarea predicatelor, indisponibilitatea se raportează separat (ca „neeligibil”), nu se transformă în decizie.
+
 ---
 
 ## 6. Nivelul 2 — evenimente și structuri spectrale
@@ -180,7 +199,27 @@ Parametrii detectorului (pragul relativ, saltul maxim, histerezisul, β) **nu su
 - **Tranziente:** vârfuri ale fluxului spectral pe toate binurile la ferestrele scurte (0,5–4 ms), cu momentul reasignat, banda afectată și raportul energiei înainte/după.
 - **Pauze:** intervale fără energie relativă peste podea, cu durata și poziția lor.
 
-### 6.3 Ce se păstrează
+### 6.3 Succesiuni și dependențe temporale între evenimente (completarea 2)
+
+Pe lângă proprietățile fiecărui eveniment, motorul descoperă automat relațiile dintre evenimente, la toate tipurile: traiectorii, regiuni, tranziente și pauze.
+
+- **Prezență și absență:** predicatul `∄ eveniment de tipul E în fereastra W` (absența este o proprietate, nu o lipsă de date; se cere disponibilitatea măsurării în W).
+- **Co-variație:** componentele care cresc sau descresc simultan (corelația derivatelor `dA/dt` pe intervalul comun, cu decalaj optimizabil); anticorelațiile.
+- **Ordine:** `t_on(a) < t_on(b)`, `t_off(a) < t_off(b)`, `t_max(a) < t_max(b)`; relațiile de interval ale lui Allen (înainte, se suprapune, conține, începe, se termină, egal), calculate cu toleranța incertitudinii momentelor.
+- **Diferențele dintre momente:** `t_max(a) − t_max(b)`, `t_on(a) − t_off(b)`.
+- **Relațiile dintre viteze și forme:** rapoarte și diferențe între vitezele de creștere și descreștere, între pante, curburi și accelerații ale unor evenimente diferite.
+- **Suprapunerea temporală:** durata comună și fracția ei din fiecare eveniment.
+- **Duratele:** rapoarte între duratele evenimentelor.
+- **Succesiuni:** secvențe de stări (apariție → modificare → dispariție) ale mai multor evenimente, codificate ca șiruri ordonate de momente; gramatica admite tipare „E₁ urmat de E₂ în `[δ₁, δ₂]`, apoi E₃”.
+
+**Timp absolut și timp normalizat.** Fiecare relație temporală există în două variante:
+
+1. **absolută** (secunde);
+2. **normalizată**: momentele împărțite la durata segmentului sau la intervalul dintre două evenimente de referință din același segment.
+
+Rapoartele de intervale sunt invariante la o accelerare sau încetinire **uniformă**. Relațiile de ordine (ranguri, Allen) sunt invariante la orice deformare temporală **monotonă**. Invarianța la tempo este verificată experimental, nu presupusă: comparația A/C se repetă pe versiuni ale aceluiași segment cu tempo modificat (deformare fără schimbarea frecvenței, marcată artificială), pe pronunțiile naturale lente și rapide dacă metadatele le identifică, și prin corelația relației cu durata segmentului (o relație invariantă la tempo nu trebuie să depindă de durată).
+
+### 6.4 Ce se păstrează
 
 Pentru fiecare segment se stochează **lista evenimentelor** cu traiectoriile eșantionate (comprimate), nu matricile complete. Orice eveniment poate fi recalculat din WAV și din parametrii înregistrați, verificat prin hash.
 
@@ -253,7 +292,13 @@ Disjuncții permit familii distincte ale aceluiași fonem (de exemplu pronunție
 
 ### 8.4 Predicatul vorbirii și non-vorbirii
 
-`V` se descoperă cu același algoritm, cu ținta „orice etichetă” față de non-vocal. Fiecare `I_ℓ` trebuie, în plus, să excludă **singur** non-vocalul (comparația E). Nu se bazează pe `V`.
+`V` se descoperă cu același algoritm, cu ținta „orice etichetă” față de non-vocal. **`V` nu este un filtru obligatoriu** (completarea 4):
+
+- toate predicatele `I_ℓ` se evaluează întotdeauna, indiferent de `V`;
+- fiecare `I_ℓ` exclude **singur** non-vocalul (comparația E, cu negativele reale direct în obiectivul lui);
+- acoperirea lui `V` se raportează separat pe șoaptă, consoane nevoce și segmente foarte scurte; un `V` care nu le acoperă nu poate bloca un `I_ℓ` corect;
+- `NO_VOICE` cere **dovezi pozitive** de non-vorbire (un predicat `N` validat pe negative și `V` fals cu istoric complet). Lipsa oricărui `I_ℓ` adevărat dă `UNKNOWN`, nu `NO_VOICE`;
+- dacă `V` este fals dar un `I_ℓ` este adevărat, rezultatul este `RECOGNIZED(ℓ)`, iar conflictul este numărat în diagnostic.
 
 ### 8.5 Regula de decizie
 
@@ -318,7 +363,25 @@ Pasul 6 compară profilurile `S_s` între vorbitori. O proprietate stabilă intr
 - **Nu se elimină.** Pot intra în relații: o relație poate **anula** efectul vorbitorului. De exemplu, raportul a două frecvențe scalate la fel de anatomia vorbitorului poate avea fracția vorbitor mult mai mică decât fiecare frecvență separat.
 - **Câștigul de anulare** = fracția vorbitor a componentelor minus fracția vorbitor a relației. Este o măsură raportată și un criteriu de prioritizare în screening.
 - **Normalizarea intra-segment** (relativ la o referință măsurată cauzal în același segment) este permisă în motorul final.
-- **Normalizarea pe profilul vorbitorului din alte rostiri** este adaptare la vorbitor la rulare. Este permisă doar ca variantă separată, `speaker_context`, testată și raportată separat. Nu se amestecă în rezultatul principal.
+- **Adaptarea la vorbitor nu face parte din motorul principal** (completarea 10). Motorul principal funcționează imediat pentru un vorbitor complet necunoscut: fără calibrare individuală, fără învățare din rostirile anterioare, fără profil de vorbitor la rulare. Adaptarea poate fi investigată ulterior doar ca experiment separat, marcat ca atare, care nu constituie dovada unui invariant universal.
+
+### 9.6 Ce se analizează la nivelul vorbitorului (completarea 1)
+
+Analiza intra-vorbitor nu se limitează la frecvențele absolute comune. Pentru fiecare vorbitor confirmat se descompun pe efecte **toate** tipurile de proprietăți:
+
+- frecvențe absolute și **relații între frecvențe** (diferențe, rapoarte, rapoarte de diferențe);
+- amplitudini relative și rapoarte de energie;
+- pante, curburi, accelerații și rapoartele lor;
+- durate, rapoarte de durate, decalaje temporale și succesiuni (§6.3).
+
+Componentele asociate vorbitorului **nu se elimină**. Pentru fiecare componentă cu fracția vorbitor mare se caută automat relațiile în care participă și care au fracția vorbitor mică și fracția fonem mare (câștigul de anulare). Componenta rămâne disponibilă gramaticii.
+
+**Verificabilitate și dependențe.** Modelul nu presupune independența timbrului, microfonului și fonemului:
+
+- interacțiunea `(αβ)` vorbitor × fonem se estimează explicit și se raportează;
+- efectul canalului se separă de vorbitor doar unde datele o permit (aceeași persoană în condiții diferite sau persoane diferite cu același canal); altfel cele două rămân **confundate** și sunt raportate ca „vorbitor sau canal”;
+- fiecare clasificare a unei proprietăți (§9.4) are un test experimental: permutarea corespunzătoare, plus repetarea pe vorbitori ținuți deoparte (stabilitatea clasificării);
+- pe datele fără vorbitori confirmați, aceeași analiză este etichetată „între înregistrări-sursă”.
 
 ---
 
@@ -340,6 +403,15 @@ Pentru fiecare tuplu (proprietate, etichetă, vorbitor, condiție, rezoluție) s
 - structurile și distanțele recurente, relațiile de amplitudine, traiectoriile recurente cu pante și curburi, ordinea aparițiilor și disparițiilor;
 - variația între vorbitori și între condiții;
 - **proprietățile exclusive** (trec E și sunt absente la toate ℓ' în B și D), **proprietățile partajate** (cu lista etichetelor care le au) și **contraexemplele** fiecărei proprietăți (identificatorii segmentelor, cu partiția).
+
+**Familii de relații (completarea 3).** Un fonem poate avea mai multe moduri de pronunție, deci un invariant poate fi o reuniune de familii. Familiile se descoperă automat, fără codificarea condițiilor:
+
+- pe vectorul proprietăților candidate ale segmentelor unei etichete se caută structura multimodală (amestecuri robuste cu număr de componente ales prin BIC, verificat pe vorbitori ținuți deoparte);
+- o familie este acceptată doar dacă este susținută de mai mulți vorbitori confirmați (sau înregistrări-sursă, etichetat ca atare) și este stabilă la reeșantionare;
+- metadatele (condiție, emoție, sex, vârstă) se folosesc **doar pentru a descrie** familiile după descoperire, nu pentru a le crea;
+- fiecare familie primește propriul profil, iar disjuncții lui `I_ℓ` (§8.3) corespund familiilor.
+
+Profilurile se construiesc pentru fiecare fonem, pentru fiecare vorbitor confirmat și pentru fiecare pereche (vorbitor, fonem).
 
 **Actualizarea incrementală la fișiere noi:**
 
@@ -424,6 +496,16 @@ până când: zero erori pe DISCOVERY și REFUTATION → candidat pentru VALIDAT
 
 Fiecare pas este jurnalizat: contraexemplele adresate, atomul adăugat și efectul pe fiecare grup.
 
+**Controlul efectelor secundare (completarea 6).** Fiecare modificare propusă se reevaluează pe **întregul corpus de cercetare** (DISCOVERY + REFUTATION, toate clasele, toate negativele de descoperire), nu doar pe contraexemplele vizate:
+
+- o conjuncție adăugată pentru un fals pozitiv este respinsă dacă introduce **orice** fals negativ nou;
+- un disjunct adăugat pentru un fals negativ este respins dacă introduce **orice** fals pozitiv nou;
+- raportul pasului conține explicit: erorile eliminate, erorile noi (pe grup) și diferența de complexitate.
+
+**Complexitate.** Plafon dur pe numărul de atomi și disjuncți, plus costul de descriere; un disjunct sau un atom nou trebuie justificat de exemple din mai multe persoane (sau înregistrări-sursă). Un disjunct care acoperă exemple dintr-o singură persoană sau dintr-un singur fișier este respins ca memorare.
+
+**Erori de formulă față de erori de etichetare sau segmentare.** Un exemplu este marcat `suspect_label_or_segmentation` (pentru verificare umană) când este contraexemplu persistent pentru mai multe predicate altfel valide, din familii independente, și are indicii independente: aliniere cu încredere mică, discontinuitate de energie la limite, durată atipică, scoruri de diagnostic apropiate de altă clasă. Exemplul **nu se elimină**: rezultatele oficiale îl includ; raportul arată separat erorile pe exemplele suspecte.
+
 ### 11.5 Separarea față de fiecare rival
 
 `I_ℓ` trebuie să aibă `FP(ℓ' → ℓ) = 0` pentru **fiecare** ℓ', nu în medie. Matricea N × N a perechilor orientate se raportează pentru fiecare țintă, cu:
@@ -471,6 +553,23 @@ Fiecare predicat raportează:
 
 Exemplele neeligibile, ambigue și necunoscute se raportează separat, **fără excludere**.
 
+**Independența observațiilor (completarea 11).** Ferestrele suprapuse ale aceluiași fișier nu sunt observații independente, iar segmentele aceleiași persoane nici ele. Limitele se calculează pe unități independente, separat pe trei niveluri:
+
+| nivel | unitate | raportat |
+|---|---|---|
+| fișier | segmentul | totdeauna (cel mai optimist) |
+| înregistrare-sursă | clipul original | când este cunoscut |
+| persoană confirmată | `client_id` (cont Common Voice) | când este cunoscut |
+
+- O unitate „are eroare” dacă oricare dintre segmentele ei are eroare.
+- Pentru 0 erori din n unități, limita superioară exactă la nivelul `1 − α` este `1 − α^{1/n}` (≈ 3/n pentru α = 0,05).
+- Ferestrele nu sunt niciodată unități.
+- **Multiplicitate:** dacă M formule sunt evaluate pe VALIDATION, limita și p-valoarea se calculează la `α/M` (Bonferroni) sau cu statistica maximă prin permutări pe blocuri de persoane.
+
+**Protocolul VALIDATION.** Rafinarea se face numai pe DISCOVERY și REFUTATION. O formulă evaluată pe VALIDATION nu mai poate fi modificată pe baza rezultatului; o versiune modificată primește identitate nouă și intră în M. Bugetul de evaluări pe VALIDATION este declarat înainte și jurnalizat.
+
+**TEST.** Setul TEST existent a fost deja folosit într-un experiment anterior, deci nu mai este independent. Validarea finală cere un **corpus nou, neatins**, verificat la încărcare: zero suprapunere de hash PCM și zero persoane comune cu tot ce a fost folosit anterior (auditul datasetului din etapa B păstrează amprentele pentru această verificare).
+
 ### 12.3 Statusurile
 
 | Status | Semnificație |
@@ -514,14 +613,25 @@ Fiecare evaluare pe VALIDATION este jurnalizată și numărată în corecția pe
 - Sunt necesare **înregistrări reale**: tastatură, mouse, foșnet, pocnituri, lovituri, vânt, ploaie, motoare, ventilatoare, zgomot electric, muzică instrumentală, ambient, liniște.
 - Zgomotele generate (alb, roz, tonuri, imitații artificiale ale vorbirii, prin `augment.py`) se folosesc ca grup separat `artificial`, pentru limitele formulelor. Nu înlocuiesc negativele reale.
 - Formatul este cel existent pentru fundal (`background`, fără etichetă), cu `condition` = tipul zgomotului, ca să existe grupuri pentru cel-mai-rău-caz.
+- **Corpusuri publice** (completarea 8): importatori pentru ESC-50, FSD50K, MUSAN și pentru înregistrările proprii, cu verificarea licenței (refuz fără acceptarea explicită a licenței exacte), excluderea vorbirii și a sunetelor vocale umane (configurabilă) și păstrarea licenței și a atribuirii pentru fiecare fișier.
+- **Rolurile negativelor:** descoperire (TRAIN), validare (VALIDATION) și final (TEST). Repartizarea se face pe grupuri (clip-sursă, autor) prin hash determinist, deci un grup nu traversează rolurile, iar adăugarea de fișiere nu mută fișierele existente.
+- **Vorbitorii** (completarea 7): identificatorii înregistrărilor nu sunt considerați persoane. Unitatea de analiză este explicită pentru fiecare segment (`client_id`, persoană declarată, înregistrare-sursă, neverificat). O analiză fără `client_id` recuperat este raportată ca analiză între înregistrări-sursă și nu este prezentată ca validare între persoane independente.
 
 ---
 
 ## 14. Motorul final de recunoaștere
 
 - **Compilare:** din mulțimea predicatelor acceptate se extrag doar rezoluțiile, binurile sau benzile și detectoarele de eveniment necesare. Coeficienții izolați se calculează prin DFT glisant sau Goertzel (mecanismul existent `_kernel` din `export.py`), iar benzile întregi prin FFT.
-- **Determinist,** fără rețele neuronale, fără antrenare la rulare, fără argmax obligatoriu. Ieșirea este regula din §8.5.
-- **Doar cauzal:** proprietățile necauzale (`centered`) intră numai cu latența declarată.
+- **Determinist,** fără rețele neuronale, fără antrenare la rulare, fără adaptare la vorbitor, fără argmax obligatoriu. Ieșirea este regula din §8.5.
+- **Doar informația disponibilă la momentul deciziei.** În cercetare sunt permise proprietăți necauzale (completarea 9), ca toate relațiile utile să fie descoperite înainte de a decide implementarea. Pentru **fiecare** proprietate și fiecare predicat se raportează:
+  - audio anterior necesar (eșantioane și ms);
+  - audio ulterior necesar (eșantioane și ms);
+  - latența minimă de achiziție = audio ulterior + întârzierea de confirmare;
+  - timpul efectiv de calcul (măsurat);
+  - memoria necesară (stare și tampon);
+  - implementabilitatea: cauzală, cu întârziere limitată D (ms) sau neimplementabilă în flux.
+
+  Motorul final folosește numai proprietăți cauzale sau cu întârziere limitată, cu decizia emisă la `t + D`.
 - **Latențele separate:**
   - latența de achiziție = suportul ferestrei + întinderea temporală a predicatului + întârzierea de confirmare a detectorului;
   - latența de calcul, măsurată separat.
@@ -585,7 +695,7 @@ Fiecare etapă livrează codul cumulativ, testele, rezultatele măsurate, limit�
 
 | Etapa | Ce se implementează | Teste și măsurători |
 |---|---|---|
-| **B** | `phonolab speakers` (Common Voice TSV, potrivire PCM), unitatea de analiză explicită, raportul de verificare a datasetului (§13), formatul și verificarea negativelor | sintetic cu identități cunoscute (inclusiv aceeași persoană în mai multe înregistrări), potrivire PCM exactă, refuzul identităților inventate, partiții fără scurgeri; pe corpusul real numai dacă primesc metadatele |
+| **B** (implementată, [ETAPA-B](ETAPA-B.md)) | `phonolab speakers` (Common Voice TSV, potrivire PCM), unitatea de analiză explicită, raportul de verificare a datasetului (§13), formatul și verificarea negativelor | sintetic cu identități cunoscute (inclusiv aceeași persoană în mai multe înregistrări), potrivire PCM exactă, refuzul identităților inventate, partiții fără scurgeri; pe corpusul real numai dacă primesc metadatele |
 | **C** | grila multirezoluție sincronizată, axa fizică, verificarea ISTFT pe toate rezoluțiile, vederile noi (reasignare, putere relativă), detectorul de traiectorii, regiuni și tranziente, cache-ul | semnale cu traiectorii cunoscute analitic (chirp-uri, sinusoide modulate AM/FM, impulsuri, zgomot în bandă): eroarea frecvenței, a momentelor apariției și dispariției, a pantelor; reconstrucția; determinismul; timpul și memoria pe CPU |
 | **D** | profilurile intra-vorbitor, descompunerea pe efecte, nulul de permutare | date sintetice cu efecte vorbitor și fonem cunoscute și cu interacțiune: recuperarea corectă a tipului fiecărei proprietăți |
 | **E** | comparațiile C și D între vorbitori, câștigul de anulare | proprietăți care se anulează prin raport (scalare de vorbitor) recunoscute ca specifice fonemului |
@@ -609,10 +719,37 @@ Fiecare etapă livrează codul cumulativ, testele, rezultatele măsurate, limit�
 
 ---
 
-## 19. Decizii care vă aparțin (înainte de etapa B)
+## 19. Decizii luate după etapa A
+
+1. Arhitectura: aprobată în direcția generală, cu completările din §20.
+2. Metadatele Common Voice: recuperarea `client_id` se investighează în etapa B (`phonolab speakers`).
+3. Negativele: importatori pentru corpusuri publice (după verificarea licenței) și pentru înregistrările proprii.
+4. Proprietățile necauzale sunt permise în cercetare; motorul final folosește doar informația disponibilă la decizie.
+5. Adaptarea la vorbitor nu este aprobată în motorul principal; doar ca experiment separat, ulterior.
+
+Întrebările inițiale (păstrate pentru trasabilitate):
 
 1. **Aprobarea arhitecturii** de mai sus, sau modificările dorite.
 2. **Metadatele Common Voice:** aveți fișierele originale (`validated.tsv` / `invalidated.tsv` / `other.tsv` pentru limba corpusului) și clipurile sursă? Păstrează `transcript.csv` coloana `path` sau `source_wav` pentru fiecare segment? Fără ele, analiza rămâne per înregistrare-sursă.
 3. **Negativele reale:** aveți înregistrări proprii (tastatură, mouse, foșnet etc.)? Altfel, le puteți descărca dintr-un corpus public cu licență potrivită (de exemplu ESC-50, FSD50K, MUSAN), după verificarea licenței.
 4. **Alinierea în cercetare:** se permit proprietăți `centered` (necauzale) în descoperire, cu latență declarată în motorul final? Sau doar proprietăți cauzale de la început?
 5. **Varianta `speaker_context`** (adaptare la vorbitor din rostirile anterioare, la rulare): se permite ca variantă separată, raportată distinct, sau se exclude complet?
+
+---
+
+## 20. Completările obligatorii după etapa A (rezumat)
+
+| # | Completarea | Unde |
+|---|---|---|
+| 1 | Separarea vorbitor / fonem pe toate tipurile de relații; fără eliminarea componentelor vorbitorului; fără presupunerea independenței timbru / microfon / fonem; verificabilă experimental | §9.5, §9.6 |
+| 2 | Succesiuni și dependențe temporale între evenimente, timp absolut și normalizat, absența proprietăților, invarianța la tempo verificată | §6.3 |
+| 3 | Profiluri pe fonem și pe vorbitor confirmat; familii de relații descoperite automat | §10 |
+| 4 | `V` nu este filtru; fiecare `I_ℓ` testat direct pe non-vocal; absența dovezilor ≠ non-vorbire | §0, §8.4 |
+| 5 | Fiabilitatea fazei și a frecvenței instantanee; disponibilitate și incertitudine pe descriptor; fără traiectorii inventate | §5.1 |
+| 6 | Fiecare conjuncție / disjuncție verificată pe tot corpusul de cercetare pentru erori noi; plafon de complexitate; erori de etichetare / segmentare marcate, nu eliminate | §11.4 |
+| 7 | `client_id` din Common Voice; unitatea de analiză explicită; fără prezentarea înregistrărilor ca persoane | §13, etapa B |
+| 8 | Corpusuri publice cu licență verificată și înregistrări proprii; negative de descoperire separate de cele de validare | §13.3, etapa B |
+| 9 | Necauzal permis în cercetare; latențe, calcul și memorie raportate pentru fiecare proprietate | §14 |
+| 10 | Fără adaptare la vorbitor în motorul principal | §9.5, §14 |
+| 11 | Limite pe unități independente (fișier, înregistrare-sursă, persoană); multiplicitate; protocol VALIDATION; corpus final nou | §12.2 |
+| 12 | Păstrarea tuturor remedierilor 2.6.2, CUDA Maxwell, STFT complexă, verificarea gradientului, cercetarea incrementală, RESUME; fără LPC/MFCC/formanți/rețele neuronale; criterii nerelaxate | §2, §1.1 |
