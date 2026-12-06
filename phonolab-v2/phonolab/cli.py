@@ -351,6 +351,9 @@ def parser():
     measure_audit.add_argument("--output", type=Path, required=True)
     measure_audit.add_argument("--config", type=_mapping, default={})
     measure_audit.add_argument("--case", action="append", help="numai aceste cazuri (implicit toate)")
+    surface_audit = commands.add_parser("surface-audit", help="etapa C: auditul numeric al descriptorilor de suprafață, pe familii")
+    surface_audit.add_argument("--output", type=Path, required=True)
+    surface_audit.add_argument("--family", action="append", help="numai aceste familii (implicit toate)")
 
     context = commands.add_parser("context", help="etapa C: măsurători în contextul înregistrării originale (segments_info + _work/corpus)")
     context.add_argument("--dataset", type=Path, required=True, help="directorul corpusului (wav/, segments_info.csv, _work/corpus)")
@@ -369,7 +372,11 @@ def parser():
     context_report.add_argument("--output", type=Path, required=True)
     context_report.add_argument("--split", action="append", help="implicit train; TEST este refuzat")
     context_report.add_argument("--match", action="append", help="numai descriptorii care conțin acest text (se poate repeta)")
-    context_report.add_argument("--permutations", type=_positive, default=199)
+    context_report.add_argument("--permutations", type=_positive, default=999,
+                                help="permutări restrânse în interiorul înregistrării sursă")
+    context_report.add_argument("--bootstrap", type=_positive, default=200, help="bootstrap pe înregistrări (IC 95%%)")
+    context_report.add_argument("--min-sources", type=_positive, default=5,
+                                help="înregistrări cu >= 2 grupuri de vecini necesare pentru un test")
     context_report.add_argument("--min-group", type=_positive, default=5)
     context_report.add_argument("--seed", type=int, default=0)
 
@@ -736,6 +743,13 @@ def main(argv=None):
                     "passed": len(result["checks"]) - len(failed), "failed": failed})
             if failed:
                 command.exit(1, "phonolab: measure-audit: some numeric checks failed\n")
+        elif args.command == "surface-audit":
+            from .surface_audit import write_audit as write_surface_audit
+            result = write_surface_audit(args.output, families=args.family)
+            _print({"output": str(args.output), "checked": result["checked"], "failed": result["failed"],
+                    "failures": [f"{row['family']}:{row['signal']}:{row['descriptor']}" for row in result["failures"]]})
+            if result["failed"]:
+                command.exit(1, "phonolab: surface-audit: some numeric checks failed\n")
         elif args.command == "context":
             from .context import admissibility, load_context, measure_context
             from .measurement import MeasureConfig
@@ -750,13 +764,15 @@ def main(argv=None):
                     "load": {key: value for key, value in corpus.report.items() if key not in ("examples_excluded", "label_examples")},
                     "admissibility": admissibility(corpus.segments, config)})
         elif args.command == "context-report":
-            from .context import ContextTable, compare_modes, context_dependence
+            from .context import ContextTable, compare_modes, context_dependence, jsonable
             table = ContextTable.load(args.table)
             splits = tuple(args.split or ("train",))
             columns = [name for name in table.names if not args.match or any(text in name for text in args.match)]
-            report = {"modes": compare_modes(table, splits=splits),
-                      "context": context_dependence(table, columns, splits=splits, permutations=args.permutations,
-                                                    min_group=args.min_group, seed=args.seed)}
+            report = jsonable({"modes": compare_modes(table, splits=splits),
+                               "context": context_dependence(table, columns, splits=splits,
+                                                             permutations=args.permutations, min_group=args.min_group,
+                                                             min_sources=args.min_sources, bootstrap=args.bootstrap,
+                                                             seed=args.seed)})
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json_text(report), encoding="utf-8")
             _print({"output": str(args.output), "rows": report["modes"]["rows"], "by_mode": report["context"]["by_mode"]})

@@ -187,7 +187,7 @@ class MeasureConfig:
         return specs
 
 
-MEASUREMENT_REVISION = "C3"
+MEASUREMENT_REVISION = "C4"
 
 
 def _dirichlet(x: np.ndarray, size: int, sample_rate: int) -> np.ndarray:
@@ -322,6 +322,9 @@ class Resolution:
         if mono.ndim > 1:
             mono = mono.mean(axis=1)
         self.length = len(mono)
+        self.origin = int(origin)
+        #: one past the last sample that exists (absolute); ``length`` is the number of samples supplied
+        self.record_stop = self.origin + self.length
         dtype = np.dtype(config.precision)
         self.full_record = anchors is None
         if anchors is None:
@@ -537,6 +540,8 @@ class Analysis:
     base_hop: int
     length: int
     timings: dict = field(default_factory=dict)
+    #: ``record`` (a whole recording, ``analyze``) or ``interior`` (``analyze_interior``: frames inside only)
+    kind: str = "record"
 
     @property
     def common_anchors(self) -> np.ndarray:
@@ -571,6 +576,44 @@ def analyze(samples: np.ndarray, sample_rate: int, config: MeasureConfig | None 
         resolutions.append(Resolution(samples, sample_rate, spec, config, engine, identity=identity))
         timings[spec.size] = perf_counter() - started
     return Analysis(sample_rate, config, resolutions, max(1, round(config.hop_s * sample_rate)), len(samples), timings)
+
+
+def interior_anchors(spec: WindowSpec, length: int) -> np.ndarray:
+    """Anchors (on the grid ``j * hop`` of the interval's own timeline) of the frames whose whole
+    dependency -- the window ``[first, first + size)`` and the one-sample lag frame used by the phase-advance
+    frequency (sample ``first - 1``) -- lies inside ``[0, length)``."""
+    first_anchor = spec.offset + 1
+    last_anchor = length - spec.size + spec.offset
+    if last_anchor < first_anchor:
+        return np.zeros(0, dtype=np.int64)
+    low = -(-first_anchor // spec.hop) * spec.hop
+    return np.arange(low, last_anchor + 1, spec.hop, dtype=np.int64)
+
+
+def analyze_interior(samples: np.ndarray, sample_rate: int, config: MeasureConfig | None = None,
+                     engine: SpectralEngine | None = None, identity=None) -> Analysis:
+    """Strictly internal analysis of one interval: ``samples`` are the interval's samples only, and every
+    frame of every resolution uses samples of the interval only (:func:`interior_anchors`; no zero padding,
+    no neighbour). Times are on the interval's own timeline (sample 0 = first sample of the interval), so
+    every result is a function of the interval's samples alone -- independent of the recording around it,
+    of the interval's position and of the context duration (``tests/test_stage_c2.py``). A resolution
+    whose window (+1 lag sample) is longer than the interval has no frame (its descriptors are
+    UNMEASURABLE, never extrapolated)."""
+    from time import perf_counter
+
+    config = config or MeasureConfig()
+    engine = engine or SpectralEngine("cpu", precision=config.precision)
+    if engine.dtype != np.dtype(config.precision):
+        raise ValueError("Engine precision differs from the measurement precision")
+    mono = np.asarray(samples, dtype=np.float64)
+    resolutions, timings = [], {}
+    for spec in config.specs(sample_rate):
+        started = perf_counter()
+        resolutions.append(Resolution(mono, sample_rate, spec, config, engine, identity=identity,
+                                      anchors=interior_anchors(spec, len(mono)), origin=0, record_start=0))
+        timings[spec.size] = perf_counter() - started
+    return Analysis(sample_rate, config, resolutions, max(1, round(config.hop_s * sample_rate)), len(mono), timings,
+                    kind="interior")
 
 
 def reconstruction_error(analysis: Analysis, samples: np.ndarray) -> dict:

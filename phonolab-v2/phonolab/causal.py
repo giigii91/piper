@@ -870,6 +870,7 @@ class StreamAnalyzer:
         self.causal = CausalEngine(self.sample_rate, self.config, self.specs, keep_history=self.keep,
                                    first_frames=list(self.next_frame))
         self.peaks: list[list[Peaks]] = [[] for _ in self.specs]
+        self.frame_rows: list[list[tuple]] = [[] for _ in self.specs]
         self.segments.append({"start_sample": start, "engine": self.causal})
 
     def push(self, chunk: np.ndarray, start_sample: int | None = None) -> list[Peaks]:
@@ -896,6 +897,7 @@ class StreamAnalyzer:
             self.causal.ingest(index, frames, anchors, peaks, resolution.power, np.abs(resolution.X), resolution.time_shift)
             if self.keep:
                 self.peaks[index].append(peaks)
+                self.frame_rows[index].append((anchors, resolution.power, resolution))
             self.next_frame[index] = int(frames[-1]) + 1
             produced.append(peaks)
         self.causal.advance(self.received)
@@ -937,10 +939,58 @@ class StreamAnalyzer:
     def tracks(self, index: int):
         return self.causal.states[index].tracker.tracks
 
+    def analysis_view(self) -> Analysis:
+        """The current segment as an :class:`~phonolab.measurement.Analysis` of :class:`StreamFrames`
+        (``history="full"``): the power rows, anchors and peaks the stream computed, frame numbers counted
+        from the stream's sample 0 -- what the surface descriptors of :mod:`phonolab.surfaces` read."""
+        if not self.keep:
+            raise ValueError("analysis_view needs history='full'")
+        views = [StreamFrames(self, index) for index in range(len(self.specs))]
+        return Analysis(self.sample_rate, self.config, views, max(1, round(self.config.hop_s * self.sample_rate)),
+                        self.received, kind="record")
+
     def retained(self) -> dict:
         """What the analyzer currently holds (bounded-memory checks)."""
         return {"buffer_samples": len(self.buffer), "resolutions": self.causal.retained(),
                 "history_records": len(self.causal.history) if self.causal.history is not None else 0}
+
+
+class StreamFrames:
+    """One resolution of a stream segment with the attributes the surface descriptors use. Row ``j`` is
+    the frame with anchor ``j * hop`` (frames before the segment start are empty rows that are never
+    selected: :func:`phonolab.surfaces.select_frames` requires the window inside the received audio)."""
+
+    def __init__(self, stream: "StreamAnalyzer", index: int):
+        spec = stream.specs[index]
+        rows = stream.frame_rows[index]
+        self.spec, self.sample_rate, self.config = spec, stream.sample_rate, stream.config
+        first = int(rows[0][0][0]) // spec.hop if rows else stream.next_frame[index]
+        count = (int(rows[-1][0][-1]) // spec.hop + 1) if rows else first
+        bins = spec.size // 2 + 1
+        self.anchors = np.arange(count, dtype=np.int64) * spec.hop
+        self.power = np.zeros((count, bins))
+        for anchors, power, _ in rows:
+            self.power[anchors // spec.hop] = power
+        reference = rows[0][2] if rows else None
+        self.window = window_values(spec, np.dtype(stream.config.precision)) if reference is None else reference.window
+        self.window_sum = float(np.sum(self.window))
+        self.frequencies = np.arange(bins) * stream.sample_rate / spec.size
+        self.record_start = stream.record_start
+        # windows that start before the segment start are excluded by record_start; the empty rows before
+        # ``first`` have windows before it as well
+        self.record_stop = stream.received
+        self._first = first
+        self._peaks = Peaks.concatenate(stream.peaks[index]) if stream.peaks[index] else Peaks.empty()
+        amplitude = 10 ** (stream.config.absolute_floor_dbfs / 20)
+        self.absolute_floor = (amplitude * self.window_sum / 2) ** 2
+        self.length = stream.received
+
+    @property
+    def bin_hz(self) -> float:
+        return self.sample_rate / self.spec.size
+
+    def peaks(self) -> Peaks:
+        return self._peaks
 
 
 # ----------------------------------------------------------------------------------------- comparisons

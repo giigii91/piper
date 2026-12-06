@@ -1,72 +1,105 @@
-"""Etapa C (remedieri 2-3): descriptori de suprafață spectrală, regiuni distribuite, gradienți, curburi,
-relații de energie, tranziente și relații între rezoluții -- pe un interval de timp, cu stări explicite.
+"""Etapa C (remedieri C2): descriptori de suprafață spectrală, regiuni distribuite, gradienți, curburi,
+relații de energie, tranziente și relații între rezoluții -- pe un interval de timp, cu stări explicite și
+cu intervalul acustic de dependență cunoscut.
 
 Nothing here is specific to a phoneme: no fixed frequency list, no formants, no LPC/MFCC, no learned model.
-Every descriptor is a measurement of the complex STFT surface ``P(t, f) = |X(t, f)|^2`` of one resolution
-(``phonolab.measurement``), of its peaks and of the tracks of ``phonolab.tracking``, over a set of frames
-selected by *physical time* (window centre) inside an interval.
+Every descriptor is a measurement of the complex STFT surface of one resolution (``phonolab.measurement``),
+of its peaks and of the tracks of ``phonolab.tracking``, over a set of frames selected by *physical time*.
+
+Units
+-----
+Energies are mean squares of the signal (full scale = 1): the one-sided Parseval sum
+``E = (|X_0|^2 + 2 sum_{0<k<N/2} |X_k|^2 + |X_{N/2}|^2) / (N sum w^2)`` (:func:`bin_weights`). A stationary
+sinusoid of amplitude ``A`` has ``E = A^2 / 2`` at every resolution and every window (up to the leakage
+of the window, known in closed form). The absolute floor of :class:`~phonolab.measurement.MeasureConfig`
+(a sinusoid of amplitude ``A_f``) is ``E_f = A_f^2 / 2`` in these units (:func:`floor_energy`); the raw
+per-bin floor (``Resolution.absolute_floor``) is only compared with raw ``|X_k|^2``.
 
 States
 ------
-Every descriptor is a pair (state, value):
-
 * ``PRESENT`` - measured, the value is finite;
-* ``ABSENT`` - measurable (enough admissible frames with energy above the floor) and the structure is not
-  there (no track, no transient, fewer than two regions ...); the value is NaN;
-* ``UNMEASURABLE`` - not enough admissible frames for this descriptor (interval shorter than the window in
-  ``internal`` mode, too few frames for a gradient, energy below the floor ...). Never read as absence.
+* ``ABSENT`` - the structure is not there *and* the measurement could have shown it: every selected frame
+  is above the floor and every candidate that could hide it is clean (see each rule below); value NaN;
+* ``UNMEASURABLE`` - the information does not allow a decision (too few frames, a frame below the floor,
+  flagged peaks that may hide a structure, missing frames, an interval shorter than the window);
+* ``EXCLUDED`` - a declared rule excluded the row or value (e.g. a segment not verified in its source).
+NaN, near-zero amplitudes, unresolved components and missing data never become ``ABSENT``.
 
-Frame selection (``mode``)
---------------------------
-* ``internal`` - frames whose whole window lies inside the interval (no sample of the neighbours);
-* ``context`` - frames whose window *centre* lies inside the interval; the window may extend into the
-  neighbouring sounds (their samples are real audio, not zeros);
-* ``isolated`` - the interval analysed alone (``record_start``/end of a separate analysis): frames with the
-  centre inside, including the zero-padded edge frames (flagged ``TRUNCATED`` in the peaks).
+Modes and dependency
+--------------------
+* ``internal`` (dependency ``INTERNAL``) - :func:`phonolab.measurement.analyze_interior` of the interval's
+  samples only: every frame, its lag sample, every track, fit, flag, transient and region use samples of
+  the interval only; the result is a function of the interval's samples (position and context duration
+  do not matter). :func:`interval_descriptors` refuses ``internal`` on any other analysis.
+* ``isolated`` (``INTERIOR_ZERO_PADDED``) - the interval analysed alone with its edge frames zero padded:
+  only the interval's samples, plus the *assumption* that the outside is silent.
+* ``context`` (``CONTEXT_DEPENDENT``) - the whole recording analysed and described once; frames whose window
+  centre lies inside the interval; windows, lag samples, tracks, fits, flags, transients read the
+  neighbours. Available as context properties; never used as internal properties.
 
-Cross-resolution relations
---------------------------
-Resolutions are compared at the same physical time: the window centre ``anchor - offset + size // 2``
-(causal frames end at their anchor, so equal anchors are *different* instants). See :func:`frame_centres`.
+Cross-resolution relations compare resolutions at the same physical time (window centre, matched within
+half the longer hop), on the frames both resolutions measure; never by frame index.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 
-from .measurement import LOBE_HALF_WIDTH, TRUNCATED, Analysis, Resolution
-from .tracking import EXCLUDED as EXCLUDED_FLAGS
+from .measurement import LOBE_HALF_WIDTH, TRUNCATED, Analysis, Resolution, cosine_window_response
 from .tracking import region_frame
 
-ABSENT, PRESENT, UNMEASURABLE = 0, 1, 2
+ABSENT, PRESENT, UNMEASURABLE, EXCLUDED = 0, 1, 2, 3
+STATE_NAMES = {ABSENT: "ABSENT", PRESENT: "PRESENT", UNMEASURABLE: "UNMEASURABLE", EXCLUDED: "EXCLUDED"}
 #: a trajectory is "long" with at least this many clean points inside the interval
 LONG_TRACK_POINTS = 5
-STATE_NAMES = {ABSENT: "ABSENT", PRESENT: "PRESENT", UNMEASURABLE: "UNMEASURABLE"}
 MODES = ("internal", "context", "isolated")
+DEPENDENCY = {"internal": "INTERNAL", "isolated": "INTERIOR_ZERO_PADDED", "context": "CONTEXT_DEPENDENT"}
 #: octave band edges (Hz) for the relative-energy relations (generic, not phoneme specific)
 OCTAVE_EDGES = (0.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0)
+SURFACES_REVISION = "C4"
 
-#: name -> minimal number of admissible frames
-SURFACE_DESCRIPTORS = {
-    "energy_db": 1,
-    "centroid_hz": 1, "spread_hz": 1, "skewness": 1, "kurtosis": 1, "entropy": 1, "flatness": 1,
-    "spectral_slope_db_per_octave": 1,
-    **{f"band{index}_rel_db": 1 for index in range(len(OCTAVE_EDGES) - 1)},
-    "spectral_gradient_db_per_khz": 1, "spectral_curvature_db_per_khz2": 1,
-    "energy_slope_db_per_s": 3, "centroid_slope_hz_per_s": 3, "energy_curvature_db_per_s2": 5,
-    "surface_mixed_db_per_s_khz": 3, "surface_saddle_fraction": 3,
-    "flux_db": 2, "energy_displacement_hz_per_ms": 2, "centroid_drift_hz_per_ms": 2,
-    "regions_per_frame": 1, "region_energy_fraction": 1, "region_change_per_ms": 2, "region_bandwidth_hz": 1,
-    "peaks_per_frame": 1, "peak_energy_fraction": 1,
-    "tracks": 1, "long_tracks": 5, "track_slope_abs_hz_per_s": 3, "track_ratio": 1, "track_level_difference_db": 1,
-    "track_energy_fraction": 1,
-    "transients": 1,
+#: name -> (minimal number of frames, units, family)
+SURFACE_CATALOGUE = {
+    "alive_fraction": (1, "fraction", "coverage"),
+    "energy_db": (1, "dB re full-scale mean square", "energy"),
+    "centroid_hz": (1, "Hz", "spectral shape"), "spread_hz": (1, "Hz", "spectral shape"),
+    "skewness": (1, "1", "spectral shape"), "kurtosis": (1, "1", "spectral shape"),
+    "entropy": (1, "1 (normalised)", "spectral shape"), "flatness": (1, "1", "spectral shape"),
+    "spectral_slope_db_per_octave": (1, "dB/octave", "spectral shape"),
+    **{f"band{index}_rel_db": (1, "dB re interval energy", "band energy") for index in range(len(OCTAVE_EDGES) - 1)},
+    "spectral_gradient_db_per_khz": (1, "dB/kHz", "spectral derivative"),
+    "spectral_curvature_db_per_khz2": (1, "dB/kHz^2", "spectral derivative"),
+    "energy_slope_db_per_s": (3, "dB/s", "temporal derivative"),
+    "centroid_slope_hz_per_s": (3, "Hz/s", "temporal derivative"),
+    "energy_curvature_db_per_s2": (5, "dB/s^2", "temporal derivative"),
+    "surface_mixed_db_per_s_khz": (3, "dB/(s kHz)", "surface derivative"),
+    "surface_saddle_fraction": (3, "fraction", "surface derivative"),
+    "flux_db": (2, "dB per frame step", "temporal derivative"),
+    "energy_displacement_hz_per_ms": (2, "Hz/ms", "temporal derivative"),
+    "centroid_drift_hz_per_ms": (2, "Hz/ms", "temporal derivative"),
+    "regions_per_frame": (1, "count/frame", "regions"), "region_energy_fraction": (1, "fraction", "regions"),
+    "region_change_per_ms": (2, "count/ms", "regions"), "region_bandwidth_hz": (1, "Hz", "regions"),
+    "peaks_per_frame": (1, "count/frame", "peaks"), "peak_energy_fraction": (1, "fraction", "peaks"),
+    "excluded_peak_fraction": (1, "fraction", "peaks"),
+    "tracks": (1, "count", "tracks"), "long_tracks": (LONG_TRACK_POINTS, "count", "tracks"),
+    "track_slope_abs_hz_per_s": (3, "Hz/s", "tracks"), "track_ratio": (1, "1", "tracks"),
+    "track_level_difference_db": (1, "dB", "tracks"), "track_energy_fraction": (1, "fraction", "tracks"),
+    "unresolved_check_coverage": (1, "fraction", "tracks"),
+    "transients": (1, "count", "transients"), "transient_coverage": (1, "fraction", "transients"),
 }
-CROSS_DESCRIPTORS = ("energy_change_db", "centroid_change_hz", "slope_change_db_per_octave",
-                     "energy_slope_change_db_per_s", "energy_curvature_change_db_per_s2",
-                     "track_count_change", "peak_persistence", "flux_ratio_log")
+SURFACE_DESCRIPTORS = {name: item[0] for name, item in SURFACE_CATALOGUE.items()}
+CROSS_CATALOGUE = {
+    "energy_change_db": "dB", "centroid_change_hz": "Hz", "slope_change_db_per_octave": "dB/octave",
+    "energy_slope_change_db_per_s": "dB/s", "energy_curvature_change_db_per_s2": "dB/s^2",
+    "track_count_change": "count", "peak_persistence": "fraction", "flux_ratio_log": "1",
+}
+CROSS_DESCRIPTORS = tuple(CROSS_CATALOGUE)
+SUPPORT_FIELDS = ("frames", "alive_frames", "dependency_start_s", "dependency_stop_s", "history_start_s",
+                  "history_stop_s")
+CROSS_SUPPORT_FIELDS = ("matched_frames", "matched_start_s", "matched_stop_s")
 
 
 @dataclass
@@ -76,6 +109,7 @@ class Measured:
     names: list[str]
     values: np.ndarray
     states: np.ndarray
+    support: dict = field(default_factory=dict)
 
     def as_dict(self) -> dict:
         return {name: (STATE_NAMES[int(state)], float(value)) for name, value, state in
@@ -86,10 +120,85 @@ class Measured:
         return int(self.states[index]), float(self.values[index])
 
 
+@dataclass
+class IntervalMeasures:
+    """Flat descriptors of one interval (``mode:res<ms>:<name>``, ``mode:x<ms>-<ms>:<relation>``) and their
+    support (frames, alive frames, acoustic dependency interval and history interval in seconds relative
+    to the interval start, matched frames of every relation)."""
+
+    names: list[str]
+    values: np.ndarray
+    states: np.ndarray
+    support_names: list[str]
+    support: np.ndarray
+
+    def get(self, name: str) -> tuple[int, float]:
+        index = self.names.index(name)
+        return int(self.states[index]), float(self.values[index])
+
+    def supported(self, name: str) -> float:
+        return float(self.support[self.support_names.index(name)])
+
+
+# ----------------------------------------------------------------------------------------- units
+
+def bin_weights(size: int, bins: int) -> np.ndarray:
+    """One-sided Parseval weights of the rfft bins: 1 for DC and (even ``size``) Nyquist, 2 otherwise."""
+    weights = np.full(bins, 2.0)
+    weights[0] = 1.0
+    if size % 2 == 0:
+        weights[-1] = 1.0
+    return weights
+
+
+def energy_spectrum(resolution: Resolution, frames: np.ndarray) -> np.ndarray:
+    """Per-bin energy (mean-square units) of ``frames``: rows sum to the frame's windowed mean square."""
+    size = resolution.spec.size
+    scale = bin_weights(size, len(resolution.frequencies)) / (size * float(np.sum(resolution.window ** 2)))
+    return resolution.power[frames] * scale[None, :]
+
+
+def floor_energy(resolution: Resolution) -> float:
+    """Energy ``A_f^2 / 2`` of a sinusoid at the absolute floor (the same units as :func:`energy_spectrum`)."""
+    amplitude = 2 * np.sqrt(resolution.absolute_floor) / resolution.window_sum
+    return float(amplitude ** 2 / 2)
+
+
+@lru_cache(maxsize=64)
+def leakage_kernel(window: str, size: int) -> np.ndarray:
+    """``rho[d]``: the largest ratio between the energy a single component puts into a bin ``d`` bins away and
+    the energy it puts into its own nearest bin, over every component frequency (offset in [-1/2, 1/2] of a
+    bin), from the closed-form window transform (``rho[0] = 1``). Energy in bin ``j`` can explain at most
+    ``e_j rho[|i - j|]`` in bin ``i``."""
+    rate = float(size)                                    # 1 Hz per bin
+    offsets = np.linspace(-0.5, 0.5, 21)
+    own = np.abs(cosine_window_response(window, size, rate, offsets)) ** 2
+    distance = np.arange(size // 2 + 1, dtype=np.float64)
+    away = np.abs(cosine_window_response(window, size, rate, distance[:, None] + offsets[None, :])) ** 2
+    return np.minimum(1.0, np.max(away / own[None, :], axis=1))
+
+
+def band_leakage(energy: np.ndarray, band: np.ndarray, kernel: np.ndarray) -> float:
+    """Upper bound of the energy the bins outside ``band`` can put into the band bins (:func:`leakage_kernel`)."""
+    outside = np.where(band, 0.0, energy)
+    bins = np.flatnonzero(band)
+    length = len(energy)
+    distance = np.abs(bins[:, None] - np.arange(length)[None, :])
+    weights = kernel[np.minimum(distance, len(kernel) - 1)]
+    return float(np.sum(weights @ outside))
+
+
+# ----------------------------------------------------------------------------------------- frames
+
 def frame_centres(resolution: Resolution) -> np.ndarray:
     """Physical time (s) of every frame: the centre of its window (anchor-independent)."""
     spec = resolution.spec
     return (resolution.anchors - spec.offset + spec.size // 2) / resolution.sample_rate
+
+
+def frame_centre_samples(resolution: Resolution) -> np.ndarray:
+    spec = resolution.spec
+    return resolution.anchors - spec.offset + spec.size // 2
 
 
 def select_frames(resolution: Resolution, start_s: float, end_s: float, mode: str) -> np.ndarray:
@@ -101,16 +210,24 @@ def select_frames(resolution: Resolution, start_s: float, end_s: float, mode: st
     centres = frame_centres(resolution)
     if mode == "internal":
         start, stop = int(round(start_s * rate)), int(round(end_s * rate))
-        inside = (first >= start) & (first + size <= stop)
+        inside = (first - 1 >= start) & (first + size <= stop)    # window and lag sample inside
     else:
         inside = (centres >= start_s - 1e-12) & (centres < end_s - 1e-12)
-    if mode != "isolated":
+    if mode == "context":
         # frames that would read zeros outside the record are never used as audio of the context
-        inside &= (first >= resolution.record_start) & (first + size <= resolution.length)
+        inside &= (first - 1 >= resolution.record_start) & (first + size <= resolution.record_stop)
     return np.flatnonzero(inside)
 
 
-def _weighted_moments(frequencies: np.ndarray, weights: np.ndarray) -> tuple[float, float, float, float]:
+def _consecutive(resolution: Resolution, frames: np.ndarray) -> np.ndarray:
+    """``True`` for each pair (frames[i], frames[i+1]) one hop apart (no missing frame between them)."""
+    anchors = resolution.anchors[frames]
+    return np.diff(anchors) == resolution.spec.hop
+
+
+# ----------------------------------------------------------------------------------------- pure surface math
+
+def _moments(frequencies: np.ndarray, weights: np.ndarray) -> tuple[float, float, float, float]:
     total = weights.sum()
     p = weights / total
     centroid = float(p @ frequencies)
@@ -118,296 +235,566 @@ def _weighted_moments(frequencies: np.ndarray, weights: np.ndarray) -> tuple[flo
     spread = float(np.sqrt(p @ deviation ** 2))
     if spread <= 0:
         return centroid, 0.0, np.nan, np.nan
-    skewness = float(p @ deviation ** 3) / spread ** 3
-    kurtosis = float(p @ deviation ** 4) / spread ** 4
-    return centroid, spread, skewness, kurtosis
+    return centroid, spread, float(p @ deviation ** 3) / spread ** 3, float(p @ deviation ** 4) / spread ** 4
 
 
-def _wasserstein(frequencies: np.ndarray, a: np.ndarray, b: np.ndarray) -> float:
-    """W1 distance (Hz) between two normalised spectra on the same frequency grid."""
-    ca, cb = np.cumsum(a / a.sum()), np.cumsum(b / b.sum())
+def _wasserstein_rows(frequencies: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """W1 distance (Hz) between normalised spectra, row by row, on the same frequency grid."""
+    ca = np.cumsum(a / a.sum(axis=1, keepdims=True), axis=1)
+    cb = np.cumsum(b / b.sum(axis=1, keepdims=True), axis=1)
     step = np.diff(frequencies, append=frequencies[-1])
-    return float(np.sum(np.abs(ca - cb) * step))
+    return np.sum(np.abs(ca - cb) * step[None, :], axis=1)
 
 
-def _polyfit(t: np.ndarray, y: np.ndarray, degree: int) -> np.ndarray:
-    centred = t - t.mean()
-    return np.polyfit(centred, y, degree)
+def _masked_slopes(x: np.ndarray, y: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Least-squares slope of ``y`` on ``x`` per row over the masked columns (NaN with < 3 columns)."""
+    count = mask.sum(axis=1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        xm = np.where(mask, x[None, :], 0).sum(axis=1) / count
+        ym = np.where(mask, y, 0).sum(axis=1) / count
+        dx = np.where(mask, x[None, :] - xm[:, None], 0)
+        dy = np.where(mask, y - ym[:, None], 0)
+        slope = (dx * dy).sum(axis=1) / (dx ** 2).sum(axis=1)
+    return np.where(count >= 3, slope, np.nan)
+
+
+def spectral_shape(mean_energy: np.ndarray, mean_power: np.ndarray, frequencies: np.ndarray, *,
+                   absolute_floor: float, floor_e: float, bin_hz: float, window: str, size: int) -> dict:
+    """Shape descriptors of one mean energy spectrum (pure function of the spectrum; see module units).
+
+    ``mean_power``: the same spectrum in raw ``|X|^2`` (compared with the raw per-bin ``absolute_floor``);
+    ``floor_e``: the absolute floor in energy units. Returns ``name -> (state, value)``."""
+    out: dict[str, tuple[int, float]] = {}
+    total = float(mean_energy.sum())
+    if not total > floor_e:
+        return out
+    out["energy_db"] = (PRESENT, 10 * np.log10(total))
+    centroid, spread, skewness, kurtosis = _moments(frequencies, mean_energy)
+    for name, value in (("centroid_hz", centroid), ("spread_hz", spread), ("skewness", skewness), ("kurtosis", kurtosis)):
+        if np.isfinite(value):
+            out[name] = (PRESENT, float(value))
+    p = mean_energy / total
+    nonzero = p > 0
+    out["entropy"] = (PRESENT, float(-(p[nonzero] * np.log(p[nonzero])).sum() / np.log(len(p))))
+    # bins above the raw floor: the only levels that are measurements (no clamped / artificial values)
+    measurable = mean_power > absolute_floor
+    level = np.full(len(mean_energy), np.nan)
+    level[measurable] = 10 * np.log10(mean_energy[measurable])
+    if measurable.sum() >= 2:
+        values = mean_energy[measurable]
+        out["flatness"] = (PRESENT, float(np.exp(np.mean(np.log(values))) / np.mean(values)))
+    positive = measurable & (frequencies > 0)
+    if positive.sum() >= 3:
+        out["spectral_slope_db_per_octave"] = (PRESENT, float(np.polyfit(np.log2(frequencies[positive]), level[positive], 1)[0]))
+    bin_khz = bin_hz / 1000
+    pairs = measurable[1:] & measurable[:-1]
+    if pairs.any():
+        out["spectral_gradient_db_per_khz"] = (PRESENT, float(np.mean(np.abs(np.diff(level)[pairs])) / bin_khz))
+    triples = measurable[2:] & measurable[1:-1] & measurable[:-2]
+    if triples.any():
+        out["spectral_curvature_db_per_khz2"] = (PRESENT, float(np.mean(np.diff(level, 2)[triples]) / bin_khz ** 2))
+    # octave bands. A band narrower than the main lobe (2 half widths) cannot be separated from its
+    # neighbours at this resolution: UNMEASURABLE. Otherwise PRESENT above both the floor and the largest
+    # energy the bins outside can leak into it (:func:`band_leakage`); ABSENT below the floor (the band then
+    # holds less than one floor-level sinusoid, leakage included); in between UNMEASURABLE (could be leakage)
+    kernel = leakage_kernel(window, size)
+    lobe_hz = 2 * LOBE_HALF_WIDTH[window] * bin_hz
+    nyquist = frequencies[-1]
+    for index in range(len(OCTAVE_EDGES) - 1):
+        band = (frequencies >= OCTAVE_EDGES[index]) & (frequencies < OCTAVE_EDGES[index + 1])
+        if not band.any():
+            continue
+        name = f"band{index}_rel_db"
+        width = min(OCTAVE_EDGES[index + 1], nyquist) - OCTAVE_EDGES[index]
+        if width < lobe_hz:
+            out[name] = (UNMEASURABLE, np.nan)
+            continue
+        energy = float(mean_energy[band].sum())
+        if energy <= floor_e:
+            out[name] = (ABSENT, np.nan)
+        elif energy > band_leakage(mean_energy, band, kernel):
+            out[name] = (PRESENT, float(10 * np.log10(energy / total)))
+        else:
+            out[name] = (UNMEASURABLE, np.nan)
+    return out
+
+
+def temporal_derivatives(energy: np.ndarray, power: np.ndarray, centres: np.ndarray, consecutive: np.ndarray,
+                         alive: np.ndarray, frequencies: np.ndarray, *, absolute_floor: float, bin_hz: float) -> dict:
+    """Temporal, mixed and surface derivatives of the frames of one interval (pure function).
+
+    ``energy``/``power``: per-bin energy and raw power of the frames (rows in time order); ``centres``: real
+    window centres (s); ``consecutive[i]``: frames i and i+1 are one hop apart; ``alive``: frame energy
+    above the floor. Fits over the interval need every frame alive and no missing frame (otherwise the
+    energy in the gap is unknown: UNMEASURABLE); finite differences use only consecutive alive frames, with
+    their real time step; the surface Hessian uses only 3x3 stencils of bins above the raw floor."""
+    out: dict[str, tuple[int, float]] = {}
+    count = len(energy)
+    totals = energy.sum(axis=1)
+    complete = bool(alive.all() and (count < 2 or consecutive.all()))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        energy_db = 10 * np.log10(totals)
+        centroids = (energy @ frequencies) / totals
+    if complete and count >= 3:
+        t = centres - centres.mean()
+        out["energy_slope_db_per_s"] = (PRESENT, float(np.polyfit(t, energy_db, 1)[0]))
+        out["centroid_slope_hz_per_s"] = (PRESENT, float(np.polyfit(t, centroids, 1)[0]))
+    if complete and count >= 5:
+        t = centres - centres.mean()
+        out["energy_curvature_db_per_s2"] = (PRESENT, float(2 * np.polyfit(t, energy_db, 2)[0]))
+    pairs = consecutive & alive[:-1] & alive[1:] if count >= 2 else np.zeros(0, dtype=bool)
+    if pairs.any():
+        index = np.flatnonzero(pairs)
+        step_ms = (centres[index + 1] - centres[index]) * 1000
+        measurable = power > absolute_floor
+        both = measurable[index] & measurable[index + 1]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            level = 10 * np.log10(energy)
+            difference = np.where(both, level[index + 1] - level[index], 0.0)
+            rms = np.sqrt((difference ** 2).sum(axis=1) / both.sum(axis=1))
+        usable = both.sum(axis=1) > 0
+        if usable.any():
+            out["flux_db"] = (PRESENT, float(np.mean(rms[usable])))
+        displacement = _wasserstein_rows(frequencies, energy[index], energy[index + 1]) / step_ms
+        out["energy_displacement_hz_per_ms"] = (PRESENT, float(np.mean(displacement)))
+        out["centroid_drift_hz_per_ms"] = (PRESENT, float(np.mean((centroids[index + 1] - centroids[index]) / step_ms)))
+    # surface Hessian at interior cells (t, f): frames t-1, t, t+1 consecutive and alive, bins f-1..f+1,
+    # all nine cells above the raw floor; central differences, all three derivatives at the same cell
+    if count >= 3:
+        triple = consecutive[:-1] & consecutive[1:] & alive[:-2] & alive[1:-1] & alive[2:]
+        rows = np.flatnonzero(triple) + 1
+        if len(rows):
+            measurable = power > absolute_floor
+            with np.errstate(divide="ignore", invalid="ignore"):
+                level = np.where(measurable, 10 * np.log10(energy), np.nan)
+            dt = (centres[rows + 1] - centres[rows - 1])[:, None] / 2
+            df = bin_hz / 1000
+            up, mid, down = level[rows + 1], level[rows], level[rows - 1]
+            dtt = (up[:, 1:-1] - 2 * mid[:, 1:-1] + down[:, 1:-1]) / dt ** 2
+            dff = (mid[:, 2:] - 2 * mid[:, 1:-1] + mid[:, :-2]) / df ** 2
+            dtf = (up[:, 2:] - up[:, :-2] - down[:, 2:] + down[:, :-2]) / (4 * dt * df)
+            valid = np.isfinite(dtt) & np.isfinite(dff) & np.isfinite(dtf)
+            # every stencil cell finite: the corner cells enter dtf, the edge cells dtt / dff
+            if valid.any():
+                out["surface_mixed_db_per_s_khz"] = (PRESENT, float(np.mean(dtf[valid])))
+                determinant = dtt * dff - dtf ** 2
+                out["surface_saddle_fraction"] = (PRESENT, float(np.mean(determinant[valid] < 0)))
+    return out
+
+
+# ----------------------------------------------------------------------------------------- one resolution
+
+def _is_clean_peak(flags: np.ndarray) -> np.ndarray:
+    """A clean peak / track point: no reliability flag at all (the definition of ``phonolab.tracking``)."""
+    return np.asarray(flags) == 0
 
 
 def surface_descriptors(resolution: Resolution, frames: np.ndarray, *, tracks: list | None = None,
-                        transients: list | None = None, start_s: float = 0.0, end_s: float = np.inf,
-                        peaks=None) -> Measured:
+                        transients: list | None = None, peaks=None, frame_count: int | None = None,
+                        checked: np.ndarray | None = None) -> Measured:
     """All :data:`SURFACE_DESCRIPTORS` of one resolution over ``frames`` (see :func:`select_frames`).
 
-    ``tracks``/``transients`` are those of ``phonolab.tracking.describe`` for this resolution (``None``:
-    the track/transient descriptors are UNMEASURABLE: they were not computed, which is not absence)."""
+    ``tracks``/``transients``: those of ``phonolab.tracking.describe`` for this resolution (``None``: not
+    computed, the descriptors are UNMEASURABLE -- never absence). ``frame_count``: frames of the analysed
+    record (transient testability). ``checked``: per selected frame, whether the mixture check
+    (``mark_unresolved``) could run there -- a longer resolution has a frame at the same window centre;
+    ``None`` = every frame (the longest resolution, which has no longer evidence by construction). A track
+    point counts as clean only where it was checked: an unchecked point may be a mixture."""
     names = list(SURFACE_DESCRIPTORS)
     values = np.full(len(names), np.nan)
     states = np.full(len(names), UNMEASURABLE, dtype=np.int8)
     position = {name: index for index, name in enumerate(names)}
 
-    def put(name, value, *, absent=False):
+    def put(name, state, value=np.nan):
         index = position[name]
-        if absent:
-            states[index] = ABSENT
-        elif value is not None and np.isfinite(value):
-            values[index], states[index] = float(value), PRESENT
+        if state == PRESENT and not np.isfinite(value):
+            return
+        states[index] = state
+        values[index] = float(value) if state == PRESENT else np.nan
 
     frames = np.asarray(frames, dtype=np.int64)
     count = len(frames)
     if count == 0:
         return Measured(names, values, states)
-    rate = resolution.sample_rate
     frequencies = resolution.frequencies
-    usable_bins = (frequencies > 0) & (frequencies < rate / 2)
-    f = frequencies[usable_bins]
-    # Parseval normalisation: 2 * sum_{k>0} |X_k|^2 / (N sum w^2) is the mean square of the windowed signal,
-    # so energies of different resolutions are comparable (a stationary signal has the same energy)
-    scale = 2.0 / (resolution.spec.size * float(np.sum(resolution.window ** 2)))
-    power = resolution.power[frames][:, usable_bins] * scale
-    floor = resolution.absolute_floor * scale
-    frame_energy = power.sum(axis=1)
-    alive = frame_energy > floor * power.shape[1]
+    energy = energy_spectrum(resolution, frames)
+    power = resolution.power[frames]
+    floor_e = floor_energy(resolution)
+    alive = energy.sum(axis=1) > floor_e
+    put("alive_fraction", PRESENT, float(alive.mean()))
     if not alive.any():
-        return Measured(names, values, states)          # silence below the absolute floor: unmeasurable
-    power, frames_alive = power[alive], frames[alive]
-    count = len(frames_alive)
-    centres = frame_centres(resolution)[frames_alive]
-    mean_power = power.mean(axis=0)
-    total = float(mean_power.sum())
-    put("energy_db", 10 * np.log10(total))
-    centroid, spread, skewness, kurtosis = _weighted_moments(f, mean_power)
-    put("centroid_hz", centroid)
-    put("spread_hz", spread)
-    put("skewness", skewness)
-    put("kurtosis", kurtosis)
-    p = mean_power / total
-    with np.errstate(divide="ignore", invalid="ignore"):
-        put("entropy", float(-(p[p > 0] * np.log(p[p > 0])).sum() / np.log(len(p))))
-        put("flatness", float(np.exp(np.mean(np.log(mean_power + 1e-300))) / np.mean(mean_power)))
-    level = 10 * np.log10(np.maximum(mean_power, floor))
-    octave = np.log2(f)
-    put("spectral_slope_db_per_octave", float(np.polyfit(octave, level, 1)[0]))
-    for index in range(len(OCTAVE_EDGES) - 1):
-        band = (f >= OCTAVE_EDGES[index]) & (f < OCTAVE_EDGES[index + 1])
-        if band.any():
-            energy = float(mean_power[band].sum())
-            if energy > floor * int(band.sum()):
-                put(f"band{index}_rel_db", 10 * np.log10(energy / total))
-            else:
-                put(f"band{index}_rel_db", None, absent=True)     # measurable band, no energy above the floor
-    bin_khz = resolution.bin_hz / 1000
-    gradient = np.diff(level) / bin_khz
-    put("spectral_gradient_db_per_khz", float(np.mean(np.abs(gradient))))
-    put("spectral_curvature_db_per_khz2", float(np.mean(np.diff(level, 2)) / bin_khz ** 2) if len(level) > 2 else None)
-    energy_db = 10 * np.log10(power.sum(axis=1))
-    frame_centroids = (power @ f) / power.sum(axis=1)
-    if count >= 3:
-        put("energy_slope_db_per_s", float(_polyfit(centres, energy_db, 1)[0]))
-        put("centroid_slope_hz_per_s", float(_polyfit(centres, frame_centroids, 1)[0]))
-        surface = 10 * np.log10(np.maximum(power, floor))
-        dt = float(np.median(np.diff(centres))) if count > 1 else np.nan
-        dtt = np.diff(surface, 2, axis=0) / dt ** 2
-        dff = np.diff(surface, 2, axis=1) / bin_khz ** 2
-        dtf = np.diff(np.diff(surface, axis=0), axis=1) / (dt * bin_khz)
-        put("surface_mixed_db_per_s_khz", float(np.mean(dtf)))
-        rows, columns = min(dtt.shape[0], dtf.shape[0]), min(dff.shape[1], dtf.shape[1], dtt.shape[1])
-        if rows and columns:
-            hessian_det = dtt[:rows, :columns] * dff[:rows, :columns] - dtf[:rows, :columns] ** 2
-            above = surface[1:1 + rows, 1:1 + columns] > 10 * np.log10(floor) + 1e-9
-            if above.any():
-                put("surface_saddle_fraction", float(np.mean(hessian_det[above] < 0)))
-    if count >= 5:
-        put("energy_curvature_db_per_s2", float(2 * _polyfit(centres, energy_db, 2)[0]))
-    if count >= 2:
-        step_ms = np.diff(centres) * 1000
-        level_frames = 10 * np.log10(np.maximum(power, floor))
-        put("flux_db", float(np.mean(np.sqrt(np.mean(np.diff(level_frames, axis=0) ** 2, axis=1)))))
-        displacement = [_wasserstein(f, power[i], power[i + 1]) for i in range(count - 1)]
-        put("energy_displacement_hz_per_ms", float(np.mean(np.asarray(displacement) / step_ms)))
-        put("centroid_drift_hz_per_ms", float(np.mean(np.diff(frame_centroids) / step_ms)))
-    # distributed regions (the same definition as phonolab.tracking.region_frame)
+        return Measured(names, values, states)         # below the absolute floor: nothing is measurable
+    all_alive = bool(alive.all())
+    # the mean spectrum over every selected frame (silent frames add their own tiny energy: no bias)
+    for name, (state, value) in spectral_shape(energy.mean(axis=0), power.mean(axis=0), frequencies,
+                                               absolute_floor=resolution.absolute_floor, floor_e=floor_e,
+                                               bin_hz=resolution.bin_hz, window=resolution.spec.window,
+                                               size=resolution.spec.size).items():
+        put(name, state, value)
+    centres = frame_centres(resolution)[frames]
+    consecutive = _consecutive(resolution, frames)
+    for name, (state, value) in temporal_derivatives(energy, power, centres, consecutive, alive, frequencies,
+                                                     absolute_floor=resolution.absolute_floor,
+                                                     bin_hz=resolution.bin_hz).items():
+        put(name, state, value)
+    # distributed regions (phonolab.tracking.region_frame, raw power with the raw floor)
     region_counts, region_energy, bandwidths = [], [], []
-    for frame in frames_alive:
+    for frame in frames[alive]:
         found = region_frame(resolution.power[frame], int(frame), 0.0, config=resolution.config,
                              frequencies=frequencies, bin_hz=resolution.bin_hz, window=resolution.spec.window,
-                             absolute_floor=floor)
+                             absolute_floor=resolution.absolute_floor)
         region_counts.append(len(found))
-        energy = sum(10 ** (item["energy_db"] / 10) for item in found)
-        region_energy.append(energy / float(resolution.power[frame].sum()))
+        region_energy.append(sum(10 ** (item["energy_db"] / 10) for item in found) / float(resolution.power[frame].sum()))
         bandwidths.extend(item["bandwidth_hz"] for item in found)
-    put("regions_per_frame", float(np.mean(region_counts)))
-    put("region_energy_fraction", float(np.mean(region_energy)))
+    put("regions_per_frame", PRESENT, float(np.mean(region_counts)))
+    put("region_energy_fraction", PRESENT, float(np.mean(region_energy)))
     if bandwidths:
-        put("region_bandwidth_hz", float(np.median(bandwidths)))
-    else:
-        put("region_bandwidth_hz", None, absent=True)
+        put("region_bandwidth_hz", PRESENT, float(np.median(bandwidths)))
+    elif all_alive:
+        put("region_bandwidth_hz", ABSENT)
     if count >= 2:
-        put("region_change_per_ms", float(np.sum(np.abs(np.diff(region_counts))) / max(np.ptp(centres) * 1000, 1e-9)))
-    # individual structures: clean peaks of these frames
+        counts_by_frame = np.full(count, np.nan)
+        counts_by_frame[alive] = region_counts
+        pairs = consecutive & alive[:-1] & alive[1:]
+        if pairs.any():
+            index = np.flatnonzero(pairs)
+            step_ms = (centres[index + 1] - centres[index]) * 1000
+            put("region_change_per_ms", PRESENT, float(np.mean(np.abs(np.diff(counts_by_frame)[index]) / step_ms)))
+    # peaks of these frames
     if peaks is None:
         peaks = resolution.peaks()
-    chosen = np.isin(peaks.frame, frames_alive)
-    clean = chosen & ((peaks.flags & EXCLUDED_FLAGS) == 0)
-    put("peaks_per_frame", float(clean.sum() / count))
-    # energy of a sinusoid of amplitude A over the positive bins (Parseval): A^2 / 4 * N * sum(w^2)
-    to_energy = 0.5                                   # mean square of a sinusoid of amplitude A: A^2 / 2
-    selected_power = float(power.sum())
-    peak_energy = float(np.sum(peaks.amplitude[clean] ** 2)) * to_energy
-    put("peak_energy_fraction", min(1.0, peak_energy / selected_power))
-    # tracks: clean points inside the frames
+    chosen = np.isin(peaks.frame, frames)
+    clean = chosen & _is_clean_peak(peaks.flags)
+    candidates, clean_count = int(chosen.sum()), int(clean.sum())
+    put("peaks_per_frame", PRESENT, clean_count / count)
+    put("excluded_peak_fraction", PRESENT if candidates else UNMEASURABLE,
+        (candidates - clean_count) / candidates if candidates else np.nan)
+    total_energy = float(energy.sum())
+    peak_energy = float(np.sum(peaks.amplitude[clean] ** 2)) / 2     # a sinusoid of amplitude A: A^2 / 2
+    put("peak_energy_fraction", PRESENT, min(1.0, peak_energy / total_energy))
+    # tracks: clean points (flags == 0, as in phonolab.tracking) inside the frames
     if tracks is not None:
-        selected_frames = set(frames_alive.tolist())
-        inside = []
+        selected = np.zeros(int(frames.max()) + 1, dtype=bool)
+        verified = np.zeros(int(frames.max()) + 1, dtype=bool)
+        selected[frames] = True
+        verified[frames] = True if checked is None else np.asarray(checked, dtype=bool)
+        if checked is not None:
+            put("unresolved_check_coverage", PRESENT, float(np.mean(checked)))
+        inside, unclean_points = [], 0
         for track in tracks:
             arrays = track["arrays"]
-            mask = np.fromiter((frame in selected_frames for frame in arrays["frame"]), bool, len(arrays["frame"]))
-            mask &= (arrays["flags"] & EXCLUDED_FLAGS) == 0
+            frame_index = np.minimum(arrays["frame"], frames.max())
+            in_frames = (arrays["frame"] <= frames.max()) & selected[frame_index]
+            mask = in_frames & _is_clean_peak(arrays["flags"]) & verified[frame_index]
+            unclean_points += int((in_frames & ~mask).sum())
             if mask.any():
                 slope = np.asarray(track["frequency"]["slope_hz_per_s"])[mask]
                 inside.append((float(np.median(arrays["frequency"][mask])), float(np.median(arrays["amplitude"][mask])),
                                int(mask.sum()), slope[np.isfinite(slope)],
-                               float(np.sum(arrays["amplitude"][mask] ** 2)) * to_energy))
-        put("tracks", float(len(inside)))
-        if count >= 5:
+                               float(np.sum(arrays["amplitude"][mask] ** 2)) / 2))
+        # absence is evidenced only when every frame is above the floor and nothing flagged could hide it
+        no_candidate = all_alive and candidates == 0
+        fully_clean = all_alive and candidates == clean_count and unclean_points == 0
+        if inside:
+            put("tracks", PRESENT, float(len(inside)))
+            put("track_energy_fraction", PRESENT, min(1.0, sum(item[4] for item in inside) / total_energy))
+        elif no_candidate:
+            put("tracks", ABSENT)
+            put("track_energy_fraction", ABSENT)
+        if count >= LONG_TRACK_POINTS:
             long_tracks = sum(1 for item in inside if item[2] >= LONG_TRACK_POINTS)
-            put("long_tracks", float(long_tracks) if long_tracks else None, absent=not long_tracks)
+            if long_tracks:
+                put("long_tracks", PRESENT, float(long_tracks))
+            elif fully_clean:
+                put("long_tracks", ABSENT)
         slopes = np.concatenate([item[3] for item in inside]) if inside else np.empty(0)
         if len(slopes):
-            put("track_slope_abs_hz_per_s", float(np.median(np.abs(slopes))))
-        elif count >= 3:
-            put("track_slope_abs_hz_per_s", None, absent=True)
+            put("track_slope_abs_hz_per_s", PRESENT, float(np.median(np.abs(slopes))))
+        elif no_candidate:
+            put("track_slope_abs_hz_per_s", ABSENT)
         if len(inside) >= 2:
             strongest = sorted(inside, key=lambda item: -item[1])[:2]
             low, high = sorted(strongest, key=lambda item: item[0])
-            put("track_ratio", high[0] / low[0] if low[0] > 0 else None)
-            put("track_level_difference_db", 20 * np.log10(high[1] / low[1]))
-        else:
-            put("track_ratio", None, absent=True)
-            put("track_level_difference_db", None, absent=True)
-        put("track_energy_fraction", min(1.0, sum(item[4] for item in inside) / selected_power))
-    if transients is not None:
-        # a transient needs one window of look-ahead and one lag on each side: shorter intervals cannot show one
-        span = float(np.ptp(centres)) if count > 1 else 0.0
-        needed = 2 * resolution.spec.hop * max(1, resolution.spec.size // resolution.spec.hop) / rate
-        hits = [item for item in transients if start_s <= item["time_s"] < end_s]
+            if low[0] > 0:
+                put("track_ratio", PRESENT, high[0] / low[0])
+            put("track_level_difference_db", PRESENT, 20 * np.log10(high[1] / low[1]))
+        elif no_candidate or (len(inside) == 1 and fully_clean):
+            put("track_ratio", ABSENT)
+            put("track_level_difference_db", ABSENT)
+    if transients is not None and frame_count is not None:
+        # a frame is testable when the flux reference one window earlier and the local maximum over
+        # +- one window exist in the analysed record
+        lag = max(1, resolution.spec.size // resolution.spec.hop)
+        testable = (frames - lag >= 0) & (frames + lag < frame_count)
+        put("transient_coverage", PRESENT, float(testable.mean()))
+        hits = [item for item in transients if item["frame"] in set(frames.tolist())]
         if hits:
-            put("transients", float(len(hits)))
-        elif span >= needed:
-            put("transients", None, absent=True)
-    for name in ("tracks",):
-        index = position[name]
-        if states[index] == PRESENT and values[index] == 0:
-            states[index], values[index] = ABSENT, np.nan
+            put("transients", PRESENT, float(len(hits)))
+        elif testable.all() and all_alive:
+            put("transients", ABSENT)
     return Measured(names, values, states)
 
 
-def peak_persistence(short: Resolution, long: Resolution, frames_short: np.ndarray, peaks_short=None,
-                     peaks_long=None) -> float | None:
-    """Fraction of the clean peaks of the short resolution (in ``frames_short``) that have a clean peak of
-    the long resolution within the long main-lobe half width, at the same window centre (+- half a long
-    hop). ``None`` when no clean short peak exists."""
-    peaks_short = short.peaks() if peaks_short is None else peaks_short
-    peaks_long = long.peaks() if peaks_long is None else peaks_long
-    chosen = np.isin(peaks_short.frame, frames_short) & ((peaks_short.flags & EXCLUDED_FLAGS) == 0)
-    if not chosen.any():
+def unresolved_coverage(analysis: Analysis, index: int, frames: np.ndarray) -> np.ndarray | None:
+    """Per frame of ``frames`` of resolution ``index``: a longer resolution of the same analysis has a frame
+    at the same window centre (+- half its hop), so the mixture check could run there. ``None`` for the
+    longest resolution (no longer evidence exists by construction)."""
+    resolution = analysis.resolutions[index]
+    if index == len(analysis.resolutions) - 1:
         return None
-    centres_short = frame_centres(short)[peaks_short.frame[chosen]]
-    clean_long = (peaks_long.flags & EXCLUDED_FLAGS) == 0
-    centres_long = frame_centres(long)
-    long_frames = np.searchsorted(centres_long, centres_short)
-    lobe = LOBE_HALF_WIDTH[long.spec.window] * long.bin_hz
-    half_hop = long.spec.hop / long.sample_rate / 2
-    by_frame: dict[int, np.ndarray] = {}
-    for frame in np.unique(peaks_long.frame[clean_long]):
-        by_frame[int(frame)] = peaks_long.frequency[clean_long & (peaks_long.frame == frame)]
-    found = 0
-    for centre, candidate, frequency in zip(centres_short, long_frames, peaks_short.frequency[chosen]):
-        hit = False
-        for frame in (candidate - 1, candidate):
-            if 0 <= frame < len(centres_long) and abs(centres_long[frame] - centre) <= half_hop + 1e-12:
-                near = by_frame.get(int(frame))
-                if near is not None and np.any(np.abs(near - frequency) <= lobe):
-                    hit = True
-        found += hit
-    return found / int(chosen.sum())
+    if not len(frames):
+        return np.zeros(0, dtype=bool)
+    centres = frame_centre_samples(resolution)[frames]
+    covered = np.zeros(len(frames), dtype=bool)
+    for longer in analysis.resolutions[index + 1:]:
+        other = np.sort(frame_centre_samples(longer))
+        if not len(other):
+            continue
+        position = np.clip(np.searchsorted(other, centres), 1, len(other) - 1) if len(other) > 1 else np.zeros(len(centres), dtype=np.int64)
+        nearest = np.minimum(np.abs(other[position] - centres), np.abs(other[np.maximum(position - 1, 0)] - centres))
+        covered |= nearest <= longer.spec.hop // 2
+    return covered
 
 
-def cross_resolution(short: Measured, long: Measured, persistence: float | None) -> Measured:
-    """Relations between two resolutions of the same interval and mode (see :data:`CROSS_DESCRIPTORS`)."""
+# ----------------------------------------------------------------------------------------- relations
+
+def match_frames(short: Resolution, long: Resolution, frames_short: np.ndarray, frames_long: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Pairs (short frame, long frame) at the same window centre (within half the longer hop), from the
+    selected frames of each resolution; ordered by time."""
+    if not len(frames_short) or not len(frames_long):
+        return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64)
+    centres_short = frame_centre_samples(short)[frames_short]
+    centres_long = frame_centre_samples(long)[frames_long]
+    order = np.argsort(centres_short)
+    sorted_short = centres_short[order]
+    position = np.clip(np.searchsorted(sorted_short, centres_long), 0, len(sorted_short) - 1)
+    candidates = np.stack([np.maximum(position - 1, 0), position], axis=1)
+    distance = np.abs(sorted_short[candidates] - centres_long[:, None])
+    best = candidates[np.arange(len(centres_long)), np.argmin(distance, axis=1)]
+    keep = distance.min(axis=1) <= max(long.spec.hop // 2, 0)
+    return frames_short[order[best[keep]]], frames_long[keep]
+
+
+def cross_resolution(short: Resolution, long: Resolution, frames_short: np.ndarray, frames_long: np.ndarray, *,
+                     peaks_short=None, peaks_long=None, tracks_short: list | None = None,
+                     tracks_long: list | None = None) -> Measured:
+    """Relations between two resolutions on the frames both measure at the same physical time
+    (:func:`match_frames`), both above the floor. Same times for both sides in every fit and difference;
+    a resolution without a frame at a time is *not* evidence of absence there."""
     names = list(CROSS_DESCRIPTORS)
     values = np.full(len(names), np.nan)
     states = np.full(len(names), UNMEASURABLE, dtype=np.int8)
 
-    def pair(name, a, b, function):
-        index = names.index(name)
-        sa, va = short.get(a)
-        sb, vb = long.get(b)
-        if sa == UNMEASURABLE or sb == UNMEASURABLE:
-            return
-        if sa == PRESENT and sb == PRESENT:
-            value = function(va, vb)
-            if np.isfinite(value):
-                values[index], states[index] = value, PRESENT
-                return
-        states[index] = ABSENT
+    def put(name, value):
+        if value is not None and np.isfinite(value):
+            index = names.index(name)
+            values[index], states[index] = float(value), PRESENT
 
-    pair("energy_change_db", "energy_db", "energy_db", lambda a, b: b - a)
-    pair("centroid_change_hz", "centroid_hz", "centroid_hz", lambda a, b: b - a)
-    pair("slope_change_db_per_octave", "spectral_slope_db_per_octave", "spectral_slope_db_per_octave", lambda a, b: b - a)
-    pair("energy_slope_change_db_per_s", "energy_slope_db_per_s", "energy_slope_db_per_s", lambda a, b: b - a)
-    pair("energy_curvature_change_db_per_s2", "energy_curvature_db_per_s2", "energy_curvature_db_per_s2", lambda a, b: b - a)
-    pair("flux_ratio_log", "flux_db", "flux_db", lambda a, b: np.log(a / b) if a > 0 and b > 0 else np.nan)
-    index = names.index("track_count_change")
-    sa, va = short.get("tracks")
-    sb, vb = long.get("tracks")
-    if sa != UNMEASURABLE and sb != UNMEASURABLE:
-        values[index] = (vb if sb == PRESENT else 0.0) - (va if sa == PRESENT else 0.0)
-        states[index] = PRESENT
-    index = names.index("peak_persistence")
-    if short.get("energy_db")[0] != UNMEASURABLE and long.get("energy_db")[0] != UNMEASURABLE:
-        if persistence is None:
-            states[index] = ABSENT
-        else:
-            values[index], states[index] = persistence, PRESENT
-    return Measured(names, values, states)
+    pair_short, pair_long = match_frames(short, long, frames_short, frames_long)
+    support = {"matched_frames": 0, "matched_start_s": np.nan, "matched_stop_s": np.nan}
+    if not len(pair_short):
+        return Measured(names, values, states, support)
+    energy_s, energy_l = energy_spectrum(short, pair_short), energy_spectrum(long, pair_long)
+    total_s, total_l = energy_s.sum(axis=1), energy_l.sum(axis=1)
+    alive = (total_s > floor_energy(short)) & (total_l > floor_energy(long))
+    pair_short, pair_long = pair_short[alive], pair_long[alive]
+    energy_s, energy_l, total_s, total_l = energy_s[alive], energy_l[alive], total_s[alive], total_l[alive]
+    count = len(pair_short)
+    centres = frame_centres(long)[pair_long]
+    support = {"matched_frames": count, "matched_start_s": float(centres.min()) if count else np.nan,
+               "matched_stop_s": float(centres.max()) if count else np.nan}
+    if not count:
+        return Measured(names, values, states, support)
+    db_s, db_l = 10 * np.log10(total_s), 10 * np.log10(total_l)
+    put("energy_change_db", float(np.median(db_l - db_s)))
+    centroid_s = energy_s @ short.frequencies / total_s
+    centroid_l = energy_l @ long.frequencies / total_l
+    put("centroid_change_hz", float(np.median(centroid_l - centroid_s)))
+    slopes = []
+    for resolution, energy, frames in ((short, energy_s, pair_short), (long, energy_l, pair_long)):
+        positive = resolution.frequencies > 0
+        mask = (resolution.power[frames] > resolution.absolute_floor) & positive[None, :]
+        with np.errstate(divide="ignore"):
+            level = np.where(mask, 10 * np.log10(energy), 0.0)
+        slopes.append(_masked_slopes(np.log2(np.where(positive, resolution.frequencies, 1.0)), level, mask))
+    both = np.isfinite(slopes[0]) & np.isfinite(slopes[1])
+    if both.any():
+        put("slope_change_db_per_octave", float(np.median(slopes[1][both] - slopes[0][both])))
+    consecutive = np.diff(long.anchors[pair_long]) == long.spec.hop
+    complete = bool(consecutive.all())
+    if complete and count >= 3:
+        t = centres - centres.mean()
+        put("energy_slope_change_db_per_s", float(np.polyfit(t, db_l, 1)[0] - np.polyfit(t, db_s, 1)[0]))
+    if complete and count >= 5:
+        t = centres - centres.mean()
+        put("energy_curvature_change_db_per_s2", float(2 * (np.polyfit(t, db_l, 2)[0] - np.polyfit(t, db_s, 2)[0])))
+    if count >= 2 and consecutive.any():
+        index = np.flatnonzero(consecutive)
+        fluxes = []
+        for resolution, energy, frames in ((short, energy_s, pair_short), (long, energy_l, pair_long)):
+            measurable = resolution.power[frames] > resolution.absolute_floor
+            common = measurable[index] & measurable[index + 1]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                level = 10 * np.log10(energy)
+                difference = np.where(common, level[index + 1] - level[index], 0.0)
+                rms = np.sqrt((difference ** 2).sum(axis=1) / common.sum(axis=1))
+            fluxes.append(float(np.nanmean(rms)) if np.isfinite(rms).any() else np.nan)
+        if fluxes[0] > 0 and fluxes[1] > 0:
+            put("flux_ratio_log", np.log(fluxes[0] / fluxes[1]))
+    # peaks: short clean peaks in matched frames; persistent if the matched long frame has a clean peak
+    # within the long main-lobe half width
+    peaks_short = short.peaks() if peaks_short is None else peaks_short
+    peaks_long = long.peaks() if peaks_long is None else peaks_long
+    partner = dict(zip(pair_short.tolist(), pair_long.tolist()))
+    chosen = np.isin(peaks_short.frame, pair_short) & _is_clean_peak(peaks_short.flags)
+    if chosen.any():
+        lobe = LOBE_HALF_WIDTH[long.spec.window] * long.bin_hz
+        clean_long = _is_clean_peak(peaks_long.flags)
+        found = 0
+        for frame, frequency in zip(peaks_short.frame[chosen], peaks_short.frequency[chosen]):
+            near = peaks_long.frequency[clean_long & (peaks_long.frame == partner[int(frame)])]
+            found += bool(np.any(np.abs(near - frequency) <= lobe))
+        put("peak_persistence", found / int(chosen.sum()))
+    if tracks_short is not None and tracks_long is not None:
+        counts, evidenced = [], True
+        for tracks, frames, peaks in ((tracks_short, pair_short, peaks_short), (tracks_long, pair_long, peaks_long)):
+            found = 0
+            for track in tracks:
+                arrays = track["arrays"]
+                if np.any(np.isin(arrays["frame"], frames) & _is_clean_peak(arrays["flags"])):
+                    found += 1
+            in_frames = np.isin(peaks.frame, frames)
+            if found == 0 and np.any(in_frames & ~_is_clean_peak(peaks.flags)):
+                evidenced = False                # flagged peaks may hide a track: count not evidenced
+            counts.append(found)
+        if evidenced:
+            put("track_count_change", float(counts[1] - counts[0]))
+    return Measured(names, values, states, support)
+
+
+# ----------------------------------------------------------------------------------------- one interval
+
+def _label(resolution: Resolution) -> str:
+    return f"{resolution.spec.size * 1000 / resolution.sample_rate:g}"
 
 
 def interval_descriptors(analysis: Analysis, start_s: float, end_s: float, mode: str, *,
-                         description: dict | None = None, peaks: list | None = None,
-                         offset_s: float = 0.0) -> tuple[list[str], np.ndarray, np.ndarray]:
-    """Every surface descriptor of every resolution and the relations of consecutive resolutions, for one
-    interval, as flat ``(names, values, states)``; names are ``mode:res<ms>:<descriptor>`` and
-    ``mode:x<ms>-<ms>:<relation>``. ``offset_s`` is added to the interval when the analysis does not start
-    at time 0 of the interval's timeline (isolated analyses use 0 .. duration)."""
-    names, values, states = [], [], []
-    measured, chosen = [], []
+                         description: dict | None = None, peaks: list | None = None) -> IntervalMeasures:
+    """Every surface descriptor of every resolution and the relations of consecutive resolutions for one
+    interval (times on the analysis's timeline). ``internal`` needs the interior analysis of exactly this
+    interval (:func:`phonolab.measurement.analyze_interior`, ``start_s = 0``, ``end_s`` = its duration)."""
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {MODES}")
+    if mode == "internal":
+        if getattr(analysis, "kind", "record") != "interior":
+            raise ValueError("Strict internal descriptors need analyze_interior() of the interval itself: a "
+                             "record analysis tracks, fits and flags across the interval's edges")
+        if abs(start_s) > 1e-12 or abs(end_s * analysis.sample_rate - analysis.length) > 0.5:
+            raise ValueError("An interior analysis is measured over its whole interval (0 .. duration)")
+    rate = analysis.sample_rate
+    names, values, states, support_names, support = [], [], [], [], []
+    chosen = []
     peaks = peaks if peaks is not None else [resolution.peaks() for resolution in analysis.resolutions]
+    results = description["resolutions"] if description is not None else [None] * len(analysis.resolutions)
     for index, resolution in enumerate(analysis.resolutions):
-        frames = select_frames(resolution, start_s + offset_s, end_s + offset_s, mode)
-        result = description["resolutions"][index] if description is not None else None
-        item = surface_descriptors(resolution, frames, tracks=result["tracks"] if result else None,
-                                   transients=result["transients"] if result else None,
-                                   start_s=start_s + offset_s, end_s=end_s + offset_s, peaks=peaks[index])
-        measured.append(item)
+        frames = select_frames(resolution, start_s, end_s, mode)
         chosen.append(frames)
-        label = f"{mode}:res{resolution.spec.size * 1000 / resolution.sample_rate:g}"
+        result = results[index]
+        item = surface_descriptors(resolution, frames, tracks=result["tracks"] if result else None,
+                                   transients=result["transients"] if result else None, peaks=peaks[index],
+                                   frame_count=len(resolution.anchors),
+                                   checked=unresolved_coverage(analysis, index, frames))
+        label = f"{mode}:res{_label(resolution)}"
         names += [f"{label}:{name}" for name in item.names]
         values.append(item.values)
         states.append(item.states)
-    for index in range(len(measured) - 1):
+        first = resolution.anchors[frames] - resolution.spec.offset
+        energy = energy_spectrum(resolution, frames).sum(axis=1) if len(frames) else np.zeros(0)
+        if len(frames):
+            dependency = ((first.min() - 1) / rate - start_s, (first.max() + resolution.spec.size) / rate - start_s)
+        else:
+            dependency = (np.nan, np.nan)
+        if mode == "context":
+            history = (resolution.record_start / rate - start_s, resolution.record_stop / rate - start_s)
+        else:
+            history = (0.0, end_s - start_s)
+        row = (len(frames), int(np.sum(energy > floor_energy(resolution))), *dependency, *history)
+        support_names += [f"{label}:{name}" for name in SUPPORT_FIELDS]
+        support += [float(value) for value in row]
+    for index in range(len(analysis.resolutions) - 1):
         short, long = analysis.resolutions[index], analysis.resolutions[index + 1]
-        persistence = peak_persistence(short, long, chosen[index], peaks[index], peaks[index + 1]) if len(chosen[index]) else None
-        item = cross_resolution(measured[index], measured[index + 1], persistence)
-        label = (f"{mode}:x{short.spec.size * 1000 / short.sample_rate:g}-"
-                 f"{long.spec.size * 1000 / long.sample_rate:g}")
+        item = cross_resolution(short, long, chosen[index], chosen[index + 1], peaks_short=peaks[index],
+                                peaks_long=peaks[index + 1],
+                                tracks_short=results[index]["tracks"] if results[index] else None,
+                                tracks_long=results[index + 1]["tracks"] if results[index + 1] else None)
+        label = f"{mode}:x{_label(short)}-{_label(long)}"
         names += [f"{label}:{name}" for name in item.names]
         values.append(item.values)
         states.append(item.states)
-    return names, np.concatenate(values), np.concatenate(states)
+        support_names += [f"{label}:{name}" for name in CROSS_SUPPORT_FIELDS]
+        matched = item.support
+        support += [float(matched["matched_frames"]), matched["matched_start_s"] - start_s,
+                    matched["matched_stop_s"] - start_s]
+    return IntervalMeasures(names, np.concatenate(values), np.concatenate(states), support_names,
+                            np.asarray(support, dtype=np.float64))
 
 
-__all__ = ["ABSENT", "PRESENT", "UNMEASURABLE", "STATE_NAMES", "MODES", "SURFACE_DESCRIPTORS",
-           "CROSS_DESCRIPTORS", "Measured", "frame_centres", "select_frames", "surface_descriptors",
-           "peak_persistence", "cross_resolution", "interval_descriptors", "TRUNCATED"]
+def measure_interval(samples: np.ndarray, sample_rate: int, start: int, stop: int, mode: str, config=None, *,
+                     engine=None, context: tuple | None = None) -> IntervalMeasures:
+    """Descriptors of the interval ``[start, stop)`` (samples) of a recording in ``mode``.
+
+    ``internal``: :func:`~phonolab.measurement.analyze_interior` of ``samples[start:stop]`` only;
+    ``isolated``: ``analyze`` of ``samples[start:stop]`` (zero-padded edges); ``context``: the whole
+    recording analysed and described (pass ``context=(analysis, description, peaks)`` to reuse it)."""
+    from .measurement import analyze, analyze_interior
+    from .tracking import describe
+
+    if mode == "internal":
+        piece = analyze_interior(np.asarray(samples)[start:stop], sample_rate, config, engine)
+        return interval_descriptors(piece, 0.0, (stop - start) / sample_rate, "internal", description=describe(piece))
+    if mode == "isolated":
+        piece = analyze(np.asarray(samples)[start:stop], sample_rate, config, engine)
+        return interval_descriptors(piece, 0.0, (stop - start) / sample_rate, "isolated", description=describe(piece))
+    if mode != "context":
+        raise ValueError(f"mode must be one of {MODES}")
+    if context is None:
+        full = analyze(samples, sample_rate, config, engine)
+        context = (full, describe(full), [resolution.peaks() for resolution in full.resolutions])
+    full, description, peaks = context
+    return interval_descriptors(full, start / sample_rate, stop / sample_rate, "context", description=description,
+                                peaks=peaks)
+
+
+def catalogue(config, sample_rate: int, modes=MODES) -> list[dict]:
+    """Every descriptor name with its mode, dependency class, resolution (window, hop, bin width, main-lobe
+    half width), minimal frames, units and family -- the acoustic interval each one depends on."""
+    rows = []
+    specs = config.specs(sample_rate)
+    for mode in modes:
+        for spec in specs:
+            label = f"{spec.size * 1000 / sample_rate:g}"
+            for name, (minimum, units, family) in SURFACE_CATALOGUE.items():
+                rows.append({"name": f"{mode}:res{label}:{name}", "mode": mode, "dependency": DEPENDENCY[mode],
+                             "window_ms": spec.size * 1000 / sample_rate, "window_samples": spec.size,
+                             "hop_ms": spec.hop * 1000 / sample_rate, "bin_hz": sample_rate / spec.size,
+                             "lobe_half_width_hz": LOBE_HALF_WIDTH[spec.window] * sample_rate / spec.size,
+                             "min_frames": minimum, "units": units, "family": family,
+                             "dependency_interval": ("[segment start, segment stop): every frame window plus its lag sample"
+                                                     if mode == "internal" else
+                                                     "segment samples plus assumed zeros outside" if mode == "isolated"
+                                                     else "whole recording (tracks, fits, flags, transients)")})
+        for short, long in zip(specs[:-1], specs[1:]):
+            label = f"{short.size * 1000 / sample_rate:g}-{long.size * 1000 / sample_rate:g}"
+            for name, units in CROSS_CATALOGUE.items():
+                rows.append({"name": f"{mode}:x{label}:{name}", "mode": mode, "dependency": DEPENDENCY[mode],
+                             "window_ms": (short.size * 1000 / sample_rate, long.size * 1000 / sample_rate),
+                             "matching": "same window centre within half the longer hop, both frames alive",
+                             "units": units, "family": "cross-resolution"})
+    return rows
+
+
+__all__ = ["ABSENT", "PRESENT", "UNMEASURABLE", "EXCLUDED", "STATE_NAMES", "MODES", "DEPENDENCY",
+           "SURFACE_DESCRIPTORS", "SURFACE_CATALOGUE", "CROSS_DESCRIPTORS", "Measured", "IntervalMeasures",
+           "bin_weights", "energy_spectrum", "floor_energy", "leakage_kernel", "band_leakage", "frame_centres", "select_frames",
+           "spectral_shape", "temporal_derivatives", "surface_descriptors", "unresolved_coverage", "match_frames",
+           "cross_resolution", "interval_descriptors", "measure_interval", "catalogue", "TRUNCATED"]

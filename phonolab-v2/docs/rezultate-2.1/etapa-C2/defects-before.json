@@ -1,0 +1,54 @@
+{
+ "energy_dc_nyquist_error_db": {
+  "4": 0.18479013682428658,
+  "16": 0.18480771736232704,
+  "64": 0.18480771495429238
+ },
+ "noise_below_floor_regions_per_frame": [
+  2,
+  NaN
+ ],
+ "gap_energy_slope_res4 (truth 17.37 without gap)": [
+  1,
+  17.27658196966366
+ ],
+ "gap_centroid_slope_res4": [
+  1,
+  4.945847656950455
+ ],
+ "am_energy_change_x4-64": {
+  "exact": 0.023265981584471587,
+  "measured": [
+   1,
+   -0.34093819888503774
+  ]
+ },
+ "stationary_tone_peak_persistence_x4-64": [
+  1,
+  1.0
+ ],
+ "minus110dB_states": {
+  "0": 0,
+  "1": 0,
+  "2": 222
+ },
+ "close_tones_res8_track_ratio": [
+  0,
+  NaN
+ ],
+ "close_tones_res64_track_ratio": [
+  1,
+  1.1400000871538862
+ ],
+ "pseudo_replication": {
+  "p_value": 2.0678946875247246e-08,
+  "permutation_p": 0.005,
+  "context_dependent": true,
+  "verdict": null,
+  "p_used": null,
+  "naive_p_f": null,
+  "partial_eta_squared": null,
+  "eta_squared_ci95": null,
+  "eta_squared": 0.04815784941371645
+ }
+}

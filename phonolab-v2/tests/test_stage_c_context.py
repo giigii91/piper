@@ -87,10 +87,17 @@ def test_closed_form_window_response_equals_direct_sum(window):
 
 # ------------------------------------------------------------------------------------------ surfaces
 
+def _measure(x, start_s, end_s, mode, config=None):
+    from phonolab.surfaces import measure_interval
+
+    measured = measure_interval(x, RATE, int(round(start_s * RATE)), int(round(end_s * RATE)), mode,
+                                config or MeasureConfig())
+    return measured.names, measured.values, measured.states
+
+
 def test_energy_is_parseval_normalised_and_stable_across_resolutions():
     x = _tones(0.6, (440.0, 0.3), (1320.0, 0.2))
-    analysis = analyze(x, RATE, MeasureConfig())
-    names, values, states = interval_descriptors(analysis, 0.2, 0.4, "internal")
+    names, values, states = _measure(x, 0.2, 0.4, "internal")
     expected = 10 * np.log10(0.3 ** 2 / 2 + 0.2 ** 2 / 2)
     for size in (8, 16, 32, 64):
         state, value = _state(names, states, values, f"internal:res{size}:energy_db")
@@ -101,39 +108,50 @@ def test_energy_is_parseval_normalised_and_stable_across_resolutions():
         assert _state(names, states, values, f"internal:x{pair}:peak_persistence") == (PRESENT, 1.0)
 
 
+def test_record_analysis_is_refused_for_internal_descriptors():
+    analysis = analyze(_tones(0.6, (440.0, 0.3)), RATE, MeasureConfig())
+    with pytest.raises(ValueError, match="analyze_interior"):
+        interval_descriptors(analysis, 0.2, 0.4, "internal")
+
+
 def test_unmeasurable_is_not_absent():
     x = _tones(0.6, (440.0, 0.3))
     x[int(0.3 * RATE):int(0.45 * RATE)] = 0.0
-    analysis = analyze(x, RATE, MeasureConfig())
-    description = describe(analysis)
     # 20 ms interval: a 64 ms window cannot lie inside -> UNMEASURABLE, never ABSENT
-    names, values, states = interval_descriptors(analysis, 0.10, 0.12, "internal", description=description)
+    names, values, states = _measure(x, 0.10, 0.12, "internal")
     assert all(state == UNMEASURABLE for name, state in zip(names, states) if name.startswith("internal:res64:"))
-    assert _state(names, states, values, "internal:res16:tracks")[0] == PRESENT
+    # a 16 ms track inside 20 ms: no longer resolution fits inside, the mixture check cannot run, so the
+    # track count is not verified (UNMEASURABLE, not ABSENT); 100 ms: verified
+    assert _state(names, states, values, "internal:res16:tracks")[0] == UNMEASURABLE
+    names_long, values_long, states_long = _measure(x, 0.10, 0.20, "internal")
+    assert _state(names_long, states_long, values_long, "internal:res16:tracks") == (PRESENT, 1.0)
     # the same interval in context mode is measured (the window reads the neighbouring audio)
-    names, values, states = interval_descriptors(analysis, 0.10, 0.12, "context", description=description)
+    names, values, states = _measure(x, 0.10, 0.12, "context")
     assert _state(names, states, values, "context:res64:energy_db")[0] == PRESENT
     # digital silence: shape descriptors unmeasurable (no energy above the floor), not absent
-    names, values, states = interval_descriptors(analysis, 0.34, 0.40, "internal", description=description)
+    names, values, states = _measure(x, 0.34, 0.40, "internal")
     assert _state(names, states, values, "internal:res16:centroid_hz")[0] == UNMEASURABLE
     assert _state(names, states, values, "internal:res16:tracks")[0] == UNMEASURABLE
-    # white noise: measurable, no trajectory -> ABSENT (and the octave bands are all PRESENT)
-    noise = analyze(_tones(0.5, noise=0.1, seed=3), RATE, MeasureConfig())
-    names, values, states = interval_descriptors(noise, 0.1, 0.4, "internal", description=describe(noise))
+    # white noise: no spectral peak 15 dB above the frame median at all -> no track is evidenced ABSENT
+    names, values, states = _measure(_tones(0.5, noise=0.1, seed=3), 0.05, 0.45, "internal")
+    assert _state(names, states, values, "internal:res16:excluded_peak_fraction")[0] == UNMEASURABLE
     assert _state(names, states, values, "internal:res16:long_tracks")[0] == ABSENT
     assert _state(names, states, values, "internal:res16:track_ratio")[0] == ABSENT
-    assert all(_state(names, states, values, f"internal:res16:band{band}_rel_db")[0] == PRESENT for band in range(1, 7))
-    # an empty octave band of a pure tone is ABSENT (measurable, no energy), not a floor value
-    tone = analyze(_tones(0.5, (440.0, 0.3)), RATE, MeasureConfig())
-    names, values, states = interval_descriptors(tone, 0.1, 0.4, "internal")
+    # bands at least one main lobe wide are measured; narrower bands are at the resolution limit
+    assert all(_state(names, states, values, f"internal:res16:band{band}_rel_db")[0] == PRESENT for band in range(3, 7))
+    assert all(_state(names, states, values, f"internal:res16:band{band}_rel_db")[0] == UNMEASURABLE for band in range(0, 3))
+    assert all(_state(names, states, values, f"internal:res64:band{band}_rel_db")[0] == PRESENT for band in range(0, 7))
+    # an empty octave band: ABSENT when below the floor, never a clamped floor value
+    names, values, states = _measure(_tones(0.5, (440.0, 0.01)), 0.1, 0.4, "internal")
     assert _state(names, states, values, "internal:res32:band6_rel_db")[0] == ABSENT
+    names, values, states = _measure(_tones(0.5, (440.0, 0.3)), 0.1, 0.4, "internal")
+    assert _state(names, states, values, "internal:res32:band6_rel_db")[0] != PRESENT
 
 
 def test_gradients_and_displacement_follow_a_chirp():
     t = np.arange(int(0.6 * RATE)) / RATE
     x = 0.3 * np.cos(2 * np.pi * (500 * t + 1000 * t * t)) * np.exp(2 * t)   # 2000 Hz/s, +17.4 dB/s
-    analysis = analyze(x, RATE, MeasureConfig(resolutions_s=(0.016, 0.032)))
-    names, values, states = interval_descriptors(analysis, 0.1, 0.5, "internal", description=describe(analysis))
+    names, values, states = _measure(x, 0.1, 0.5, "internal", MeasureConfig(resolutions_s=(0.016, 0.032)))
     state, slope = _state(names, states, values, "internal:res16:centroid_slope_hz_per_s")
     assert state == PRESENT and abs(slope - 2000) < 60
     state, energy = _state(names, states, values, "internal:res16:energy_slope_db_per_s")
@@ -173,9 +191,9 @@ def test_transient_states():
     x[int(0.3 * RATE):] += _tones(0.3, (1200.0, 0.4), (3000.0, 0.3))
     analysis = analyze(x, RATE, MeasureConfig(resolutions_s=(0.004, 0.008)))
     description = describe(analysis)
-    names, values, states = interval_descriptors(analysis, 0.25, 0.35, "context", description=description)
+    names, values, states, *_ = vars(interval_descriptors(analysis, 0.25, 0.35, "context", description=description)).values()
     assert _state(names, states, values, "context:res4:transients")[0] == PRESENT
-    names, values, states = interval_descriptors(analysis, 0.05, 0.2, "context", description=description)
+    names, values, states, *_ = vars(interval_descriptors(analysis, 0.05, 0.2, "context", description=description)).values()
     assert _state(names, states, values, "context:res4:transients")[0] == ABSENT
     item = surface_descriptors(analysis.resolutions[0], np.arange(0), tracks=[], transients=[])
     assert np.all(item.states == UNMEASURABLE)
@@ -269,7 +287,7 @@ def test_measure_context_modes_cache_and_test_guard(tmp_path, monkeypatch):
     assert all(not any(key in name.split(":")[-1] for key in ("prev", "next", "speaker")) for name in table.names)
     durations = np.asarray([item["duration_s"] for item in table.meta])
     state = table.column("internal:res64:energy_db")[1]
-    assert np.all(state[durations < 0.064] == UNMEASURABLE)
+    assert np.all(state[np.round(durations * RATE) < 1025] == UNMEASURABLE)     # window + lag sample
     assert np.all(table.column("context:res64:energy_db")[1] == PRESENT)
     # isolated: the 4 ms window inside a tone measures the tone in every mode
     iso, ctx = table.column("isolated:res16:centroid_hz")[0], table.column("context:res16:centroid_hz")[0]
@@ -315,7 +333,7 @@ def test_context_dependence_finds_neighbour_effects_without_using_them_as_inputs
     assert summary["internal:res16:invariant"]["dependent"] == 0
     assert summary["formula:difference"]["fraction_dependent"] > 0.3
     prev_tests = [test for test in result["tests"] if test["descriptor"] == "context:res16:depends" and test["side"] == "prev"]
-    assert all(test["context_dependent"] for test in prev_tests)
+    assert all(test["verdict"] == "DEPENDENT" for test in prev_tests)
     with pytest.raises(ContextError):
         context_dependence(table, splits=("test",))
     # a formula cannot reach the neighbours or the identity of the recording

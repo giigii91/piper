@@ -559,7 +559,7 @@ def case_surfaces(config: MeasureConfig) -> dict:
     resolutions, chirp gradients and the explicit states of the surface descriptors."""
     from .fourier import WindowSpec, window_values
     from .measurement import COSINE_WINDOWS, window_response
-    from .surfaces import ABSENT, PRESENT, UNMEASURABLE, frame_centres, interval_descriptors
+    from .surfaces import ABSENT, PRESENT, UNMEASURABLE, frame_centres, measure_interval
 
     rng = np.random.default_rng(5)
     closed = 0.0
@@ -573,23 +573,22 @@ def case_surfaces(config: MeasureConfig) -> dict:
     tones = 0.3 * np.cos(2 * np.pi * 440 * t) + 0.2 * np.cos(2 * np.pi * 1320 * t)
     expected = 10 * np.log10(0.3 ** 2 / 2 + 0.2 ** 2 / 2)
     surface_config = MeasureConfig(resolutions_s=(0.008, 0.016, 0.032, 0.064), window=config.window)
-    analysis = analyze(tones, RATE, surface_config)
-    names, values, states = interval_descriptors(analysis, 0.2, 0.4, "internal")
+
+    def measured(x, start_s, end_s, mode, cfg):
+        item = measure_interval(x, RATE, int(round(start_s * RATE)), int(round(end_s * RATE)), mode, cfg)
+        return item.names, item.values, item.states
+
+    names, values, states = measured(tones, 0.2, 0.4, "internal", surface_config)
     energy = [abs(values[names.index(f"internal:res{ms}:energy_db")] - expected) for ms in (8, 16, 32, 64)]
     chirp = 0.3 * np.cos(2 * np.pi * (500 * t + 1000 * t * t))
-    chirp_analysis = analyze(chirp, RATE, MeasureConfig(resolutions_s=(0.016,), window=config.window))
-    names_c, values_c, _ = interval_descriptors(chirp_analysis, 0.1, 0.5, "internal")
+    names_c, values_c, _ = measured(chirp, 0.1, 0.5, "internal", MeasureConfig(resolutions_s=(0.016,), window=config.window))
     click = 1e-4 * rng.standard_normal(len(t))
     click[int(0.3 * RATE)] += 1.0
     causal = analyze(click, RATE, MeasureConfig(alignment="causal", resolutions_s=(0.004, 0.016, 0.064)))
     centres = [frame_centres(r)[int(np.argmax(r.power.sum(axis=1)))] for r in causal.resolutions]
-    short = interval_descriptors(analysis, 0.1, 0.12, "internal")
-    silence = analyze(np.concatenate([tones[:4000], np.zeros(4000)]), RATE, surface_config)
-    names_s, _, states_s = interval_descriptors(silence, 0.3, 0.45, "internal")
-    noise = analyze(0.1 * rng.standard_normal(8000), RATE, surface_config)
-    from .tracking import describe
-
-    names_n, _, states_n = interval_descriptors(noise, 0.1, 0.4, "internal", description=describe(noise))
+    short = measured(tones, 0.1, 0.12, "internal", surface_config)
+    names_s, _, states_s = measured(np.concatenate([tones[:4000], np.zeros(4000)]), 0.3, 0.45, "internal", surface_config)
+    names_n, _, states_n = measured(0.1 * rng.standard_normal(8000), 0.05, 0.45, "internal", surface_config)
     return {"closed_form_window_max_relative_error": closed,
             "energy_error_db": max(energy),
             "chirp_centroid_slope_error_hz_per_s": abs(values_c[names_c.index("internal:res16:centroid_slope_hz_per_s")] - 2000),
