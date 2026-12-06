@@ -1,0 +1,618 @@
+# Phonolab — arhitectura propusă pentru descoperirea invarianților acustici
+
+Stare: **propunere, neimplementată.** Codul este cel din 2.6.2 cumulativ (commit `c31c099`). Documentul conține etapa A (auditul arhitecturii actuale) și arhitectura matematică supusă aprobării. Etapele B–J încep numai după aprobarea explicită.
+
+Cifrele de pe corpusul real (Macro-F1 strict 11,05 %, argmax 32,34 %, ~68 % decizii ambigue, 51,33 % în auditul independent cu energie relativă și dinamică multirezoluție, comportamentul LIVE al clasificatorului RBF) sunt cele raportate de dumneavoastră. Nu au fost reproduse aici: corpusul nu este disponibil în acest mediu.
+
+---
+
+## 0. Rezumat
+
+1. **Ținta se schimbă.** Nu mai căutăm o funcție de scor comună tuturor claselor. Pentru fiecare etichetă ℓ descoperită în dataset căutăm un predicat independent `I_ℓ(X) ∈ {adevărat, fals}`. Căutăm și un predicat al vorbirii `V(X)` și, opțional, un predicat explicit de non-vorbire `N(X)`.
+2. **Decizia finală** (fără argmax):
+
+   | predicate satisfăcute | status |
+   |---|---|
+   | niciunul | `UNKNOWN`, sau `NO_VOICE` dacă `N` este satisfăcut sau `V` este fals cu istoric complet |
+   | exact unul | `RECOGNIZED(ℓ)` |
+   | mai multe | `AMBIGUOUS` (excepție doar cu demonstrarea separată a mai multor surse) |
+   | istoric insuficient | `INSUFFICIENT_HISTORY` |
+
+3. **Reprezentarea** rămâne STFT complexă, la mai multe rezoluții sincronizate pe o grilă temporală comună. Peste ea se construiesc, fără a o înlocui:
+   - vederi derivate: amplitudine, putere, fază, frecvență instantanee, putere relativă;
+   - un strat nou de **evenimente**: traiectorii `f(t), A(t), φ(t)`, regiuni de bandă, tranziente.
+4. **Gramatica** generează relații între evenimente: diferențe, rapoarte, decalaje temporale, corelații, pante, curburi, relații între rezoluții. Predicatele sunt intervale, conjuncții, disjuncții, negații și succesiuni temporale peste aceste relații.
+5. **Separarea vorbitor / fonem** se face pe proprietăți și relații, printr-o descompunere robustă pe efecte (vorbitor, fonem, interacțiune, condiție) și prin comparațiile A–E. Nu se șterge nicio bandă din spectru.
+6. **Optimizarea** urmărește **cel mai rău caz**: cel mai slab vorbitor țintă, cea mai apropiată clasă rivală, cel mai periculos grup de zgomot. Gradientul se folosește unde relația este diferențiabilă; pragurile se optimizează exact prin sortare; structura discretă prin căutare combinatorică.
+7. **Infirmarea prin contraexemple** este bucla centrală: fals pozitive → conjuncție cu o proprietate nouă; fals negative → disjunct nou, susținut de mai mulți vorbitori.
+8. **Validarea strictă** cere zero falsuri pe VALIDATION, vorbitori independenți și sunete non-vocale. Raportează limita statistică a dovezii (de exemplu, limita superioară 95 % a ratei de eroare). TEST rămâne neatins până la evaluarea finală unică.
+9. **Nimic din infrastructura existentă nu se elimină.** Calea actuală (clasificator comun) rămâne disponibilă ca **referință diagnostică**. Noua strategie este o comandă separată.
+
+---
+
+## 1. Etapa A — auditul arhitecturii actuale
+
+### 1.1 Componente și verdict
+
+| Componentă (fișier) | Ce face azi | Verdict pentru noua strategie |
+|---|---|---|
+| `fourier.py`: `SpectralEngine`, `WindowSpec`, `SpectralTensor`, `SpectralAxes`, `inverse_stft_blocks`, `reconstruction_report` | RFFT/STFT complexă, 7 tipuri de fereastră, alinieri `centered`/`causal`/`left`, frecvențe fizice, ISTFT și verificarea reconstrucției în Float32/Float64 | **Păstrat, nucleul nivelului 0.** `INITIAL_SIZES` conține deja toate ferestrele cerute la 16 kHz: 8 = 0,5 ms, 16, 32, 64, 80, 128, 160, 256, 320, 480, 640, 960, 1920, 3840 = 240 ms. Se adaugă grila multirezoluție sincronizată (§4). |
+| `incremental.py` | STFT incrementală (hop = 1) pentru ferestre cosinus | **Păstrat** pentru analiza hop = 1 și motorul de streaming. |
+| `pipeline.py`, `hardware.py`, `doctor.py`, căile CUDA/CuPy, Maxwell SM 5.0 | Preîncărcare, suprapunere CPU/GPU, profil de capabilități, verificări pe placă | **Păstrat** neschimbat. Etapa 7 CUDA rămâne suspendată. |
+| `features.py`: `FeatureSpec`, `PROPERTIES` | Vederi cauzale per bin: `complex`, `amplitude`, `phase`, `energy`, `growth`, `decay`, `acceleration`, `delta_phase`, `observed_frequency`, `frequency_shift`, `appearance`, `disappearance`, `persistence`, `duration` … | **Păstrat ca strat 1.** Proprietățile sunt definite **per bin**, nu per componentă urmărită. Stratul de evenimente (§6) este nou. |
+| `ast.py`: operatori, inferența tipurilor, `evaluate`, `value_and_grad`, `evaluate_many` | Expresii tipizate reale/complexe cu `frequency_ratio`, `phase_difference`, `correlation`, `diff`, `derivative`, `integral`, `lag`, reduceri, operații matriciale; diferențiere automată | **Păstrat și extins** cu terminale de eveniment și un strat de predicate (comparații, intervale, AND/OR/NOT, cuantificatori temporali). |
+| `enumerate.py`, `simplify.py` | Enumerarea arborilor prin rank/unrank cu cursor reluabil, simplificări demonstrate, amprente numerice | **Păstrat** pentru enumerarea relațiilor și deduplicarea expresiilor echivalente. |
+| `end_to_end.py` (`fit_joint`, optimizatorul adaptiv), `optimize.py` (`fit_model`, `AlignmentLaw`) | Transformare comună + decizie one-vs-rest pentru toate clasele, funcție obiectiv **medie ponderată** | **Retrogradat la referință diagnostică.** Mecanismele se refolosesc: LR adaptiv, verificarea gradientului, micro-loturi exacte, checkpoint. Noul obiectiv este per țintă și de tip cel-mai-rău-caz (§11). |
+| `invariance.py`: `invariance_report` | Statistici fără clasificator: Fisher, perechea cea mai slabă, fracția de varianță explicată de vorbitor și condiție, LOSO, permutări pe înregistrări | **Păstrat ca bază** pentru analiza în patru direcții (§9). Se extinde la statistici robuste per celulă (vorbitor × fonem). |
+| `validation.py`: `evaluate_target`, `AcceptanceCriteria`, `classify`, `_strict_checks`, `BACKGROUND_GROUPS`, `calibrate_permutations`, `leave_one_out`, `adjust_p_values`, `decision_diagnostics` | Metrici pe fereastră, înregistrare, vorbitor și condiție; falsuri pozitive pe fundal; criterii stricte; permutări pe blocuri | **Păstrat.** Se adaugă comparațiile A–E, matricea direcțională a perechilor și limitele exacte de tip Clopper–Pearson. |
+| `recognize.py`: `DecisionRule`, `RecognizerModel`, `StreamingRecognizer`; statusuri `UNKNOWN`, `INSUFFICIENT_HISTORY`, `AMBIGUOUS`, `RECOGNIZED` | Scoruri one-vs-rest + praguri pe clasă + marjă de ambiguitate | **Adaptat.** Se adaugă `PredicateRule` (mulțime de predicate independente, fără scoruri comparate între clase) și statusul `NO_VOICE`. `DecisionRule` rămâne pentru modelele vechi. |
+| `export.py` | JSON, binar, Python, C (fixed-point doar pentru decizii afine) | **Extins.** Predicatele (comparații, intervale, logică) se compilează în C și fixed-point cu verificarea erorii numerice. |
+| `dataset.py`: `Record` (`speaker`, `source_client_id`, `source`, `group`), `_Groups`, `_assign_splits` | Uniune de identități (vorbitor, `source_client_id`, sursă, hash fișier/PCM) și împărțire fără scurgeri | **Păstrat.** Când `client_id` există, devine deja vorbitorul canonic. Etapa B adaugă recuperarea lui din metadatele Common Voice și marcarea explicită a unității de analiză: `speaker_verified` sau `source_recording`. |
+| `augment.py` | Variante deterministe: zgomot, liniște, ton, amestecuri, întindere, reverberație | **Păstrat** pentru teste de robustețe și negative artificiale, **marcate ca artificiale**. Nu înlocuiește negativele reale (§13). |
+| `state.py`, SQLite, checkpoint, `audit.json`/`formulas.csv` incrementale, `ALGORITHM_REVISION` | Jurnal reluabil, rapoarte incrementale, refuzul amestecării reviziilor | **Păstrat.** Tabele noi pentru evenimente, profiluri, predicate și contraexemple (§16). |
+| `distill.py` | Distilarea unui profesor într-o expresie rară | **Neutilizat** în noua strategie (ar importa comportamentul unui clasificator). Rămâne disponibil. |
+| `cli.py` (`train`, `resume`, `test`, `export`, `stream`, `doctor` …) | Comenzile existente | **Păstrat.** Comenzi noi: `phonolab speakers`, `phonolab events`, `phonolab profile`, `phonolab invariants`, `phonolab invariants-resume` (§17). |
+
+### 1.2 De ce strategia actuală nu poate atinge obiectivul (cauze structurale)
+
+1. **Reprezentare comună pentru toate clasele.** Transformarea comună este un compromis între 27 de clase. O proprietate care definește un singur fonem poate fi diluată de celelalte 26.
+2. **Scoruri, nu predicate.** One-vs-rest cu sigmoid și praguri calibrate rămâne un clasificator de scor. Ambiguitatea mare (~68 %) arată că scorurile mai multor clase depășesc pragurile simultan.
+3. **Obiectiv mediu.** Pierderea este o medie ponderată: un grup de vorbitori sau o clasă rivală poate eșua sistematic fără să domine media. Cel mai rău caz apare doar la validare, nu la optimizare.
+4. **Negativele non-vocale lipsesc din optimizare.** Fundalul este evaluat la validare, dar nu constrânge descoperirea. De aici comportamentul LIVE: zgomote atribuite lui r, t, p, k, d.
+5. **Nu există strat de evenimente.** Proprietățile sunt per bin și per grilă. Aparițiile, disparițiile, traiectoriile și relațiile dintre componente pot fi exprimate doar indirect.
+6. **Indexul de bin ca adresă.** Operatorii pot combina binuri cu același index din ferestre diferite. Corect fizic este doar prin `hz` sau prin alinierea explicită.
+7. **Unitatea „vorbitor” este înregistrarea-sursă.** Cei 161 de identificatori sunt înregistrări-sursă. Stabilitatea între vorbitori măsurată până acum este, de fapt, stabilitate între înregistrări.
+
+---
+
+## 2. Principii
+
+- **P1.** Spectrul complex original este sursa de adevăr. Orice vedere derivată se calculează din el, poate fi recalculată și nu îl înlocuiește.
+- **P2.** Nicio etichetă, niciun număr de clase și nicio caracteristică de limbă nu sunt codificate. Etichetele vin din dataset.
+- **P3.** Fără LPC, MFCC, formanți impuși sau rețele neuronale. Vârfurile spectrale sunt maxime locale ale oricărui spectru, la orice rezoluție, fără semnificație fonetică presupusă.
+- **P4.** Fiecare predicat este evaluat independent. Argmax există doar ca diagnostic, marcat `used_for_acceptance: false`.
+- **P5.** Falsurile se raportează pe grup (vorbitor, condiție, clasă rivală, tip de zgomot), nu doar global.
+- **P6.** TEST nu participă la descoperire, optimizare, calibrare sau selecție.
+- **P7.** Un rezultat cu zero erori pe un corpus finit este „validat experimental pe dovezile X”, nu „universal”.
+- **P8.** Lipsa unei soluții găsite este `optimization_inconclusive`, nu dovada inexistenței.
+
+---
+
+## 3. Notații și date
+
+- **Înregistrarea** r: semnal `x_r[n]`, rată `f_s`, etichetă `y_r ∈ L ∪ {∅}` (∅ = non-vocal).
+- **Atributele înregistrării:** vorbitor `s_r` (sau înregistrare-sursă, dacă identitatea nu este confirmată), condiție `c_r`, partiție.
+- **Variabile de perturbare:** durata, liniștea la capete, completarea cu zerouri, RMS, DC, saturarea, poziția în înregistrarea-sursă, corpusul de proveniență. Se calculează pentru fiecare segment și se folosesc **numai pentru detectarea scurgerilor** (§11.6), niciodată ca terminale.
+- **Partițiile:**
+  - TRAIN se împarte pe vorbitori în **DISCOVERY** (~2/3) și **REFUTATION** (~1/3), cu rotație k-fold pe vorbitori;
+  - VALIDATION servește doar acceptării;
+  - TEST servește doar evaluării finale unice.
+
+---
+
+## 4. Nivelul 0 — matricile spectrale complexe multirezoluție
+
+### 4.1 Definiție
+
+Pentru fiecare rezoluție w avem lungimea `N_w` (în eșantioane), fereastra `h_w` (rectangulară implicit; celelalte tipuri sunt variante) și hop-ul `H_w`:
+
+```
+X_w[t, k] = Σ_{m=0}^{N_w−1} x[a_w(t) + m] · h_w[m] · e^{−2πi·k·m/N_w},   k = 0 … N_w/2
+```
+
+- `a_w(t)` este începutul ferestrei asociate ancorei temporale t (§4.2).
+- **Axa frecvenței fizice:** `f_w(k) = k · f_s / N_w`, cu rezoluția spectrală `Δf_w = f_s / N_w` (lărgită de fereastră).
+- **Suportul temporal** este `N_w / f_s`; **eșantionarea temporală** este `H_w / f_s`. Cele trei mărimi sunt raportate separat pentru fiecare rezoluție.
+- **Zero-padding:** FFT-ul are exact `N_w` puncte. O grilă interpolată prin zero-padding poate exista doar ca vedere marcată `interpolated` și nu este numărată ca rezoluție nouă.
+
+### 4.2 Sincronizarea între rezoluții
+
+- O **grilă comună de ancore** `t_j` (în eșantioane) are pasul cel mai fin cerut: 1 eșantion pentru analiza rapidă, sau un pas lent configurabil.
+- Fiecare rezoluție este aliniată la ancoră în unul din două moduri:
+  - `centered` (cercetare): fereastra acoperă `[t − N_w/2, t + N_w/2)`;
+  - `causal` (motorul final): fereastra acoperă `[t − N_w + 1, t]`.
+
+  Modul este parte din identitatea fiecărei proprietăți. O proprietate necauzală nu poate intra în motorul final fără declararea latenței.
+- Cadrul rezoluției w pentru ancora t este cel cu `a_w(t)` determinat de aliniere. Când `H_w > 1`, se ia cadrul cu ancora cea mai apropiată, marcat cu decalajul exact în eșantioane.
+- **Comparațiile între rezoluții se fac numai pe axa fizică.** Energia într-un interval `[f₁, f₂]` la rezoluția w este suma puterii normalizate cu `Σ h_w²` (densitate comparabilă între lungimi), ponderată cu suprapunerea fiecărui bin cu intervalul. Două binuri cu același index din rezoluții diferite nu sunt niciodată comparate direct.
+
+### 4.3 Reconstrucția
+
+Pentru fiecare rezoluție w cu `H_w ≤ N_w` și o fereastră care satisface condiția de suprapunere-adunare, ISTFT trebuie să reconstruiască `x_r` la eroarea numerică a preciziei (Float64: eroare relativă ≲ 1e-12). Se folosește `reconstruction_report`, deja existent. Rezultatul se scrie în auditul fiecărei rulări și blochează rularea dacă eșuează.
+
+### 4.4 Structura și bugetul de memorie
+
+- **Stocarea este neregulată:** pentru fiecare înregistrare și rezoluție, un tablou complex `T_w × (N_w/2 + 1)`, cu `T_w = ⌊(L − N_w)/H_w⌋ + 1`.
+- **Cu hop = N_w/4,** fiecare rezoluție are ≈ `2L` coeficienți complecși, indiferent de `N_w`. Pentru 14 rezoluții: ≈ 14 × 2 × 16 000 × 16 B ≈ **7,2 MB pe secundă de audio** (Float64).
+- **Cu hop = 1 și N = 3840:** ≈ 16 000 × 1921 × 16 B ≈ **492 MB pe secundă**. Această analiză nu se stochează: se calculează în flux (STFT incrementală), iar pe disc se păstrează doar evenimentele și statisticile derivate.
+- **Cache-ul** pe disc este adaptiv, cheiat după hash-ul PCM și parametrii ferestrei. Poate fi șters oricând și recalculat determinist.
+
+### 4.5 Descoperirea rezoluțiilor utile
+
+Rezoluțiile nu sunt fixate. Fiecare rezoluție primește o prioritate din rezultatele screening-ului (§11.2), iar `window_sizes(..., strategy="adaptive", priorities=...)` le ordonează. Toate lungimile rămân eligibile; ordinea și cursorul sunt reluabile.
+
+---
+
+## 5. Nivelul 1 — vederi derivate (calculate leneș, din `X_w`)
+
+- `Re X`, `Im X`, `|X|`, `|X|²`, `arg X`.
+- **Puterea relativă:** `P_w[t,k] / Σ_k P_w[t,k]` și log-rapoartele ei. Este invariantă la câștig, direcția indicată de auditul independent.
+- **Frecvența instantanee și momentul reasignat**, din spectrul complex prin metoda reasignării (STFT cu fereastra derivată și cu fereastra ponderată în timp):
+  ```
+  f̂ = f_k − f_s · Im(X_{h'} / X_h) / 2π      (h' = derivata ferestrei, în eșantioane)
+  t̂ = t + Re(X_{t·h} / X_h)                  (t·h = fereastra ponderată cu timpul, în eșantioane)
+  ```
+  Semnele depind de convenția STFT folosită și vor fi fixate prin teste pe sinusoide și impulsuri cunoscute. Este o estimare din informația de fază, nu din zero-padding. Avansul de fază între cadre (`observed_frequency`, deja existent) rămâne o variantă, cu limita de ambiguitate raportată.
+- **Întârzierea de grup** (derivata fazei în frecvență), pentru tranziente.
+- **Derivate temporale** (diferențe finite pe grila hop-ului) ale amplitudinii, puterii relative și frecvenței instantanee: viteză, accelerație, curbură. Derivatele de ordin mai mare sunt calculate pe mai multe scări temporale, nu netezite arbitrar.
+
+Vederile existente din `features.py` rămân valabile. Vederile noi se adaugă ca proprietăți noi, cu același mecanism de istoric cauzal.
+
+---
+
+## 6. Nivelul 2 — evenimente și structuri spectrale
+
+Evenimentele se extrag separat la fiecare rezoluție.
+
+### 6.1 Traiectorii (componente punctuale în frecvență)
+
+1. **Candidați:** maxime locale ale `log P_w[t, ·]` peste un prag relativ la podeaua locală a zgomotului. Podeaua este estimată pe înregistrare prin cuantile, deci este determinată din date. Frecvența se rafinează prin reasignare.
+2. **Legarea în timp:** asociere între cadrele t și t+1 cu cost `|Δf|/Δf_w + β·|Δ log A|`, prin atribuire optimă (algoritmul ungar) cu prag de abandon. Nașterea și moartea folosesc histerezis.
+3. **Traiectoria** `τ = {(t_i, f̂_i, A_i, φ_i)}`.
+4. **Descriptorii** traiectoriei:
+   - frecvența mediană și momentul apariției `t_on`, al dispariției `t_off`, durata;
+   - `A(t_on)`, `max A`, `min A`, momentul maximului;
+   - vitezele de creștere și de descreștere, panta maximă pozitivă și negativă;
+   - forma curbelor de creștere și de descreștere: parametrii ajustării lui `log A(t)` în familiile putere și exponențial, plus eroarea ajustării;
+   - curbura, accelerația, punctele de inflexiune (număr și momente);
+   - stabilitatea (dispersia robustă a lui f̂ și a lui log A);
+   - deriva și viteza derivei frecvenței (`df/dt`, `d²f/dt²`);
+   - abaterea avansului de fază față de cel așteptat (coerența fazei).
+
+Parametrii detectorului (pragul relativ, saltul maxim, histerezisul, β) **nu sunt constante fonetice**. Sunt parametri ai căutării, înregistrați în identitatea fiecărei proprietăți. Se aleg pe DISCOVERY prin stabilitatea descriptorilor (comparația A), nu prin separarea claselor, ca să nu fie suprapotriviți etichetelor.
+
+### 6.2 Structuri distribuite (fără vârfuri stabile)
+
+- **Regiuni de bandă:** componente conexe în planul timp-frecvență, cu puterea relativă peste podeaua locală (creștere de regiune pe `log P`, la fiecare rezoluție). Descriptori:
+  - limitele inferioară și superioară, centroidul și lățimea (în Hz fizici);
+  - planeitatea spectrală, panta spectrală a regiunii;
+  - energia relativă, durata, apariția și dispariția.
+- **Tranziente:** vârfuri ale fluxului spectral pe toate binurile la ferestrele scurte (0,5–4 ms), cu momentul reasignat, banda afectată și raportul energiei înainte/după.
+- **Pauze:** intervale fără energie relativă peste podea, cu durata și poziția lor.
+
+### 6.3 Ce se păstrează
+
+Pentru fiecare segment se stochează **lista evenimentelor** cu traiectoriile eșantionate (comprimate), nu matricile complete. Orice eveniment poate fi recalculat din WAV și din parametrii înregistrați, verificat prin hash.
+
+---
+
+## 7. Nivelul 3 — gramatica relațională
+
+Gramatica este tipizată și construită peste `ast.py`. Termenii au tip (real, complex, vector, traiectorie, eveniment) și unitate (Hz, s, raport adimensional, dB, rad).
+
+### 7.1 Selectori de eveniment (adresare relativă, nu prin frecvență absolută)
+
+- „a k-a traiectorie după frecvență / amplitudine / momentul apariției, în intervalul temporal `[t₀, t₁]` al segmentului, la rezoluția w”;
+- „traiectoria cea mai apropiată de raportul ρ față de o traiectorie de referință”;
+- „traiectoria de referință = cea mai joasă traiectorie cu persistență > p”.
+
+Referința este determinată din date în același segment, cauzal. **Nu este o f0 impusă**: gramatica o poate folosi sau ignora.
+
+- regiunea de bandă cea mai energică, regiunea a k-a după frecvență, primul tranzient, ultima pauză.
+
+### 7.2 Funcționale scalare
+
+Descriptorii din §6.1 și §6.2, plus funcționalele din `ast.py`: `diff`, `derivative`, `integral`, `cumsum`, `norm`, `mean`, `autocorrelation`, cuantile robuste.
+
+### 7.3 Relații binare și n-are
+
+- `g₁ − g₂`, `g₁ / g₂`, `log(g₁/g₂)`, `(g₁ − g₂)/(g₁ + g₂)`, `(g₃ − g₂)/(g₂ − g₁)`;
+- decalaje temporale: `t_on(a) − t_on(b)`, `t_off(a) − t_off(b)`, `t_max(a) − t_max(b)`, ordinea aparițiilor;
+- corelația și anticorelația traiectoriilor pe intervalul comun, cu decalaj optimizabil;
+- `dA_a/dt − dA_b/dt`, rapoarte de curburi, de pante și de viteze de derivă;
+- relații de fază: diferența de fază, valoarea de blocare a fazei (PLV) între componente;
+- **relații între rezoluții:** aceeași structură (asociată prin suprapunere în timp și frecvență fizică în `max(Δf_a, Δf_b)`) măsurată la două rezoluții, ca raport sau diferență;
+- energia relativă în intervale de frecvență cu limite **optimizabile**, absolute (Hz) sau relative la o traiectorie de referință.
+
+### 7.4 Controlul spațiului
+
+- Adâncimea maximă și costul de evaluare (mecanismul existent);
+- deduplicarea prin amprente numerice (`simplify.py`);
+- tipul și unitatea interzic combinațiile fără sens (de exemplu Hz + s).
+
+Enumerarea este reluabilă prin cursor (`enumerate.py`).
+
+---
+
+## 8. Nivelul 4 — predicate, invarianți și regula de decizie
+
+### 8.1 Predicatul atomic
+
+```
+p_θ(X) = [ l ≤ g_θ(X) ≤ u ]    (sau unilateral)
+```
+
+- `g_θ` este o relație din §7, cu parametrii interni θ: limitele intervalelor de frecvență, ferestrele temporale, coeficienți ca a în `g₁ − a·g₂`, indicii de rang, rezoluția.
+- `l, u` sunt pragurile.
+
+### 8.2 Cuantificatori temporali (peste segment sau istoricul cauzal)
+
+- `∃t ∈ W: p(t)`;
+- `frac{t ∈ W: p(t)} ≥ q`;
+- `p₁` urmat de `p₂` în intervalul `[δ₁, δ₂]`.
+
+### 8.3 Invariantul candidat pentru eticheta ℓ
+
+Formă normală disjunctivă cu buget de complexitate:
+
+```
+I_ℓ = ⋁_j ⋀_i p_ij      (negațiile permise ca ¬p)
+```
+
+Disjuncții permit familii distincte ale aceluiași fonem (de exemplu pronunție normală și șoptită), dar fiecare disjunct trebuie susținut independent de mai mulți vorbitori (§11.6).
+
+### 8.4 Predicatul vorbirii și non-vorbirii
+
+`V` se descoperă cu același algoritm, cu ținta „orice etichetă” față de non-vocal. Fiecare `I_ℓ` trebuie, în plus, să excludă **singur** non-vocalul (comparația E). Nu se bazează pe `V`.
+
+### 8.5 Regula de decizie
+
+Este tabelul din §0. Statusul `NO_VOICE` se adaugă la `STATUSES` din `recognize.py`, păstrând codurile existente. Mai multe surse simultane rămân `AMBIGUOUS`; demonstrarea separată a surselor nu face parte din primele etape.
+
+---
+
+## 9. Separarea proprietăților vorbitorului de proprietățile fonemului
+
+### 9.1 Modelul de descompunere (robust, fără presupunerea aditivității)
+
+Pentru o proprietate scalară g, evaluată pe segmentul repetiției r a etichetei ℓ rostite de vorbitorul s:
+
+```
+g_{s,ℓ,r} ≈ μ + α_s + β_ℓ + (αβ)_{s,ℓ} + γ_c + ε
+```
+
+Componentele se estimează robust:
+
+- medianele celulelor `m_{s,ℓ}` și împrăștierea în celulă `MAD_r`;
+- descompunere pe ranguri (aliniere de ranguri) pentru fracțiile vorbitor / fonem / interacțiune / condiție;
+- praguri de semnificație din **permutări**, nu constante arbitrare:
+  - etichetele de vorbitor permutate în interiorul fiecărui fonem;
+  - etichetele de fonem permutate în interiorul fiecărui vorbitor, pe blocuri de înregistrare.
+
+Modelul nu presupune că spectrul se separă prin scădere. Descompunerea privește valorile proprietății, nu spectrul.
+
+### 9.2 Analiza intra-vorbitor (pașii 1–5 din cerință)
+
+Pentru fiecare vorbitor s (sau înregistrare-sursă, marcat ca atare):
+
+1. Toate segmentele lui s, toate etichetele.
+2. Evenimentele și proprietățile din §6–§7.
+3. **Proprietăți frecvente în multe etichete ale lui s:** apar în ≥ q din etichete, cu `MAD_ℓ(m_{s,ℓ})` mic față de împrăștierea în celulă.
+4. **Proprietăți stabile indiferent de etichetă:** profilul vorbitorului `S_s`, cu distribuțiile lor.
+5. **Proprietăți care se schimbă sistematic cu eticheta:** separarea intra-vorbitor `B_s(ℓ, ℓ')` mare.
+
+Pasul 6 compară profilurile `S_s` între vorbitori. O proprietate stabilă intra-vorbitor dar diferită între vorbitori este de vorbitor / canal.
+
+### 9.3 Comparațiile A–E (pentru fiecare proprietate și fiecare țintă ℓ)
+
+| | Comparația | Măsura robustă |
+|---|---|---|
+| **A** | același fonem, același vorbitor | împrăștierea în celulă `MAD_r g_{s,ℓ,r}` (mediana și maximul peste s) |
+| **B** | foneme diferite, același vorbitor | `AUC_s(ℓ vs ℓ')` și suprapunerea intervalelor robuste; **minimul** peste s, apoi peste ℓ' |
+| **C** | același fonem, vorbitori diferiți | dispersia medianelor `m_{s,ℓ}` față de A; acoperirea = fracția vorbitorilor la care predicatul este adevărat pe ≥ q din repetiții |
+| **D** | foneme diferite, vorbitori diferiți | AUC încrucișat `P(g_{s,ℓ} vs g_{s',ℓ'})` cu `s ≠ s'`; detectează separarea care există doar prin vorbitor |
+| **E** | ținta față de non-vocal și falsuri artificiale | fracția exemplelor non-vocale (pe grup de zgomot) care satisfac predicatul; cel mai rău grup |
+
+### 9.4 Clasificarea proprietăților (semnificativ față de nulul de permutare)
+
+| Tip | Semnătură |
+|---|---|
+| specifică vorbitorului / canalului | fracția vorbitor mare, fracția fonem mică; stabilă în B, instabilă în C |
+| comună vorbirii | prezentă la toate etichetele și toți vorbitorii, absentă în E |
+| specifică fonemului | fracția fonem mare, fracțiile vorbitor și interacțiune mici; trece A, B, C, D |
+| specifică mediului | corelată cu `c` sau cu sesiunea de înregistrare, constantă între etichete în aceeași sesiune |
+| interacțiune vorbitor × fonem | fracția `(αβ)` mare |
+
+### 9.5 Folosirea proprietăților vorbitorului fără a le șterge
+
+- **Nu se elimină.** Pot intra în relații: o relație poate **anula** efectul vorbitorului. De exemplu, raportul a două frecvențe scalate la fel de anatomia vorbitorului poate avea fracția vorbitor mult mai mică decât fiecare frecvență separat.
+- **Câștigul de anulare** = fracția vorbitor a componentelor minus fracția vorbitor a relației. Este o măsură raportată și un criteriu de prioritizare în screening.
+- **Normalizarea intra-segment** (relativ la o referință măsurată cauzal în același segment) este permisă în motorul final.
+- **Normalizarea pe profilul vorbitorului din alte rostiri** este adaptare la vorbitor la rulare. Este permisă doar ca variantă separată, `speaker_context`, testată și raportată separat. Nu se amestecă în rezultatul principal.
+
+---
+
+## 10. Profilurile incrementale ale fonemelor și vorbitorilor
+
+Pentru fiecare tuplu (proprietate, etichetă, vorbitor, condiție, rezoluție) se stochează statistici suficiente și combinabile:
+
+- numărul de observații;
+- mediana și cuantilele 1, 5, 10, 25, 50, 75, 90, 95, 99 % dintr-o schiță de cuantile combinabilă, cu valorile exacte recalculabile din referințe;
+- media și dispersia (Welford);
+- minimul și maximul cu identificatorii segmentelor;
+- histograma pe grila proprietății;
+- testul de multimodalitate (dip și BIC pe amestecuri 1–3, raportate, nu impuse);
+- frecvența apariției evenimentelor discrete;
+- incertitudinea: interval bootstrap pe vorbitori.
+
+**Profilul unui fonem ℓ** reunește:
+
+- structurile și distanțele recurente, relațiile de amplitudine, traiectoriile recurente cu pante și curburi, ordinea aparițiilor și disparițiilor;
+- variația între vorbitori și între condiții;
+- **proprietățile exclusive** (trec E și sunt absente la toate ℓ' în B și D), **proprietățile partajate** (cu lista etichetelor care le au) și **contraexemplele** fiecărei proprietăți (identificatorii segmentelor, cu partiția).
+
+**Actualizarea incrementală la fișiere noi:**
+
+1. Evenimentele se calculează doar pentru segmentele noi.
+2. Statisticile se combină în profiluri.
+3. Predicatele existente sunt reevaluate pe segmentele noi.
+4. Contraexemplele noi se înregistrează.
+5. Predicatele afectate trec în starea `reopened` și reintră în bucla din §11.4.
+
+Istoricul fiecărei versiuni de predicat este păstrat.
+
+---
+
+## 11. Algoritmul de descoperire, optimizare și infirmare (pentru fiecare țintă ℓ)
+
+### 11.1 Obiectivul (cel-mai-rău-caz, nu medie)
+
+Pentru un predicat p și ținta ℓ, ratele se calculează pe grupuri:
+
+- `FN_s` = fracția segmentelor țintă ale vorbitorului s respinse (pentru fiecare s și fiecare condiție);
+- `FP_{ℓ'}` și `FP_{ℓ',s}` = fracția segmentelor clasei ℓ' (pe vorbitor) acceptate;
+- `FP_{E,g}` = fracția exemplelor grupului de zgomot g acceptate.
+
+**Ordinea lexicografică pe evaluarea exactă (dură):**
+
+1. numărul de grupuri cu erori și eroarea maximă pe grup;
+2. marja minimă normalizată: distanța semnată a celui mai dificil pozitiv și a celui mai dificil negativ la limită, împărțită la împrăștierea robustă;
+3. complexitatea (lungimea descrierii structurii plus a parametrilor la rezoluția incertitudinii lor).
+
+**Surogatul neted** pentru parametrii continui (doar ca mijloc de optimizare):
+
+```
+p̃ = σ((g − l)/τ) · σ((u − g)/τ)
+J = smoothmax_κ({FN_s} ∪ {FP_{ℓ'}} ∪ {FP_{ℓ',s}} ∪ {FP_{E,g}}) + λ·C
+```
+
+`smoothmax` este log-sum-exp, iar τ și κ scad treptat. La final se evaluează predicatul dur. Acceptarea folosește doar evaluarea dură.
+
+### 11.2 Screening (ieftin, masiv, reluabil)
+
+- Enumerarea relațiilor g (§7) cu cursor.
+- Pentru fiecare g și fiecare ℓ, din profiluri:
+  - intervalul robust al țintei;
+  - acoperirea per vorbitor;
+  - **matricea direcțională** `FP(ℓ' → ℓ)` pentru fiecare rival;
+  - excluderea E;
+  - fracțiile din §9.
+- **Scorul de screening** = rata de eroare a celui mai rău grup la pragurile optime exacte. Pragurile se obțin prin sortare: pentru un interval, optimul minimax este exact și nu cere gradient.
+- **Se rețin:**
+  - primii K atomi per țintă;
+  - primii K atomi per **pereche orientată** (ℓ, ℓ'), ca piese pentru conjuncții;
+  - atomii buni pentru E.
+
+### 11.3 Rafinarea parametrilor continui
+
+- **Relații diferențiabile în θ** (limite de bandă prin măști netede, coeficienți, ferestre temporale netede): gradient prin `value_and_grad`, cu verificarea gradientului activă și LR adaptiv.
+- **Parametri nediferențiabili** (indici de rang, parametri de detector, rezoluție): căutare fără derivate, prin coordonate, Nelder–Mead sau o strategie evolutivă cu sămânță fixă, pe grilă mai întâi.
+- **Pragurile `l, u`:** exact, prin sortare, maximizând marja minimă la zero erori pe DISCOVERY, sau minimizând cel mai rău grup dacă zero erori nu este atins.
+
+### 11.4 Bucla de contraexemple (CEGIS)
+
+```
+R ← cel mai bun atom pentru ℓ
+repetă:
+  F⁺ ← negativele din DISCOVERY care satisfac R    (pe grup: clasă rivală, vorbitor, zgomot)
+  F⁻ ← pozitivele din DISCOVERY care nu satisfac R
+  dacă F⁺ ≠ ∅:
+     caută atomul S (din screening și din screening-ul țintit pe F⁺) cu
+       S adevărat pe aproape toate pozitivele care satisfac R și S fals pe F⁺;
+     candidat R ∧ S (sau R ∧ ¬S)
+  dacă F⁻ ≠ ∅:
+     fie relaxează parametrii lui R (dacă nu readuce F⁺),
+     fie învață un disjunct R' pe F⁻ (aceeași procedură), candidat R ∨ R'
+  acceptă pasul doar dacă:
+     - pe REFUTATION, cel mai rău grup nu se înrăutățește;
+     - fiecare disjunct are suport minim (≥ m vorbitori, ≥ n înregistrări);
+     - complexitatea rămâne în buget;
+     - atomul nou trece testele de scurgere (§11.6)
+până când: zero erori pe DISCOVERY și REFUTATION → candidat pentru VALIDATION
+     sau: niciun pas acceptat / buget epuizat → optimization_inconclusive
+```
+
+Fiecare pas este jurnalizat: contraexemplele adresate, atomul adăugat și efectul pe fiecare grup.
+
+### 11.5 Separarea față de fiecare rival
+
+`I_ℓ` trebuie să aibă `FP(ℓ' → ℓ) = 0` pentru **fiecare** ℓ', nu în medie. Matricea N × N a perechilor orientate se raportează pentru fiecare țintă, cu:
+
+- proprietățile comune și cele diferite;
+- diferențele de amplitudine, frecvență, structură, dinamică, apariție și dispariție, traiectorie;
+- suprapunerea distribuțiilor, marja de separare și contraexemplele perechii.
+
+### 11.6 Prevenirea memorării și a scurgerilor
+
+- **Suport minim** per disjunct: număr de vorbitori și de înregistrări, nu doar de ferestre.
+- **Selecție stabilă:** un atom trebuie ales în ≥ x % din reeșantionările bootstrap pe vorbitori.
+- **Detectoare de scurgere:**
+  - informația mutuală dintre fiecare atom și variabilele de perturbare (§3), pe pozitive și pe negative separat;
+  - predictibilitatea vorbitorului din atom pe clasele non-țintă;
+  - un **predicat de referință construit doar din variabile de perturbare**. Dacă acesta separă comparabil, problema este semnalată în dataset, nu în formulă.
+- **Rotația DISCOVERY / REFUTATION** pe vorbitori. Un atom care ajută doar pe partea pe care a fost găsit este respins.
+- **Permutări pe blocuri** (vorbitor, înregistrare) pentru predicatul final: p-valoare raportată, corectată pentru numărul de candidați încercați (Holm sau statistica maximă, deja existente).
+
+---
+
+## 12. Validarea unui invariant și statusurile
+
+### 12.1 Criteriile stricte (pe VALIDATION, vorbitori independenți)
+
+Un predicat devine `invariant_validated_experimentally` numai dacă sunt îndeplinite toate criteriile:
+
+1. zero fals pozitive: toate clasele rivale, toate grupurile de zgomot;
+2. zero fals negative pe pozitivele eligibile;
+3. separare față de fiecare ℓ' (matricea completă);
+4. separare față de non-vocal;
+5. stabilitate între vorbitori (acoperire 100 % pe vorbitori, cu suport minim);
+6. stabilitate între condiții;
+7. marjă minimă normalizată ≥ pragul declarat **înainte** de evaluare;
+8. acoperire temporală suficientă;
+9. dovezi suficiente pentru fiecare comparație (număr minim declarat);
+10. validare independentă.
+
+### 12.2 Limitele dovezii
+
+Fiecare predicat raportează:
+
+- pentru 0 erori din n: limita superioară 95 % Clopper–Pearson a ratei de eroare (≈ 3/n), per comparație;
+- numărul de vorbitori, înregistrări și condiții care au susținut fiecare criteriu.
+
+Exemplele neeligibile, ambigue și necunoscute se raportează separat, **fără excludere**.
+
+### 12.3 Statusurile
+
+| Status | Semnificație |
+|---|---|
+| `invariant_validated_experimentally` | toate criteriile §12.1, cu limitele §12.2 |
+| `candidate` | zero erori pe DISCOVERY și REFUTATION, încă neevaluat pe VALIDATION |
+| `rejected` | motiv explicit: dependent de vorbitor, de canal sau de mediu, scurgere, suprapunere cu ℓ', nu exclude non-vocalul |
+| `optimization_inconclusive` | căutarea nu a ajuns la zero erori în buget; reevaluabil |
+| `insufficient_evidence` | prea puține date pentru o comparație |
+| `software_error` | ca în 2.6.2 |
+
+### 12.4 VALIDATION nu devine set de antrenare prin evaluări repetate
+
+Fiecare evaluare pe VALIDATION este jurnalizată și numărată în corecția pentru comparații multiple. Un predicat care trece abia după multe reîncercări pe VALIDATION primește o p-valoare corectată corespunzător. TEST se folosește o singură dată, pe mulțimea finală fixată.
+
+---
+
+## 13. Datele (pregătirea etapei B)
+
+### 13.1 Vorbitorii reali
+
+- **Mecanismul existent:** dacă `transcript.csv` are `client_id`/`source_client_id`, acesta devine deja identitatea canonică. Uniunea identităților interzice ca aceeași persoană să apară în două partiții.
+- **Comandă nouă `phonolab speakers`:**
+  - citește metadatele originale Common Voice (`validated.tsv`, `invalidated.tsv`, `other.tsv`: coloanele `client_id`, `path`, `age`, `gender`, `accents`);
+  - le leagă de segmente prin `path`/`source_wav`/`recording`;
+  - dacă legătura lipsește, o caută prin potrivirea PCM a segmentului în clipul original (corelație exactă pe eșantioane, cu verificare prin hash);
+  - scrie un `transcript.csv` completat și un raport.
+- Nicio identitate nu se inventează. Segmentele nelegate rămân cu unitatea `source_recording`, iar analiza lor este etichetată ca analiză per înregistrare-sursă.
+
+### 13.2 Verificarea datasetului
+
+- acoperirea fonemelor per vorbitor și per partiție;
+- numărul de repetiții per (vorbitor, fonem);
+- distribuția duratelor per fonem și valorile extreme;
+- calitatea segmentării: `ctc_confidence` (deja citit), discontinuitatea de energie la limitele segmentului, liniștea sau vorbirea vecină la capete;
+- conținutul pe condiții: normal, grav, acut, șoptit, dacă metadatele există;
+- fonemele rare nu se elimină și nu se completează cu exemple artificiale prezentate ca naturale.
+
+### 13.3 Negativele non-vocale
+
+- Sunt necesare **înregistrări reale**: tastatură, mouse, foșnet, pocnituri, lovituri, vânt, ploaie, motoare, ventilatoare, zgomot electric, muzică instrumentală, ambient, liniște.
+- Zgomotele generate (alb, roz, tonuri, imitații artificiale ale vorbirii, prin `augment.py`) se folosesc ca grup separat `artificial`, pentru limitele formulelor. Nu înlocuiesc negativele reale.
+- Formatul este cel existent pentru fundal (`background`, fără etichetă), cu `condition` = tipul zgomotului, ca să existe grupuri pentru cel-mai-rău-caz.
+
+---
+
+## 14. Motorul final de recunoaștere
+
+- **Compilare:** din mulțimea predicatelor acceptate se extrag doar rezoluțiile, binurile sau benzile și detectoarele de eveniment necesare. Coeficienții izolați se calculează prin DFT glisant sau Goertzel (mecanismul existent `_kernel` din `export.py`), iar benzile întregi prin FFT.
+- **Determinist,** fără rețele neuronale, fără antrenare la rulare, fără argmax obligatoriu. Ieșirea este regula din §8.5.
+- **Doar cauzal:** proprietățile necauzale (`centered`) intră numai cu latența declarată.
+- **Latențele separate:**
+  - latența de achiziție = suportul ferestrei + întinderea temporală a predicatului + întârzierea de confirmare a detectorului;
+  - latența de calcul, măsurată separat.
+
+  O formulă calculată în nanosecunde nu poate decide înainte ca eșantioanele necesare să existe.
+- **Export:** JSON, binar, Python, C. Fixed-point se acceptă doar după măsurarea erorii pe fiecare comparație și a marjei rămase.
+- **Streaming:** `StreamingRecognizer` primește `PredicateRule` alături de `DecisionRule`.
+
+---
+
+## 15. Fluxul complet al datelor
+
+```
+WAV + transcript (+ metadate Common Voice) + negative non-vocale reale
+  │  dataset.py  ─ etapa B: vorbitori reali, partiții fără scurgeri, verificări
+  ▼
+segmente (PCM, hash, eticheta | fundal, vorbitor/unitate, condiție, variabile de perturbare)
+  │  fourier.py  ─ etapa C: STFT complexă la rezoluțiile w (cache după hash PCM), verificarea ISTFT
+  ▼
+X_w[t,k] (neregulat, pe rezoluție; hop = 1 doar în flux)
+  │  vederi (nivelul 1) ─ amplitudine, putere relativă, fază, frecvență reasignată, derivate
+  ▼
+evenimente (nivelul 2) ─ traiectorii f(t), A(t), φ(t), regiuni de bandă, tranziente, pauze
+  │  stocate comprimat, recalculabile
+  ▼
+proprietăți și relații (nivelul 3, gramatica) ─ enumerare reluabilă
+  │  etapele D, E, F: profiluri pe (proprietate, etichetă, vorbitor, condiție, rezoluție),
+  │  descompunerea vorbitor/fonem, comparațiile A–E, matricea perechilor
+  ▼
+screening per țintă și per pereche orientată ─ atomi (predicate de interval)
+  │  etapa G: rafinarea parametrilor (gradient / fără derivate / praguri exacte)
+  │  etapa H: CEGIS pe DISCOVERY, verificare pe REFUTATION, detectoare de scurgere
+  ▼
+candidați I_ℓ, V
+  │  etapa I: VALIDATION strictă (vorbitori independenți, non-vocal, condiții)
+  ▼
+mulțimea acceptată ─ etapa J: TEST unic, compilare, export C / fixed-point, streaming
+```
+
+---
+
+## 16. Stocarea și reluarea
+
+Se folosește jurnalul SQLite existent, cu revizia algoritmului nouă. Tabele noi:
+
+- `segments`: segmentul, hash-ul PCM, unitatea de vorbitor, variabilele de perturbare;
+- `events`: referința la un blob NPZ comprimat per (segment, rezoluție, parametri detector), cu hash;
+- `properties`: identificatorul expresiei, tipul, unitatea, amprenta numerică;
+- `profiles`: schițele statistice per tuplu (§10);
+- `predicates`: ținta, expresia, θ, statusul, versiunea, părintele în bucla CEGIS;
+- `counterexamples`: predicatul, segmentul, tipul (FP/FN), partiția, momentul descoperirii;
+- `evaluations`: fiecare evaluare pe REFUTATION și VALIDATION, pentru contabilizarea testelor multiple.
+
+Matricile STFT nu se stochează permanent: sunt recalculabile din WAV. Cursorul de enumerare, checkpoint-urile și rapoartele incrementale funcționează ca în 2.6.2.
+
+---
+
+## 17. Planul etapelor B–J
+
+Fiecare etapă livrează codul cumulativ, testele, rezultatele măsurate, limitările și comenzile PowerShell, apoi se oprește pentru aprobare.
+
+| Etapa | Ce se implementează | Teste și măsurători |
+|---|---|---|
+| **B** | `phonolab speakers` (Common Voice TSV, potrivire PCM), unitatea de analiză explicită, raportul de verificare a datasetului (§13), formatul și verificarea negativelor | sintetic cu identități cunoscute (inclusiv aceeași persoană în mai multe înregistrări), potrivire PCM exactă, refuzul identităților inventate, partiții fără scurgeri; pe corpusul real numai dacă primesc metadatele |
+| **C** | grila multirezoluție sincronizată, axa fizică, verificarea ISTFT pe toate rezoluțiile, vederile noi (reasignare, putere relativă), detectorul de traiectorii, regiuni și tranziente, cache-ul | semnale cu traiectorii cunoscute analitic (chirp-uri, sinusoide modulate AM/FM, impulsuri, zgomot în bandă): eroarea frecvenței, a momentelor apariției și dispariției, a pantelor; reconstrucția; determinismul; timpul și memoria pe CPU |
+| **D** | profilurile intra-vorbitor, descompunerea pe efecte, nulul de permutare | date sintetice cu efecte vorbitor și fonem cunoscute și cu interacțiune: recuperarea corectă a tipului fiecărei proprietăți |
+| **E** | comparațiile C și D între vorbitori, câștigul de anulare | proprietăți care se anulează prin raport (scalare de vorbitor) recunoscute ca specifice fonemului |
+| **F** | profilurile fonemelor (cuantile, multimodalitate, contraexemple), matricea perechilor, actualizarea incrementală | adăugarea de fișiere identică cu recalcularea completă; distribuții bimodale (normal/șoptit) detectate |
+| **G** | gramatica relațională, predicatele, obiectivul cel-mai-rău-caz, rafinarea (gradient cu verificare, fără derivate, praguri exacte) | gradient verificat; invarianți plantați în date sintetice regăsiți; date neinformative fără predicat acceptat |
+| **H** | CEGIS, REFUTATION, detectoarele de scurgere, suportul minim, selecția stabilă | scurgere plantată (durată, padding, vorbitor) detectată și respinsă; conjuncții necesare regăsite |
+| **I** | validarea strictă, `PredicateRule`, `NO_VOICE`, rapoartele cu limitele dovezii | pe corpusul real și pe negativele reale (rulate de dumneavoastră; aici doar sintetic) |
+| **J** | compilarea motorului final, export C și fixed-point, streaming cu latențele separate, test LIVE | egalitate cercetare / motor final, eroarea fixed-point; LIVE doar pe hardware-ul dumneavoastră |
+
+---
+
+## 18. Riscuri și limitări cunoscute de la început
+
+- **Explozia combinatorică:** gramatica peste evenimente este mult mai mare decât cea actuală. Screening-ul pe profiluri, prioritizarea rezoluțiilor și bugetele explicite sunt necesare. Exhaustivitatea completă nu este realistă pe M1000M.
+- **Detectorul de evenimente** introduce parametri. Sunt aleși prin stabilitate (A), nu prin separare, și sunt înregistrați, dar rămân o sursă de variație de raportat.
+- **Ferestrele foarte scurte:** la 0,5 ms (8 eșantioane la 16 kHz) există 5 binuri cu `Δf = 2 kHz`. Sunt utile pentru momentul tranzientelor, nu pentru structura în frecvență. Rezoluția timp-frecvență este limitată fundamental.
+- **Segmentarea aliniată automat** (CTC) poate include sunet din fonemele vecine. Coarticularea face ca un invariant „pur” să fie posibil doar pe porțiuni din segment. De aceea cuantificatorii temporali sunt parte din gramatică.
+- **Corpusul:** 27 de etichete, 5.022 de segmente și un număr încă necunoscut de persoane reale. Zero erori pe acest corpus dau limite de eroare de ordinul `3/n` per comparație, nu universalitate.
+- **Fără negative reale nu poate fi validat nimic** la comparația E. Zgomotele generate arată doar limite, nu absența falsurilor în lumea reală.
+- **Este posibil ca pentru unele foneme să nu existe un predicat cu zero erori** în această gramatică, pe aceste date. Rezultatul va fi atunci raportat ca `optimization_inconclusive` sau `rejected` cu motivul exact, nu mascat.
+
+---
+
+## 19. Decizii care vă aparțin (înainte de etapa B)
+
+1. **Aprobarea arhitecturii** de mai sus, sau modificările dorite.
+2. **Metadatele Common Voice:** aveți fișierele originale (`validated.tsv` / `invalidated.tsv` / `other.tsv` pentru limba corpusului) și clipurile sursă? Păstrează `transcript.csv` coloana `path` sau `source_wav` pentru fiecare segment? Fără ele, analiza rămâne per înregistrare-sursă.
+3. **Negativele reale:** aveți înregistrări proprii (tastatură, mouse, foșnet etc.)? Altfel, le puteți descărca dintr-un corpus public cu licență potrivită (de exemplu ESC-50, FSD50K, MUSAN), după verificarea licenței.
+4. **Alinierea în cercetare:** se permit proprietăți `centered` (necauzale) în descoperire, cu latență declarată în motorul final? Sau doar proprietăți cauzale de la început?
+5. **Varianta `speaker_context`** (adaptare la vorbitor din rostirile anterioare, la rulare): se permite ca variantă separată, raportată distinct, sau se exclude complet?
