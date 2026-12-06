@@ -1,5 +1,27 @@
 # Audit Phonolab 2
 
+## Remedierea integrală a etapei C (C2)
+
+- **Defecte reproduse pe 1ff62f1 și remediate** (test care pică pe codul vechi și trece pe cel nou):
+  - INTERNAL depindea de exterior (până la 7 stări și 13 valori schimbate);
+  - energia avea DC/Nyquist dublate (0,185 dB);
+  - pragul brut era comparat cu energie normalizată;
+  - pantele erau ajustate peste goluri;
+  - relațiile între rezoluții comparau momente diferite (−0,341 dB în loc de +0,023);
+  - ABSENT era dat pentru componente nerezolvate;
+  - pseudo-replicare (p = 2·10⁻⁸ fără efect real).
+- **Găsite pe corpusul real și remediate:**
+  - verificarea de amestec acoperită de o singură rezoluție mai lungă: amestecuri de armonice raportate ca traiectorii la 4 ms în 46% din segmentele interne;
+  - η² parțial deplasat (media nulă 0,088 > pragul 0,06).
+- **Audit numeric pe familii:** 201/201 de verificări (`surface-audit`); `measure-audit` 121/121.
+- **Streaming = offline cauzal:** 1.386 de valori comparate, 0 diferențe de stare, diferență relativă maximă 5,9·10⁻¹⁶.
+- **Corpus real (TRAIN+VAL, TEST necitit):**
+  - RESUME: 12.321 de măsurători refolosite, 0 recalculate;
+  - dependența de vecini (internal): 19,2% înainte, 14,7% după, plus 516 teste INSUFFICIENT.
+- **Neverificat aici:** GPU, Windows, flux real de microfon.
+
+[Remedierea integrală a etapei C](REMEDIERE-C2.md)
+
 ## Remedierile etapei C
 
 - **Cauzalitate:**

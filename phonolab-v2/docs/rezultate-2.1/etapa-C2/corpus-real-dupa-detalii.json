@@ -1,0 +1,3044 @@
+{
+ "transitions_by_descriptor": {
+  "isolated:track_slope_abs_hz_per_s": {
+   "A->U": 12828,
+   "U->A": 3
+  },
+  "isolated:long_tracks": {
+   "A->U": 11386,
+   "P->U": 1405,
+   "U->A": 3
+  },
+  "internal:long_tracks": {
+   "A->U": 9549,
+   "P->U": 2507,
+   "A->P": 231,
+   "U->A": 4
+  },
+  "internal:track_slope_abs_hz_per_s": {
+   "A->P": 309,
+   "A->U": 11156,
+   "P->U": 741,
+   "U->A": 4
+  },
+  "context:track_slope_abs_hz_per_s": {
+   "A->U": 10930
+  },
+  "context:long_tracks": {
+   "A->U": 8670,
+   "P->U": 2147
+  },
+  "internal:track_ratio": {
+   "A->U": 7905,
+   "P->U": 2873,
+   "A->P": 34,
+   "U->A": 4
+  },
+  "internal:track_level_difference_db": {
+   "A->U": 7905,
+   "P->U": 2873,
+   "A->P": 34,
+   "U->A": 4
+  },
+  "context:band2_rel_db": {
+   "P->U": 10350
+  },
+  "isolated:band2_rel_db": {
+   "P->U": 10286,
+   "U->P": 3
+  },
+  "internal:band2_rel_db": {
+   "P->U": 10281,
+   "A->U": 1,
+   "U->A": 2,
+   "U->P": 2
+  },
+  "internal:tracks": {
+   "A->P": 34,
+   "A->U": 5797,
+   "P->U": 4147,
+   "U->A": 4
+  },
+  "internal:track_energy_fraction": {
+   "P->A": 8,
+   "P->U": 9944,
+   "U->A": 4
+  },
+  "context:band1_rel_db": {
+   "P->U": 9765
+  },
+  "isolated:track_ratio": {
+   "A->U": 9748,
+   "U->A": 3
+  },
+  "isolated:track_level_difference_db": {
+   "A->U": 9748,
+   "U->A": 3
+  },
+  "isolated:band1_rel_db": {
+   "P->U": 9735,
+   "U->A": 1,
+   "U->P": 1
+  },
+  "internal:band1_rel_db": {
+   "P->U": 9523,
+   "A->U": 1,
+   "U->A": 1
+  },
+  "context:band3_rel_db": {
+   "P->U": 9103
+  },
+  "internal:band3_rel_db": {
+   "P->U": 8918,
+   "A->P": 4,
+   "P->A": 1,
+   "U->P": 2,
+   "U->A": 3
+  },
+  "isolated:band3_rel_db": {
+   "P->U": 8855,
+   "U->P": 3
+  },
+  "context:band0_rel_db": {
+   "A->U": 2,
+   "P->U": 8400
+  },
+  "isolated:band0_rel_db": {
+   "A->U": 2,
+   "P->U": 8044,
+   "A->P": 1,
+   "U->A": 2
+  },
+  "context:track_ratio": {
+   "A->U": 7383,
+   "P->U": 381
+  },
+  "context:track_level_difference_db": {
+   "A->U": 7383,
+   "P->U": 381
+  },
+  "internal:transients": {
+   "A->P": 78,
+   "A->U": 5587,
+   "P->U": 1949,
+   "U->P": 37
+  },
+  "isolated:track_count_change": {
+   "P->U": 7615,
+   "U->P": 1
+  },
+  "isolated:track_energy_fraction": {
+   "P->A": 3,
+   "P->U": 7434,
+   "U->A": 3
+  },
+  "isolated:tracks": {
+   "A->U": 7434,
+   "A->P": 1,
+   "U->A": 3
+  },
+  "isolated:transients": {
+   "A->U": 3059,
+   "P->U": 4222,
+   "U->P": 1
+  },
+  "internal:band0_rel_db": {
+   "A->U": 5,
+   "P->U": 7220,
+   "U->A": 1
+  },
+  "context:track_count_change": {
+   "P->U": 6107
+  },
+  "context:track_energy_fraction": {
+   "P->A": 2,
+   "P->U": 5967
+  },
+  "context:tracks": {
+   "A->U": 5446,
+   "P->U": 521
+  },
+  "internal:band4_rel_db": {
+   "P->U": 4826,
+   "A->P": 13,
+   "P->A": 1,
+   "U->P": 5
+  },
+  "context:band4_rel_db": {
+   "P->U": 4823,
+   "A->P": 6,
+   "A->U": 1
+  },
+  "context:transients": {
+   "A->P": 392,
+   "A->U": 6,
+   "P->A": 1028,
+   "P->U": 2,
+   "U->A": 2660,
+   "U->P": 645
+  },
+  "isolated:band4_rel_db": {
+   "P->U": 4640,
+   "A->P": 6,
+   "U->P": 3
+  },
+  "internal:track_count_change": {
+   "P->U": 3321,
+   "U->P": 6
+  },
+  "internal:band5_rel_db": {
+   "A->P": 51,
+   "P->U": 1558,
+   "U->P": 5
+  },
+  "context:band5_rel_db": {
+   "A->P": 13,
+   "P->U": 1558
+  },
+  "internal:band6_rel_db": {
+   "A->P": 236,
+   "P->U": 1175,
+   "A->U": 3,
+   "U->P": 5
+  },
+  "isolated:band5_rel_db": {
+   "P->U": 1390,
+   "A->P": 11,
+   "U->P": 3
+  },
+  "context:band6_rel_db": {
+   "A->P": 131,
+   "P->U": 1169,
+   "A->U": 1
+  },
+  "isolated:band6_rel_db": {
+   "P->U": 743,
+   "A->P": 36,
+   "U->P": 3
+  },
+  "isolated:peak_persistence": {
+   "A->U": 166,
+   "P->U": 201
+  },
+  "internal:peak_persistence": {
+   "A->U": 185,
+   "P->U": 85
+  },
+  "context:peak_persistence": {
+   "A->U": 155,
+   "P->U": 4
+  },
+  "internal:region_bandwidth_hz": {
+   "P->A": 33,
+   "P->U": 3,
+   "U->A": 4
+  },
+  "isolated:region_bandwidth_hz": {
+   "P->A": 21,
+   "P->U": 4,
+   "U->A": 2,
+   "U->P": 1
+  },
+  "isolated:energy_slope_db_per_s": {
+   "P->U": 22,
+   "U->P": 3
+  },
+  "isolated:centroid_slope_hz_per_s": {
+   "P->U": 22,
+   "U->P": 3
+  },
+  "isolated:energy_curvature_db_per_s2": {
+   "P->U": 22,
+   "U->P": 3
+  },
+  "context:region_bandwidth_hz": {
+   "P->A": 19,
+   "P->U": 4
+  },
+  "internal:energy_curvature_db_per_s2": {
+   "P->U": 14,
+   "U->P": 6
+  },
+  "internal:energy_slope_db_per_s": {
+   "P->U": 15,
+   "U->P": 4
+  },
+  "internal:centroid_slope_hz_per_s": {
+   "P->U": 15,
+   "U->P": 4
+  },
+  "context:energy_slope_db_per_s": {
+   "P->U": 18
+  },
+  "context:centroid_slope_hz_per_s": {
+   "P->U": 18
+  },
+  "context:energy_curvature_db_per_s2": {
+   "P->U": 18
+  },
+  "internal:energy_curvature_change_db_per_s2": {
+   "P->U": 5,
+   "U->P": 7
+  },
+  "internal:energy_slope_change_db_per_s": {
+   "P->U": 5,
+   "U->P": 4
+  },
+  "isolated:energy_slope_change_db_per_s": {
+   "P->U": 6,
+   "U->P": 2
+  },
+  "isolated:energy_curvature_change_db_per_s2": {
+   "P->U": 6,
+   "U->P": 2
+  },
+  "context:energy_slope_change_db_per_s": {
+   "P->U": 7
+  },
+  "context:energy_curvature_change_db_per_s2": {
+   "P->U": 7
+  },
+  "internal:energy_displacement_hz_per_ms": {
+   "U->P": 6
+  },
+  "internal:centroid_drift_hz_per_ms": {
+   "U->P": 6
+  },
+  "internal:regions_per_frame": {
+   "U->P": 6
+  },
+  "internal:region_energy_fraction": {
+   "U->P": 6
+  },
+  "internal:region_change_per_ms": {
+   "U->P": 6
+  },
+  "internal:peaks_per_frame": {
+   "U->P": 6
+  },
+  "internal:peak_energy_fraction": {
+   "U->P": 6
+  },
+  "internal:energy_change_db": {
+   "U->P": 6
+  },
+  "internal:centroid_change_hz": {
+   "U->P": 6
+  },
+  "internal:energy_db": {
+   "U->P": 5
+  },
+  "internal:centroid_hz": {
+   "U->P": 5
+  },
+  "internal:spread_hz": {
+   "U->P": 5
+  },
+  "internal:skewness": {
+   "U->P": 5
+  },
+  "internal:kurtosis": {
+   "U->P": 5
+  },
+  "internal:entropy": {
+   "U->P": 5
+  },
+  "internal:flux_db": {
+   "U->P": 4
+  },
+  "internal:flux_ratio_log": {
+   "U->P": 4
+  },
+  "internal:flatness": {
+   "P->U": 1,
+   "U->P": 2
+  },
+  "internal:spectral_slope_db_per_octave": {
+   "P->U": 1,
+   "U->P": 2
+  },
+  "internal:spectral_gradient_db_per_khz": {
+   "P->U": 1,
+   "U->P": 2
+  },
+  "internal:spectral_curvature_db_per_khz2": {
+   "P->U": 1,
+   "U->P": 2
+  },
+  "internal:surface_mixed_db_per_s_khz": {
+   "U->P": 3
+  },
+  "internal:surface_saddle_fraction": {
+   "U->P": 3
+  },
+  "internal:slope_change_db_per_octave": {
+   "U->P": 3
+  },
+  "isolated:energy_db": {
+   "U->P": 3
+  },
+  "isolated:centroid_hz": {
+   "U->P": 3
+  },
+  "isolated:spread_hz": {
+   "U->P": 3
+  },
+  "isolated:skewness": {
+   "U->P": 3
+  },
+  "isolated:kurtosis": {
+   "U->P": 3
+  },
+  "isolated:entropy": {
+   "U->P": 3
+  },
+  "isolated:flatness": {
+   "U->P": 3
+  },
+  "isolated:spectral_slope_db_per_octave": {
+   "U->P": 3
+  },
+  "isolated:spectral_gradient_db_per_khz": {
+   "U->P": 3
+  },
+  "isolated:spectral_curvature_db_per_khz2": {
+   "U->P": 3
+  },
+  "isolated:surface_mixed_db_per_s_khz": {
+   "U->P": 3
+  },
+  "isolated:surface_saddle_fraction": {
+   "U->P": 3
+  },
+  "isolated:flux_db": {
+   "U->P": 3
+  },
+  "isolated:energy_displacement_hz_per_ms": {
+   "U->P": 3
+  },
+  "isolated:centroid_drift_hz_per_ms": {
+   "U->P": 3
+  },
+  "isolated:regions_per_frame": {
+   "U->P": 3
+  },
+  "isolated:region_energy_fraction": {
+   "U->P": 3
+  },
+  "isolated:region_change_per_ms": {
+   "U->P": 3
+  },
+  "isolated:peaks_per_frame": {
+   "U->P": 3
+  },
+  "isolated:peak_energy_fraction": {
+   "U->P": 3
+  },
+  "isolated:energy_change_db": {
+   "U->P": 3
+  },
+  "isolated:centroid_change_hz": {
+   "U->P": 3
+  },
+  "isolated:slope_change_db_per_octave": {
+   "U->P": 3
+  },
+  "isolated:flux_ratio_log": {
+   "U->P": 3
+  }
+ },
+ "selected_PAU": {
+  "internal:res4:band0_rel_db": {
+   "old": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "internal:res4:band1_rel_db": {
+   "old": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "internal:res4:band2_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "internal:res4:band6_rel_db": {
+   "old": [
+    0.9994,
+    0.0006,
+    0.0
+   ],
+   "new": [
+    0.7574,
+    0.0,
+    0.2426
+   ]
+  },
+  "internal:res4:energy_slope_db_per_s": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9978,
+    0.0,
+    0.0022
+   ]
+  },
+  "internal:res4:energy_curvature_db_per_s2": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9978,
+    0.0,
+    0.0022
+   ]
+  },
+  "internal:res4:flux_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "internal:res4:regions_per_frame": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "internal:res4:tracks": {
+   "old": [
+    0.0795,
+    0.9205,
+    0.0
+   ],
+   "new": [
+    0.0192,
+    0.0006,
+    0.9801
+   ]
+  },
+  "internal:res4:long_tracks": {
+   "old": [
+    0.0136,
+    0.9864,
+    0.0
+   ],
+   "new": [
+    0.0009,
+    0.0006,
+    0.9984
+   ]
+  },
+  "internal:res4:track_ratio": {
+   "old": [
+    0.0104,
+    0.9896,
+    0.0
+   ],
+   "new": [
+    0.0028,
+    0.0006,
+    0.9965
+   ]
+  },
+  "internal:res4:transients": {
+   "old": [
+    0.4628,
+    0.5372,
+    0.0
+   ],
+   "new": [
+    0.435,
+    0.0,
+    0.565
+   ]
+  },
+  "internal:res8:band0_rel_db": {
+   "old": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "internal:res8:band1_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "internal:res8:band2_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "internal:res8:band6_rel_db": {
+   "old": [
+    0.9962,
+    0.0038,
+    0.0
+   ],
+   "new": [
+    0.9019,
+    0.0,
+    0.0981
+   ]
+  },
+  "internal:res8:energy_slope_db_per_s": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9984,
+    0.0,
+    0.0016
+   ]
+  },
+  "internal:res8:energy_curvature_db_per_s2": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9984,
+    0.0,
+    0.0016
+   ]
+  },
+  "internal:res8:flux_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "internal:res8:regions_per_frame": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "internal:res8:tracks": {
+   "old": [
+    0.3732,
+    0.6268,
+    0.0
+   ],
+   "new": [
+    0.0886,
+    0.0,
+    0.9114
+   ]
+  },
+  "internal:res8:long_tracks": {
+   "old": [
+    0.082,
+    0.918,
+    0.0
+   ],
+   "new": [
+    0.0038,
+    0.0,
+    0.9962
+   ]
+  },
+  "internal:res8:track_ratio": {
+   "old": [
+    0.1132,
+    0.8868,
+    0.0
+   ],
+   "new": [
+    0.0252,
+    0.0,
+    0.9748
+   ]
+  },
+  "internal:res8:transients": {
+   "old": [
+    0.341,
+    0.6587,
+    0.0003
+   ],
+   "new": [
+    0.2965,
+    0.0,
+    0.7035
+   ]
+  },
+  "internal:res16:band0_rel_db": {
+   "old": [
+    0.9994,
+    0.0003,
+    0.0003
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "internal:res16:band1_rel_db": {
+   "old": [
+    0.9997,
+    0.0,
+    0.0003
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "internal:res16:band2_rel_db": {
+   "old": [
+    0.9994,
+    0.0003,
+    0.0003
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "internal:res16:band6_rel_db": {
+   "old": [
+    0.9883,
+    0.0114,
+    0.0003
+   ],
+   "new": [
+    0.9744,
+    0.0,
+    0.0256
+   ]
+  },
+  "internal:res16:energy_slope_db_per_s": {
+   "old": [
+    0.9997,
+    0.0,
+    0.0003
+   ],
+   "new": [
+    0.9987,
+    0.0,
+    0.0013
+   ]
+  },
+  "internal:res16:energy_curvature_db_per_s2": {
+   "old": [
+    0.9991,
+    0.0,
+    0.0009
+   ],
+   "new": [
+    0.9987,
+    0.0,
+    0.0013
+   ]
+  },
+  "internal:res16:flux_db": {
+   "old": [
+    0.9997,
+    0.0,
+    0.0003
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "internal:res16:regions_per_frame": {
+   "old": [
+    0.9997,
+    0.0,
+    0.0003
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "internal:res16:tracks": {
+   "old": [
+    0.7363,
+    0.2634,
+    0.0003
+   ],
+   "new": [
+    0.2293,
+    0.0006,
+    0.77
+   ]
+  },
+  "internal:res16:long_tracks": {
+   "old": [
+    0.3013,
+    0.6978,
+    0.0009
+   ],
+   "new": [
+    0.0192,
+    0.0006,
+    0.9801
+   ]
+  },
+  "internal:res16:track_ratio": {
+   "old": [
+    0.4599,
+    0.5397,
+    0.0003
+   ],
+   "new": [
+    0.1174,
+    0.0006,
+    0.882
+   ]
+  },
+  "internal:res16:transients": {
+   "old": [
+    0.3785,
+    0.4852,
+    0.1363
+   ],
+   "new": [
+    0.2782,
+    0.0,
+    0.7218
+   ]
+  },
+  "internal:res32:band0_rel_db": {
+   "old": [
+    0.9473,
+    0.0013,
+    0.0514
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "internal:res32:band1_rel_db": {
+   "old": [
+    0.9486,
+    0.0,
+    0.0514
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "internal:res32:band2_rel_db": {
+   "old": [
+    0.9486,
+    0.0,
+    0.0514
+   ],
+   "new": [
+    0.7625,
+    0.0003,
+    0.2372
+   ]
+  },
+  "internal:res32:band6_rel_db": {
+   "old": [
+    0.9218,
+    0.0268,
+    0.0514
+   ],
+   "new": [
+    0.9448,
+    0.0,
+    0.0552
+   ]
+  },
+  "internal:res32:energy_slope_db_per_s": {
+   "old": [
+    0.9486,
+    0.0,
+    0.0514
+   ],
+   "new": [
+    0.9495,
+    0.0,
+    0.0505
+   ]
+  },
+  "internal:res32:energy_curvature_db_per_s2": {
+   "old": [
+    0.9486,
+    0.0,
+    0.0514
+   ],
+   "new": [
+    0.9495,
+    0.0,
+    0.0505
+   ]
+  },
+  "internal:res32:flux_db": {
+   "old": [
+    0.9486,
+    0.0,
+    0.0514
+   ],
+   "new": [
+    0.9495,
+    0.0,
+    0.0505
+   ]
+  },
+  "internal:res32:regions_per_frame": {
+   "old": [
+    0.9486,
+    0.0,
+    0.0514
+   ],
+   "new": [
+    0.9498,
+    0.0,
+    0.0502
+   ]
+  },
+  "internal:res32:tracks": {
+   "old": [
+    0.9256,
+    0.023,
+    0.0514
+   ],
+   "new": [
+    0.4767,
+    0.0013,
+    0.5221
+   ]
+  },
+  "internal:res32:long_tracks": {
+   "old": [
+    0.6114,
+    0.3372,
+    0.0514
+   ],
+   "new": [
+    0.2063,
+    0.0013,
+    0.7924
+   ]
+  },
+  "internal:res32:track_ratio": {
+   "old": [
+    0.8773,
+    0.0713,
+    0.0514
+   ],
+   "new": [
+    0.4148,
+    0.0013,
+    0.5839
+   ]
+  },
+  "internal:res32:transients": {
+   "old": [
+    0.3596,
+    0.0962,
+    0.5442
+   ],
+   "new": [
+    0.1442,
+    0.0,
+    0.8558
+   ]
+  },
+  "internal:res64:band0_rel_db": {
+   "old": [
+    0.5281,
+    0.0013,
+    0.4707
+   ],
+   "new": [
+    0.1972,
+    0.0016,
+    0.8013
+   ]
+  },
+  "internal:res64:band1_rel_db": {
+   "old": [
+    0.529,
+    0.0003,
+    0.4707
+   ],
+   "new": [
+    0.4732,
+    0.0003,
+    0.5265
+   ]
+  },
+  "internal:res64:band2_rel_db": {
+   "old": [
+    0.5293,
+    0.0,
+    0.4707
+   ],
+   "new": [
+    0.4722,
+    0.0003,
+    0.5274
+   ]
+  },
+  "internal:res64:band6_rel_db": {
+   "old": [
+    0.4965,
+    0.0328,
+    0.4707
+   ],
+   "new": [
+    0.529,
+    0.0,
+    0.471
+   ]
+  },
+  "internal:res64:energy_slope_db_per_s": {
+   "old": [
+    0.5293,
+    0.0,
+    0.4707
+   ],
+   "new": [
+    0.5297,
+    0.0,
+    0.4703
+   ]
+  },
+  "internal:res64:energy_curvature_db_per_s2": {
+   "old": [
+    0.529,
+    0.0,
+    0.471
+   ],
+   "new": [
+    0.5297,
+    0.0,
+    0.4703
+   ]
+  },
+  "internal:res64:flux_db": {
+   "old": [
+    0.5293,
+    0.0,
+    0.4707
+   ],
+   "new": [
+    0.5293,
+    0.0,
+    0.4707
+   ]
+  },
+  "internal:res64:regions_per_frame": {
+   "old": [
+    0.5293,
+    0.0,
+    0.4707
+   ],
+   "new": [
+    0.5297,
+    0.0,
+    0.4703
+   ]
+  },
+  "internal:res64:tracks": {
+   "old": [
+    0.5211,
+    0.0082,
+    0.4707
+   ],
+   "new": [
+    0.5243,
+    0.0013,
+    0.4744
+   ]
+  },
+  "internal:res64:long_tracks": {
+   "old": [
+    0.3808,
+    0.1483,
+    0.471
+   ],
+   "new": [
+    0.4407,
+    0.0013,
+    0.558
+   ]
+  },
+  "internal:res64:track_ratio": {
+   "old": [
+    0.5098,
+    0.0196,
+    0.4707
+   ],
+   "new": [
+    0.5148,
+    0.0013,
+    0.4839
+   ]
+  },
+  "internal:res64:transients": {
+   "old": [
+    0.2104,
+    0.0098,
+    0.7798
+   ],
+   "new": [
+    0.0199,
+    0.0,
+    0.9801
+   ]
+  },
+  "internal:x4-8:energy_change_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "internal:x4-8:peak_persistence": {
+   "old": [
+    0.9498,
+    0.0502,
+    0.0
+   ],
+   "new": [
+    0.9379,
+    0.0,
+    0.0621
+   ]
+  },
+  "internal:x8-16:energy_change_db": {
+   "old": [
+    0.9997,
+    0.0,
+    0.0003
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "internal:x8-16:peak_persistence": {
+   "old": [
+    0.9927,
+    0.0069,
+    0.0003
+   ],
+   "new": [
+    0.9852,
+    0.0,
+    0.0148
+   ]
+  },
+  "internal:x16-32:energy_change_db": {
+   "old": [
+    0.9486,
+    0.0,
+    0.0514
+   ],
+   "new": [
+    0.9498,
+    0.0,
+    0.0502
+   ]
+  },
+  "internal:x16-32:peak_persistence": {
+   "old": [
+    0.9476,
+    0.0009,
+    0.0514
+   ],
+   "new": [
+    0.9445,
+    0.0,
+    0.0555
+   ]
+  },
+  "internal:x32-64:energy_change_db": {
+   "old": [
+    0.5293,
+    0.0,
+    0.4707
+   ],
+   "new": [
+    0.5297,
+    0.0,
+    0.4703
+   ]
+  },
+  "internal:x32-64:peak_persistence": {
+   "old": [
+    0.529,
+    0.0003,
+    0.4707
+   ],
+   "new": [
+    0.5249,
+    0.0,
+    0.4751
+   ]
+  },
+  "context:res4:band0_rel_db": {
+   "old": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "context:res4:band1_rel_db": {
+   "old": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "context:res4:band2_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "context:res4:band6_rel_db": {
+   "old": [
+    0.9994,
+    0.0006,
+    0.0
+   ],
+   "new": [
+    0.7577,
+    0.0,
+    0.2423
+   ]
+  },
+  "context:res4:energy_slope_db_per_s": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9978,
+    0.0,
+    0.0022
+   ]
+  },
+  "context:res4:energy_curvature_db_per_s2": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9978,
+    0.0,
+    0.0022
+   ]
+  },
+  "context:res4:flux_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "context:res4:regions_per_frame": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "context:res4:tracks": {
+   "old": [
+    0.0826,
+    0.9174,
+    0.0
+   ],
+   "new": [
+    0.0703,
+    0.0006,
+    0.929
+   ]
+  },
+  "context:res4:long_tracks": {
+   "old": [
+    0.0136,
+    0.9864,
+    0.0
+   ],
+   "new": [
+    0.0013,
+    0.0006,
+    0.9981
+   ]
+  },
+  "context:res4:track_ratio": {
+   "old": [
+    0.0104,
+    0.9896,
+    0.0
+   ],
+   "new": [
+    0.0101,
+    0.0006,
+    0.9893
+   ]
+  },
+  "context:res4:transients": {
+   "old": [
+    0.4628,
+    0.5372,
+    0.0
+   ],
+   "new": [
+    0.4612,
+    0.5382,
+    0.0006
+   ]
+  },
+  "context:res8:band0_rel_db": {
+   "old": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "context:res8:band1_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "context:res8:band2_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "context:res8:band6_rel_db": {
+   "old": [
+    0.9975,
+    0.0025,
+    0.0
+   ],
+   "new": [
+    0.9035,
+    0.0,
+    0.0965
+   ]
+  },
+  "context:res8:energy_slope_db_per_s": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9984,
+    0.0,
+    0.0016
+   ]
+  },
+  "context:res8:energy_curvature_db_per_s2": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9984,
+    0.0,
+    0.0016
+   ]
+  },
+  "context:res8:flux_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "context:res8:regions_per_frame": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "context:res8:tracks": {
+   "old": [
+    0.3975,
+    0.6025,
+    0.0
+   ],
+   "new": [
+    0.3448,
+    0.0,
+    0.6552
+   ]
+  },
+  "context:res8:long_tracks": {
+   "old": [
+    0.0877,
+    0.9123,
+    0.0
+   ],
+   "new": [
+    0.0126,
+    0.0,
+    0.9874
+   ]
+  },
+  "context:res8:track_ratio": {
+   "old": [
+    0.1268,
+    0.8732,
+    0.0
+   ],
+   "new": [
+    0.1076,
+    0.0,
+    0.8924
+   ]
+  },
+  "context:res8:transients": {
+   "old": [
+    0.341,
+    0.659,
+    0.0
+   ],
+   "new": [
+    0.3369,
+    0.6625,
+    0.0006
+   ]
+  },
+  "context:res16:band0_rel_db": {
+   "old": [
+    0.9997,
+    0.0003,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "context:res16:band1_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "context:res16:band2_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "context:res16:band6_rel_db": {
+   "old": [
+    0.9931,
+    0.0069,
+    0.0
+   ],
+   "new": [
+    0.9757,
+    0.0,
+    0.0243
+   ]
+  },
+  "context:res16:energy_slope_db_per_s": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9987,
+    0.0,
+    0.0013
+   ]
+  },
+  "context:res16:energy_curvature_db_per_s2": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9987,
+    0.0,
+    0.0013
+   ]
+  },
+  "context:res16:flux_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "context:res16:regions_per_frame": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "context:res16:tracks": {
+   "old": [
+    0.8066,
+    0.1934,
+    0.0
+   ],
+   "new": [
+    0.7136,
+    0.0,
+    0.2864
+   ]
+  },
+  "context:res16:long_tracks": {
+   "old": [
+    0.3596,
+    0.6404,
+    0.0
+   ],
+   "new": [
+    0.0713,
+    0.0,
+    0.9287
+   ]
+  },
+  "context:res16:track_ratio": {
+   "old": [
+    0.5486,
+    0.4514,
+    0.0
+   ],
+   "new": [
+    0.4666,
+    0.0,
+    0.5334
+   ]
+  },
+  "context:res16:transients": {
+   "old": [
+    0.3785,
+    0.5767,
+    0.0448
+   ],
+   "new": [
+    0.3735,
+    0.6256,
+    0.0009
+   ]
+  },
+  "context:res32:band0_rel_db": {
+   "old": [
+    0.9997,
+    0.0003,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "context:res32:band1_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "context:res32:band2_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.8211,
+    0.0,
+    0.1789
+   ]
+  },
+  "context:res32:band6_rel_db": {
+   "old": [
+    0.9864,
+    0.0136,
+    0.0
+   ],
+   "new": [
+    0.994,
+    0.0,
+    0.006
+   ]
+  },
+  "context:res32:energy_slope_db_per_s": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9997,
+    0.0,
+    0.0003
+   ]
+  },
+  "context:res32:energy_curvature_db_per_s2": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9997,
+    0.0,
+    0.0003
+   ]
+  },
+  "context:res32:flux_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "context:res32:regions_per_frame": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "context:res32:tracks": {
+   "old": [
+    0.9956,
+    0.0044,
+    0.0
+   ],
+   "new": [
+    0.9893,
+    0.0,
+    0.0107
+   ]
+  },
+  "context:res32:long_tracks": {
+   "old": [
+    0.8429,
+    0.1571,
+    0.0
+   ],
+   "new": [
+    0.5479,
+    0.0,
+    0.4521
+   ]
+  },
+  "context:res32:track_ratio": {
+   "old": [
+    0.9864,
+    0.0136,
+    0.0
+   ],
+   "new": [
+    0.9678,
+    0.0,
+    0.0322
+   ]
+  },
+  "context:res32:transients": {
+   "old": [
+    0.3678,
+    0.2886,
+    0.3435
+   ],
+   "new": [
+    0.3694,
+    0.63,
+    0.0006
+   ]
+  },
+  "context:res64:band0_rel_db": {
+   "old": [
+    0.9997,
+    0.0003,
+    0.0
+   ],
+   "new": [
+    0.3492,
+    0.0003,
+    0.6505
+   ]
+  },
+  "context:res64:band1_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9196,
+    0.0,
+    0.0804
+   ]
+  },
+  "context:res64:band2_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9139,
+    0.0,
+    0.0861
+   ]
+  },
+  "context:res64:band6_rel_db": {
+   "old": [
+    0.982,
+    0.018,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "context:res64:energy_slope_db_per_s": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9997,
+    0.0,
+    0.0003
+   ]
+  },
+  "context:res64:energy_curvature_db_per_s2": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9997,
+    0.0,
+    0.0003
+   ]
+  },
+  "context:res64:flux_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "context:res64:regions_per_frame": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "context:res64:tracks": {
+   "old": [
+    0.9991,
+    0.0009,
+    0.0
+   ],
+   "new": [
+    0.9991,
+    0.0,
+    0.0009
+   ]
+  },
+  "context:res64:long_tracks": {
+   "old": [
+    0.9606,
+    0.0394,
+    0.0
+   ],
+   "new": [
+    0.9539,
+    0.0,
+    0.0461
+   ]
+  },
+  "context:res64:track_ratio": {
+   "old": [
+    0.9981,
+    0.0019,
+    0.0
+   ],
+   "new": [
+    0.9981,
+    0.0,
+    0.0019
+   ]
+  },
+  "context:res64:transients": {
+   "old": [
+    0.3091,
+    0.0353,
+    0.6555
+   ],
+   "new": [
+    0.3205,
+    0.6785,
+    0.0009
+   ]
+  },
+  "context:x4-8:energy_change_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "context:x4-8:peak_persistence": {
+   "old": [
+    0.9558,
+    0.0442,
+    0.0
+   ],
+   "new": [
+    0.9555,
+    0.0,
+    0.0445
+   ]
+  },
+  "context:x8-16:energy_change_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "context:x8-16:peak_persistence": {
+   "old": [
+    0.9962,
+    0.0038,
+    0.0
+   ],
+   "new": [
+    0.9959,
+    0.0,
+    0.0041
+   ]
+  },
+  "context:x16-32:energy_change_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "context:x16-32:peak_persistence": {
+   "old": [
+    0.9994,
+    0.0006,
+    0.0
+   ],
+   "new": [
+    0.9987,
+    0.0,
+    0.0013
+   ]
+  },
+  "context:x32-64:energy_change_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "context:x32-64:peak_persistence": {
+   "old": [
+    0.9997,
+    0.0003,
+    0.0
+   ],
+   "new": [
+    0.9997,
+    0.0,
+    0.0003
+   ]
+  },
+  "isolated:res4:band0_rel_db": {
+   "old": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "isolated:res4:band1_rel_db": {
+   "old": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "isolated:res4:band2_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "isolated:res4:band6_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.8271,
+    0.0,
+    0.1729
+   ]
+  },
+  "isolated:res4:energy_slope_db_per_s": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9978,
+    0.0,
+    0.0022
+   ]
+  },
+  "isolated:res4:energy_curvature_db_per_s2": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9978,
+    0.0,
+    0.0022
+   ]
+  },
+  "isolated:res4:flux_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "isolated:res4:regions_per_frame": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "isolated:res4:tracks": {
+   "old": [
+    0.1341,
+    0.8659,
+    0.0
+   ],
+   "new": [
+    0.1341,
+    0.0006,
+    0.8653
+   ]
+  },
+  "isolated:res4:long_tracks": {
+   "old": [
+    0.0202,
+    0.9798,
+    0.0
+   ],
+   "new": [
+    0.0028,
+    0.0006,
+    0.9965
+   ]
+  },
+  "isolated:res4:track_ratio": {
+   "old": [
+    0.0177,
+    0.9823,
+    0.0
+   ],
+   "new": [
+    0.0177,
+    0.0006,
+    0.9817
+   ]
+  },
+  "isolated:res4:transients": {
+   "old": [
+    0.7726,
+    0.2274,
+    0.0
+   ],
+   "new": [
+    0.4369,
+    0.0,
+    0.5631
+   ]
+  },
+  "isolated:res8:band0_rel_db": {
+   "old": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "isolated:res8:band1_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "isolated:res8:band2_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "isolated:res8:band6_rel_db": {
+   "old": [
+    0.9987,
+    0.0013,
+    0.0
+   ],
+   "new": [
+    0.9498,
+    0.0,
+    0.0502
+   ]
+  },
+  "isolated:res8:energy_slope_db_per_s": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9984,
+    0.0,
+    0.0016
+   ]
+  },
+  "isolated:res8:energy_curvature_db_per_s2": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9984,
+    0.0,
+    0.0016
+   ]
+  },
+  "isolated:res8:flux_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "isolated:res8:regions_per_frame": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "isolated:res8:tracks": {
+   "old": [
+    0.4274,
+    0.5726,
+    0.0
+   ],
+   "new": [
+    0.4274,
+    0.0,
+    0.5726
+   ]
+  },
+  "isolated:res8:long_tracks": {
+   "old": [
+    0.0685,
+    0.9315,
+    0.0
+   ],
+   "new": [
+    0.0139,
+    0.0003,
+    0.9858
+   ]
+  },
+  "isolated:res8:track_ratio": {
+   "old": [
+    0.1562,
+    0.8438,
+    0.0
+   ],
+   "new": [
+    0.1562,
+    0.0,
+    0.8438
+   ]
+  },
+  "isolated:res8:transients": {
+   "old": [
+    0.7233,
+    0.2767,
+    0.0
+   ],
+   "new": [
+    0.3278,
+    0.0,
+    0.6722
+   ]
+  },
+  "isolated:res16:band0_rel_db": {
+   "old": [
+    0.9997,
+    0.0003,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "isolated:res16:band1_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "isolated:res16:band2_rel_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "isolated:res16:band6_rel_db": {
+   "old": [
+    0.9981,
+    0.0019,
+    0.0
+   ],
+   "new": [
+    0.9902,
+    0.0,
+    0.0098
+   ]
+  },
+  "isolated:res16:energy_slope_db_per_s": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9987,
+    0.0,
+    0.0013
+   ]
+  },
+  "isolated:res16:energy_curvature_db_per_s2": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    0.9987,
+    0.0,
+    0.0013
+   ]
+  },
+  "isolated:res16:flux_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "isolated:res16:regions_per_frame": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "isolated:res16:tracks": {
+   "old": [
+    0.67,
+    0.33,
+    0.0
+   ],
+   "new": [
+    0.67,
+    0.0,
+    0.33
+   ]
+  },
+  "isolated:res16:long_tracks": {
+   "old": [
+    0.1817,
+    0.8183,
+    0.0
+   ],
+   "new": [
+    0.0688,
+    0.0,
+    0.9312
+   ]
+  },
+  "isolated:res16:track_ratio": {
+   "old": [
+    0.4243,
+    0.5757,
+    0.0
+   ],
+   "new": [
+    0.4243,
+    0.0,
+    0.5757
+   ]
+  },
+  "isolated:res16:transients": {
+   "old": [
+    0.711,
+    0.2697,
+    0.0192
+   ],
+   "new": [
+    0.3987,
+    0.0,
+    0.6013
+   ]
+  },
+  "isolated:res32:band0_rel_db": {
+   "old": [
+    0.9994,
+    0.0003,
+    0.0003
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "isolated:res32:band1_rel_db": {
+   "old": [
+    0.9997,
+    0.0,
+    0.0003
+   ],
+   "new": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "isolated:res32:band2_rel_db": {
+   "old": [
+    0.9997,
+    0.0,
+    0.0003
+   ],
+   "new": [
+    0.83,
+    0.0,
+    0.17
+   ]
+  },
+  "isolated:res32:band6_rel_db": {
+   "old": [
+    0.9968,
+    0.0028,
+    0.0003
+   ],
+   "new": [
+    0.9984,
+    0.0,
+    0.0016
+   ]
+  },
+  "isolated:res32:energy_slope_db_per_s": {
+   "old": [
+    0.9997,
+    0.0,
+    0.0003
+   ],
+   "new": [
+    0.9991,
+    0.0,
+    0.0009
+   ]
+  },
+  "isolated:res32:energy_curvature_db_per_s2": {
+   "old": [
+    0.9997,
+    0.0,
+    0.0003
+   ],
+   "new": [
+    0.9991,
+    0.0,
+    0.0009
+   ]
+  },
+  "isolated:res32:flux_db": {
+   "old": [
+    0.9997,
+    0.0,
+    0.0003
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "isolated:res32:regions_per_frame": {
+   "old": [
+    0.9997,
+    0.0,
+    0.0003
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "isolated:res32:tracks": {
+   "old": [
+    0.8968,
+    0.1028,
+    0.0003
+   ],
+   "new": [
+    0.8972,
+    0.0006,
+    0.1022
+   ]
+  },
+  "isolated:res32:long_tracks": {
+   "old": [
+    0.6435,
+    0.3562,
+    0.0003
+   ],
+   "new": [
+    0.4366,
+    0.0006,
+    0.5628
+   ]
+  },
+  "isolated:res32:track_ratio": {
+   "old": [
+    0.8101,
+    0.1896,
+    0.0003
+   ],
+   "new": [
+    0.8101,
+    0.0006,
+    0.1893
+   ]
+  },
+  "isolated:res32:transients": {
+   "old": [
+    0.6025,
+    0.1637,
+    0.2338
+   ],
+   "new": [
+    0.389,
+    0.0,
+    0.611
+   ]
+  },
+  "isolated:res64:band0_rel_db": {
+   "old": [
+    0.9991,
+    0.0003,
+    0.0006
+   ],
+   "new": [
+    0.4609,
+    0.0006,
+    0.5385
+   ]
+  },
+  "isolated:res64:band1_rel_db": {
+   "old": [
+    0.9994,
+    0.0,
+    0.0006
+   ],
+   "new": [
+    0.9284,
+    0.0003,
+    0.0713
+   ]
+  },
+  "isolated:res64:band2_rel_db": {
+   "old": [
+    0.9994,
+    0.0,
+    0.0006
+   ],
+   "new": [
+    0.9252,
+    0.0,
+    0.0748
+   ]
+  },
+  "isolated:res64:band6_rel_db": {
+   "old": [
+    0.994,
+    0.0054,
+    0.0006
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "isolated:res64:energy_slope_db_per_s": {
+   "old": [
+    0.9994,
+    0.0,
+    0.0006
+   ],
+   "new": [
+    0.9991,
+    0.0,
+    0.0009
+   ]
+  },
+  "isolated:res64:energy_curvature_db_per_s2": {
+   "old": [
+    0.9994,
+    0.0,
+    0.0006
+   ],
+   "new": [
+    0.9991,
+    0.0,
+    0.0009
+   ]
+  },
+  "isolated:res64:flux_db": {
+   "old": [
+    0.9994,
+    0.0,
+    0.0006
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "isolated:res64:regions_per_frame": {
+   "old": [
+    0.9994,
+    0.0,
+    0.0006
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "isolated:res64:tracks": {
+   "old": [
+    0.5243,
+    0.4751,
+    0.0006
+   ],
+   "new": [
+    0.5243,
+    0.0006,
+    0.4751
+   ]
+  },
+  "isolated:res64:long_tracks": {
+   "old": [
+    0.4921,
+    0.5073,
+    0.0006
+   ],
+   "new": [
+    0.4407,
+    0.0006,
+    0.5587
+   ]
+  },
+  "isolated:res64:track_ratio": {
+   "old": [
+    0.5148,
+    0.4845,
+    0.0006
+   ],
+   "new": [
+    0.5148,
+    0.0006,
+    0.4845
+   ]
+  },
+  "isolated:res64:transients": {
+   "old": [
+    0.2407,
+    0.0274,
+    0.7319
+   ],
+   "new": [
+    0.1662,
+    0.0,
+    0.8338
+   ]
+  },
+  "isolated:x4-8:energy_change_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "isolated:x4-8:peak_persistence": {
+   "old": [
+    0.9533,
+    0.0467,
+    0.0
+   ],
+   "new": [
+    0.9461,
+    0.0,
+    0.0539
+   ]
+  },
+  "isolated:x8-16:energy_change_db": {
+   "old": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "isolated:x8-16:peak_persistence": {
+   "old": [
+    0.9956,
+    0.0044,
+    0.0
+   ],
+   "new": [
+    0.9924,
+    0.0,
+    0.0076
+   ]
+  },
+  "isolated:x16-32:energy_change_db": {
+   "old": [
+    0.9997,
+    0.0,
+    0.0003
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "isolated:x16-32:peak_persistence": {
+   "old": [
+    0.9987,
+    0.0009,
+    0.0003
+   ],
+   "new": [
+    0.9975,
+    0.0,
+    0.0025
+   ]
+  },
+  "isolated:x32-64:energy_change_db": {
+   "old": [
+    0.9994,
+    0.0,
+    0.0006
+   ],
+   "new": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "isolated:x32-64:peak_persistence": {
+   "old": [
+    0.9991,
+    0.0003,
+    0.0006
+   ],
+   "new": [
+    0.9473,
+    0.0,
+    0.0527
+   ]
+  }
+ },
+ "null_eta_mean_median": 0.08787474604559847,
+ "partial_eta_median_dependent": 0.3013728840252367,
+ "partial_eta_median_not_detected": 0.09374355430719264,
+ "excess_eta_median_dependent": 0.21630634373700067,
+ "ci_upper_median_not_detected": 0.4018222868410474,
+ "excess_ci_upper_median_not_detected": 0.3094156947672417,
+ "excess_ci_lower_median_dependent": 0.10964568772282195,
+ "material": 964,
+ "dependent": 967,
+ "bounded_below_effect": 13,
+ "old_style_material_raw_eta": 967,
+ "values_per_test_median": 137.0,
+ "sources_per_test_median": 76.0,
+ "informative_sources_median": 35.0,
+ "mode_side": {
+  "internal:prev": {
+   "NOT_DETECTED": 642,
+   "DEPENDENT": 183,
+   "INSUFFICIENT": 293
+  },
+  "internal:next": {
+   "DEPENDENT": 65,
+   "INSUFFICIENT": 223,
+   "NOT_DETECTED": 799
+  },
+  "context:prev": {
+   "NOT_DETECTED": 722,
+   "DEPENDENT": 289,
+   "INSUFFICIENT": 219
+  },
+  "context:next": {
+   "DEPENDENT": 90,
+   "INSUFFICIENT": 215,
+   "NOT_DETECTED": 929
+  },
+  "isolated:prev": {
+   "NOT_DETECTED": 737,
+   "DEPENDENT": 249,
+   "INSUFFICIENT": 225
+  },
+  "isolated:next": {
+   "DEPENDENT": 91,
+   "INSUFFICIENT": 218,
+   "NOT_DETECTED": 906
+  }
+ },
+ "internal_by_target": {
+  "a": {
+   "NOT_DETECTED": 102,
+   "DEPENDENT": 35
+  },
+  "b": {
+   "INSUFFICIENT": 48
+  },
+  "d": {
+   "NOT_DETECTED": 96,
+   "INSUFFICIENT": 1
+  },
+  "e": {
+   "DEPENDENT": 26,
+   "NOT_DETECTED": 110,
+   "INSUFFICIENT": 1
+  },
+  "f": {
+   "INSUFFICIENT": 112
+  },
+  "i": {
+   "DEPENDENT": 33,
+   "NOT_DETECTED": 65,
+   "INSUFFICIENT": 15
+  },
+  "k": {
+   "NOT_DETECTED": 95,
+   "DEPENDENT": 4,
+   "INSUFFICIENT": 35
+  },
+  "l": {
+   "NOT_DETECTED": 96,
+   "DEPENDENT": 3,
+   "INSUFFICIENT": 16
+  },
+  "m": {
+   "NOT_DETECTED": 127,
+   "DEPENDENT": 3,
+   "INSUFFICIENT": 4
+  },
+  "n": {
+   "NOT_DETECTED": 118,
+   "DEPENDENT": 14,
+   "INSUFFICIENT": 4
+  },
+  "o": {
+   "NOT_DETECTED": 92,
+   "DEPENDENT": 4,
+   "INSUFFICIENT": 18
+  },
+  "p": {
+   "NOT_DETECTED": 95,
+   "INSUFFICIENT": 37
+  },
+  "r": {
+   "DEPENDENT": 34,
+   "NOT_DETECTED": 68
+  },
+  "s": {
+   "DEPENDENT": 35,
+   "NOT_DETECTED": 101,
+   "INSUFFICIENT": 3
+  },
+  "t": {
+   "DEPENDENT": 31,
+   "NOT_DETECTED": 87,
+   "INSUFFICIENT": 18
+  },
+  "tʃ": {
+   "INSUFFICIENT": 71,
+   "NOT_DETECTED": 65,
+   "DEPENDENT": 1
+  },
+  "u": {
+   "NOT_DETECTED": 93,
+   "DEPENDENT": 21,
+   "INSUFFICIENT": 22
+  },
+  "v": {
+   "INSUFFICIENT": 96
+  },
+  "ə": {
+   "NOT_DETECTED": 31,
+   "DEPENDENT": 4,
+   "INSUFFICIENT": 15
+  }
+ },
+ "naive_passed_by_mode": {
+  "internal": 391,
+  "context": 529,
+  "isolated": 503
+ },
+ "naive_and_new_dependent_by_mode": {
+  "internal": 195,
+  "context": 301,
+  "isolated": 269
+ },
+ "new_dependent_not_naive": 202
+}

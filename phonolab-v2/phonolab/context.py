@@ -807,6 +807,14 @@ def neighbour_effect(y: np.ndarray, groups: np.ndarray, sources: np.ndarray, dur
         boot_ss = np.maximum(boot0 - boot1, 0.0)
         eta = boot_ss / np.maximum(boot_ss + np.maximum(boot1, 0.0), 1e-300)
         result["eta_squared_ci95"] = [float(np.percentile(eta, 2.5)), float(np.percentile(eta, 97.5))]
+    # partial eta^2 is biased upwards when the recording effects use many degrees of freedom: its null
+    # expectation (restricted-permutation mean; without permutations the exact Beta(df1/2, df2/2) mean under
+    # normal errors) is subtracted, and the effect size reported is the excess over chance
+    expected = result.get("null_eta_squared_mean", df1 / (df1 + df2))
+    result["eta_squared_null_expected"] = float(expected)
+    result["eta_squared_excess"] = float(result["partial_eta_squared"] - expected)
+    if "eta_squared_ci95" in result:
+        result["eta_squared_excess_ci95"] = [value - float(expected) for value in result["eta_squared_ci95"]]
     result["status"] = "TESTED"
     return result
 
@@ -825,9 +833,13 @@ def context_dependence(table: ContextTable, columns: Sequence[str] | None = None
     p-value when its assumptions hold, otherwise the restricted-permutation p-value; Benjamini-Hochberg over
     *all* tests (FDR ``alpha``); the Holm (FWER) count is reported too.
 
+    Effect size: the excess of the partial eta^2 over its null expectation (``eta_squared_excess``, with the
+    bootstrap interval shifted by the same amount): with many recordings and few values each, the raw partial
+    eta^2 of pure noise is far from 0. ``material``: DEPENDENT with an excess >= ``effect_size``.
+
     Verdicts: ``DEPENDENT`` (passes BH), ``NOT_DETECTED`` (with the 95% interval of the effect: a
-    non-significant test is not evidence of independence; ``bounded_below_effect`` when the whole interval is
-    under ``effect_size``), ``INSUFFICIENT`` (fewer than ``min_sources`` recordings with two neighbour
+    non-significant test is not evidence of independence; ``bounded_below_effect`` when the whole interval of
+    the excess is under ``effect_size``), ``INSUFFICIENT`` (fewer than ``min_sources`` recordings with two neighbour
     groups, too few degrees of freedom, or neighbour confounded with duration: the data cannot separate the
     effect). The naive one-way F count (observations treated as independent) is reported for comparison."""
     _refuse_test(splits)
@@ -872,9 +884,9 @@ def context_dependence(table: ContextTable, columns: Sequence[str] | None = None
         for test, flag, strict in zip(tested, passed, holm):
             test["verdict"] = "DEPENDENT" if flag else "NOT_DETECTED"
             test["holm"] = bool(strict)
-            ci = test.get("eta_squared_ci95", [math.nan, math.nan])
+            ci = test.get("eta_squared_excess_ci95", [math.nan, math.nan])
             test["bounded_below_effect"] = bool(not flag and ci[1] < effect_size)
-            test["material"] = bool(flag and test["partial_eta_squared"] >= effect_size)
+            test["material"] = bool(flag and test["eta_squared_excess"] >= effect_size)
     for test in tests:
         if test["status"] != "TESTED":
             test["verdict"] = "INSUFFICIENT"
@@ -886,11 +898,13 @@ def context_dependence(table: ContextTable, columns: Sequence[str] | None = None
         verdicts = Counter(test["verdict"] for test in items)
         tested_items = [test for test in items if test["verdict"] != "INSUFFICIENT"]
         eta = [test["partial_eta_squared"] for test in tested_items]
+        excess = [test["eta_squared_excess"] for test in tested_items]
         return {"tests": len(items), "dependent": verdicts["DEPENDENT"], "not_detected": verdicts["NOT_DETECTED"],
                 "insufficient": verdicts["INSUFFICIENT"], "material": sum(test["material"] for test in items),
                 "bounded_below_effect": sum(test.get("bounded_below_effect", False) for test in items),
                 "fraction_dependent": verdicts["DEPENDENT"] / len(tested_items) if tested_items else math.nan,
-                "median_partial_eta_squared": float(np.median(eta)) if eta else math.nan}
+                "median_partial_eta_squared": float(np.median(eta)) if eta else math.nan,
+                "median_eta_squared_excess": float(np.median(excess)) if excess else math.nan}
 
     by_descriptor = {name: summarise([test for test in tests if test["descriptor"] == name])
                      for name in dict.fromkeys(test["descriptor"] for test in tests)}

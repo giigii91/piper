@@ -580,6 +580,32 @@ def test_restricted_permutations_keep_the_recording_structure_and_null_calibrati
     assert rejections <= 8                                             # ~3 expected at 5%
 
 
+def test_effect_size_is_the_excess_over_the_null_expectation():
+    """Real-corpus defect: with ~76 recordings and ~137 values per test the partial eta^2 of pure noise is
+    ~0.09, so 'material' (eta^2 >= 0.06) was true for every DEPENDENT test and no interval could ever fall
+    under the effect size. The effect reported is now the excess over the null expectation."""
+    from phonolab.context import neighbour_effect
+
+    rng = np.random.default_rng(11)
+    raw, excess, upper = [], [], []
+    for _ in range(40):
+        sources = np.repeat(np.arange(60), 2).astype(str)                 # many recordings, few values each
+        groups = rng.choice(["p", "t", "k", "s", "n", "r"], 120)
+        y = np.repeat(rng.normal(0, 1, 60), 2) + rng.standard_normal(120)
+        result = neighbour_effect(y, groups, sources, rng.uniform(0.05, 0.1, 120), permutations=199, bootstrap=100, rng=rng)
+        if result["status"] == "TESTED":
+            raw.append(result["partial_eta_squared"])
+            excess.append(result["eta_squared_excess"])
+            upper.append(result["eta_squared_excess_ci95"][1])
+            assert result["eta_squared_excess"] == pytest.approx(result["partial_eta_squared"] - result["null_eta_squared_mean"])
+    assert len(raw) >= 30
+    assert np.median(raw) > 0.06                                       # the defect: noise looks 'material'
+    assert abs(np.median(excess)) < 0.02                               # the excess is centred on 0
+    # without permutations the exact Beta(df1/2, df2/2) mean is used
+    result = neighbour_effect(y, groups, sources, rng.uniform(0.05, 0.1, 120), permutations=0, bootstrap=0, rng=rng)
+    assert result["eta_squared_null_expected"] == pytest.approx(result["df1"] / (result["df1"] + result["df2"]))
+
+
 def test_insufficient_when_the_data_cannot_separate_the_effect():
     from phonolab.context import neighbour_effect
 

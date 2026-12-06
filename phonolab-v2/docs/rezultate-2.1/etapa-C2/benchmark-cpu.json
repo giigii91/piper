@@ -1,0 +1,10 @@
+{
+ "machine": "Intel Xeon @ 2.10GHz, 4 vCPU, OMP_NUM_THREADS=1, CPU time (process_time), best of 2",
+ "signal": "3 s synthetic source (chirp + tone + noise), 30 consecutive 100 ms segments, default MeasureConfig (4-64 ms)",
+ "before_1ff62f1": {"internal_30_segments_s": 17.15, "isolated_30_segments_s": 10.39, "context_30_segments_s": 16.96},
+ "after_C5": {"internal_30_segments_s": 7.22, "isolated_30_segments_s": 10.43, "context_30_segments_s": 15.65, "stream_3s_causal_s": 13.49},
+ "real_corpus_TRAIN_VAL": {"sources": 129, "segments": 4107, "modes": 3, "workers": 4,
+   "before_wall_s": 1380, "after_wall_s": 1446, "resume_same_cache_wall_s": 2.8, "resume_reused": 12321, "resume_computed": 0},
+ "context_dependence": {"before": {"tests": 7517, "permutations": 199, "bootstrap": 0, "seconds": 24.2},
+                        "after": {"tests": 7095, "permutations": 999, "bootstrap": 200, "seconds": 104.9}}
+}

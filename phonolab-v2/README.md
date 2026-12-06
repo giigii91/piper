@@ -122,7 +122,19 @@ python -m phonolab context --dataset .\dataset_foneme --cache runs\context-cache
 python -m phonolab context-report --table runs\context.npz --output runs\context-raport.json
 ```
 
-[Etapa C](docs/ETAPA-C.md) · [Remedierile etapei C](docs/REMEDIERE-C.md) · [Remedierea etapei B](docs/REMEDIERE-B.md)
+Remedierea integrală a etapei C (C2):
+- modul intern analizează numai eșantioanele segmentului, iar valorile nu se schimbă cu exteriorul;
+- cache-ul este indexat după hash-ul PCM, configurație, revizie, mod și interval; metadatele se schimbă fără recalcul;
+- energia respectă Parseval unilateral; derivatele nu traversează goluri; relațiile între rezoluții se calculează la aceleași momente;
+- stările sunt PRESENT / ABSENT / UNMEASURABLE / EXCLUDED, fără praguri artificiale;
+- dependența de vecini se testează cu efecte fixe de înregistrare, permutări restrânse, interval bootstrap și BH global.
+
+```powershell
+python -m phonolab surface-audit --output runs\audit-suprafete
+python -m phonolab context-report --table runs\context-c5.npz --output runs\context-raport-c5.json --min-group 10
+```
+
+[Etapa C](docs/ETAPA-C.md) · [Remedierile etapei C](docs/REMEDIERE-C.md) · [Remedierea integrală a etapei C (C2)](docs/REMEDIERE-C2.md) · [Remedierea etapei B](docs/REMEDIERE-B.md)
 
 ### Strategia invarianților: etapa B — vorbitori reali, negative, auditul datasetului
 
@@ -215,4 +227,4 @@ Corpusul măsurat se găsește și în `examples/ipa-sintetic`.
 & $py -m phonolab test --results runs/joint-control --device cpu
 ```
 
-[Arhitectura invarianților](docs/ARHITECTURA-INVARIANTI.md) · [Etapa B: vorbitori reali și negative](docs/ETAPA-B.md) · [Remedierea etapei B](docs/REMEDIERE-B.md) · [Etapa C: măsurare multirezoluție](docs/ETAPA-C.md) · [Remedierile etapei C](docs/REMEDIERE-C.md) · [Remediere 2.1](docs/REMEDIERE-2.1.md) · [Etapa 1: acumulare exactă](docs/ETAPA-1.md) · [Etapa 2: cercetare comună și invarianță](docs/ETAPA-2.md) · [Etapa 3: Quadro M1000M](docs/ETAPA-3.md) · [Etapa 4: pipeline GPU](docs/ETAPA-4.md) · [Etapa 5: Fourier incremental](docs/ETAPA-5.md) · [Etapa 6: fuziune de kerneluri](docs/ETAPA-6.md) · [Remediere 2.6.1](docs/REMEDIERE-2.6.1.md) · [Remediere 2.6.2: M1000M real, D2H, precizie, UTF-8](docs/REMEDIERE-2.6.2.md) · [Arhitectură](docs/ARHITECTURA.md) · [Matematică](docs/MATEMATICA.md) · [Optimizare](docs/OPTIMIZARE.md) · [Audit](docs/AUDIT.md) · [Limitări](docs/LIMITARI.md)
+[Arhitectura invarianților](docs/ARHITECTURA-INVARIANTI.md) · [Etapa B: vorbitori reali și negative](docs/ETAPA-B.md) · [Remedierea etapei B](docs/REMEDIERE-B.md) · [Etapa C: măsurare multirezoluție](docs/ETAPA-C.md) · [Remedierile etapei C](docs/REMEDIERE-C.md) · [Remedierea integrală C2](docs/REMEDIERE-C2.md) · [Remediere 2.1](docs/REMEDIERE-2.1.md) · [Etapa 1: acumulare exactă](docs/ETAPA-1.md) · [Etapa 2: cercetare comună și invarianță](docs/ETAPA-2.md) · [Etapa 3: Quadro M1000M](docs/ETAPA-3.md) · [Etapa 4: pipeline GPU](docs/ETAPA-4.md) · [Etapa 5: Fourier incremental](docs/ETAPA-5.md) · [Etapa 6: fuziune de kerneluri](docs/ETAPA-6.md) · [Remediere 2.6.1](docs/REMEDIERE-2.6.1.md) · [Remediere 2.6.2: M1000M real, D2H, precizie, UTF-8](docs/REMEDIERE-2.6.2.md) · [Arhitectură](docs/ARHITECTURA.md) · [Matematică](docs/MATEMATICA.md) · [Optimizare](docs/OPTIMIZARE.md) · [Audit](docs/AUDIT.md) · [Limitări](docs/LIMITARI.md)
