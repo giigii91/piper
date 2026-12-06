@@ -1,0 +1,5 @@
+# python bench/convex_reference.py 27 97 480   (CPU, Float64; fit_model, 150 iteratii; macro-F1 argmax)
+abs linear {'train': 0.928, 'heldout': 0.852}
+abs quadratic {'train': 0.952, 'heldout': 0.857}
+complex linear {'train': 0.098, 'heldout': 0.051}   # sansa 1/27 = 0.037
+complex quadratic {'train': 0.926, 'heldout': 0.830}

@@ -69,12 +69,12 @@ Pentru analiza la fiecare eșantion folosește `--analysis-hop 1`. Intervalul fl
 ### Optimizarea comună 2.1: epoci, checkpoint și reluare exactă
 
 ```powershell
-$joint = '{"steps":320,"batch_size":512,"micro_batch":"auto","precision":"auto","checkpoint_dir":"runs/train/joint-ckpt"}'
+$joint = '{"batch_size":512,"micro_batch":"auto","precision":"auto","checkpoint_dir":"runs/train/joint-ckpt"}'
 & $py -m phonolab train --dataset foneme --results runs/train --device cpu --windows 128,480 --flows fast --properties complex --histories 2 --full-spectra-only --operators abs,mul,take:0 --parameters 1 --depth 2 --analysis-ms 15 --experiments 16 --joint $joint
 & $py -m phonolab resume --results runs/train --device cpu --experiments 16
 ```
 
-`steps` este numărul de actualizări; fiecare actualizare folosește `batch_size` observații TRAIN, iar epocile le parcurg pe toate (`observations_seen` în audit). `checkpoint_dir` salvează câte un checkpoint complet per formulă, iar `resume` continuă exact de la ultimul checkpoint (aceleași date și aceeași configurație; altfel este refuzat). Opțiuni utile: `"optimizer":"compare"` (Adam, AdamW, SGD pe același buget), `"population":4` (patru seturi de coeficienți per formulă), `"monitor":"speaker_holdout"`, `"decision":"auto"`, `"sampling":"fixed"` (comportamentul vechi, raportat ca eșantion). Pentru jurnale vechi, comportamentul anterior se păstrează automat; `--input-scale native`, `--decision linear` și `--label-separator none` îl reproduc explicit într-o cercetare nouă.
+Din 2.6.2 `steps` este implicit `"auto"` (buget adaptiv în epoci); un număr fixează actualizările. Fiecare actualizare folosește `batch_size` observații TRAIN, iar epocile le parcurg pe toate (`observations_seen` în audit). `checkpoint_dir` salvează câte un checkpoint complet per formulă, iar `resume` continuă exact de la ultimul checkpoint (aceleași date și aceeași configurație; altfel este refuzat). Opțiuni utile: `"optimizer":"compare"` (Adam, AdamW, SGD pe același buget), `"population":4` (patru seturi de coeficienți per formulă), `"monitor":"speaker_holdout"`, `"decision":"auto"`, `"sampling":"fixed"` (comportamentul vechi, raportat ca eșantion). Pentru jurnale vechi, comportamentul anterior se păstrează automat; `--input-scale native`, `--decision linear` și `--label-separator none` îl reproduc explicit într-o cercetare nouă.
 
 Etichetele simultane se scriu cu `+` în coloana `phoneme` (de exemplu `a+i`): rândul primește două etichete, nu o clasă nouă `a+i`.
 
@@ -97,6 +97,25 @@ O formulă este `rejected` sau `insufficient_evidence` numai dintr-un motiv mate
 ```
 
 Prima comandă reevaluează, după remediere, formulele cu eroare software din același jurnal. A doua reevaluează într-un jurnal nou doar formulele unui jurnal vechi selectate de filtru: `software_errors`, `error:TEXT` sau `all`. Formulele selectate nu consumă din `--experiments`. [Remediere 2.6.2](docs/REMEDIERE-2.6.2.md)
+
+### Optimizare adaptivă și optimizare neconcludentă (2.6.2)
+
+Optimizarea comună nu mai cere `steps`, `learning_rate` sau `patience`:
+
+- bugetul se calculează în epoci, cu minim 2 epoci înainte de orice oprire sau restart;
+- rata de învățare se alege printr-o sondă scurtă pe monitorul TRAIN;
+- oprirea are loc pe platou.
+
+Valorile explicite rămân acceptate. Fiecare decizie se înregistrează în `optimizer.adaptive`, iar verdictul în `optimizer.convergence`. O decizie constantă (ponderi zero) nu este niciodată raportată ca optimizare convergentă.
+
+O formulă respinsă cu optimizarea neconvergentă primește statusul `optimization_inconclusive`, nu `rejected`:
+
+```powershell
+& $py -m phonolab resume --results runs/train --device cpu --retry-inconclusive --experiments 0
+& $py -m phonolab resume --from-results runs/vechi-2.6.1 --dataset foneme --results runs/reevaluare --device cpu --replay-filter inconclusive --joint '{}' --experiments 0
+```
+
+A doua comandă reevaluează un jurnal 2.6.1: erorile software, optimizările neconcludente și respingerile cu starea inițială selectată. Optimizarea este automată (`--joint '{}'` înlocuiește vechile `steps`/`learning_rate`/`patience`). Un jurnal scris de altă revizie a algoritmului nu se reia direct. [Remediere 2.6.2 — optimizator](docs/REMEDIERE-2.6.2-OPTIMIZATOR.md)
 
 ### Calibrare, TEST și controale
 

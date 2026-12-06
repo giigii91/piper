@@ -1,5 +1,42 @@
 # Audit Phonolab 2
 
+## Versiunea 2.6.2, partea a treia (auditul și remedierea optimizatorului adaptiv)
+
+Raportat de utilizator pe 2.6.1 (M1000M, 27 de foneme, 97 de vorbitori TRAIN): primele opt formule cu F1 0 %, `selected_state=initial`, `steps_run=60` (0,61–0,85 epoci), decizie zero; cu 300 de pași și LR 0,0035, TRAIN 5,82 % și VALIDATION 0 %.
+
+Cauzele, reproduse pe CPU pe date sintetice generice cu 27 de clase și 97 de vorbitori:
+
+- **Familia deciziei.** Calea comună folosea decizia afină (`JointConfig.decision="linear"`), iar `--decision auto` al cercetării nu ajungea la ea. Pe spectrul complex brut, cu faza nelegată de clasă, optimul afin al funcției echilibrate este decizia constantă. Optimul convex măsurat: F1 0,051 pe vorbitori noi la șansa 0,037, față de 0,830 cu decizie pătratică. Mai multe iterații nu pot ajuta.
+- **Oprirea oarbă la epoci.** `eval_every=5`, `patience=4`, două restarturi: oprire mecanică la 60 de pași, sub o epocă. Fiecare restart revenea la starea inițială.
+- **LR redus de două ori** după restart (decay^(2r)) și 1/4 la rollback NaN.
+- **LR 0,035 prea mare** pentru multe clase. La 160 de pași, F1 pe vorbitori noi: 0,832 (LR 0,035) față de 0,868 (LR 0,0035); complex pătratic 0,642 față de 0,814.
+
+Remedieri:
+
+- decizia `auto` (pătratică pentru ieșiri complexe), transmisă căii comune;
+- poarta de epoci;
+- reducerea LR aplicată o singură dată;
+- buget, rată de învățare, patience, evaluări și restarturi automate, înregistrate și reproductibile;
+- diagnosticul explicit al deciziei constante (niciodată „convergentă”) și decizia convexă de rezervă;
+- statusul `optimization_inconclusive`, reevaluabil (`--retry-inconclusive`, `--replay-filter inconclusive`);
+- acoperirea datelor pe clasă, vorbitor și înregistrare;
+- diagnosticul deciziei (argmax doar diagnostic, scoruri, UNKNOWN/AMBIGUOUS);
+- rapoartele incrementale în timpul rulării și la RESUME;
+- revizia algoritmului în jurnal.
+
+Comparația pe CPU (aceleași date, F1 pe vorbitori noi, 2.6.1 → 2.6.2):
+
+- spectrul complex: 0,206 → 0,913 (7 clase), 0,003 → 0,790 și 0,003 → 0,831 (27 de clase; decizia zero a dispărut);
+- `abs` cu 97 de vorbitori: 0,818 → 0,872;
+- `abs` pe datele ușoare: egal (−0,006 … +0,015);
+- 40 de clase: regresie 0,836 → 0,806 (TRAIN 0,930 → 0,961);
+- date neinformative: 0,034 la șansa 0,037, fără rezultat inventat;
+- timp pe formulă: de 1–3,4 ori mai mare.
+
+Suita: 268 de teste trecute, 3 omise.
+
+Rezultatele comparative 2.6.1/2.6.2 și auditul matematic complet: [Remediere 2.6.2 — optimizator](REMEDIERE-2.6.2-OPTIMIZATOR.md). Nimic nu a rulat pe GPU în acest mediu.
+
 ## Versiunea 2.6.2, partea a doua (cercetarea pe GPU: defecte raportate de utilizator pe M1000M)
 
 Raportat de utilizator, pe Quadro M1000M:

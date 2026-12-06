@@ -34,6 +34,17 @@
 
   [Remediere 2.6.2](REMEDIERE-2.6.2.md)
 
+- Din 2.6.2 (partea a treia), optimizarea comună este adaptivă. Bugetul se măsoară în epoci (minim 2, maxim 10, între 160 și 2.000 de actualizări pe seturile uzuale), cu oprire pe platou (0,5 % pe epocă). Rata de învățare se alege printr-o sondă scurtă pe monitorul TRAIN. Pentru ieșirile complexe, decizia implicită este pătratică. Limitări:
+  - sonda folosește un orizont scurt;
+  - bugetul maxim poate opri o formulă care încă se îmbunătățește (`budget_exhausted_still_improving`, iar la respingere `optimization_inconclusive`, reevaluabil);
+  - ponderile funcției obiectiv sunt neschimbate, deși unii termeni auxiliari au gradient de lege opus clasificării;
+  - scorurile one-vs-rest nu sunt normalizate între clase;
+  - alocarea progresivă cu prioritizare a bugetului nu este implementată;
+  - oprirea nu folosește vorbitori noi: la 40 de clase, antrenarea mai lungă a dat F1 0,806 față de 0,836 în 2.6.1 (supra-potrivire pe vorbitorii TRAIN);
+  - totul este măsurat doar pe CPU și pe date sintetice.
+
+  [Remediere 2.6.2 — optimizator](REMEDIERE-2.6.2-OPTIMIZATOR.md)
+
 ## Hardware, performanță și export
 
 - **Quadro M1000M (CC 5.0), măsurat de utilizator pe 2.6.1 cu corecția `.done`:**

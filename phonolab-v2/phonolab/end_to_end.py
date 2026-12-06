@@ -56,7 +56,7 @@ DEFAULT_GROUP_LR = {"classifier": 1.0, "ast": 1.0, "gain_phase": 1.0, "matrix": 
 # Values that options introduced in 2.6.2 had implicitly in checkpoints written before them
 # (the 2.6.1 schedule); a checkpoint is resumed only under the configuration that wrote it.
 LEGACY_CHECKPOINT_DEFAULTS = {"schedule_revision": 1, "decision_fallback": "off", "min_epochs": 0.0,
-                              "max_epochs": 12.0, "min_steps": 40, "max_steps": 2000, "plateau_tolerance": 2e-3,
+                              "max_epochs": 10.0, "min_steps": 40, "max_steps": 2000, "plateau_tolerance": 5e-3,
                               "lr_reference": 0.035, "lr_candidates": [3.0, 1.0, 0.3, 0.1], "lr_probe_steps": 0}
 
 
@@ -104,10 +104,10 @@ class JointConfig:
     # Adaptive budget. No early stop and no restart before min_epochs (capped by the budget):
     # 2.6.1 stopped after 60 of 80 updates (< 1 epoch) and restored the initial state.
     min_epochs: float = 2.0
-    max_epochs: float = 12.0
+    max_epochs: float = 10.0
     min_steps: int = 40
     max_steps: int = 2000
-    plateau_tolerance: float = 2e-3      # adaptive budget: relative improvement of the best monitor per epoch
+    plateau_tolerance: float = 5e-3      # adaptive budget: relative improvement of the best monitor per epoch
     # "auto": when training left the decision at its starting (constant) state, a convex decision is
     # fitted on the TRAIN representation and kept if it lowers the monitored objective.
     decision_fallback: str = "auto"
@@ -2441,7 +2441,9 @@ def _plan(engine, config, statistical_batch):
     adaptive = config.steps == "auto"
     if adaptive:
         minimum = max(config.min_steps, math.ceil(config.min_epochs * per_epoch))
-        maximum = max(minimum, min(config.max_steps, math.ceil(config.max_epochs * per_epoch)))
+        # Small datasets have few batches per epoch: at least 4 x min_steps updates are allowed
+        # (the plateau rule still stops a converged run early).
+        maximum = max(minimum, min(config.max_steps, max(math.ceil(config.max_epochs * per_epoch), 4 * config.min_steps)))
     else:
         minimum = maximum = int(config.steps)
     if isinstance(config.eval_every, int) and config.eval_every > 0:
@@ -2477,8 +2479,9 @@ def _probe_learning_rate(engine, member, kind, micro, eval_size, statistical_bat
     Each candidate ``lr_reference * factor`` runs the same short sequence of
     updates (a quarter epoch, 4..16 updates, on quarter-size batches of the
     TRAIN rows) from the same starting point; the candidate with the lowest
-    monitored objective (TRAIN monitor, never VALIDATION or TEST) is kept. The
-    member is restored to its starting point afterwards.
+    monitored objective (TRAIN monitor, never VALIDATION or TEST) is kept. When
+    the winner lies at an end of the grid, the grid is extended by its own
+    ratio (at most twice). The member is restored to its starting point.
     """
     torch, config = engine.torch, engine.config
     origin = member.snapshot()
@@ -2487,7 +2490,8 @@ def _probe_learning_rate(engine, member, kind, micro, eval_size, statistical_bat
     batches = _record_batches(engine.train_rows, engine.records, engine.target, rows,
                               np.random.default_rng([config.seed, 15485863]), config.batch_unit)
     outcomes = []
-    for factor in config.lr_candidates:
+
+    def trial(factor):
         rate = config.lr_reference * factor
         member.restore(origin)
         optimizer = _optimizer(torch, kind, member, config, learning_rate=rate)
@@ -2501,15 +2505,38 @@ def _probe_learning_rate(engine, member, kind, micro, eval_size, statistical_bat
         value, _ = engine.evaluate(member, engine.monitor_rows, "monitor", eval_size)
         outcomes.append({"learning_rate": rate, "factor": factor, "monitor_objective": float(value),
                          "finite": bool(np.isfinite(value)), "nan_recoveries": scratch["nan_recoveries"]})
+
+    def best():
+        finite = [row for row in outcomes if row["finite"] and not row["nan_recoveries"]] or \
+            [row for row in outcomes if row["finite"]]
+        return min(finite, key=lambda row: row["monitor_objective"]) if finite else None
+
+    for factor in sorted(config.lr_candidates, reverse=True):
+        trial(factor)
+    # A winner at either end of the grid is not bracketed: the grid is extended by the same ratio
+    # (at most two extra candidates) until an inner candidate wins.
+    factors = sorted(config.lr_candidates)
+    ratio = factors[1] / factors[0] if len(factors) > 1 else 3.0
+    for _ in range(2):
+        winner = best()
+        if winner is None or len(factors) < 2:
+            break
+        tried = sorted(row["factor"] for row in outcomes)
+        if winner["factor"] == tried[0]:
+            trial(tried[0] / ratio)
+        elif winner["factor"] == tried[-1] and winner["nan_recoveries"] == 0:
+            trial(tried[-1] * ratio)
+        else:
+            break
     member.restore(origin)
-    finite = [row for row in outcomes if row["finite"] and not row["nan_recoveries"]] or \
-        [row for row in outcomes if row["finite"]]
-    chosen = min(finite, key=lambda row: row["monitor_objective"])["learning_rate"] if finite else \
-        config.lr_reference * min(config.lr_candidates)
+    winner = best()
+    chosen = winner["learning_rate"] if winner else config.lr_reference * min(config.lr_candidates)
     return chosen, {"method": "short_probe_lowest_monitor_objective", "updates_per_candidate": steps,
                     "rows_per_probe_update": rows, "selection_split": engine.monitor_kind,
                     "candidates": outcomes, "selected": chosen,
-                    "probe_updates_total": steps * len(config.lr_candidates)}
+                    "bracketed": bool(winner) and min(row["factor"] for row in outcomes) < winner["factor"]
+                    < max(row["factor"] for row in outcomes),
+                    "probe_updates_total": steps * len(outcomes)}
 
 
 def _coverage(engine, seen, uses):

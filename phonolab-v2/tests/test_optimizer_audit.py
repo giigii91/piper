@@ -8,15 +8,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from phonolab.ast import Node, Spec, leaf
-from phonolab.end_to_end import JointConfig, fit_joint
+from phonolab.end_to_end import JointConfig
 from phonolab.optimize import fit_model, resolve_decision
 
 torch = pytest.importorskip("torch")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench"))
 from optimizer_benchmark import make, run  # noqa: E402
 
-from test_end_to_end import _prepared, fit, formula, specimens  # noqa: E402,F401
+from test_end_to_end import _prepared, fit, specimens  # noqa: E402
 
 
 @pytest.fixture(scope="module", autouse=True)

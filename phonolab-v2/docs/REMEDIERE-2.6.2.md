@@ -1,5 +1,7 @@
 # Remediere 2.6.2 — CuPy pe hardware real, transfer D2H, precizie adaptivă, UTF-8, tablouri read-only, cercetarea pe GPU
 
+Partea a treia (auditul și remedierea optimizatorului adaptiv) este documentată separat: [REMEDIERE-2.6.2-OPTIMIZATOR](REMEDIERE-2.6.2-OPTIMIZATOR.md).
+
 Arhiva cumulativă 2.6.2 are două părți:
 - secțiunile 0–6: prima parte (CuPy, D2H, precizie, UTF-8, read-only);
 - secțiunea 7: a doua parte, cu cele două defecte găsite de utilizator în cercetarea pe Quadro M1000M și auditul erorilor software față de respingerile matematice.
