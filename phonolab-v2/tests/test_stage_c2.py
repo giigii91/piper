@@ -326,6 +326,30 @@ def test_low_amplitude_and_unresolved_components_never_become_absent():
     assert measured.get("internal:res64:track_ratio")[1] == pytest.approx(1.14, abs=1e-3)
 
 
+def test_mixture_check_needs_every_longer_resolution():
+    """Real-corpus defect: in an interior analysis a 4 ms point counted as checked when only 8 ms covered it.
+    Harmonics 140 Hz apart sit inside one 4 ms (and 8 ms) lobe and only 32 / 64 ms separate them, so 4 ms
+    'tracks' of a voiced segment were mixtures reported PRESENT (46% of TRAIN segments vs 7% in context)."""
+    from phonolab.surfaces import unresolved_coverage
+
+    t = np.arange(RATE) / RATE
+    voiced = sum(0.2 / k * np.cos(2 * np.pi * 140 * k * t + 0.3 * k) for k in range(1, 15))
+    for duration in (0.05, 0.09, 0.2):
+        stop = 4000 + int(duration * RATE)
+        for mode in ("internal", "context"):
+            measured = measure_interval(voiced, RATE, 4000, stop, mode, MeasureConfig())
+            assert measured.get(f"{mode}:res4:tracks")[0] == UNMEASURABLE, (duration, mode)
+            assert measured.get(f"{mode}:res8:tracks")[0] == UNMEASURABLE, (duration, mode)
+        measured = measure_interval(voiced, RATE, 4000, stop, "internal", MeasureConfig())
+        if duration * RATE > 1025:                                     # the 64 ms window fits: harmonics resolved
+            assert measured.get("internal:res64:tracks") == (PRESENT, 14.0)
+    # coverage is all-or-nothing over the longer resolutions
+    interior = analyze_interior(voiced[4000:4000 + 800], RATE, MeasureConfig())
+    frames = np.arange(len(interior.resolutions[0].anchors))
+    assert not unresolved_coverage(interior, 0, frames).any()        # no 32 / 64 ms frame in 50 ms
+    assert unresolved_coverage(interior, len(interior.resolutions) - 1, frames) is None
+
+
 def test_absent_requires_every_frame_measurable_and_nothing_flagged():
     rng = np.random.default_rng(7)
     config = MeasureConfig(resolutions_s=(0.004, 0.016, 0.064))

@@ -59,7 +59,7 @@ MODES = ("internal", "context", "isolated")
 DEPENDENCY = {"internal": "INTERNAL", "isolated": "INTERIOR_ZERO_PADDED", "context": "CONTEXT_DEPENDENT"}
 #: octave band edges (Hz) for the relative-energy relations (generic, not phoneme specific)
 OCTAVE_EDGES = (0.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0)
-SURFACES_REVISION = "C4"
+SURFACES_REVISION = "C5"
 
 #: name -> (minimal number of frames, units, family)
 SURFACE_CATALOGUE = {
@@ -536,23 +536,25 @@ def surface_descriptors(resolution: Resolution, frames: np.ndarray, *, tracks: l
 
 
 def unresolved_coverage(analysis: Analysis, index: int, frames: np.ndarray) -> np.ndarray | None:
-    """Per frame of ``frames`` of resolution ``index``: a longer resolution of the same analysis has a frame
-    at the same window centre (+- half its hop), so the mixture check could run there. ``None`` for the
-    longest resolution (no longer evidence exists by construction)."""
+    """Per frame of ``frames`` of resolution ``index``: *every* longer resolution of the same analysis has a
+    frame at the same window centre (+- half its hop), so the mixture check ran with all the evidence the
+    configuration has. A longer resolution separates only components farther apart than its own lobe: a
+    check by 8 ms alone cannot reveal two harmonics 140 Hz apart inside a 4 ms lobe, which only 32 / 64 ms
+    separate. ``None`` for the longest resolution (no longer evidence exists by construction)."""
     resolution = analysis.resolutions[index]
     if index == len(analysis.resolutions) - 1:
         return None
     if not len(frames):
         return np.zeros(0, dtype=bool)
     centres = frame_centre_samples(resolution)[frames]
-    covered = np.zeros(len(frames), dtype=bool)
+    covered = np.ones(len(frames), dtype=bool)
     for longer in analysis.resolutions[index + 1:]:
         other = np.sort(frame_centre_samples(longer))
         if not len(other):
-            continue
+            return np.zeros(len(frames), dtype=bool)
         position = np.clip(np.searchsorted(other, centres), 1, len(other) - 1) if len(other) > 1 else np.zeros(len(centres), dtype=np.int64)
         nearest = np.minimum(np.abs(other[position] - centres), np.abs(other[np.maximum(position - 1, 0)] - centres))
-        covered |= nearest <= longer.spec.hop // 2
+        covered &= nearest <= longer.spec.hop // 2
     return covered
 
 
