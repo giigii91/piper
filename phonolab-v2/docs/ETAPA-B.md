@@ -245,4 +245,4 @@ python -m phonolab train --dataset .\foneme --dataset .\negative\esc50 --results
 
 Surse publice (descărcate de dumneavoastră, după verificarea licenței): ESC-50 (github.com/karolpiczak/ESC-50), FSD50K (Zenodo, înregistrarea 4060432) și MUSAN (openslr.org, resursa 17).
 
-**STOP:** etapa C (matricile multirezoluție și traiectoriile) nu începe fără aprobarea dumneavoastră explicită. Etapa 7 CUDA rămâne suspendată.
+Remedierile cerute la aprobarea condiționată sunt descrise în [REMEDIERE-B.md](REMEDIERE-B.md).

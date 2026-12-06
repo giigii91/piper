@@ -291,6 +291,18 @@ def parser():
     speakers.add_argument("--apply", action="store_true", help="scrie transcript.csv (cu copie de siguranță)")
     speakers.add_argument("--resplit", action="store_true",
                           help="cu --apply: golește partițiile declarate, ca persoanele să fie repartizate fără scurgeri")
+    speakers.add_argument("--verify-audio", choices=("unlinked", "all"), default="unlinked",
+                          help="all: verifică audio și legăturile textuale (conflict dacă audio indică alt clip)")
+    speakers.add_argument("--min-match-seconds", type=float, default=0.025,
+                          help="segmentele mai scurte nu se leagă doar prin audio")
+    speakers.add_argument("--corpus", type=Path,
+                          help="directorul corpusului construit (state.json, segments_info.csv, _work/corpus, *.TextGrid)")
+    speakers.add_argument("--state-json", type=Path)
+    speakers.add_argument("--segments-info", type=Path)
+    speakers.add_argument("--recordings", type=Path, help="înregistrările originale (implicit <corpus>/_work/corpus)")
+    speakers.add_argument("--textgrids", type=Path)
+    speakers.add_argument("--segments-columns", help='JSON, de ex. {"file":"seg","recording":"src","start":"t0","end":"t1"}')
+    speakers.add_argument("--time-unit", choices=("auto", "s", "ms", "samples"), default="auto")
 
     negatives = commands.add_parser("negatives", help="importă sunete non-vocale reale ca exemple negative")
     negatives.add_argument("--format", choices=("esc50", "fsd50k", "musan", "folder"), required=True)
@@ -318,6 +330,11 @@ def parser():
                        help="dataset-fingerprints.json (sau directorul lui) al unui corpus deja folosit; se poate repeta")
     audit.add_argument("--expect-negatives", help="categorii negative cerute, separate prin virgulă")
     audit.add_argument("--min-units", type=_positive, default=3)
+    audit.add_argument("--independence-scope", choices=("all", "test"), default="all",
+                       help="înregistrările comparate cu corpusurile anterioare")
+    audit.add_argument("--min-overlap-seconds", type=float, default=0.08,
+                       help="suprapunerea audio minimă comparabilă prin amprentă")
+    audit.add_argument("--max-ber", type=float, default=0.2, help="rata maximă de biți diferiți pentru același audio")
 
     synthetic = commands.add_parser("synth", help="generează corpusul sintetic cu raport de amplitudine cunoscut")
     synthetic.add_argument("--output", type=Path, required=True)
@@ -616,9 +633,19 @@ def main(argv=None):
             result = link_speakers(args.dataset, args.common_voice, clips=args.clips, decoder=args.decoder,
                                    min_correlation=args.min_correlation, margin=args.margin,
                                    max_candidates=args.max_candidates, unlinked_unit=args.unlinked_unit,
-                                   report=args.report, apply=args.apply, resplit=args.resplit)
-            _print({key: result[key] for key in ("segments", "linked_by_evidence", "unlinked_reasons", "persons",
-                                                 "declared_split_leakage", "apply")})
+                                   report=args.report, apply=args.apply, resplit=args.resplit,
+                                   verify_audio=args.verify_audio, min_match_seconds=args.min_match_seconds,
+                                   corpus=args.corpus,
+                                   corpus_options={"state": args.state_json, "segments_info": args.segments_info,
+                                                   "recordings": args.recordings, "textgrids": args.textgrids,
+                                                   "columns": json.loads(args.segments_columns) if args.segments_columns else None,
+                                                   "time_unit": args.time_unit})
+            summary = {key: result[key] for key in ("segments", "linked_by_evidence", "unlinked_reasons", "notes", "persons",
+                                                    "declared_split_leakage", "apply")}
+            if result.get("corpus_metadata"):
+                summary["corpus_metadata"] = {key: result["corpus_metadata"].get(key)
+                                              for key in ("recordings", "segments", "segments_info_schema", "textgrid")}
+            _print(summary)
         elif args.command == "negatives":
             from .negatives import import_negatives
             result = import_negatives(args.format, args.source, args.output, accept_license=args.accept_license,
@@ -634,12 +661,17 @@ def main(argv=None):
             from .dataset_audit import DEFAULT_EXPECTED_NEGATIVES, audit_dataset
             expected = _csv(args.expect_negatives) if args.expect_negatives else DEFAULT_EXPECTED_NEGATIVES
             result = audit_dataset(args.dataset, args.output, seed=args.seed, previous=args.previous_audit,
-                                   expected_negatives=expected, min_units=args.min_units)
+                                   expected_negatives=expected, min_units=args.min_units,
+                                   independence_scope=args.independence_scope,
+                                   min_overlap_seconds=args.min_overlap_seconds, max_ber=args.max_ber)
             _print({"identity": result["identity"], "leakage": {key: value for key, value in result["leakage"].items()
                                                                 if key not in {"examples", "note"}},
                     "negatives": {key: result["negatives"][key] for key in ("groups_spanning_splits",
                                                                              "missing_for_discovery", "missing_for_validation")},
-                    "quality_flags": result["quality"]["flags"], "previous_use": result["previous_use"]})
+                    "quality_flags": result["quality"]["flags"],
+                    "previous_use": {key: result["previous_use"].get(key) for key in ("checked", "state", "scope", "records_compared")}
+                    | {"levels": [{level: info["state"] for level, info in item["levels"].items()}
+                                  for item in result["previous_use"].get("comparisons", [])]}})
         elif args.command == "synth":
             labels = None
             if args.labels:

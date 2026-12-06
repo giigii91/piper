@@ -276,13 +276,25 @@ def _hash_role(kind: str, group: str, fractions, seed: int) -> str:
     return "validation" if value < fractions[0] + fractions[1] else "final"
 
 
-def _assign_roles(kind, items, fractions, seed) -> int:
+def _assign_roles(kind, items, fractions, seed, existing=None) -> int:
+    """Roles per independence group. ``existing`` (group -> role of an earlier import) is binding."""
+    existing = existing or {}
     by_group = defaultdict(set)
     for item in items:
         if item.role:
             by_group[item.group].add(item.role)
+    # A group with several official roles goes to the latest one; that role must be the existing one.
+    conflicts = {group: (existing[group], sorted(roles, key=ROLES.index)) for group, roles in by_group.items()
+                 if group in existing and max(roles, key=ROLES.index) != existing[group]}
+    if conflicts:
+        examples = "; ".join(f"{group}: existent {old}, nou {new}" for group, (old, new) in list(conflicts.items())[:10])
+        raise NegativeImportError(f"--update: {len(conflicts)} independence groups would change role, so a group would "
+                                  f"span partitions ({examples}). Import into a new directory instead.")
     moved = 0
     for item in items:
+        if item.group in existing:
+            item.role = existing[item.group]
+            continue
         declared = by_group.get(item.group)
         if declared:
             role = max(declared, key=ROLES.index)
@@ -376,20 +388,28 @@ def import_negatives(kind: str, source: str | Path, output: str | Path, *, accep
         _musan(source, accept, include_unannotated_music, plan)
     else:
         _folder(source, license_text, plan)
-    moved = _assign_roles(kind, plan.items, fractions, seed)
+    parameters = {"format": kind, "seed": seed, "fractions": list(fractions), "folds": folds,
+                  "sample_rate": sample_rate, "chunk_seconds": float(chunk_seconds)}
+    selection = {"accept_license": sorted(accept), "include_human_vocal": include_human_vocal,
+                 "include_unannotated_music": include_unannotated_music,
+                 "exclude_labels": sorted(exclude_labels) if exclude_labels is not None else None,
+                 "license_text": license_text}
 
     transcript, details_path, manifest_path = output / "transcript.txt", output / "transcript.csv", output / "negatives-import.json"
-    old_txt, old_csv, previous = [], [], None
+    old_txt, old_csv, previous, update_checks = [], [], None, None
+    existing_roles: dict[str, str] = {}
     if transcript.exists():
         if not update:
             raise NegativeImportError(f"{output} already holds a corpus; use --update to add files to the same import")
         previous = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else None
-        if not previous or previous.get("format") != kind or previous.get("seed") != seed:
-            raise NegativeImportError("--update requires the same format and seed as the existing import")
+        if not previous:
+            raise NegativeImportError(f"--update needs {manifest_path} of the earlier import")
         with transcript.open(encoding="utf-8", newline="") as handle:
             old_txt = list(csv.DictReader(handle, delimiter="|"))
         with details_path.open(encoding="utf-8", newline="") as handle:
             old_csv = list(csv.DictReader(handle))
+        existing_roles, update_checks = _check_update(previous, parameters, old_txt, old_csv, output, plan, source)
+    moved = _assign_roles(kind, plan.items, fractions, seed, existing_roles)
     output.mkdir(parents=True, exist_ok=True)
     known = {(row.get("source_file", ""), row.get("chunk_start_seconds", "")) for row in old_csv}
     txt_rows, csv_rows = list(old_txt), list(old_csv)
@@ -424,14 +444,102 @@ def import_negatives(kind: str, source: str | Path, output: str | Path, *, accep
                              "resampled_from": str(rate) if written_rate != rate else ""})
             seconds[item.role] += duration
             files[item.role] += 1
+    spanning = defaultdict(set)
+    for row in csv_rows:
+        spanning[row["source_group"]].add(row["negative_role"])
+    crossing = [group for group, roles in spanning.items() if len(roles) > 1]
+    if crossing:  # defensive: the checks above make this unreachable; never write a crossing corpus
+        raise NegativeImportError(f"Independence groups spanning roles: {crossing[:10]}")
     _atomic_rows(transcript, TXT_HEADER, txt_rows, "|")
     _atomic_rows(details_path, CSV_HEADER, csv_rows, ",")
     report = _report(kind, source, output, plan, csv_rows, moved, files, seconds, fractions, folds, seed,
                      sample_rate, chunk_seconds, previous)
-    manifest_path.write_text(json.dumps({"format": kind, "seed": seed, "source": str(source),
-                                         "fractions": fractions, "folds": folds}, indent=1), encoding="utf-8")
+    report["update_checks"] = update_checks
+    history = list((previous or {}).get("history", []))
+    history.append({"source": str(source), "selection": selection, "added_files": sum(files.values())})
+    manifest_path.write_text(json.dumps({**parameters, "source": str(source), "selection": selection,
+                                         "manifest_version": 2, "history": history}, indent=1), encoding="utf-8")
     (output / "negatives-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     return report
+
+
+#: Parameters that decide file content, chunk boundaries or roles: never changed by --update.
+FIXED_PARAMETERS = ("format", "seed", "fractions", "folds", "sample_rate", "chunk_seconds")
+
+
+def _check_update(previous, parameters, old_txt, old_csv, output, plan, source):
+    """Refuse an update that would change the meaning of existing files or move a group across partitions."""
+    problems, inferred = [], {}
+    for key in FIXED_PARAMETERS:
+        if key not in previous:
+            continue  # manifest of 2.6.2 stage B (no sample_rate / chunk_seconds): verified from the rows below
+        old, new = previous[key], parameters[key]
+        if key == "fractions":
+            old, new = [round(float(value), 12) for value in old], [round(float(value), 12) for value in new]
+        if key == "folds" and previous.get("format") != "esc50":
+            continue
+        if old != new:
+            problems.append(f"{key}: {old} -> {new}")
+    # The rows themselves must agree with the requested parameters (also for manifests without them).
+    chunked = [row for row in old_csv if row.get("chunk_start_seconds")]
+    if chunked and parameters["chunk_seconds"] <= 0:
+        problems.append("chunk_seconds: existing files are chunks, requested 0")
+    if old_csv and not chunked and parameters["chunk_seconds"] > 0:
+        problems.append(f"chunk_seconds: existing files are whole, requested {parameters['chunk_seconds']}")
+    if chunked and parameters["chunk_seconds"] > 0:
+        by_source = defaultdict(list)
+        for row in chunked:
+            by_source[row["source_file"]].append(float(row["chunk_start_seconds"]))
+        steps = {round(b - a, 3) for starts in by_source.values() for a, b in zip(sorted(starts), sorted(starts)[1:])}
+        inferred["chunk_seconds"] = sorted(steps)
+        if steps and steps != {round(parameters["chunk_seconds"], 3)}:
+            problems.append(f"chunk_seconds: existing chunk steps {sorted(steps)} s, requested {parameters['chunk_seconds']}")
+    rates = set()
+    for row in old_csv[:200]:
+        path = output / "wav" / row["file"]
+        if path.exists():
+            rates.add(read_audio(path).sample_rate)
+    resampled = any(row.get("resampled_from") for row in old_csv)
+    inferred["sample_rates"] = sorted(rates)
+    if parameters["sample_rate"] is not None and rates and rates != {int(parameters["sample_rate"])}:
+        problems.append(f"sample_rate: existing files at {sorted(rates)} Hz, requested {parameters['sample_rate']}")
+    if parameters["sample_rate"] is None and resampled:
+        problems.append("sample_rate: existing files were resampled, requested the native rate")
+    if previous.get("format") not in (None, parameters["format"]):
+        problems.append(f"format: {previous.get('format')} -> {parameters['format']}")
+    # Existing rows: one role per group, transcript split equal to the role, files present.
+    roles = defaultdict(set)
+    for row in old_csv:
+        roles[row.get("source_group", "")].add(row.get("negative_role", ""))
+    spanning = sorted(group for group, found in roles.items() if len(found) > 1)
+    if spanning:
+        problems.append(f"existing groups already span roles: {spanning[:10]}")
+    splits = {row["file"]: row.get("split", "") for row in old_txt}
+    wrong_split = [row["file"] for row in old_csv if splits.get(row["file"]) != ROLE_SPLIT.get(row.get("negative_role"))]
+    if wrong_split:
+        problems.append(f"transcript.txt split differs from negative_role for {len(wrong_split)} files ({wrong_split[:5]})")
+    missing = [row["file"] for row in old_csv if not (output / "wav" / row["file"]).exists()]
+    # The new selection must still contain every existing file, in the same group and category.
+    planned = {}
+    for item in plan.items:
+        try:
+            planned[item.source.relative_to(source).as_posix()] = item
+        except ValueError:
+            continue
+    changed_group = [row["source_file"] for row in old_csv
+                     if row["source_file"] in planned and planned[row["source_file"]].group != row["source_group"]]
+    if changed_group:
+        problems.append(f"independence group changed for {len(changed_group)} existing files ({changed_group[:5]})")
+    dropped = sorted({row["source_file"] for row in old_csv} - set(planned))
+    if dropped:
+        problems.append(f"{len(dropped)} existing files are no longer selected by the new options or source "
+                        f"({dropped[:5]}); an update only adds files")
+    if problems:
+        raise NegativeImportError("--update refused, import into a new directory instead: " + "; ".join(problems))
+    existing = {group: next(iter(found)) for group, found in roles.items()}
+    return existing, {"parameters_compared": [key for key in FIXED_PARAMETERS if key in previous],
+                      "inferred_from_rows": inferred, "existing_groups": len(existing),
+                      "existing_files_missing_on_disk": missing[:20], "existing_files": len(old_csv)}
 
 
 def _report(kind, source, output, plan, csv_rows, moved, files, seconds, fractions, folds, seed, sample_rate,

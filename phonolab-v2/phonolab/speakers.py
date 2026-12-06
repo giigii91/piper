@@ -15,11 +15,18 @@ first match only; disagreeing evidence is a conflict, not a choice):
 * ``speaker_column`` - the ``speaker`` value itself is the stem of a clip;
 * ``file_name_prefix`` - the segment file stem starts with a clip stem followed
   by a separator (``common_voice_ro_123_0004.wav``);
+* ``corpus:<kind>`` - optional (``corpus=``): the corpus builder's own metadata
+  (``state.json``, ``segments_info.csv``, ``_work/corpus`` recordings, TextGrid
+  files) links the segment to an original recording and that recording to a
+  clip; see :mod:`phonolab.corpus_links`;
 * ``audio_match`` - optional: the segment waveform is found inside exactly one
   candidate clip by normalized cross-correlation (cosine similarity of the
   segment and the best-aligned clip window, after resampling the clip to the
   segment rate), above ``min_correlation`` and ahead of every other candidate
-  by ``margin``.
+  by ``margin``. Every candidate is scored for every segment: the clip already
+  linked to another segment of the same ``speaker`` value is never accepted
+  without the margin test, because a ``speaker`` value is not evidence of a
+  clip (it can name a person, a session or a numbered group such as ``speaker1``).
 
 Nothing is invented: a segment without evidence keeps its identifier and is
 reported as unlinked. ``client_id`` names a Common Voice contributor account;
@@ -60,7 +67,7 @@ _PROFILE_COLUMNS = {"gender": "speaker_gender", "age": "speaker_age", "accents":
                     "accent": "speaker_accents", "variant": "speaker_variant", "locale": "cv_locale"}
 _LINK_COLUMNS = ("source_client_id", "source_wav", "cv_table", "speaker_gender", "speaker_age", "speaker_accents",
                  "speaker_variant", "cv_locale", "speaker_link_evidence", "speaker_link_correlation",
-                 "speaker_link_offset_seconds", "speaker_unit")
+                 "speaker_link_offset_seconds", "speaker_link_runner_up", "speaker_link_notes", "speaker_unit")
 
 
 class SpeakerLinkError(ValueError):
@@ -285,15 +292,26 @@ class _Link:
     correlation: float | None = None
     offset_seconds: float | None = None
     existing_client: str = ""
+    runner_up: float | None = None
+    notes: list[str] = field(default_factory=list)
 
 
 def link_speakers(dataset: str | Path, tables: Sequence[str | Path], *, clips: str | Path | None = None,
                   decoder: str = "auto", min_correlation: float = 0.99, margin: float = 0.05,
                   max_candidates: int = 200, unlinked_unit: str = "unverified", report: str | Path,
-                  apply: bool = False, resplit: bool = False) -> dict:
-    """Link the segments of one dataset root to Common Voice contributor accounts and write the report."""
+                  apply: bool = False, resplit: bool = False, verify_audio: str = "unlinked",
+                  min_match_seconds: float = 0.025, corpus: str | Path | None = None,
+                  corpus_options: Mapping | None = None) -> dict:
+    """Link the segments of one dataset root to Common Voice contributor accounts and write the report.
+
+    ``verify_audio="all"`` also checks textually linked segments against the clip audio: a unique match
+    elsewhere is a conflict, an unconfirmed link is kept and flagged. Segments shorter than
+    ``min_match_seconds`` are never linked by audio alone (a short waveform can resemble many windows).
+    """
     if not 0.0 < min_correlation <= 1.0 or not 0.0 <= margin < 1.0 or max_candidates < 1:
         raise SpeakerLinkError("min_correlation must be in (0, 1], margin in [0, 1) and max_candidates positive")
+    if verify_audio not in {"unlinked", "all"} or min_match_seconds < 0:
+        raise SpeakerLinkError("verify_audio must be unlinked or all, min_match_seconds >= 0")
     if unlinked_unit not in {"unverified", "source_recording"}:
         raise SpeakerLinkError("unlinked_unit must be unverified or source_recording")
     if resplit and not apply:
@@ -324,21 +342,42 @@ def link_speakers(dataset: str | Path, tables: Sequence[str | Path], *, clips: s
         prefix = _prefix_stem(clip_stem(name), index.clips)
         if prefix:
             link.stems["file_name_prefix"] = prefix
+        links.append(link)
+
+    corpus_report, recovered = None, {}
+    if corpus is not None:
+        from .corpus_links import recover_corpus_links
+
+        corpus_report, recovered = recover_corpus_links(
+            corpus, root, txt_rows, index, clips_dir=Path(clips) if clips else None, decoder=decoder,
+            min_correlation=min_correlation, margin=margin, max_candidates=max_candidates, **dict(corpus_options or {}))
+        for link in links:
+            for kind, stem in recovered.get(link.file, {}).get("clips", {}).items():
+                link.stems[f"corpus:{kind}"] = stem
+            link.notes.extend(recovered.get(link.file, {}).get("notes", []))
+
+    for link in links:
         distinct = set(link.stems.values())
         if len(distinct) > 1:
             link.status, link.reason = "conflict", "evidence_names_different_clips"
         elif distinct:
             link.status, link.reason, link.stem = "linked", "", distinct.pop()
-        links.append(link)
 
-    # Optional audio matching for segments without textual evidence.
-    group_clip: dict[str, str] = {link.speaker: link.stem for link in links if link.status == "linked"}
+    # Optional audio matching: segments without textual evidence (and, on request, the linked ones).
+    textual_group = defaultdict(set)
+    for link in links:
+        if link.status == "linked":
+            textual_group[link.speaker].add(link.stem)
     if files:
         for link in links:
-            if link.status != "unlinked":
-                continue
-            _match(root, link, index, files, cache, sentences, details, group_clip,
-                   min_correlation=min_correlation, margin=margin, max_candidates=max_candidates)
+            if link.status == "unlinked" or (verify_audio == "all" and link.status == "linked"):
+                _match(root, link, index, files, cache, sentences, details,
+                       min_correlation=min_correlation, margin=margin, max_candidates=max_candidates,
+                       min_match_seconds=min_match_seconds)
+        for link in links:
+            group = textual_group.get(link.speaker, set())
+            if "audio_match" in link.stems and group and link.stems["audio_match"] not in group:
+                link.notes.append("audio_match_outside_clips_of_same_speaker_value")
     elif clips:
         for link in links:
             if link.status == "unlinked":
@@ -352,10 +391,22 @@ def link_speakers(dataset: str | Path, tables: Sequence[str | Path], *, clips: s
 
     result = _report(root, txt_rows, links, index, files, decoder, min_correlation, margin, unlinked_unit,
                      apply=apply, resplit=resplit)
+    result["audio_match"].update(verify_audio=verify_audio, min_match_seconds=min_match_seconds)
+    result["corpus_metadata"] = corpus_report
     proposed = _proposed_details(csv_header, csv_rows, txt_rows, links, index, unlinked_unit, resplit)
     out = Path(report)
     out.mkdir(parents=True, exist_ok=True)
     _write_csv(out / "transcript.proposed.csv", *proposed)
+    if corpus is not None:
+        fields = ["file", "recording", "segment_evidence", "clip_evidence", "recording_correlation", "offset_seconds",
+                  "recording_verified_by_audio", "textgrid_label", "boundary_start_delta", "boundary_end_delta", "notes"]
+        rows = [{"file": name, "recording": item.get("recording", ""),
+                 "segment_evidence": ";".join(f"{key}={value}" for key, value in item.get("segment_evidence", {}).items()),
+                 "clip_evidence": ";".join(f"{key}={value}" for key, value in item.get("clips", {}).items()),
+                 **{key: (f"{item[key]:.6f}" if isinstance(item.get(key), float) else item.get(key, ""))
+                    for key in fields[4:-1]}, "notes": ";".join(item.get("notes", []))}
+                for name, item in sorted(recovered.items())]
+        _write_csv(out / "corpus-links.csv", fields, rows)
     if apply:
         result["applied"] = _apply(root, proposed, txt_header, txt_rows, resplit)
     (out / "speakers-report.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -363,54 +414,72 @@ def link_speakers(dataset: str | Path, tables: Sequence[str | Path], *, clips: s
     return result
 
 
-def _match(root, link, index, files, cache, sentences, details, group_clip, *, min_correlation, margin, max_candidates):
+def _match(root, link, index, files, cache, sentences, details, *, min_correlation, margin, max_candidates,
+           min_match_seconds):
+    """Score the segment against every candidate clip; link only a unique match (threshold and margin)."""
+    textual = link.status == "linked"
     try:
         audio = read_audio(root / "wav" / link.file)
     except (OSError, ValueError) as error:
-        link.reason = f"segment_unreadable: {error}"
+        if not textual:
+            link.reason = f"segment_unreadable: {error}"
         return
     segment, rate = _mono(audio.samples), audio.sample_rate
-    group = group_clip.get(link.speaker)
-    if group and group in files:
-        try:
-            score, offset = best_alignment(cache.get(group, rate), segment)
-        except SpeakerLinkError as error:
-            link.reason = f"decoder_unavailable: {error}"
-            return
-        if score >= min_correlation:
-            link.status, link.reason, link.stem = "linked", "", group
-            link.stems["audio_match_source_group"] = group
-            link.correlation, link.offset_seconds = score, offset / rate
-            return
+    if len(segment) < max(16, round(min_match_seconds * rate)):
+        if textual:
+            link.notes.append("textual_link_not_checked_by_audio_segment_too_short")
+        else:
+            link.reason = "segment_too_short_for_audio_match"
+        return
     text = details.get(link.file, {})
     words = set(_words(text.get("word") or text.get("sentence") or text.get("text") or ""))
     candidates = [stem for stem in files if not words or words <= sentences.get(stem, set())]
+    if textual and link.stem in files and link.stem not in candidates:
+        candidates.append(link.stem)
     if len(candidates) > max_candidates:
-        link.reason = f"too_many_candidates ({len(candidates)} > {max_candidates})"
+        if textual:
+            link.notes.append("textual_link_not_checked_by_audio_too_many_candidates")
+        else:
+            link.reason = f"too_many_candidates ({len(candidates)} > {max_candidates})"
         return
     scores = []
     for stem in candidates:
         try:
             score, offset = best_alignment(cache.get(stem, rate), segment)
         except SpeakerLinkError as error:
-            link.reason = f"decoder_unavailable: {error}"
+            if not textual:
+                link.reason = f"decoder_unavailable: {error}"
             return
         scores.append((score, offset, stem))
-    scores.sort(reverse=True)
-    if not scores or scores[0][0] < min_correlation:
+    scores.sort(key=lambda item: (-item[0], item[2]))
+    best = scores[0] if scores else None
+    runner = scores[1][0] if len(scores) > 1 else None
+    unique = best is not None and best[0] >= min_correlation and (runner is None or runner <= best[0] - margin)
+    if textual:
+        if unique and best[2] != link.stem:
+            link.status, link.reason = "conflict", "audio_contradicts_textual_evidence"
+            link.stems["audio_match"] = best[2]
+            link.correlation, link.runner_up = best[0], runner
+        elif unique:
+            link.stems["audio_match"] = best[2]
+            link.correlation, link.offset_seconds, link.runner_up = best[0], best[1] / rate, runner
+        else:
+            link.notes.append("textual_link_not_confirmed_by_audio")
+        return
+    if best is None or best[0] < min_correlation:
         link.reason = "below_correlation_threshold" if scores else "no_candidates"
-        link.correlation = scores[0][0] if scores else None
+        link.correlation = best[0] if best else None
         return
-    if len(scores) > 1 and scores[1][0] > scores[0][0] - margin:
-        same_client = index.clips[scores[0][2]].client_id == index.clips[scores[1][2]].client_id
+    if not unique:
+        close = [stem for score, _, stem in scores if score > best[0] - margin]
+        same_client = len({index.clips[stem].client_id for stem in close}) == 1
         link.status, link.reason = "conflict", "ambiguous_audio_match" + ("_same_client" if same_client else "")
-        link.correlation = scores[0][0]
+        link.correlation, link.runner_up = best[0], runner
         return
-    score, offset, stem = scores[0]
+    score, offset, stem = best
     link.status, link.reason, link.stem = "linked", "", stem
     link.stems["audio_match"] = stem
-    link.correlation, link.offset_seconds = score, offset / rate
-    group_clip.setdefault(link.speaker, stem)
+    link.correlation, link.offset_seconds, link.runner_up = score, offset / rate, runner
 
 
 def _stats(values: Iterable[int]) -> dict | None:
@@ -447,8 +516,9 @@ def _report(root, txt_rows, links, index, files, decoder, min_correlation, margi
             values[profiles.pop() or "necunoscut" if len(profiles) == 1 else "inconsistent"] += 1
         demographics[key] = values
     unlinked_reasons = Counter(link.reason.split(":")[0].split(" (")[0] for link in links if link.status == "unlinked")
-    conflicts = [{"file": link.file, "reason": link.reason, "evidence": link.stems, "correlation": link.correlation}
-                 for link in links if link.status == "conflict"]
+    conflicts = [{"file": link.file, "reason": link.reason, "evidence": link.stems, "correlation": link.correlation,
+                  "runner_up_correlation": link.runner_up} for link in links if link.status == "conflict"]
+    notes = Counter(note for link in links for note in link.notes)
     return {
         "phonolab": {"version": __version__, "stage": STRATEGY_STAGE},
         "dataset": str(root),
@@ -462,6 +532,8 @@ def _report(root, txt_rows, links, index, files, decoder, min_correlation, margi
                      "conflict": len(conflicts), "unlinked": sum(link.status == "unlinked" for link in links)},
         "linked_by_evidence": dict(evidence),
         "unlinked_reasons": dict(unlinked_reasons),
+        "notes": dict(notes),
+        "notes_examples": {note: [link.file for link in links if note in link.notes][:20] for note in notes},
         "conflicts": conflicts[:500],
         "speaker_column_ids": len({link.speaker for link in links}),
         "speaker_column_ids_linked": len(speaker_ids),
@@ -499,7 +571,9 @@ def _proposed_details(csv_header, csv_rows, txt_rows, links, index, unlinked_uni
                          "cv_table": ";".join(clip.tables), **clip.profile,
                          "speaker_link_evidence": ";".join(sorted(link.stems)),
                          "speaker_link_correlation": "" if link.correlation is None else f"{link.correlation:.6f}",
-                         "speaker_link_offset_seconds": "" if link.offset_seconds is None else f"{link.offset_seconds:.6f}"}
+                         "speaker_link_offset_seconds": "" if link.offset_seconds is None else f"{link.offset_seconds:.6f}",
+                         "speaker_link_runner_up": "" if link.runner_up is None else f"{link.runner_up:.6f}",
+                         "speaker_link_notes": ";".join(link.notes)}
             for key, value in additions.items():
                 if value and not row.get(key):
                     row[key] = value
@@ -568,6 +642,7 @@ def _markdown(result: dict) -> str:
         f"nelegate: {segments['unlinked']}.",
         f"- Dovezi pentru segmentele legate: {result['linked_by_evidence']}.",
         f"- Motivele segmentelor nelegate: {result['unlinked_reasons']}.",
+        f"- Observații (legături neconfirmate audio, potriviri în afara grupului `speaker`): {result['notes']}.",
         f"- Identificatori din coloana `speaker`: {result['speaker_column_ids']} "
         f"(legați: {result['speaker_column_ids_linked']}).",
         f"- **Persoane (conturi `client_id`): {persons['client_ids']}.** Segmente pe persoană: {persons['segments_per_person']}; "
@@ -577,6 +652,24 @@ def _markdown(result: dict) -> str:
         f"{result['declared_split_leakage']['persons_in_several_splits']}.",
         f"- Sex / vârstă (pe persoană, din metadatele Common Voice): {result['demographics_per_person']}.",
         f"- Aplicat: {result['apply']}; repartizare nouă: {result['resplit']}.",
+        *(_corpus_markdown(result["corpus_metadata"]) if result.get("corpus_metadata") else []),
         "", "## Limitări", "", *[f"- {item}" for item in result["limitations"]], "",
     ]
     return "\n".join(lines)
+
+
+def _corpus_markdown(meta: dict) -> list[str]:
+    segments, recordings = meta.get("segments", {}), meta.get("recordings", {})
+    return ["", "## Metadatele corpusului construit", "",
+            f"- state.json: {meta.get('state_json')}; segments_info.csv: {meta.get('segments_info')}; "
+            f"înregistrări originale: {meta.get('recordings_found')}; TextGrid: {meta.get('textgrids_found')}.",
+            f"- Coloane recunoscute în segments_info (după valori): {meta.get('segments_info_schema', {}).get('columns')}; "
+            f"unitatea de timp: {meta.get('segments_info_schema', {}).get('time_unit')}.",
+            f"- Straturi TextGrid: foneme `{meta.get('textgrid', {}).get('phones')}`, cuvinte `{meta.get('textgrid', {}).get('words')}`.",
+            f"- Înregistrări cu clip: {recordings.get('with_clip')} din {recordings.get('total')}; dovezi: "
+            f"{recordings.get('by_evidence')}; conflicte: {len(recordings.get('conflicts', []))}.",
+            f"- Segmente cu înregistrare: {segments.get('with_recording')} din {segments.get('total')} "
+            f"(verificate audio: {segments.get('verified_by_audio')}); dovezi: {segments.get('recording_by_evidence')}.",
+            f"- Etichete diferite de TextGrid (suspecte, păstrate): {segments.get('label_differs_from_textgrid')}; "
+            f"diferențe de margini: {segments.get('boundary_delta_seconds')}.",
+            f"- Observații: {segments.get('notes')}; {meta.get('global_notes')}."]

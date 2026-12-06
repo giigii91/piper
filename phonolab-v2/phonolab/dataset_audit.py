@@ -10,8 +10,17 @@ reported instead of aborting, and writes:
 * ``dataset-quality.csv`` - per-segment nuisance variables (duration, level,
   DC, clipping, edge energy, leading/trailing low energy). They are kept for
   leakage detection in later stages and never used as formula terminals;
-* ``dataset-fingerprints.json`` - PCM hashes and persons per split, so that a
+* ``dataset-fingerprints.json`` + ``dataset-fingerprints.npz`` - per record: PCM hash, person, source
+  references and a conversion-robust content fingerprint (:mod:`phonolab.audio_fingerprint`), so that a
   later final corpus can be checked for independence (``--previous-audit``).
+
+Independence of a corpus from the corpora already used is reported per level (exact PCM, audio content
+including conversions and overlapping cuts, source recordings, persons) with one of three states:
+``NOT_INDEPENDENT`` (an overlap was found), ``UNVERIFIED`` (no overlap found, but the level could not be
+checked for every record: missing person or source identity, records too short for a content comparison,
+an earlier fingerprint file without that information) and ``INDEPENDENT`` (checked for every record, no
+overlap). The absence of overlaps among the identifiers that happen to be known is never reported as
+independence.
 
 Nothing is removed: outliers, uncertain alignments and suspicious segments are
 listed for inspection only.
@@ -28,8 +37,13 @@ from typing import Iterable, Sequence
 
 import numpy as np
 
+from .audio_fingerprint import PARAMETERS as FINGERPRINT_PARAMETERS
+from .audio_fingerprint import FingerprintIndex, FingerprintSet, fingerprint, frames_for
 from .dataset import SPLITS, Dataset, load_dataset
 from . import STRATEGY_STAGE, __version__
+
+INDEPENDENT, NOT_INDEPENDENT, UNVERIFIED = "INDEPENDENT", "NOT_INDEPENDENT", "UNVERIFIED"
+SOURCE_COLUMNS = ("source_wav", "recording", "path", "clip", "source_clip", "source_path")
 
 #: Negative categories requested for the research (matched as substrings of the imported category names).
 DEFAULT_EXPECTED_NEGATIVES = ("keyboard", "mouse", "rustl", "click", "knock", "wind", "rain", "engine", "fan",
@@ -52,9 +66,11 @@ def _db(value: float) -> float:
     return 20.0 * math.log10(value) if value > 0 else -math.inf
 
 
-def _quality(record) -> dict:
+def _quality(record, fingerprints=None) -> dict:
     audio = record.load()
     samples = np.asarray(audio.normalized(), dtype=np.float64)
+    if fingerprints is not None:
+        fingerprints[record.id] = fingerprint(samples, audio.sample_rate)
     mono = samples.mean(axis=1)
     rate = audio.sample_rate
     rms = float(np.sqrt(np.mean(samples * samples)))
@@ -123,13 +139,31 @@ def _load_previous(paths: Sequence[str | Path]) -> list[dict]:
     for path in map(Path, paths):
         if path.is_dir():
             path = path / "dataset-fingerprints.json"
-        previous.append({"path": str(path), **json.loads(path.read_text(encoding="utf-8"))})
+        entry = {"path": str(path), **json.loads(path.read_text(encoding="utf-8"))}
+        content = entry.get("content") or {}
+        npz = path.parent / content["file"] if content.get("file") else None
+        entry["content_set"] = FingerprintSet.load(npz) if npz and npz.exists() else None
+        previous.append(entry)
     return previous
+
+
+def _source_refs(record) -> list[str]:
+    """Normalized source identities: clip / recording stems (format and directory independent), declared source."""
+    from .speakers import clip_stem
+
+    refs = {f"stem:{clip_stem(record.metadata[key])}" for key in SOURCE_COLUMNS if record.metadata.get(key)}
+    if not record.source.startswith("pcm:"):
+        refs.add(record.source)
+    return sorted(refs)
 
 
 def audit_dataset(roots: str | Path | Sequence[str | Path], output: str | Path, *, seed: int = 0,
                   previous: Sequence[str | Path] = (), expected_negatives: Sequence[str] = DEFAULT_EXPECTED_NEGATIVES,
-                  min_units: int = 3, label_aliases=None, input_scale: str = "full_scale") -> dict:
+                  min_units: int = 3, label_aliases=None, input_scale: str = "full_scale",
+                  independence_scope: str = "all", min_overlap_seconds: float = 0.08, max_ber: float = 0.2) -> dict:
+    """``independence_scope``: records compared with ``previous`` corpora (``all`` or ``test``)."""
+    if independence_scope not in {"all", "test"} or not 0 < max_ber < 0.5 or min_overlap_seconds <= 0:
+        raise ValueError("independence_scope must be all or test, max_ber in (0, 0.5), min_overlap_seconds > 0")
     dataset = load_dataset(roots, label_aliases=label_aliases, seed=seed, strict=False, input_scale=input_scale)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
@@ -137,10 +171,10 @@ def audit_dataset(roots: str | Path | Sequence[str | Path], output: str | Path, 
     negatives = [record for record in dataset.records if record.background]
     issue_codes = Counter(issue.code for issue in dataset.issues)
 
-    quality_rows, quality = [], {}
+    quality_rows, quality, prints = [], {}, {}
     for record in dataset.records:
         try:
-            values = _quality(record)
+            values = _quality(record, prints)
         except (OSError, ValueError) as error:
             values = {"error": str(error)}
         quality[record.id] = values
@@ -199,11 +233,22 @@ def audit_dataset(roots: str | Path | Sequence[str | Path], output: str | Path, 
         "negatives": _negatives(negatives, expected_negatives),
         "independence": _independence(speech, negatives),
     }
-    fingerprints = {"dataset_fingerprint": dataset.fingerprint,
+    empty = (np.zeros(0, np.uint32), np.zeros(0, bool))
+    content = FingerprintSet.build([prints.get(record.id, empty) for record in dataset.records])
+    content.save(output / "dataset-fingerprints.npz")
+    min_frames = frames_for(min_overlap_seconds)
+    fingerprints = {"version": 2, "dataset_fingerprint": dataset.fingerprint,
                     "pcm_hashes": {split: sorted({r.pcm_hash for r in dataset.records if r.split == split}) for split in SPLITS},
-                    "persons": {split: sorted({p for r in speech if r.split == split and (p := _person(r))}) for split in SPLITS}}
-    (output / "dataset-fingerprints.json").write_text(json.dumps(fingerprints, indent=1), encoding="utf-8")
-    report["previous_use"] = _previous_use(dataset, speech, _load_previous(previous))
+                    "persons": {split: sorted({p for r in speech if r.split == split and (p := _person(r))}) for split in SPLITS},
+                    "records": [{"id": r.id, "split": r.split, "background": r.background, "pcm_hash": r.pcm_hash,
+                                 "person": _person(r) if not r.background else None, "source_refs": _source_refs(r),
+                                 "seconds": round(r.frames / r.sample_rate, 6)} for r in dataset.records],
+                    "content": {"file": "dataset-fingerprints.npz", "parameters": FINGERPRINT_PARAMETERS}}
+    (output / "dataset-fingerprints.json").write_text(json.dumps(fingerprints, ensure_ascii=False, indent=1), encoding="utf-8")
+    report["leakage"]["content_overlaps_across_splits"] = _content_leakage(dataset, content, min_frames, max_ber)
+    report["previous_use"] = _previous_use(dataset, content, _load_previous(previous), scope=independence_scope,
+                                           min_frames=min_frames, max_ber=max_ber,
+                                           min_overlap_seconds=min_overlap_seconds)
     (output / "dataset-audit.json").write_text(json.dumps(report, ensure_ascii=False, indent=1, default=float),
                                                encoding="utf-8")
     (output / "dataset-audit.md").write_text(_markdown(report), encoding="utf-8")
@@ -334,22 +379,98 @@ def _independence(speech, negatives) -> dict:
     return result
 
 
-def _previous_use(dataset, speech, previous) -> dict:
+def _state(found: int, complete: bool) -> str:
+    return NOT_INDEPENDENT if found else (INDEPENDENT if complete else UNVERIFIED)
+
+
+def _content_leakage(dataset, content, min_frames, max_ber) -> dict:
+    """The same audio (converted or cut with overlap) in two different splits of this corpus."""
+    index = FingerprintIndex(content)
+    splits = [record.split for record in dataset.records]
+    pairs = []
+    for position, record in enumerate(dataset.records):
+        codes, strong = content.record(position)
+        for match in index.matches(codes, strong, min_frames=min_frames, max_ber=max_ber,
+                                   exclude=lambda other, split=record.split: splits[other] == split or other <= position):
+            other = dataset.records[match["record"]]
+            pairs.append({"a": record.id, "a_split": record.split, "b": other.id, "b_split": other.split,
+                          "overlap_seconds": round(match["overlap_seconds"], 4), "ber": round(match["ber"], 4),
+                          "same_pcm": record.pcm_hash == other.pcm_hash})
+    verifiable = content.verifiable(min_frames)
+    return {"pairs": len(pairs), "examples": pairs[:50],
+            "records_too_short_to_compare": int((~verifiable).sum()),
+            "note": "Perechi cu același conținut audio (conversii, decupaje suprapuse) în partiții diferite."}
+
+
+def _previous_use(dataset, content, previous, *, scope, min_frames, max_ber, min_overlap_seconds) -> dict:
     if not previous:
         return {"checked": False}
-    current = {split: {r.pcm_hash for r in dataset.records if r.split == split} for split in SPLITS}
-    persons = {split: {p for r in speech if r.split == split and (p := _person(r))} for split in SPLITS}
-    checks = []
+    scope_ids = [index for index, record in enumerate(dataset.records) if scope == "all" or record.split == "test"]
+    records = dataset.records
+    verifiable = content.verifiable(min_frames)
+    comparisons = []
     for entry in previous:
+        old_records = entry.get("records")
+        levels = {}
+        # exact PCM: always checkable
         used_pcm = set().union(*map(set, entry.get("pcm_hashes", {}).values())) if entry.get("pcm_hashes") else set()
+        pcm_hits = [records[i].id for i in scope_ids if records[i].pcm_hash in used_pcm]
+        levels["pcm"] = {"state": _state(len(pcm_hits), True), "overlaps": len(pcm_hits), "examples": pcm_hits[:20]}
+        # audio content (conversions, overlapping cuts)
+        old_set = entry.get("content_set")
+        if old_set is None:
+            levels["content"] = {"state": UNVERIFIED, "reason": "earlier fingerprint file without content fingerprints"}
+        else:
+            index = FingerprintIndex(old_set)
+            hits = []
+            for i in scope_ids:
+                codes, strong = content.record(i)
+                for match in index.matches(codes, strong, min_frames=min_frames, max_ber=max_ber):
+                    old_id = old_records[match["record"]]["id"] if old_records else match["record"]
+                    hits.append({"record": records[i].id, "previous_record": old_id,
+                                 "overlap_seconds": round(match["overlap_seconds"], 4), "ber": round(match["ber"], 4)})
+            short_now = sum(1 for i in scope_ids if not verifiable[i])
+            short_before = int((~old_set.verifiable(min_frames)).sum())
+            levels["content"] = {"state": _state(len({hit["record"] for hit in hits}), short_now == 0 and short_before == 0),
+                                 "overlapping_records": len({hit["record"] for hit in hits}), "examples": hits[:20],
+                                 "records_too_short_now": short_now, "records_too_short_before": short_before,
+                                 "min_overlap_seconds": min_overlap_seconds, "max_ber": max_ber}
+        # source recordings
+        if old_records is None:
+            levels["source_recordings"] = {"state": UNVERIFIED, "reason": "earlier fingerprint file without source identities"}
+        else:
+            used = {ref for item in old_records for ref in item.get("source_refs", [])}
+            mine = {i: _source_refs(records[i]) for i in scope_ids}
+            hits = [records[i].id for i, refs in mine.items() if used.intersection(refs)]
+            missing_now = sum(1 for refs in mine.values() if not refs)
+            missing_before = sum(1 for item in old_records if not item.get("source_refs"))
+            levels["source_recordings"] = {"state": _state(len(hits), missing_now == 0 and missing_before == 0),
+                                           "overlaps": len(hits), "examples": hits[:20],
+                                           "records_without_source_now": missing_now,
+                                           "records_without_source_before": missing_before}
+        # persons (speech only)
         used_persons = set().union(*map(set, entry.get("persons", {}).values())) if entry.get("persons") else set()
-        checks.append({"previous": entry["path"],
-                       "test_pcm_overlap": len(current["test"] & used_pcm),
-                       "test_person_overlap": len(persons["test"] & used_persons),
-                       "validation_pcm_overlap": len(current["val"] & used_pcm),
-                       "validation_person_overlap": len(persons["val"] & used_persons)})
-    independent = all(item["test_pcm_overlap"] == 0 and item["test_person_overlap"] == 0 for item in checks)
-    return {"checked": True, "comparisons": checks, "test_independent_of_previous": independent}
+        speech_ids = [i for i in scope_ids if not records[i].background]
+        person_hits = sorted({_person(records[i]) for i in speech_ids if _person(records[i]) in used_persons})
+        unknown_now = sum(1 for i in speech_ids if not _person(records[i]))
+        if old_records is None:
+            unknown_before, reason = None, "earlier fingerprint file: persons of unidentified records unknown"
+        else:
+            unknown_before = sum(1 for item in old_records if not item.get("background") and not item.get("person"))
+            reason = None
+        levels["persons"] = {"state": _state(len(person_hits), unknown_now == 0 and unknown_before == 0),
+                             "overlapping_persons": len(person_hits), "examples": person_hits[:20],
+                             "speech_records_without_person_now": unknown_now,
+                             "speech_records_without_person_before": unknown_before, **({"reason": reason} if reason else {})}
+        states = [level["state"] for level in levels.values()]
+        overall = NOT_INDEPENDENT if NOT_INDEPENDENT in states else UNVERIFIED if UNVERIFIED in states else INDEPENDENT
+        comparisons.append({"previous": entry["path"], "state": overall, "levels": levels})
+    states = [item["state"] for item in comparisons]
+    overall = NOT_INDEPENDENT if NOT_INDEPENDENT in states else UNVERIFIED if UNVERIFIED in states else INDEPENDENT
+    return {"checked": True, "scope": scope, "records_compared": len(scope_ids), "state": overall,
+            "comparisons": comparisons, "test_independent_of_previous": overall == INDEPENDENT,
+            "note": "INDEPENDENT numai dacă fiecare nivel a putut fi verificat pentru fiecare înregistrare; lipsa "
+                    "suprapunerilor între identificatorii cunoscuți nu este o dovadă de independență."}
 
 
 def _markdown(report: dict) -> str:
@@ -374,5 +495,20 @@ def _markdown(report: dict) -> str:
               f"- Pe partiții: { {split: (row['files'], row['groups']) for split, row in negatives['per_split'].items()} } (fișiere, grupuri).",
               f"- Grupuri care traversează partițiile: {negatives['groups_spanning_splits']}; fără licență: {negatives['without_license']}.",
               f"- Categorii cerute lipsă în descoperire: {negatives['missing_for_discovery']}; în validare: {negatives['missing_for_validation']}.",
-              "", "## Utilizare anterioară", "", f"- {report['previous_use']}", ""]
+              f"- Același conținut audio în partiții diferite (conversii, decupaje suprapuse): "
+              f"{leakage['content_overlaps_across_splits']['pairs']} perechi.",
+              "", "## Independența față de corpusurile folosite", "", *_previous_markdown(report["previous_use"]), ""]
     return "\n".join(lines)
+
+
+def _previous_markdown(previous: dict) -> list[str]:
+    if not previous.get("checked"):
+        return ["- Nu a fost cerută (`--previous-audit`)."]
+    lines = [f"- **Stare: {previous['state']}** (înregistrări comparate: {previous['records_compared']}, "
+             f"domeniu: {previous['scope']}).", f"- {previous['note']}", "",
+             "| corpus anterior | PCM | conținut audio | înregistrări-sursă | persoane | total |", "|---|---|---|---|---|---|"]
+    for item in previous["comparisons"]:
+        levels = item["levels"]
+        lines.append(f"| {item['previous']} | {levels['pcm']['state']} | {levels['content']['state']} | "
+                     f"{levels['source_recordings']['state']} | {levels['persons']['state']} | {item['state']} |")
+    return lines

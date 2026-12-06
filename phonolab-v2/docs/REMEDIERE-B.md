@@ -1,0 +1,126 @@
+# Remedierea etapei B (după verificarea commit-ului 216a2e7)
+
+Patru probleme semnalate la aprobarea condiționată a etapei B. Versiunea rămâne 2.6.2, pentru ca RESUME să accepte jurnalele existente.
+
+## 1. `speakers.py`: o identitate ambiguă nu se mai atribuie
+
+**Defectul.** `audio_match_source_group` accepta primul candidat peste prag. Ceilalți candidați din același grup (același vorbitor) nu erau scorați, deci marja față de al doilea cel mai bun clip nu era verificată.
+
+**Remedierea.**
+- Fiecare segment este comparat cu **toți** candidații. Scurtătura de grup a fost eliminată.
+- Potrivirea este unică doar dacă `cel_mai_bun ≥ min_correlation` **și** `al_doilea ≤ cel_mai_bun − margin`. Altfel segmentul rămâne nelegat cu motivul `ambiguous_audio_match` (sau `ambiguous_audio_match_same_client`). Corelația celui de-al doilea candidat apare în raport (`runner_up_correlation`) și în CSV (`speaker_link_runner_up`).
+- Segmentele sub `--min-match-seconds` (implicit 0,025 s) nu se leagă doar prin audio (`segment_too_short_for_audio_match`).
+- `--verify-audio all` verifică audio și pentru legăturile textuale:
+  - un clip unic diferit de cel declarat dă conflictul `audio_contradicts_textual_evidence`;
+  - o legătură textuală neconfirmată de audio primește nota `textual_link_not_confirmed_by_audio`;
+  - o potrivire în afara clipurilor aceluiași vorbitor primește nota `audio_match_outside_clips_of_same_speaker_value`.
+- Mai multe dovezi textuale care indică clipuri diferite dau conflictul `evidence_names_different_clips`, iar segmentul nu este legat.
+
+**Teste** (`tests/test_stage_b_fixes.py`):
+- regresia scurtăturii de grup;
+- clipuri foarte asemănătoare (corelație ≈ 0,98 între ele) → ambiguu, nelegat;
+- segmente scurte → nelegate;
+- dovezi contradictorii în același grup, cu `--verify-audio all` → conflict.
+
+## 2. `negatives.py`: `--update` nu mai poate muta un grup între partiții
+
+**Defectul.** La `--update`, grupurile noi primeau roluri independent de cele existente, iar parametrii importului nu erau comparați cu cei inițiali.
+
+**Remedierea.** `_check_update` refuză actualizarea („import into a new directory instead”) dacă:
+- se schimbă un parametru fix (`format`, `seed`, `fractions`, `folds`, `sample_rate`, `chunk_seconds`). Comparația se face cu manifestul și se verifică și pe rândurile existente: fragmentare și pasul fragmentelor, rata WAV, `resampled_from`;
+- un grup existent ar primi alt rol. Rolul declarat al unui grup cu fold-uri amestecate se compară prin maxim, aceeași regulă ca la import;
+- un grup existent acoperă deja mai multe roluri;
+- `transcript.txt` a fost editat și diferă de `negative_role`;
+- fișiere ale importului lipsesc de pe disc sau nu mai sunt selectate;
+- s-a schimbat selecția (licență, includeri, etichete excluse).
+
+Înainte de scriere, o verificare defensivă confirmă că niciun grup de independență nu traversează partițiile. Manifestul (versiunea 2) păstrează parametrii, selecția și istoricul actualizărilor. Raportul conține `update_checks`.
+
+**Teste:**
+- actualizare ESC-50 validă;
+- mutarea rolului unui grup, refuzată;
+- schimbarea fiecărui parametru (test parametrizat);
+- manifest vechi (v1);
+- partiții editate manual;
+- fișiere șterse;
+- rol declarat diferit.
+
+## 3. `dataset_audit.py`: stări INDEPENDENT / NOT_INDEPENDENT / UNVERIFIED
+
+**Defectul.** Lipsa suprapunerilor de ID-uri și de hash-uri PCM era raportată ca independență. Aceeași înregistrare convertită (alt format, altă rată, alt câștig) sau tăiată altfel are însă alt hash.
+
+**Remedierea.**
+- **Amprentă de conținut** (`phonolab/audio_fingerprint.py`, în stilul Haitsma–Kalker):
+  - semnalul este reeșantionat la 8 kHz; cadre de 32 ms cu pas de 2 ms; 33 de benzi logaritmice între 250 și 3500 Hz; 32 de biți per cadru;
+  - biții provin din diferențe de energie, deci sunt invarianți la câștig și robuști la reeșantionare, recuantizare și MP3;
+  - potrivirea folosește coduri exacte care votează un decalaj, apoi verificare prin BER pe toată suprapunerea;
+  - pragurile implicite: BER ≤ 0,2 și suprapunere ≥ 0,08 s.
+- **Niveluri verificate față de corpusurile anterioare** (`--previous-audit`):
+  - `pcm`: hash exact;
+  - `content`: amprentă, adică conversii și tăieturi suprapuse;
+  - `source_recordings`: identitatea înregistrării-sursă, din metadate (`stem:<clip>`) sau din sursa declarată;
+  - `persons`: aceeași persoană.
+- **Starea fiecărui nivel și starea globală:**
+  - `NOT_INDEPENDENT` dacă cel puțin un nivel găsește o suprapunere;
+  - `UNVERIFIED` dacă un nivel nu poate fi verificat (un fișier de amprente vechi v1, înregistrări mai scurte decât suprapunerea minimă, înregistrări fără sursă sau vorbire fără persoană);
+  - `INDEPENDENT` numai dacă toate nivelurile sunt verificate și curate.
+  - `test_independent_of_previous` este adevărat numai pentru `INDEPENDENT`.
+- **Scurgeri între partițiile aceluiași corpus:** `leakage.content_overlaps_across_splits`.
+- **Fișiere scrise:** `dataset-fingerprints.npz` (amprentele) și `dataset-fingerprints.json` (versiunea 2: înregistrări, partiții, persoane, surse, parametrii amprentei).
+
+**Teste:**
+- corpus independent;
+- corpus neverificabil;
+- audio convertit și tăieturi suprapuse;
+- aceeași sursă în alt format;
+- înregistrări scurte și fișier de amprente vechi;
+- MP3 prin ffmpeg;
+- scurgere între partiții.
+
+## 4. Metadatele corpusului construit
+
+**Defectul.** Numele `speaker1`, `speaker2` … erau tratate ca nume de clipuri Common Voice. Legătura reală se află în metadatele corpusului construit.
+
+**Remedierea** (`phonolab/corpus_links.py`, opțiunea `--corpus` a comenzii `speakers`):
+- Se citesc:
+  - `state.json`: asocieri cheie–valoare și liste, recunoscute după valori;
+  - `segments_info.csv`: delimitator detectat automat. Coloanele fișier, înregistrare, vorbitor, etichetă, început și sfârșit sunt detectate după valori. Unitatea de timp (s sau ms) este verificată prin audio;
+  - înregistrările originale din `_work/corpus`;
+  - fișierele TextGrid, în format lung, scurt și UTF-16.
+- **Lanțul de dovezi:**
+  - *segment → înregistrare:* `segments_info`, verificat prin audio la timpul declarat ± 0,05 s. Alternativ, căutare audio în toate înregistrările, cu marjă, `textgrid_interval` (dovadă slabă, numai dacă este unică) sau `state_json`;
+  - *înregistrare → clip:* numele înregistrării, `state_json` sau un fragment audio de până la 4 s, cu candidații filtrați după cuvintele din TextGrid.
+- Contradicțiile devin conflicte, iar segmentul nu este legat. Etichetele care diferă de TextGrid primesc nota `label_differs_from_textgrid`.
+- Rezultatul este scris în `corpus-links.csv` și într-o secțiune a raportului.
+
+**Teste:** parsare TextGrid; corpus construit cu `speakerN`, `state.json` și `segments_info.csv` cu `;` și milisecunde; corpus fără `state.json` (cu fallback audio); contradicții și etichete suspecte.
+
+## 5. Rezultate măsurate (CPU)
+
+- `tests/test_stage_b_fixes.py`: 23 de teste trec. Cele 20 de teste inițiale ale etapei B trec neschimbate.
+- Benchmark `speakers` (160 de clipuri, 5120 de segmente), în `rezultate-2.1/etapa-B/speakers-benchmark-160clipuri-5120segmente-remediere.json`:
+  - toate segmentele legate, 0 conflicte, 40 de persoane, repartizare 24/8/8;
+  - legare 268,3 s, față de 71,5 s înainte: fiecare candidat este acum scorat;
+  - audit 6,1 s.
+
+## 6. Comenzi PowerShell
+
+```powershell
+# Legarea prin metadatele corpusului construit (state.json, segments_info.csv, _work\corpus, TextGrid)
+python -m phonolab speakers --dataset .\foneme --corpus D:\corpus-construit `
+  --common-voice "$cv\validated.tsv" --common-voice "$cv\invalidated.tsv" --common-voice "$cv\other.tsv" `
+  --clips "$cv\clips" --verify-audio all --report runs\speakers-corpus
+Get-Content runs\speakers-corpus\speakers-report.md -Encoding UTF8
+Import-Csv runs\speakers-corpus\corpus-links.csv | Select-Object -First 20
+#   coloane cu nume neobișnuite:  --segments-columns '{"file":"seg","recording":"src","start":"t0","end":"t1"}' --time-unit ms
+
+# Actualizarea unui import negativ (refuzată dacă s-ar schimba rolul unui grup sau parametrii)
+python -m phonolab negatives --format esc50 --source D:\date\ESC-50-master --output .\negative\esc50 `
+  --accept-license "CC BY-NC 3.0" --update
+
+# Independența față de corpusurile deja folosite (stări pe niveluri)
+python -m phonolab dataset-audit --dataset .\corpus-final-nou --output runs\audit-final `
+  --previous-audit runs\audit-dataset --independence-scope test
+$p = (Get-Content runs\audit-final\dataset-audit.json -Raw -Encoding UTF8 | ConvertFrom-Json).previous_use
+$p.state; $p.levels
+```
