@@ -1,0 +1,898 @@
+[
+ {
+  "config": "blackman-harris",
+  "descriptor": "internal:res4:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -26.52402010369442
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "internal:res4:long_tracks",
+  "segments": 264,
+  "present": 0.011363636363636364,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.3333333333333333
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "internal:res8:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -26.053737552301037
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "internal:res8:long_tracks",
+  "segments": 264,
+  "present": 0.09090909090909091,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.0
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "internal:res16:energy_db",
+  "segments": 264,
+  "present": 0.9962121212121212,
+  "unmeasurable": 0.003787878787878788,
+  "mean_value_present": -25.924018900865196
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "internal:res16:long_tracks",
+  "segments": 264,
+  "present": 0.25,
+  "unmeasurable": 0.003787878787878788,
+  "mean_value_present": 1.121212121212121
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "internal:res32:energy_db",
+  "segments": 264,
+  "present": 0.9621212121212122,
+  "unmeasurable": 0.03787878787878788,
+  "mean_value_present": -26.826325965196517
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "internal:res32:long_tracks",
+  "segments": 264,
+  "present": 0.6628787878787878,
+  "unmeasurable": 0.03787878787878788,
+  "mean_value_present": 2.64
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "internal:res64:energy_db",
+  "segments": 264,
+  "present": 0.4621212121212121,
+  "unmeasurable": 0.5378787878787878,
+  "mean_value_present": -31.16616143865955
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "internal:res64:long_tracks",
+  "segments": 264,
+  "present": 0.29924242424242425,
+  "unmeasurable": 0.5378787878787878,
+  "mean_value_present": 2.7468354430379747
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "context:res4:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -26.358130952712095
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "context:res4:long_tracks",
+  "segments": 264,
+  "present": 0.011363636363636364,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.3333333333333333
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "context:res8:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.750858053876197
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "context:res8:long_tracks",
+  "segments": 264,
+  "present": 0.09848484848484848,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.0
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "context:res16:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.466682255304075
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "context:res16:long_tracks",
+  "segments": 264,
+  "present": 0.2803030303030303,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.135135135135135
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "context:res32:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.37073856745445
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "context:res32:long_tracks",
+  "segments": 264,
+  "present": 0.8787878787878788,
+  "unmeasurable": 0.0,
+  "mean_value_present": 3.4870689655172415
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "context:res64:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.1133430135476
+ },
+ {
+  "config": "blackman-harris",
+  "descriptor": "context:res64:long_tracks",
+  "segments": 264,
+  "present": 0.9318181818181818,
+  "unmeasurable": 0.0,
+  "mean_value_present": 4.784552845528455
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "internal:res4:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -26.520844172805038
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "internal:res4:long_tracks",
+  "segments": 264,
+  "present": 0.022727272727272728,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.1666666666666667
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "internal:res8:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -26.047913289784102
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "internal:res8:long_tracks",
+  "segments": 264,
+  "present": 0.09090909090909091,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.0416666666666667
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "internal:res16:energy_db",
+  "segments": 264,
+  "present": 0.9962121212121212,
+  "unmeasurable": 0.003787878787878788,
+  "mean_value_present": -25.922762849314992
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "internal:res16:long_tracks",
+  "segments": 264,
+  "present": 0.23106060606060605,
+  "unmeasurable": 0.003787878787878788,
+  "mean_value_present": 1.0819672131147542
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "internal:res32:energy_db",
+  "segments": 264,
+  "present": 0.9621212121212122,
+  "unmeasurable": 0.03787878787878788,
+  "mean_value_present": -26.821334022109713
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "internal:res32:long_tracks",
+  "segments": 264,
+  "present": 0.6477272727272727,
+  "unmeasurable": 0.03787878787878788,
+  "mean_value_present": 2.6491228070175437
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "internal:res64:energy_db",
+  "segments": 264,
+  "present": 0.4621212121212121,
+  "unmeasurable": 0.5378787878787878,
+  "mean_value_present": -31.1523632099288
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "internal:res64:long_tracks",
+  "segments": 264,
+  "present": 0.25757575757575757,
+  "unmeasurable": 0.5378787878787878,
+  "mean_value_present": 3.088235294117647
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "context:res4:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -26.355065099549897
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "context:res4:long_tracks",
+  "segments": 264,
+  "present": 0.022727272727272728,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.1666666666666667
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "context:res8:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.744789591263874
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "context:res8:long_tracks",
+  "segments": 264,
+  "present": 0.09848484848484848,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.0384615384615385
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "context:res16:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.464661103353468
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "context:res16:long_tracks",
+  "segments": 264,
+  "present": 0.29545454545454547,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.1282051282051282
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "context:res32:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.367517533622312
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "context:res32:long_tracks",
+  "segments": 264,
+  "present": 0.8636363636363636,
+  "unmeasurable": 0.0,
+  "mean_value_present": 3.3859649122807016
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "context:res64:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.106509609851607
+ },
+ {
+  "config": "nuttall",
+  "descriptor": "context:res64:long_tracks",
+  "segments": 264,
+  "present": 0.9621212121212122,
+  "unmeasurable": 0.0,
+  "mean_value_present": 4.55511811023622
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "internal:res4:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -26.55674424760851
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "internal:res4:long_tracks",
+  "segments": 264,
+  "present": 0.007575757575757576,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.0
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "internal:res8:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -26.229445833799918
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "internal:res8:long_tracks",
+  "segments": 264,
+  "present": 0.07575757575757576,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.1
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "internal:res16:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -26.228199227662138
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "internal:res16:long_tracks",
+  "segments": 264,
+  "present": 0.17424242424242425,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.108695652173913
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "internal:res32:energy_db",
+  "segments": 264,
+  "present": 0.9621212121212122,
+  "unmeasurable": 0.03787878787878788,
+  "mean_value_present": -26.917230750795746
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "internal:res32:long_tracks",
+  "segments": 264,
+  "present": 0.5303030303030303,
+  "unmeasurable": 0.03787878787878788,
+  "mean_value_present": 2.1857142857142855
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "internal:res64:energy_db",
+  "segments": 264,
+  "present": 0.4621212121212121,
+  "unmeasurable": 0.5378787878787878,
+  "mean_value_present": -31.408177511025706
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "internal:res64:long_tracks",
+  "segments": 264,
+  "present": 0.24242424242424243,
+  "unmeasurable": 0.5378787878787878,
+  "mean_value_present": 3.171875
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "context:res4:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -26.389405366433273
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "context:res4:long_tracks",
+  "segments": 264,
+  "present": 0.007575757575757576,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.0
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "context:res8:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.927542401164075
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "context:res8:long_tracks",
+  "segments": 264,
+  "present": 0.08333333333333333,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.0909090909090908
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "context:res16:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.566875335695126
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "context:res16:long_tracks",
+  "segments": 264,
+  "present": 0.21212121212121213,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.125
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "context:res32:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.41328947743335
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "context:res32:long_tracks",
+  "segments": 264,
+  "present": 0.7651515151515151,
+  "unmeasurable": 0.0,
+  "mean_value_present": 2.49009900990099
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "context:res64:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.247711106197357
+ },
+ {
+  "config": "flat-top",
+  "descriptor": "context:res64:long_tracks",
+  "segments": 264,
+  "present": 0.9204545454545454,
+  "unmeasurable": 0.0,
+  "mean_value_present": 4.185185185185185
+ },
+ {
+  "config": "hann",
+  "descriptor": "internal:res4:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -26.424656189391925
+ },
+ {
+  "config": "hann",
+  "descriptor": "internal:res4:long_tracks",
+  "segments": 264,
+  "present": 0.04924242424242424,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.0
+ },
+ {
+  "config": "hann",
+  "descriptor": "internal:res8:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.93887931158179
+ },
+ {
+  "config": "hann",
+  "descriptor": "internal:res8:long_tracks",
+  "segments": 264,
+  "present": 0.03787878787878788,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.0
+ },
+ {
+  "config": "hann",
+  "descriptor": "internal:res16:energy_db",
+  "segments": 264,
+  "present": 0.9962121212121212,
+  "unmeasurable": 0.003787878787878788,
+  "mean_value_present": -25.896581264824544
+ },
+ {
+  "config": "hann",
+  "descriptor": "internal:res16:long_tracks",
+  "segments": 264,
+  "present": 0.42045454545454547,
+  "unmeasurable": 0.003787878787878788,
+  "mean_value_present": 1.5045045045045045
+ },
+ {
+  "config": "hann",
+  "descriptor": "internal:res32:energy_db",
+  "segments": 264,
+  "present": 0.9621212121212122,
+  "unmeasurable": 0.03787878787878788,
+  "mean_value_present": -26.674669980155556
+ },
+ {
+  "config": "hann",
+  "descriptor": "internal:res32:long_tracks",
+  "segments": 264,
+  "present": 0.571969696969697,
+  "unmeasurable": 0.03787878787878788,
+  "mean_value_present": 2.205298013245033
+ },
+ {
+  "config": "hann",
+  "descriptor": "internal:res64:energy_db",
+  "segments": 264,
+  "present": 0.4621212121212121,
+  "unmeasurable": 0.5378787878787878,
+  "mean_value_present": -30.73839322272173
+ },
+ {
+  "config": "hann",
+  "descriptor": "internal:res64:long_tracks",
+  "segments": 264,
+  "present": 0.2159090909090909,
+  "unmeasurable": 0.5378787878787878,
+  "mean_value_present": 2.43859649122807
+ },
+ {
+  "config": "hann",
+  "descriptor": "context:res4:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -26.26253153492566
+ },
+ {
+  "config": "hann",
+  "descriptor": "context:res4:long_tracks",
+  "segments": 264,
+  "present": 0.05303030303030303,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.0
+ },
+ {
+  "config": "hann",
+  "descriptor": "context:res8:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.623637471927715
+ },
+ {
+  "config": "hann",
+  "descriptor": "context:res8:long_tracks",
+  "segments": 264,
+  "present": 0.041666666666666664,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.0
+ },
+ {
+  "config": "hann",
+  "descriptor": "context:res16:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.42411411712459
+ },
+ {
+  "config": "hann",
+  "descriptor": "context:res16:long_tracks",
+  "segments": 264,
+  "present": 0.5265151515151515,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.5539568345323742
+ },
+ {
+  "config": "hann",
+  "descriptor": "context:res32:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.262102241083557
+ },
+ {
+  "config": "hann",
+  "descriptor": "context:res32:long_tracks",
+  "segments": 264,
+  "present": 0.8522727272727273,
+  "unmeasurable": 0.003787878787878788,
+  "mean_value_present": 2.8444444444444446
+ },
+ {
+  "config": "hann",
+  "descriptor": "context:res64:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -24.91117026618982
+ },
+ {
+  "config": "hann",
+  "descriptor": "context:res64:long_tracks",
+  "segments": 264,
+  "present": 0.8977272727272727,
+  "unmeasurable": 0.0,
+  "mean_value_present": 3.6582278481012658
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "internal:res2:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -27.306044463673853
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "internal:res2:long_tracks",
+  "segments": 264,
+  "present": 0.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": null
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "internal:res4:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -26.52402010369442
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "internal:res4:long_tracks",
+  "segments": 264,
+  "present": 0.003787878787878788,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.0
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "internal:res8:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -26.053737552301037
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "internal:res8:long_tracks",
+  "segments": 264,
+  "present": 0.041666666666666664,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.0
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "internal:res16:energy_db",
+  "segments": 264,
+  "present": 0.9962121212121212,
+  "unmeasurable": 0.003787878787878788,
+  "mean_value_present": -25.924018900865196
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "internal:res16:long_tracks",
+  "segments": 264,
+  "present": 0.0946969696969697,
+  "unmeasurable": 0.003787878787878788,
+  "mean_value_present": 1.04
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "internal:res32:energy_db",
+  "segments": 264,
+  "present": 0.9621212121212122,
+  "unmeasurable": 0.03787878787878788,
+  "mean_value_present": -26.826325965196517
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "internal:res32:long_tracks",
+  "segments": 264,
+  "present": 0.3522727272727273,
+  "unmeasurable": 0.03787878787878788,
+  "mean_value_present": 1.6344086021505377
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "internal:res64:energy_db",
+  "segments": 264,
+  "present": 0.4621212121212121,
+  "unmeasurable": 0.5378787878787878,
+  "mean_value_present": -31.16616143865955
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "internal:res64:long_tracks",
+  "segments": 264,
+  "present": 0.24242424242424243,
+  "unmeasurable": 0.5378787878787878,
+  "mean_value_present": 1.953125
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "internal:res128:energy_db",
+  "segments": 264,
+  "present": 0.06439393939393939,
+  "unmeasurable": 0.9356060606060606,
+  "mean_value_present": -36.21494355659371
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "internal:res128:long_tracks",
+  "segments": 264,
+  "present": 0.03787878787878788,
+  "unmeasurable": 0.9507575757575758,
+  "mean_value_present": 4.7
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "internal:res240:energy_db",
+  "segments": 264,
+  "present": 0.011363636363636364,
+  "unmeasurable": 0.9886363636363636,
+  "mean_value_present": -46.98645074619065
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "internal:res240:long_tracks",
+  "segments": 264,
+  "present": 0.011363636363636364,
+  "unmeasurable": 0.9886363636363636,
+  "mean_value_present": 6.666666666666667
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "context:res2:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -27.218391356719607
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "context:res2:long_tracks",
+  "segments": 264,
+  "present": 0.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": null
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "context:res4:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -26.358130952712095
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "context:res4:long_tracks",
+  "segments": 264,
+  "present": 0.003787878787878788,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.0
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "context:res8:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.750858053876197
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "context:res8:long_tracks",
+  "segments": 264,
+  "present": 0.045454545454545456,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.0
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "context:res16:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.466682255304075
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "context:res16:long_tracks",
+  "segments": 264,
+  "present": 0.10606060606060606,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.0714285714285714
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "context:res32:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.37073856745445
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "context:res32:long_tracks",
+  "segments": 264,
+  "present": 0.5416666666666666,
+  "unmeasurable": 0.0,
+  "mean_value_present": 1.832167832167832
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "context:res64:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -25.1133430135476
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "context:res64:long_tracks",
+  "segments": 264,
+  "present": 0.821969696969697,
+  "unmeasurable": 0.0,
+  "mean_value_present": 2.953917050691244
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "context:res128:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -24.569421592512377
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "context:res128:long_tracks",
+  "segments": 264,
+  "present": 0.9507575757575758,
+  "unmeasurable": 0.0,
+  "mean_value_present": 5.103585657370518
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "context:res240:energy_db",
+  "segments": 264,
+  "present": 1.0,
+  "unmeasurable": 0.0,
+  "mean_value_present": -23.795004165925658
+ },
+ {
+  "config": "extended-2-240ms",
+  "descriptor": "context:res240:long_tracks",
+  "segments": 264,
+  "present": 0.9886363636363636,
+  "unmeasurable": 0.0,
+  "mean_value_present": 8.475095785440613
+ }
+]

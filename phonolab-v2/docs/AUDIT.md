@@ -1,5 +1,23 @@
 # Audit Phonolab 2
 
+## Remedierile etapei C
+
+- **Cauzalitate:**
+  - `measure_dataset` și `regenerate` folosesc acum calea cauzală pentru o configurație cauzală;
+  - un defect vechi (decalajul timpului reasignat adăugat de două ori) făcea toate vârfurile cauzale `NONSTATIONARY`, iar testul de streaming trecea vacuu. Defectul este remediat și testele au acum verificări de non-vacuitate;
+  - offline = streaming (complet și limitat): diferența este 0,0 pe 112.244 de valori. Prefixul este identic. Latența declarată acoperă `available_s` măsurat.
+- **RESUME:** metadatele (etichetă, partiție, vorbitor, sursă, interval, condiții, proveniență) sunt verificate și actualizate fără recalcul. Audio-ul identic este reutilizat. Rândurile dispărute sunt șterse. `partition_integrity` verifică separarea partițiilor.
+- **Streaming cu memorie limitată:** blocuri pierdute, restart și discontinuități sunt testate; memoria nu crește cu lungimea fluxului (20 s).
+- **Parametri:** pragurile de fiabilitate pot fi numai înăsprite. Ferestre Nuttall și flat-top; rezoluții de la 0,5 la 240 ms. Forma închisă a transformatei ferestrei: 2,5e-15, de 60× mai rapidă.
+- **Descriptori noi:** suprafață, regiuni, gradienți, curburi, deplasarea energiei (W1), relații între rezoluții aliniate după timpul fizic, stări ABSENT / PRESENT / UNMEASURABLE.
+- **Context:**
+  - 5.022/5.022 de segmente verificate exact în înregistrările sursă; nicio sursă în două partiții; TEST nefolosit;
+  - pe TRAIN, testele de dependență de vecini sunt pozitive în 19,2% din cazuri în modul intern, față de 23,4% în context (aceleași teste).
+- **Auditul numeric:** 121/121 de verificări trec.
+- **Neverificat aici:** GPU, Windows.
+
+[Remedierile etapei C](REMEDIERE-C.md)
+
 ## Strategia invarianților, etapa C (instrumentele de măsurare)
 
 - **Ce s-a adăugat:**

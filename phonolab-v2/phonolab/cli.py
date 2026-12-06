@@ -352,6 +352,36 @@ def parser():
     measure_audit.add_argument("--config", type=_mapping, default={})
     measure_audit.add_argument("--case", action="append", help="numai aceste cazuri (implicit toate)")
 
+    context = commands.add_parser("context", help="etapa C: măsurători în contextul înregistrării originale (segments_info + _work/corpus)")
+    context.add_argument("--dataset", type=Path, required=True, help="directorul corpusului (wav/, segments_info.csv, _work/corpus)")
+    context.add_argument("--cache", type=Path, required=True, help="cache RESUME: un fișier pe înregistrare sursă")
+    context.add_argument("--output", type=Path, required=True, help="tabelul descriptorilor (.npz)")
+    context.add_argument("--config", type=_mapping, default={}, help="câmpuri MeasureConfig (JSON)")
+    context.add_argument("--split", action="append", help="partiții măsurate (implicit train și val; TEST numai cu --allow-test)")
+    context.add_argument("--mode", action="append", choices=("internal", "context", "isolated"),
+                         help="moduri (implicit toate trei)")
+    context.add_argument("--workers", type=_positive, default=1)
+    context.add_argument("--max-sources", type=_positive)
+    context.add_argument("--allow-test", action="store_true", help="numai pentru evaluarea finală, niciodată pentru descoperire")
+
+    context_report = commands.add_parser("context-report", help="etapa C: izolat vs context și dependența de vecini (TRAIN)")
+    context_report.add_argument("--table", type=Path, required=True)
+    context_report.add_argument("--output", type=Path, required=True)
+    context_report.add_argument("--split", action="append", help="implicit train; TEST este refuzat")
+    context_report.add_argument("--match", action="append", help="numai descriptorii care conțin acest text (se poate repeta)")
+    context_report.add_argument("--permutations", type=_positive, default=199)
+    context_report.add_argument("--min-group", type=_positive, default=5)
+    context_report.add_argument("--seed", type=int, default=0)
+
+    context_explore = commands.add_parser("context-explore", help="etapa C: explorarea parametrilor de cercetare pe TRAIN")
+    context_explore.add_argument("--dataset", type=Path, required=True)
+    context_explore.add_argument("--cache", type=Path, required=True)
+    context_explore.add_argument("--output", type=Path, required=True)
+    context_explore.add_argument("--configs", type=_mapping, required=True,
+                                 help='{"nume": {câmpuri MeasureConfig}, ...}; pragurile de fiabilitate nu pot fi relaxate')
+    context_explore.add_argument("--max-sources", type=_positive, default=8)
+    context_explore.add_argument("--workers", type=_positive, default=1)
+
     synthetic = commands.add_parser("synth", help="generează corpusul sintetic cu raport de amplitudine cunoscut")
     synthetic.add_argument("--output", type=Path, required=True)
     synthetic.add_argument("--speakers", type=_positive, default=9)
@@ -706,6 +736,39 @@ def main(argv=None):
                     "passed": len(result["checks"]) - len(failed), "failed": failed})
             if failed:
                 command.exit(1, "phonolab: measure-audit: some numeric checks failed\n")
+        elif args.command == "context":
+            from .context import admissibility, load_context, measure_context
+            from .measurement import MeasureConfig
+            config = MeasureConfig.from_dict(args.config)
+            corpus = load_context(args.dataset)
+            table = measure_context(corpus, args.cache, config=config, splits=tuple(args.split or ("train", "val")),
+                                    modes=tuple(args.mode or ("internal", "context", "isolated")), workers=args.workers,
+                                    max_sources=args.max_sources, allow_test=args.allow_test,
+                                    progress=lambda done, total: print(f"{done}/{total}", file=sys.stderr))
+            table.save(args.output)
+            _print({"output": str(args.output), "segments": len(table.meta), "descriptors": len(table.names),
+                    "load": {key: value for key, value in corpus.report.items() if key not in ("examples_excluded", "label_examples")},
+                    "admissibility": admissibility(corpus.segments, config)})
+        elif args.command == "context-report":
+            from .context import ContextTable, compare_modes, context_dependence
+            table = ContextTable.load(args.table)
+            splits = tuple(args.split or ("train",))
+            columns = [name for name in table.names if not args.match or any(text in name for text in args.match)]
+            report = {"modes": compare_modes(table, splits=splits),
+                      "context": context_dependence(table, columns, splits=splits, permutations=args.permutations,
+                                                    min_group=args.min_group, seed=args.seed)}
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json_text(report), encoding="utf-8")
+            _print({"output": str(args.output), "rows": report["modes"]["rows"], "by_mode": report["context"]["by_mode"]})
+        elif args.command == "context-explore":
+            from .context import explore_parameters, load_context
+            from .measurement import MeasureConfig
+            configs = {name: MeasureConfig.from_dict(values) for name, values in args.configs.items()}
+            rows = explore_parameters(load_context(args.dataset), args.cache, configs, max_sources=args.max_sources,
+                                      workers=args.workers)
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json_text(rows), encoding="utf-8")
+            _print({"output": str(args.output), "rows": len(rows)})
         elif args.command == "synth":
             labels = None
             if args.labels:

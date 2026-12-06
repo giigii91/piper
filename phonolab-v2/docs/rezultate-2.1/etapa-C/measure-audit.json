@@ -29,7 +29,7 @@
   "min_region_lobes": 3.0,
   "transient_flux_db": 9.0
  },
- "key": "793b5de697c3f7d7",
+ "key": "1e8544c3f07406de",
  "results": {
   "constant_frequencies": {
    "64": {
@@ -49,7 +49,7 @@
      },
      "amplitude_relative": {
       "max": 0.00012499639034824206,
-      "rms": 5.773269427266838e-05,
+      "rms": 5.77326942726486e-05,
       "count": 491
      },
      "phase_rad": {
@@ -70,8 +70,8 @@
       "count": 469
      },
      "amplitude_relative": {
-      "max": 0.00014438144843698097,
-      "rms": 8.112618574920705e-05,
+      "max": 0.00014438144843731404,
+      "rms": 8.112618574919715e-05,
       "count": 469
      },
      "phase_rad": {
@@ -89,8 +89,8 @@
       "count": 471
      },
      "amplitude_relative": {
-      "max": 0.00017664013901963482,
-      "rms": 9.44283706270189e-05,
+      "max": 0.00017664013901985687,
+      "rms": 9.442837062700828e-05,
       "count": 471
      },
      "phase_rad": {
@@ -108,8 +108,8 @@
       "count": 484
      },
      "amplitude_relative": {
-      "max": 3.322946612915878e-05,
-      "rms": 1.58252436169736e-05,
+      "max": 3.322946612949185e-05,
+      "rms": 1.5825243616981855e-05,
       "count": 484
      },
      "phase_rad": {
@@ -130,8 +130,8 @@
       "count": 459
      },
      "amplitude_relative": {
-      "max": 2.869523118009809e-06,
-      "rms": 1.648757519668539e-06,
+      "max": 2.8695231182318537e-06,
+      "rms": 1.6487575196829904e-06,
       "count": 459
      },
      "phase_rad": {
@@ -149,8 +149,8 @@
       "count": 460
      },
      "amplitude_relative": {
-      "max": 2.2180242575275955e-05,
-      "rms": 1.0897985910129452e-05,
+      "max": 2.218024257505391e-05,
+      "rms": 1.089798591013787e-05,
       "count": 460
      },
      "phase_rad": {
@@ -168,8 +168,8 @@
       "count": 468
      },
      "amplitude_relative": {
-      "max": 8.60712063732727e-06,
-      "rms": 3.258511679981021e-06,
+      "max": 8.607120637660337e-06,
+      "rms": 3.2585116799840307e-06,
       "count": 468
      },
      "phase_rad": {
@@ -190,8 +190,8 @@
       "count": 437
      },
      "amplitude_relative": {
-      "max": 2.4759127315032714e-06,
-      "rms": 1.0621840922052995e-06,
+      "max": 2.475912732058383e-06,
+      "rms": 1.0621840922131009e-06,
       "count": 437
      },
      "phase_rad": {
@@ -209,8 +209,8 @@
       "count": 437
      },
      "amplitude_relative": {
-      "max": 3.631289511152325e-05,
-      "rms": 2.3566669018352017e-05,
+      "max": 3.6312895111856314e-05,
+      "rms": 2.356666901834657e-05,
       "count": 437
      },
      "phase_rad": {
@@ -229,7 +229,7 @@
      },
      "amplitude_relative": {
       "max": 8.948055087776297e-06,
-      "rms": 3.2925635065043336e-06,
+      "rms": 3.292563506479119e-06,
       "count": 436
      },
      "phase_rad": {
@@ -250,8 +250,8 @@
       "count": 373
      },
      "amplitude_relative": {
-      "max": 4.006837954984022e-06,
-      "rms": 3.1993402371151814e-06,
+      "max": 4.006837955095044e-06,
+      "rms": 3.199340237114538e-06,
       "count": 373
      },
      "phase_rad": {
@@ -270,7 +270,7 @@
      },
      "amplitude_relative": {
       "max": 2.087177594645162e-06,
-      "rms": 1.0711141195339417e-06,
+      "rms": 1.0711141194936282e-06,
       "count": 373
      },
      "phase_rad": {
@@ -288,8 +288,8 @@
       "count": 373
      },
      "amplitude_relative": {
-      "max": 4.9596253086647835e-06,
-      "rms": 2.2140564285136306e-06,
+      "max": 4.959625309663984e-06,
+      "rms": 2.214056428563858e-06,
       "count": 373
      },
      "phase_rad": {
@@ -317,7 +317,7 @@
      },
      "amplitude_relative": {
       "max": 0.00012387340296038385,
-      "rms": 3.697921828957891e-05,
+      "rms": 3.697921828956021e-05,
       "count": 346
      }
     },
@@ -334,8 +334,8 @@
       "count": 365
      },
      "amplitude_relative": {
-      "max": 0.0001583422907954768,
-      "rms": 4.812599169559968e-05,
+      "max": 0.00015834229079536577,
+      "rms": 4.8125991695579284e-05,
       "count": 365
      }
     }
@@ -354,8 +354,8 @@
       "count": 448
      },
      "amplitude_relative": {
-      "max": 0.0002663706159441448,
-      "rms": 0.00014892630255204775,
+      "max": 0.00026637061594392275,
+      "rms": 0.00014892630255204648,
       "count": 448
      }
     },
@@ -373,7 +373,7 @@
      },
      "amplitude_relative": {
       "max": 0.0003055336042313561,
-      "rms": 0.00010927582249124315,
+      "rms": 0.00010927582249123903,
       "count": 450
      }
     }
@@ -392,8 +392,8 @@
       "count": 485
      },
      "amplitude_relative": {
-      "max": 0.0027742916334519974,
-      "rms": 0.0021884427872146985,
+      "max": 0.0027742916334522194,
+      "rms": 0.002188442787214688,
       "count": 485
      }
     },
@@ -410,8 +410,8 @@
       "count": 484
      },
      "amplitude_relative": {
-      "max": 0.001984317689968651,
-      "rms": 0.0015251021153406545,
+      "max": 0.001984317689968873,
+      "rms": 0.001525102115340676,
       "count": 484
      }
     }
@@ -746,26 +746,26 @@
     "sin_modulated": {
      "found": true,
      "amplitude_relative": {
-      "max": 0.00021197685612706074,
-      "rms": 8.904803827882941e-05,
+      "max": 0.0002119768561272828,
+      "rms": 8.904803827884363e-05,
       "count": 565
      },
      "amplitude_slope_db_per_s": {
       "max": 2.4286736647784295,
-      "rms": 0.25808359599881425,
+      "rms": 0.25808359599874847,
       "count": 565
      }
     },
     "exponential_decay": {
      "found": true,
      "amplitude_relative": {
-      "max": 0.0013636043489446692,
-      "rms": 0.0003137730899765594,
+      "max": 0.0013636043489442251,
+      "rms": 0.00031377308997655913,
       "count": 567
      },
      "amplitude_slope_db_per_s": {
-      "max": 1.2916240183851713,
-      "rms": 0.12639422402042547,
+      "max": 1.2916240183567496,
+      "rms": 0.12639422402001624,
       "count": 567
      }
     }
@@ -775,12 +775,12 @@
      "found": true,
      "amplitude_relative": {
       "max": 0.0004129485523720611,
-      "rms": 0.00018411870488216995,
+      "rms": 0.0001841187048821551,
       "count": 561
      },
      "amplitude_slope_db_per_s": {
-      "max": 1.407331361781715,
-      "rms": 0.6375447578951503,
+      "max": 1.407331361781445,
+      "rms": 0.6375447578951179,
       "count": 561
      }
     },
@@ -788,12 +788,12 @@
      "found": true,
      "amplitude_relative": {
       "max": 0.0002515580277167029,
-      "rms": 6.11955968209726e-05,
+      "rms": 6.119559682098991e-05,
       "count": 560
      },
      "amplitude_slope_db_per_s": {
       "max": 0.06818674081230114,
-      "rms": 0.012937858565610184,
+      "rms": 0.01293785856570275,
       "count": 560
      }
     }
@@ -803,25 +803,25 @@
      "found": true,
      "amplitude_relative": {
       "max": 0.0017567398273778956,
-      "rms": 0.0008080412098297447,
+      "rms": 0.0008080412098297686,
       "count": 547
      },
      "amplitude_slope_db_per_s": {
-      "max": 5.238917302790526,
-      "rms": 2.426007244353034,
+      "max": 5.238917302790583,
+      "rms": 2.4260072443530505,
       "count": 547
      }
     },
     "exponential_decay": {
      "found": true,
      "amplitude_relative": {
-      "max": 0.00021831422880058682,
-      "rms": 6.194215537504581e-05,
+      "max": 0.0002183142288010309,
+      "rms": 6.194215537503749e-05,
       "count": 547
      },
      "amplitude_slope_db_per_s": {
-      "max": 0.008836648459471519,
-      "rms": 0.0023039598436593693,
+      "max": 0.008836648459173091,
+      "rms": 0.0023039598436239,
       "count": 547
      }
     }
@@ -831,12 +831,12 @@
      "found": true,
      "amplitude_relative": {
       "max": 0.006394562763437861,
-      "rms": 0.003027827677592024,
+      "rms": 0.00302782767759202,
       "count": 516
      },
      "amplitude_slope_db_per_s": {
-      "max": 18.15417350894137,
-      "rms": 8.909004036320658,
+      "max": 18.154173508941383,
+      "rms": 8.909004036320654,
       "count": 516
      }
     },
@@ -844,12 +844,12 @@
      "found": true,
      "amplitude_relative": {
       "max": 0.00026577360021273755,
-      "rms": 0.00024172492816188474,
+      "rms": 0.00024172492816190458,
       "count": 516
      },
      "amplitude_slope_db_per_s": {
-      "max": 0.0001898821858787869,
-      "rms": 3.087414185917406e-05,
+      "max": 0.0001898821858503652,
+      "rms": 3.0874141861610244e-05,
       "count": 516
      }
     }
@@ -859,25 +859,25 @@
      "found": true,
      "amplitude_relative": {
       "max": 0.028012601991825425,
-      "rms": 0.013591340892192504,
+      "rms": 0.01359134089219248,
       "count": 451
      },
      "amplitude_slope_db_per_s": {
       "max": 51.71335844935163,
-      "rms": 29.633243368351053,
+      "rms": 29.63324336835105,
       "count": 451
      }
     },
     "exponential_decay": {
      "found": true,
      "amplitude_relative": {
-      "max": 0.000995868031036462,
-      "rms": 0.0009811850357466917,
+      "max": 0.0009958680310371282,
+      "rms": 0.0009811850357467119,
       "count": 452
      },
      "amplitude_slope_db_per_s": {
-      "max": 7.080244885315778e-05,
-      "rms": 1.396454610598665e-05,
+      "max": 7.080244908053146e-05,
+      "rms": 1.396454611092045e-05,
       "count": 452
      }
     }
@@ -950,7 +950,7 @@
    "512": {
     "700.0": {
      "found": true,
-     "onset_error_s": -0.00024811049058935664,
+     "onset_error_s": -0.00024811049058934276,
      "offset_error_s": 0.00012046887302047393,
      "duration_error_s": 0.0003685793636098167
     },
@@ -971,15 +971,15 @@
    "1024": {
     "700.0": {
      "found": true,
-     "onset_error_s": -0.00017649388807812472,
+     "onset_error_s": -0.00017649388807811084,
      "offset_error_s": 5.116654591619252e-05,
-     "duration_error_s": 0.0002276604339943311
+     "duration_error_s": 0.00022766043399430336
     },
     "1500.0": {
      "found": true,
      "onset_error_s": 6.53073301054019e-05,
-     "offset_error_s": -2.7792325765829684e-05,
-     "duration_error_s": -9.309965587123159e-05
+     "offset_error_s": -2.7792325765885195e-05,
+     "duration_error_s": -9.30996558712871e-05
     },
     "2900.0": {
      "found": true,
@@ -1315,7 +1315,7 @@
      },
      "amplitude_relative": {
       "max": 4.085620730620576e-14,
-      "rms": 1.3093338890152204e-14,
+      "rms": 1.3094091411952847e-14,
       "count": 496
      }
     },
@@ -1327,8 +1327,8 @@
       "count": 492
      },
      "amplitude_relative": {
-      "max": 3.064215547965432e-14,
-      "rms": 1.1077412038844477e-14,
+      "max": 3.042011087472929e-14,
+      "rms": 1.1082749275250965e-14,
       "count": 492
      }
     },
@@ -1341,7 +1341,7 @@
      },
      "amplitude_relative": {
       "max": 2.19824158875781e-14,
-      "rms": 8.440320432406203e-15,
+      "rms": 8.438585315864135e-15,
       "count": 484
      }
     },
@@ -1366,8 +1366,8 @@
       "count": 436
      },
      "amplitude_relative": {
-      "max": 1.3322676295501878e-15,
-      "rms": 6.239952143317473e-16,
+      "max": 1.1102230246251565e-15,
+      "rms": 4.711477599634584e-16,
       "count": 436
      }
     }
@@ -1382,7 +1382,7 @@
      },
      "amplitude_relative": {
       "max": 4.085620730620576e-14,
-      "rms": 1.3094191997970971e-14,
+      "rms": 1.3095700695532605e-14,
       "count": 496
      }
     },
@@ -1395,7 +1395,7 @@
      },
      "amplitude_relative": {
       "max": 3.064215547965432e-14,
-      "rms": 1.1089472275278835e-14,
+      "rms": 1.1089666560212887e-14,
       "count": 492
      }
     },
@@ -1408,7 +1408,7 @@
      },
      "amplitude_relative": {
       "max": 2.220446049250313e-14,
-      "rms": 8.430121886160444e-15,
+      "rms": 8.428278914938016e-15,
       "count": 484
      }
     },
@@ -1433,8 +1433,8 @@
       "count": 436
      },
      "amplitude_relative": {
-      "max": 1.5543122344752192e-15,
-      "rms": 6.404286595787505e-16,
+      "max": 1.3322676295501878e-15,
+      "rms": 4.767547289768724e-16,
       "count": 436
      }
     }
@@ -1533,12 +1533,12 @@
     },
     "256": {
      "stationary_frequency_hz": 1500.2999467287132,
-     "stationary_amplitude": 0.30000000164350143,
+     "stationary_amplitude": 0.3000000016435015,
      "chirp_slope_hz_per_s": 1199.9670054019587
     },
     "512": {
      "stationary_frequency_hz": 1500.2999516384766,
-     "stationary_amplitude": 0.3000000023648558,
+     "stationary_amplitude": 0.3000000023648559,
      "chirp_slope_hz_per_s": 1200.0002960194222
     },
     "1024": {
@@ -1602,7 +1602,7 @@
     },
     "amplitude_relative": {
      "max": 0.0009834261102628084,
-     "rms": 8.200839252520555e-05,
+     "rms": 8.20083925252072e-05,
      "count": 11310
     }
    },
@@ -1618,8 +1618,8 @@
      "count": 11315
     },
     "amplitude_relative": {
-     "max": 0.000300974812190713,
-     "rms": 6.48824490796487e-05,
+     "max": 0.00030097481219049094,
+     "rms": 6.488244907965227e-05,
      "count": 11315
     }
    }
@@ -1687,46 +1687,67 @@
    }
   },
   "streaming_equivalence": {
-   "chunks": 18,
-   "64": {
-    "peaks_offline": 788,
-    "peaks_streaming": 788,
-    "max_abs_difference": 4.547473508864641e-13,
-    "nan_pattern_mismatches": 0,
-    "tracks_identical": true,
-    "streaming_buffer_samples": 1024
+   "tracks_with_clean_points": {
+    "64": 3,
+    "128": 3,
+    "256": 3,
+    "512": 3,
+    "1024": 3
    },
-   "128": {
-    "peaks_offline": 795,
-    "peaks_streaming": 795,
-    "max_abs_difference": 4.547473508864641e-13,
-    "nan_pattern_mismatches": 0,
-    "tracks_identical": true,
-    "streaming_buffer_samples": 1024
+   "relations": 15,
+   "transients": 15,
+   "regions": 262,
+   "unresolved_points": 39,
+   "full": {
+    "chunks": 23,
+    "max_abs_difference": 1.1111467301816447e-10,
+    "values_compared": 112244,
+    "identical_structure": true,
+    "mismatches": [],
+    "peak_retained_rows_and_points": 0
    },
-   "256": {
-    "peaks_offline": 794,
-    "peaks_streaming": 794,
-    "max_abs_difference": 4.547473508864641e-13,
-    "nan_pattern_mismatches": 0,
-    "tracks_identical": true,
-    "streaming_buffer_samples": 1024
+   "peaks": {
+    "64": {
+     "peaks": 1281,
+     "same_count_and_nan": true,
+     "max_abs_difference": 9.094947017729282e-13
+    },
+    "128": {
+     "peaks": 1286,
+     "same_count_and_nan": true,
+     "max_abs_difference": 9.094947017729282e-13
+    },
+    "256": {
+     "peaks": 1286,
+     "same_count_and_nan": true,
+     "max_abs_difference": 9.094947017729282e-13
+    },
+    "512": {
+     "peaks": 1283,
+     "same_count_and_nan": true,
+     "max_abs_difference": 9.094947017729282e-13
+    },
+    "1024": {
+     "peaks": 1323,
+     "same_count_and_nan": true,
+     "max_abs_difference": 9.094947017729282e-13
+    }
    },
-   "512": {
-    "peaks_offline": 793,
-    "peaks_streaming": 793,
-    "max_abs_difference": 4.547473508864641e-13,
-    "nan_pattern_mismatches": 0,
-    "tracks_identical": true,
-    "streaming_buffer_samples": 1024
+   "bounded": {
+    "chunks": 23,
+    "max_abs_difference": 1.1111467301816447e-10,
+    "values_compared": 112244,
+    "identical_structure": true,
+    "mismatches": [],
+    "peak_retained_rows_and_points": 700
    },
-   "1024": {
-    "peaks_offline": 837,
-    "peaks_streaming": 837,
-    "max_abs_difference": 4.547473508864641e-13,
-    "nan_pattern_mismatches": 0,
-    "tracks_identical": true,
-    "streaming_buffer_samples": 1024
+   "prefix": {
+    "cut_s": 0.3,
+    "max_abs_difference": 0.0,
+    "identical_structure": true,
+    "mismatches": [],
+    "points_compared": 2832,
+    "items_compared": 56214
    }
   },
   "edge_frames": {
@@ -1750,861 +1771,1099 @@
     "edge_frames": 65,
     "edge_frames_flagged": 65
    }
+  },
+  "surfaces": {
+   "closed_form_window_max_relative_error": 2.5245496094387555e-15,
+   "energy_error_db": 3.926317608815566e-06,
+   "chirp_centroid_slope_error_hz_per_s": 1.2587747733050492e-07,
+   "chirp_displacement_error_hz_per_ms": 1.1670985333722683e-07,
+   "causal_centre_spread_s": 0.0,
+   "causal_hop_s": 0.001,
+   "short_interval_64ms_unmeasurable": true,
+   "silence_centroid_unmeasurable": true,
+   "noise_long_tracks_absent": true,
+   "noise_energy_present": true
   }
  },
  "case_seconds": {
-  "constant_frequencies": 1.1409650189998501,
-  "linear_chirps": 1.3004712070005553,
-  "nonlinear_curvature": 1.2737687150001875,
-  "amplitude_functions": 1.0473970639995969,
-  "appear_disappear": 0.792943660999299,
-  "crossing": 1.432788492000327,
-  "transients_and_noise": 3.502458206000483,
-  "near_zero_amplitude": 1.7010476599998583,
-  "phase_change": 0.43751185899964185,
-  "multiresolution": 0.8312307750002219,
-  "harmonic_complex": 4.119779818000097,
-  "distributed_regions": 1.653456293999625,
-  "reconstruction": 0.0636437039993325,
-  "streaming_equivalence": 0.9335094749994823,
-  "edge_frames": 0.05171887500000594
+  "constant_frequencies": 1.1485844690005251,
+  "linear_chirps": 1.2310800240002209,
+  "nonlinear_curvature": 1.2833810259999154,
+  "amplitude_functions": 1.0314544390002993,
+  "appear_disappear": 0.9785776490007265,
+  "crossing": 1.1526871539999775,
+  "transients_and_noise": 3.752693731000363,
+  "near_zero_amplitude": 2.2214382509991992,
+  "phase_change": 0.5990164730001197,
+  "multiresolution": 0.8912996719991497,
+  "harmonic_complex": 2.987835967999672,
+  "distributed_regions": 1.18999571599943,
+  "reconstruction": 0.0623261310001908,
+  "streaming_equivalence": 10.135260179000397,
+  "edge_frames": 0.05471608900006686,
+  "surfaces": 3.175698709000244
  },
  "per_second_of_audio": {
-  "analysis_s": 0.12670435599920893,
-  "describe_s": 1.3948028630002227,
+  "analysis_s": 0.06603834400084452,
+  "describe_s": 1.4228993500000797,
   "per_resolution_s": {
-   "64": 0.011047639999560488,
-   "128": 0.00515110000014829,
-   "256": 0.015578247000121337,
-   "512": 0.055010113999742316,
-   "1024": 0.03961914199953753
+   "64": 0.003138832000331604,
+   "128": 0.004297647999919718,
+   "256": 0.008529105999514286,
+   "512": 0.014409796000109054,
+   "1024": 0.035410550000051444
   }
  },
  "latency": [
   {
    "resolution_samples": 64,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "complex_stft",
    "past_samples": 32,
    "future_samples": 31,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0019375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 2112,
-   "compute_s_per_second_of_audio": 0.011047639999560488
+   "compute_s_per_second_of_audio": 0.003138832000331604
   },
   {
    "resolution_samples": 64,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "instantaneous_frequency_reassigned",
    "past_samples": 32,
    "future_samples": 31,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0019375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 2112,
-   "compute_s_per_second_of_audio": 0.011047639999560488
+   "compute_s_per_second_of_audio": 0.003138832000331604
   },
   {
    "resolution_samples": 64,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "instantaneous_frequency_phase_lag",
    "past_samples": 33,
    "future_samples": 31,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0019375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 2112,
-   "compute_s_per_second_of_audio": 0.011047639999560488
+   "compute_s_per_second_of_audio": 0.003138832000331604
   },
   {
    "resolution_samples": 64,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "reassigned_time",
    "past_samples": 32,
    "future_samples": 31,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0019375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 2112,
-   "compute_s_per_second_of_audio": 0.011047639999560488
+   "compute_s_per_second_of_audio": 0.003138832000331604
   },
   {
    "resolution_samples": 64,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "amplitude_phase",
    "past_samples": 32,
    "future_samples": 31,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0019375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 2112,
-   "compute_s_per_second_of_audio": 0.011047639999560488
+   "compute_s_per_second_of_audio": 0.003138832000331604
   },
   {
    "resolution_samples": 64,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "peaks_and_flags",
    "past_samples": 33,
    "future_samples": 31,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0019375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 2112,
-   "compute_s_per_second_of_audio": 0.011047639999560488
+   "compute_s_per_second_of_audio": 0.003138832000331604
   },
   {
    "resolution_samples": 64,
    "hop_samples": 16,
+   "alignment": "centered",
+   "quantity": "flag_unresolved",
+   "past_samples": 33,
+   "future_samples": 543,
+   "future_after_frame_samples": 512,
+   "minimal_latency_s": 0.0339375,
+   "latency_kind": "fixed",
+   "causal_feasible": false,
+   "frame_memory_bytes": 2112,
+   "compute_s_per_second_of_audio": 0.003138832000331604
+  },
+  {
+   "resolution_samples": 64,
+   "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "tracking_online",
    "past_samples": 33,
    "future_samples": 31,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0019375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 2112,
-   "compute_s_per_second_of_audio": 0.011047639999560488
+   "compute_s_per_second_of_audio": 0.003138832000331604
   },
   {
    "resolution_samples": 64,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "slope_curvature_centred_fit",
    "past_samples": 96,
    "future_samples": 95,
+   "future_after_frame_samples": 64,
    "minimal_latency_s": 0.0059375,
+   "latency_kind": "fixed",
    "causal_feasible": false,
    "frame_memory_bytes": 2112,
-   "compute_s_per_second_of_audio": 0.011047639999560488
+   "compute_s_per_second_of_audio": 0.003138832000331604
   },
   {
    "resolution_samples": 64,
    "hop_samples": 16,
-   "quantity": "slope_curvature_causal_fit",
-   "past_samples": 160,
-   "future_samples": 31,
-   "minimal_latency_s": 0.0019375,
-   "causal_feasible": true,
-   "frame_memory_bytes": 2112,
-   "compute_s_per_second_of_audio": 0.011047639999560488
-  },
-  {
-   "resolution_samples": 64,
-   "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "onset_half_amplitude",
    "past_samples": 32,
    "future_samples": 95,
+   "future_after_frame_samples": 64,
    "minimal_latency_s": 0.0059375,
+   "latency_kind": "fixed",
    "causal_feasible": false,
    "frame_memory_bytes": 2112,
-   "compute_s_per_second_of_audio": 0.011047639999560488
+   "compute_s_per_second_of_audio": 0.003138832000331604
   },
   {
    "resolution_samples": 64,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "offset_half_amplitude",
    "past_samples": 96,
    "future_samples": 95,
+   "future_after_frame_samples": 64,
    "minimal_latency_s": 0.0059375,
+   "latency_kind": "at_track_end",
    "causal_feasible": false,
    "frame_memory_bytes": 2112,
-   "compute_s_per_second_of_audio": 0.011047639999560488
+   "compute_s_per_second_of_audio": 0.003138832000331604
   },
   {
    "resolution_samples": 64,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "phase_jump",
    "past_samples": 48,
    "future_samples": 31,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0019375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 2112,
-   "compute_s_per_second_of_audio": 0.011047639999560488
+   "compute_s_per_second_of_audio": 0.003138832000331604
   },
   {
    "resolution_samples": 64,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "transient_time",
    "past_samples": 64,
    "future_samples": 127,
+   "future_after_frame_samples": 96,
    "minimal_latency_s": 0.0079375,
+   "latency_kind": "fixed",
    "causal_feasible": false,
    "frame_memory_bytes": 2112,
-   "compute_s_per_second_of_audio": 0.011047639999560488
+   "compute_s_per_second_of_audio": 0.003138832000331604
   },
   {
    "resolution_samples": 64,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "distributed_region_frame",
    "past_samples": 32,
    "future_samples": 31,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0019375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 2112,
-   "compute_s_per_second_of_audio": 0.011047639999560488
+   "compute_s_per_second_of_audio": 0.003138832000331604
   },
   {
    "resolution_samples": 64,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "relations_common_frames",
    "past_samples": 32,
    "future_samples": 31,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0019375,
-   "causal_feasible": true,
+   "latency_kind": "whole_record",
+   "causal_feasible": false,
    "frame_memory_bytes": 2112,
-   "compute_s_per_second_of_audio": 0.011047639999560488
+   "compute_s_per_second_of_audio": 0.003138832000331604
   },
   {
    "resolution_samples": 128,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "complex_stft",
    "past_samples": 64,
    "future_samples": 63,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0039375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 4160,
-   "compute_s_per_second_of_audio": 0.00515110000014829
+   "compute_s_per_second_of_audio": 0.004297647999919718
   },
   {
    "resolution_samples": 128,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "instantaneous_frequency_reassigned",
    "past_samples": 64,
    "future_samples": 63,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0039375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 4160,
-   "compute_s_per_second_of_audio": 0.00515110000014829
+   "compute_s_per_second_of_audio": 0.004297647999919718
   },
   {
    "resolution_samples": 128,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "instantaneous_frequency_phase_lag",
    "past_samples": 65,
    "future_samples": 63,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0039375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 4160,
-   "compute_s_per_second_of_audio": 0.00515110000014829
+   "compute_s_per_second_of_audio": 0.004297647999919718
   },
   {
    "resolution_samples": 128,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "reassigned_time",
    "past_samples": 64,
    "future_samples": 63,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0039375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 4160,
-   "compute_s_per_second_of_audio": 0.00515110000014829
+   "compute_s_per_second_of_audio": 0.004297647999919718
   },
   {
    "resolution_samples": 128,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "amplitude_phase",
    "past_samples": 64,
    "future_samples": 63,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0039375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 4160,
-   "compute_s_per_second_of_audio": 0.00515110000014829
+   "compute_s_per_second_of_audio": 0.004297647999919718
   },
   {
    "resolution_samples": 128,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "peaks_and_flags",
    "past_samples": 65,
    "future_samples": 63,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0039375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 4160,
-   "compute_s_per_second_of_audio": 0.00515110000014829
+   "compute_s_per_second_of_audio": 0.004297647999919718
   },
   {
    "resolution_samples": 128,
    "hop_samples": 16,
+   "alignment": "centered",
+   "quantity": "flag_unresolved",
+   "past_samples": 65,
+   "future_samples": 575,
+   "future_after_frame_samples": 512,
+   "minimal_latency_s": 0.0359375,
+   "latency_kind": "fixed",
+   "causal_feasible": false,
+   "frame_memory_bytes": 4160,
+   "compute_s_per_second_of_audio": 0.004297647999919718
+  },
+  {
+   "resolution_samples": 128,
+   "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "tracking_online",
    "past_samples": 65,
    "future_samples": 63,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0039375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 4160,
-   "compute_s_per_second_of_audio": 0.00515110000014829
+   "compute_s_per_second_of_audio": 0.004297647999919718
   },
   {
    "resolution_samples": 128,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "slope_curvature_centred_fit",
    "past_samples": 192,
    "future_samples": 191,
+   "future_after_frame_samples": 128,
    "minimal_latency_s": 0.0119375,
+   "latency_kind": "fixed",
    "causal_feasible": false,
    "frame_memory_bytes": 4160,
-   "compute_s_per_second_of_audio": 0.00515110000014829
+   "compute_s_per_second_of_audio": 0.004297647999919718
   },
   {
    "resolution_samples": 128,
    "hop_samples": 16,
-   "quantity": "slope_curvature_causal_fit",
-   "past_samples": 320,
-   "future_samples": 63,
-   "minimal_latency_s": 0.0039375,
-   "causal_feasible": true,
-   "frame_memory_bytes": 4160,
-   "compute_s_per_second_of_audio": 0.00515110000014829
-  },
-  {
-   "resolution_samples": 128,
-   "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "onset_half_amplitude",
    "past_samples": 64,
    "future_samples": 191,
+   "future_after_frame_samples": 128,
    "minimal_latency_s": 0.0119375,
+   "latency_kind": "fixed",
    "causal_feasible": false,
    "frame_memory_bytes": 4160,
-   "compute_s_per_second_of_audio": 0.00515110000014829
+   "compute_s_per_second_of_audio": 0.004297647999919718
   },
   {
    "resolution_samples": 128,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "offset_half_amplitude",
    "past_samples": 192,
    "future_samples": 191,
+   "future_after_frame_samples": 128,
    "minimal_latency_s": 0.0119375,
+   "latency_kind": "at_track_end",
    "causal_feasible": false,
    "frame_memory_bytes": 4160,
-   "compute_s_per_second_of_audio": 0.00515110000014829
+   "compute_s_per_second_of_audio": 0.004297647999919718
   },
   {
    "resolution_samples": 128,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "phase_jump",
    "past_samples": 80,
    "future_samples": 63,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0039375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 4160,
-   "compute_s_per_second_of_audio": 0.00515110000014829
+   "compute_s_per_second_of_audio": 0.004297647999919718
   },
   {
    "resolution_samples": 128,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "transient_time",
    "past_samples": 96,
    "future_samples": 223,
+   "future_after_frame_samples": 160,
    "minimal_latency_s": 0.0139375,
+   "latency_kind": "fixed",
    "causal_feasible": false,
    "frame_memory_bytes": 4160,
-   "compute_s_per_second_of_audio": 0.00515110000014829
+   "compute_s_per_second_of_audio": 0.004297647999919718
   },
   {
    "resolution_samples": 128,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "distributed_region_frame",
    "past_samples": 64,
    "future_samples": 63,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0039375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 4160,
-   "compute_s_per_second_of_audio": 0.00515110000014829
+   "compute_s_per_second_of_audio": 0.004297647999919718
   },
   {
    "resolution_samples": 128,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "relations_common_frames",
    "past_samples": 64,
    "future_samples": 63,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0039375,
-   "causal_feasible": true,
+   "latency_kind": "whole_record",
+   "causal_feasible": false,
    "frame_memory_bytes": 4160,
-   "compute_s_per_second_of_audio": 0.00515110000014829
+   "compute_s_per_second_of_audio": 0.004297647999919718
   },
   {
    "resolution_samples": 256,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "complex_stft",
    "past_samples": 128,
    "future_samples": 127,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0079375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 8256,
-   "compute_s_per_second_of_audio": 0.015578247000121337
+   "compute_s_per_second_of_audio": 0.008529105999514286
   },
   {
    "resolution_samples": 256,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "instantaneous_frequency_reassigned",
    "past_samples": 128,
    "future_samples": 127,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0079375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 8256,
-   "compute_s_per_second_of_audio": 0.015578247000121337
+   "compute_s_per_second_of_audio": 0.008529105999514286
   },
   {
    "resolution_samples": 256,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "instantaneous_frequency_phase_lag",
    "past_samples": 129,
    "future_samples": 127,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0079375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 8256,
-   "compute_s_per_second_of_audio": 0.015578247000121337
+   "compute_s_per_second_of_audio": 0.008529105999514286
   },
   {
    "resolution_samples": 256,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "reassigned_time",
    "past_samples": 128,
    "future_samples": 127,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0079375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 8256,
-   "compute_s_per_second_of_audio": 0.015578247000121337
+   "compute_s_per_second_of_audio": 0.008529105999514286
   },
   {
    "resolution_samples": 256,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "amplitude_phase",
    "past_samples": 128,
    "future_samples": 127,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0079375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 8256,
-   "compute_s_per_second_of_audio": 0.015578247000121337
+   "compute_s_per_second_of_audio": 0.008529105999514286
   },
   {
    "resolution_samples": 256,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "peaks_and_flags",
    "past_samples": 129,
    "future_samples": 127,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0079375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 8256,
-   "compute_s_per_second_of_audio": 0.015578247000121337
+   "compute_s_per_second_of_audio": 0.008529105999514286
   },
   {
    "resolution_samples": 256,
    "hop_samples": 16,
+   "alignment": "centered",
+   "quantity": "flag_unresolved",
+   "past_samples": 129,
+   "future_samples": 639,
+   "future_after_frame_samples": 512,
+   "minimal_latency_s": 0.0399375,
+   "latency_kind": "fixed",
+   "causal_feasible": false,
+   "frame_memory_bytes": 8256,
+   "compute_s_per_second_of_audio": 0.008529105999514286
+  },
+  {
+   "resolution_samples": 256,
+   "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "tracking_online",
    "past_samples": 129,
    "future_samples": 127,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0079375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 8256,
-   "compute_s_per_second_of_audio": 0.015578247000121337
+   "compute_s_per_second_of_audio": 0.008529105999514286
   },
   {
    "resolution_samples": 256,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "slope_curvature_centred_fit",
    "past_samples": 384,
    "future_samples": 383,
+   "future_after_frame_samples": 256,
    "minimal_latency_s": 0.0239375,
+   "latency_kind": "fixed",
    "causal_feasible": false,
    "frame_memory_bytes": 8256,
-   "compute_s_per_second_of_audio": 0.015578247000121337
+   "compute_s_per_second_of_audio": 0.008529105999514286
   },
   {
    "resolution_samples": 256,
    "hop_samples": 16,
-   "quantity": "slope_curvature_causal_fit",
-   "past_samples": 640,
-   "future_samples": 127,
-   "minimal_latency_s": 0.0079375,
-   "causal_feasible": true,
-   "frame_memory_bytes": 8256,
-   "compute_s_per_second_of_audio": 0.015578247000121337
-  },
-  {
-   "resolution_samples": 256,
-   "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "onset_half_amplitude",
    "past_samples": 128,
    "future_samples": 383,
+   "future_after_frame_samples": 256,
    "minimal_latency_s": 0.0239375,
+   "latency_kind": "fixed",
    "causal_feasible": false,
    "frame_memory_bytes": 8256,
-   "compute_s_per_second_of_audio": 0.015578247000121337
+   "compute_s_per_second_of_audio": 0.008529105999514286
   },
   {
    "resolution_samples": 256,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "offset_half_amplitude",
    "past_samples": 384,
    "future_samples": 383,
+   "future_after_frame_samples": 256,
    "minimal_latency_s": 0.0239375,
+   "latency_kind": "at_track_end",
    "causal_feasible": false,
    "frame_memory_bytes": 8256,
-   "compute_s_per_second_of_audio": 0.015578247000121337
+   "compute_s_per_second_of_audio": 0.008529105999514286
   },
   {
    "resolution_samples": 256,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "phase_jump",
    "past_samples": 144,
    "future_samples": 127,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0079375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 8256,
-   "compute_s_per_second_of_audio": 0.015578247000121337
+   "compute_s_per_second_of_audio": 0.008529105999514286
   },
   {
    "resolution_samples": 256,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "transient_time",
    "past_samples": 160,
    "future_samples": 415,
+   "future_after_frame_samples": 288,
    "minimal_latency_s": 0.0259375,
+   "latency_kind": "fixed",
    "causal_feasible": false,
    "frame_memory_bytes": 8256,
-   "compute_s_per_second_of_audio": 0.015578247000121337
+   "compute_s_per_second_of_audio": 0.008529105999514286
   },
   {
    "resolution_samples": 256,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "distributed_region_frame",
    "past_samples": 128,
    "future_samples": 127,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0079375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 8256,
-   "compute_s_per_second_of_audio": 0.015578247000121337
+   "compute_s_per_second_of_audio": 0.008529105999514286
   },
   {
    "resolution_samples": 256,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "relations_common_frames",
    "past_samples": 128,
    "future_samples": 127,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0079375,
-   "causal_feasible": true,
+   "latency_kind": "whole_record",
+   "causal_feasible": false,
    "frame_memory_bytes": 8256,
-   "compute_s_per_second_of_audio": 0.015578247000121337
+   "compute_s_per_second_of_audio": 0.008529105999514286
   },
   {
    "resolution_samples": 512,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "complex_stft",
    "past_samples": 256,
    "future_samples": 255,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0159375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 16448,
-   "compute_s_per_second_of_audio": 0.055010113999742316
+   "compute_s_per_second_of_audio": 0.014409796000109054
   },
   {
    "resolution_samples": 512,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "instantaneous_frequency_reassigned",
    "past_samples": 256,
    "future_samples": 255,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0159375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 16448,
-   "compute_s_per_second_of_audio": 0.055010113999742316
+   "compute_s_per_second_of_audio": 0.014409796000109054
   },
   {
    "resolution_samples": 512,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "instantaneous_frequency_phase_lag",
    "past_samples": 257,
    "future_samples": 255,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0159375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 16448,
-   "compute_s_per_second_of_audio": 0.055010113999742316
+   "compute_s_per_second_of_audio": 0.014409796000109054
   },
   {
    "resolution_samples": 512,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "reassigned_time",
    "past_samples": 256,
    "future_samples": 255,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0159375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 16448,
-   "compute_s_per_second_of_audio": 0.055010113999742316
+   "compute_s_per_second_of_audio": 0.014409796000109054
   },
   {
    "resolution_samples": 512,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "amplitude_phase",
    "past_samples": 256,
    "future_samples": 255,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0159375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 16448,
-   "compute_s_per_second_of_audio": 0.055010113999742316
+   "compute_s_per_second_of_audio": 0.014409796000109054
   },
   {
    "resolution_samples": 512,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "peaks_and_flags",
    "past_samples": 257,
    "future_samples": 255,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0159375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 16448,
-   "compute_s_per_second_of_audio": 0.055010113999742316
+   "compute_s_per_second_of_audio": 0.014409796000109054
   },
   {
    "resolution_samples": 512,
    "hop_samples": 16,
+   "alignment": "centered",
+   "quantity": "flag_unresolved",
+   "past_samples": 257,
+   "future_samples": 767,
+   "future_after_frame_samples": 512,
+   "minimal_latency_s": 0.0479375,
+   "latency_kind": "fixed",
+   "causal_feasible": false,
+   "frame_memory_bytes": 16448,
+   "compute_s_per_second_of_audio": 0.014409796000109054
+  },
+  {
+   "resolution_samples": 512,
+   "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "tracking_online",
    "past_samples": 257,
    "future_samples": 255,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0159375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 16448,
-   "compute_s_per_second_of_audio": 0.055010113999742316
+   "compute_s_per_second_of_audio": 0.014409796000109054
   },
   {
    "resolution_samples": 512,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "slope_curvature_centred_fit",
    "past_samples": 768,
    "future_samples": 767,
+   "future_after_frame_samples": 512,
    "minimal_latency_s": 0.0479375,
+   "latency_kind": "fixed",
    "causal_feasible": false,
    "frame_memory_bytes": 16448,
-   "compute_s_per_second_of_audio": 0.055010113999742316
+   "compute_s_per_second_of_audio": 0.014409796000109054
   },
   {
    "resolution_samples": 512,
    "hop_samples": 16,
-   "quantity": "slope_curvature_causal_fit",
-   "past_samples": 1280,
-   "future_samples": 255,
-   "minimal_latency_s": 0.0159375,
-   "causal_feasible": true,
-   "frame_memory_bytes": 16448,
-   "compute_s_per_second_of_audio": 0.055010113999742316
-  },
-  {
-   "resolution_samples": 512,
-   "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "onset_half_amplitude",
    "past_samples": 256,
    "future_samples": 767,
+   "future_after_frame_samples": 512,
    "minimal_latency_s": 0.0479375,
+   "latency_kind": "fixed",
    "causal_feasible": false,
    "frame_memory_bytes": 16448,
-   "compute_s_per_second_of_audio": 0.055010113999742316
+   "compute_s_per_second_of_audio": 0.014409796000109054
   },
   {
    "resolution_samples": 512,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "offset_half_amplitude",
    "past_samples": 768,
    "future_samples": 767,
+   "future_after_frame_samples": 512,
    "minimal_latency_s": 0.0479375,
+   "latency_kind": "at_track_end",
    "causal_feasible": false,
    "frame_memory_bytes": 16448,
-   "compute_s_per_second_of_audio": 0.055010113999742316
+   "compute_s_per_second_of_audio": 0.014409796000109054
   },
   {
    "resolution_samples": 512,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "phase_jump",
    "past_samples": 272,
    "future_samples": 255,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0159375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 16448,
-   "compute_s_per_second_of_audio": 0.055010113999742316
+   "compute_s_per_second_of_audio": 0.014409796000109054
   },
   {
    "resolution_samples": 512,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "transient_time",
    "past_samples": 288,
    "future_samples": 799,
+   "future_after_frame_samples": 544,
    "minimal_latency_s": 0.0499375,
+   "latency_kind": "fixed",
    "causal_feasible": false,
    "frame_memory_bytes": 16448,
-   "compute_s_per_second_of_audio": 0.055010113999742316
+   "compute_s_per_second_of_audio": 0.014409796000109054
   },
   {
    "resolution_samples": 512,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "distributed_region_frame",
    "past_samples": 256,
    "future_samples": 255,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0159375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 16448,
-   "compute_s_per_second_of_audio": 0.055010113999742316
+   "compute_s_per_second_of_audio": 0.014409796000109054
   },
   {
    "resolution_samples": 512,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "relations_common_frames",
    "past_samples": 256,
    "future_samples": 255,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0159375,
-   "causal_feasible": true,
+   "latency_kind": "whole_record",
+   "causal_feasible": false,
    "frame_memory_bytes": 16448,
-   "compute_s_per_second_of_audio": 0.055010113999742316
+   "compute_s_per_second_of_audio": 0.014409796000109054
   },
   {
    "resolution_samples": 1024,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "complex_stft",
    "past_samples": 512,
    "future_samples": 511,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0319375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 32832,
-   "compute_s_per_second_of_audio": 0.03961914199953753
+   "compute_s_per_second_of_audio": 0.035410550000051444
   },
   {
    "resolution_samples": 1024,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "instantaneous_frequency_reassigned",
    "past_samples": 512,
    "future_samples": 511,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0319375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 32832,
-   "compute_s_per_second_of_audio": 0.03961914199953753
+   "compute_s_per_second_of_audio": 0.035410550000051444
   },
   {
    "resolution_samples": 1024,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "instantaneous_frequency_phase_lag",
    "past_samples": 513,
    "future_samples": 511,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0319375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 32832,
-   "compute_s_per_second_of_audio": 0.03961914199953753
+   "compute_s_per_second_of_audio": 0.035410550000051444
   },
   {
    "resolution_samples": 1024,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "reassigned_time",
    "past_samples": 512,
    "future_samples": 511,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0319375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 32832,
-   "compute_s_per_second_of_audio": 0.03961914199953753
+   "compute_s_per_second_of_audio": 0.035410550000051444
   },
   {
    "resolution_samples": 1024,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "amplitude_phase",
    "past_samples": 512,
    "future_samples": 511,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0319375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 32832,
-   "compute_s_per_second_of_audio": 0.03961914199953753
+   "compute_s_per_second_of_audio": 0.035410550000051444
   },
   {
    "resolution_samples": 1024,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "peaks_and_flags",
    "past_samples": 513,
    "future_samples": 511,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0319375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 32832,
-   "compute_s_per_second_of_audio": 0.03961914199953753
+   "compute_s_per_second_of_audio": 0.035410550000051444
   },
   {
    "resolution_samples": 1024,
    "hop_samples": 16,
+   "alignment": "centered",
+   "quantity": "flag_unresolved",
+   "past_samples": 513,
+   "future_samples": 1023,
+   "future_after_frame_samples": 512,
+   "minimal_latency_s": 0.0639375,
+   "latency_kind": "fixed",
+   "causal_feasible": false,
+   "frame_memory_bytes": 32832,
+   "compute_s_per_second_of_audio": 0.035410550000051444
+  },
+  {
+   "resolution_samples": 1024,
+   "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "tracking_online",
    "past_samples": 513,
    "future_samples": 511,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0319375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 32832,
-   "compute_s_per_second_of_audio": 0.03961914199953753
+   "compute_s_per_second_of_audio": 0.035410550000051444
   },
   {
    "resolution_samples": 1024,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "slope_curvature_centred_fit",
    "past_samples": 1536,
    "future_samples": 1535,
+   "future_after_frame_samples": 1024,
    "minimal_latency_s": 0.0959375,
+   "latency_kind": "fixed",
    "causal_feasible": false,
    "frame_memory_bytes": 32832,
-   "compute_s_per_second_of_audio": 0.03961914199953753
+   "compute_s_per_second_of_audio": 0.035410550000051444
   },
   {
    "resolution_samples": 1024,
    "hop_samples": 16,
-   "quantity": "slope_curvature_causal_fit",
-   "past_samples": 2560,
-   "future_samples": 511,
-   "minimal_latency_s": 0.0319375,
-   "causal_feasible": true,
-   "frame_memory_bytes": 32832,
-   "compute_s_per_second_of_audio": 0.03961914199953753
-  },
-  {
-   "resolution_samples": 1024,
-   "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "onset_half_amplitude",
    "past_samples": 512,
    "future_samples": 1535,
+   "future_after_frame_samples": 1024,
    "minimal_latency_s": 0.0959375,
+   "latency_kind": "fixed",
    "causal_feasible": false,
    "frame_memory_bytes": 32832,
-   "compute_s_per_second_of_audio": 0.03961914199953753
+   "compute_s_per_second_of_audio": 0.035410550000051444
   },
   {
    "resolution_samples": 1024,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "offset_half_amplitude",
    "past_samples": 1536,
    "future_samples": 1535,
+   "future_after_frame_samples": 1024,
    "minimal_latency_s": 0.0959375,
+   "latency_kind": "at_track_end",
    "causal_feasible": false,
    "frame_memory_bytes": 32832,
-   "compute_s_per_second_of_audio": 0.03961914199953753
+   "compute_s_per_second_of_audio": 0.035410550000051444
   },
   {
    "resolution_samples": 1024,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "phase_jump",
    "past_samples": 528,
    "future_samples": 511,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0319375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 32832,
-   "compute_s_per_second_of_audio": 0.03961914199953753
+   "compute_s_per_second_of_audio": 0.035410550000051444
   },
   {
    "resolution_samples": 1024,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "transient_time",
    "past_samples": 544,
    "future_samples": 1567,
+   "future_after_frame_samples": 1056,
    "minimal_latency_s": 0.0979375,
+   "latency_kind": "fixed",
    "causal_feasible": false,
    "frame_memory_bytes": 32832,
-   "compute_s_per_second_of_audio": 0.03961914199953753
+   "compute_s_per_second_of_audio": 0.035410550000051444
   },
   {
    "resolution_samples": 1024,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "distributed_region_frame",
    "past_samples": 512,
    "future_samples": 511,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0319375,
+   "latency_kind": "fixed",
    "causal_feasible": true,
    "frame_memory_bytes": 32832,
-   "compute_s_per_second_of_audio": 0.03961914199953753
+   "compute_s_per_second_of_audio": 0.035410550000051444
   },
   {
    "resolution_samples": 1024,
    "hop_samples": 16,
+   "alignment": "centered",
    "quantity": "relations_common_frames",
    "past_samples": 512,
    "future_samples": 511,
+   "future_after_frame_samples": 0,
    "minimal_latency_s": 0.0319375,
-   "causal_feasible": true,
+   "latency_kind": "whole_record",
+   "causal_feasible": false,
    "frame_memory_bytes": 32832,
-   "compute_s_per_second_of_audio": 0.03961914199953753
+   "compute_s_per_second_of_audio": 0.035410550000051444
   }
  ],
  "checks": [
@@ -2645,7 +2904,7 @@
   },
   {
    "check": "constant 128: amplitude max relative error",
-   "value": 0.00017664013901963482,
+   "value": 0.00017664013901985687,
    "bound": 0.0005,
    "relation": "<",
    "passed": true
@@ -2666,7 +2925,7 @@
   },
   {
    "check": "constant 256: amplitude max relative error",
-   "value": 2.2180242575275955e-05,
+   "value": 2.218024257505391e-05,
    "bound": 0.0005,
    "relation": "<",
    "passed": true
@@ -2687,7 +2946,7 @@
   },
   {
    "check": "constant 512: amplitude max relative error",
-   "value": 3.631289511152325e-05,
+   "value": 3.6312895111856314e-05,
    "bound": 0.0005,
    "relation": "<",
    "passed": true
@@ -2708,7 +2967,7 @@
   },
   {
    "check": "constant 1024: amplitude max relative error",
-   "value": 4.9596253086647835e-06,
+   "value": 4.959625309663984e-06,
    "bound": 0.0005,
    "relation": "<",
    "passed": true
@@ -2736,7 +2995,7 @@
   },
   {
    "check": "chirp 64: amplitude max relative error",
-   "value": 0.0001583422907954768,
+   "value": 0.00015834229079536577,
    "bound": 0.003,
    "relation": "<",
    "passed": true
@@ -2778,7 +3037,7 @@
   },
   {
    "check": "chirp 256: amplitude max relative error",
-   "value": 0.0027742916334519974,
+   "value": 0.0027742916334522194,
    "bound": 0.003,
    "relation": "<",
    "passed": true
@@ -2862,7 +3121,7 @@
   },
   {
    "check": "exponential decay 64: amplitude max relative error",
-   "value": 0.0013636043489446692,
+   "value": 0.0013636043489442251,
    "bound": 0.002,
    "relation": "<",
    "passed": true
@@ -2883,14 +3142,14 @@
   },
   {
    "check": "exponential decay 256: amplitude max relative error",
-   "value": 0.00021831422880058682,
+   "value": 0.0002183142288010309,
    "bound": 0.002,
    "relation": "<",
    "passed": true
   },
   {
    "check": "exponential decay 256: slope max error (dB/s, truth -43.4)",
-   "value": 0.008836648459471519,
+   "value": 0.008836648459173091,
    "bound": 2.1715,
    "relation": "<",
    "passed": true
@@ -2904,21 +3163,21 @@
   },
   {
    "check": "exponential decay 512: slope max error (dB/s, truth -43.4)",
-   "value": 0.0001898821858787869,
+   "value": 0.0001898821858503652,
    "bound": 2.1715,
    "relation": "<",
    "passed": true
   },
   {
    "check": "exponential decay 1024: amplitude max relative error",
-   "value": 0.000995868031036462,
+   "value": 0.0009958680310371282,
    "bound": 0.002,
    "relation": "<",
    "passed": true
   },
   {
    "check": "exponential decay 1024: slope max error (dB/s, truth -43.4)",
-   "value": 7.080244885315778e-05,
+   "value": 7.080244908053146e-05,
    "bound": 2.1715,
    "relation": "<",
    "passed": true
@@ -2967,7 +3226,7 @@
   },
   {
    "check": "onset/offset 512: max error (s)",
-   "value": 0.00024811049058935664,
+   "value": 0.00024811049058934276,
    "bound": 0.0006,
    "relation": "<",
    "passed": true
@@ -3289,76 +3548,167 @@
   },
   {
    "check": "harmonics 1024: amplitude max relative error",
-   "value": 0.000300974812190713,
+   "value": 0.00030097481219049094,
    "bound": 0.002,
    "relation": "<",
    "passed": true
   },
   {
-   "check": "streaming 64: max |offline - streaming|",
-   "value": 4.547473508864641e-13,
-   "bound": 1e-09,
-   "relation": "<",
-   "passed": true
-  },
-  {
-   "check": "streaming 64: tracks identical",
+   "check": "causal 64: tracks with clean points (non-vacuous)",
    "value": 1.0,
    "bound": 1.0,
    "relation": "==",
    "passed": true
   },
   {
-   "check": "streaming 128: max |offline - streaming|",
-   "value": 4.547473508864641e-13,
-   "bound": 1e-09,
-   "relation": "<",
-   "passed": true
-  },
-  {
-   "check": "streaming 128: tracks identical",
+   "check": "streaming 64: peaks identical (count, NaN pattern)",
    "value": 1.0,
    "bound": 1.0,
    "relation": "==",
    "passed": true
   },
   {
-   "check": "streaming 256: max |offline - streaming|",
-   "value": 4.547473508864641e-13,
-   "bound": 1e-09,
-   "relation": "<",
-   "passed": true
-  },
-  {
-   "check": "streaming 256: tracks identical",
+   "check": "causal 128: tracks with clean points (non-vacuous)",
    "value": 1.0,
    "bound": 1.0,
    "relation": "==",
    "passed": true
   },
   {
-   "check": "streaming 512: max |offline - streaming|",
-   "value": 4.547473508864641e-13,
-   "bound": 1e-09,
-   "relation": "<",
-   "passed": true
-  },
-  {
-   "check": "streaming 512: tracks identical",
+   "check": "streaming 128: peaks identical (count, NaN pattern)",
    "value": 1.0,
    "bound": 1.0,
    "relation": "==",
    "passed": true
   },
   {
-   "check": "streaming 1024: max |offline - streaming|",
-   "value": 4.547473508864641e-13,
+   "check": "causal 256: tracks with clean points (non-vacuous)",
+   "value": 1.0,
+   "bound": 1.0,
+   "relation": "==",
+   "passed": true
+  },
+  {
+   "check": "streaming 256: peaks identical (count, NaN pattern)",
+   "value": 1.0,
+   "bound": 1.0,
+   "relation": "==",
+   "passed": true
+  },
+  {
+   "check": "causal 512: tracks with clean points (non-vacuous)",
+   "value": 1.0,
+   "bound": 1.0,
+   "relation": "==",
+   "passed": true
+  },
+  {
+   "check": "streaming 512: peaks identical (count, NaN pattern)",
+   "value": 1.0,
+   "bound": 1.0,
+   "relation": "==",
+   "passed": true
+  },
+  {
+   "check": "causal 1024: tracks with clean points (non-vacuous)",
+   "value": 1.0,
+   "bound": 1.0,
+   "relation": "==",
+   "passed": true
+  },
+  {
+   "check": "streaming 1024: peaks identical (count, NaN pattern)",
+   "value": 1.0,
+   "bound": 1.0,
+   "relation": "==",
+   "passed": true
+  },
+  {
+   "check": "streaming (full history): every descriptor, flag, relation |offline - streaming|",
+   "value": 1.1111467301816447e-10,
    "bound": 1e-09,
    "relation": "<",
    "passed": true
   },
   {
-   "check": "streaming 1024: tracks identical",
+   "check": "streaming (bounded history): every descriptor, flag, relation |offline - streaming|",
+   "value": 1.1111467301816447e-10,
+   "bound": 1e-09,
+   "relation": "<",
+   "passed": true
+  },
+  {
+   "check": "prefix: identical results before the first difference",
+   "value": 0.0,
+   "bound": 1e-12,
+   "relation": "<",
+   "passed": true
+  },
+  {
+   "check": "prefix: points compared (non-vacuous)",
+   "value": 1.0,
+   "bound": 1.0,
+   "relation": "==",
+   "passed": true
+  },
+  {
+   "check": "closed-form cosine window transform vs direct sum (relative)",
+   "value": 2.5245496094387555e-15,
+   "bound": 1e-12,
+   "relation": "<",
+   "passed": true
+  },
+  {
+   "check": "Parseval energy of two tones at 4 resolutions: max error (dB)",
+   "value": 3.926317608815566e-06,
+   "bound": 0.001,
+   "relation": "<",
+   "passed": true
+  },
+  {
+   "check": "chirp 2000 Hz/s: centroid slope error (Hz/s)",
+   "value": 1.2587747733050492e-07,
+   "bound": 1.0,
+   "relation": "<",
+   "passed": true
+  },
+  {
+   "check": "chirp 2 Hz/ms: energy displacement (W1) error (Hz/ms)",
+   "value": 1.1670985333722683e-07,
+   "bound": 0.01,
+   "relation": "<",
+   "passed": true
+  },
+  {
+   "check": "causal click: window-centre spread across resolutions <= one hop (s)",
+   "value": 0.0,
+   "bound": 0.001000001,
+   "relation": "<",
+   "passed": true
+  },
+  {
+   "check": "state: short_interval_64ms_unmeasurable",
+   "value": 1.0,
+   "bound": 1.0,
+   "relation": "==",
+   "passed": true
+  },
+  {
+   "check": "state: silence_centroid_unmeasurable",
+   "value": 1.0,
+   "bound": 1.0,
+   "relation": "==",
+   "passed": true
+  },
+  {
+   "check": "state: noise_long_tracks_absent",
+   "value": 1.0,
+   "bound": 1.0,
+   "relation": "==",
+   "passed": true
+  },
+  {
+   "check": "state: noise_energy_present",
    "value": 1.0,
    "bound": 1.0,
    "relation": "==",

@@ -35,7 +35,6 @@ from scipy.optimize import linear_sum_assignment
 from .measurement import (BELOW_FLOOR, IF_INCONSISTENT, INTERFERENCE, LOBE_HALF_WIDTH, NONSTATIONARY, OUTSIDE_LOBE,
                           TRUNCATED, UNRESOLVED,
                           Analysis, MeasureConfig, Peaks, Resolution)
-from .fourier import SpectralEngine
 
 EXCLUDED = INTERFERENCE | IF_INCONSISTENT | OUTSIDE_LOBE | BELOW_FLOOR
 MIN_RELATION_POINTS = 5
@@ -57,11 +56,12 @@ class Track:
     gap: int = 0
     ended: bool = False
     last_slope: float = 0.0   # Hz/s of the latest prediction line
-    clean_index: list = field(default_factory=list)  # positions of points appended with flags 0
+    clean_index: list = field(default_factory=list)  # absolute positions of points appended with flags 0
+    base: int = 0             # absolute position of ``frames[0]`` (points before it were trimmed away)
 
     def append(self, peaks: Peaks, row: int) -> None:
         if int(peaks.flags[row]) == 0:
-            self.clean_index.append(len(self.frames))
+            self.clean_index.append(self.base + len(self.frames))
         self.frames.append(int(peaks.frame[row]))
         self.frame_times.append(float(peaks.frame_time[row]))
         self.times.append(float(peaks.time[row]))
@@ -81,8 +81,24 @@ class Track:
     def clean_points(self, count: int) -> tuple[np.ndarray, np.ndarray]:
         """The newest ``count`` points that were clean when appended (the tracker's own view)."""
         clean = self.clean_index[-count:][::-1]
-        return (np.asarray([self.times[index] for index in clean]),
-                np.asarray([self.frequencies[index] for index in clean]))
+        return (np.asarray([self.times[index - self.base] for index in clean]),
+                np.asarray([self.frequencies[index - self.base] for index in clean]))
+
+    @property
+    def end(self) -> int:
+        """Absolute position after the newest point."""
+        return self.base + len(self.frames)
+
+    def trim(self, keep_from: int) -> None:
+        """Forget the points before absolute position ``keep_from`` (bounded-memory streaming); the
+        prediction needs only the newest clean points, which the caller keeps."""
+        drop = min(len(self.frames), keep_from - self.base)
+        if drop <= 0:
+            return
+        for name in ("frames", "frame_times", "times", "frequencies", "amplitudes", "phases", "snr_db", "flags"):
+            del getattr(self, name)[:drop]
+        self.base += drop
+        self.clean_index = [index for index in self.clean_index if index >= self.base]
 
     def predict(self, time: float, points: int = 8) -> tuple[float, float]:
         """Predicted frequency at ``time`` (least-squares line through the last clean points) and its
@@ -127,6 +143,7 @@ class Tracker:
         self.rejected = 0
         self.merged = 0
         self.merged_points: list[tuple[float, float]] = []  # (frame time, frequency) of merged peaks
+        self.created = 0   # track ids: creation order (stable when finished tracks are handed out)
 
     def _gate(self, track: Track, error: float) -> float:
         base = self.config.gate_bins * self.bin_hz
@@ -182,7 +199,8 @@ class Tracker:
                         assigned_peaks.add(column)
             for column in range(len(candidates)):
                 if column not in assigned_peaks and not merged[column] and candidates.flags[column] == 0:
-                    track = Track(len(self.tracks))
+                    track = Track(self.created)
+                    self.created += 1
                     track.append(candidates, column)
                     self.tracks.append(track)
                     assigned_tracks.add(len(self.active))
@@ -205,14 +223,21 @@ class Tracker:
 
     _hop_s = 0.0
 
-    def run(self, peaks: Peaks) -> list[Track]:
-        if not len(peaks):
-            return self.tracks
+    def run(self, peaks: Peaks, frame_count: int | None = None) -> list[Track]:
+        """Step every frame in order. With ``frame_count`` the frames without any peak are stepped too
+        (time passes for the active tracks: their gap grows), as in streaming."""
         order = np.argsort(peaks.frame, kind="stable")
         peaks = peaks.take(order)
-        boundaries = np.flatnonzero(np.diff(peaks.frame)) + 1
-        for chunk in np.split(np.arange(len(peaks)), boundaries):
-            self.step(peaks.take(chunk))
+        if frame_count is None:
+            if not len(peaks):
+                return self.tracks
+            boundaries = np.flatnonzero(np.diff(peaks.frame)) + 1
+            for chunk in np.split(np.arange(len(peaks)), boundaries):
+                self.step(peaks.take(chunk))
+            return self.tracks
+        bounds = np.searchsorted(peaks.frame, np.arange(frame_count + 1))
+        for frame in range(frame_count):
+            self.step(peaks.take(slice(bounds[frame], bounds[frame + 1])))
         return self.tracks
 
 
@@ -225,7 +250,7 @@ def make_tracker(resolution_bin_hz: float, hop_s: float, config: MeasureConfig, 
 def track_resolution(resolution: Resolution) -> list[Track]:
     tracker = make_tracker(resolution.bin_hz, resolution.spec.hop / resolution.sample_rate, resolution.config,
                            resolution.spec.window)
-    return tracker.run(resolution.peaks())
+    return tracker.run(resolution.peaks(), len(resolution.times))
 
 
 # ----------------------------------------------------------------------------------------- descriptors
@@ -275,6 +300,38 @@ def local_fit(t: np.ndarray, y: np.ndarray, half_width: int, *, causal: bool = F
     return out
 
 
+_FIT_KEYS = ("value", "slope", "curvature", "value_se", "slope_se", "curvature_se")
+
+
+def causal_fit_point(t: np.ndarray, y: np.ndarray) -> dict:
+    """Quadratic least squares through the points ``(t, y)`` (oldest first), evaluated at the newest point:
+    value, slope, curvature and standard errors. The causal fit of one point uses only that point and the
+    ones before it; the streaming engine and :func:`trajectory_fits` call this same function on the same
+    points, so their results are identical. Fewer than 4 points or a singular system: NaN."""
+    out = dict.fromkeys(_FIT_KEYS, float("nan"))
+    count = len(t)
+    if count < 4:
+        return out
+    t = np.asarray(t, dtype=np.float64)
+    y = np.asarray(y, dtype=np.float64)
+    x = t - t[-1]
+    scale = max(float(np.max(np.abs(x))), 1e-300)
+    u = x / scale
+    powers = np.stack((np.ones(count), u, u * u), axis=1)
+    normal = powers.T @ powers
+    if abs(np.linalg.det(normal)) <= 1e-12:
+        return out
+    inverse = np.linalg.inv(normal)
+    coefficients = inverse @ (powers.T @ y)
+    residual = y - powers @ coefficients
+    variance = float(residual @ residual) / (count - 3)
+    se = np.sqrt(np.maximum(np.diagonal(inverse), 0.0) * variance)
+    out.update(value=float(coefficients[0]), value_se=float(se[0]), slope=float(coefficients[1] / scale),
+               slope_se=float(se[1] / scale), curvature=float(2 * coefficients[2] / scale ** 2),
+               curvature_se=float(2 * se[2] / scale ** 2))
+    return out
+
+
 def fit_half_width(config: MeasureConfig, frames_per_window: float) -> int:
     """Half width (frames) of the local fits: ``fit_half_width`` frames, and at least ``fit_windows``
     window lengths."""
@@ -319,8 +376,20 @@ def trajectory_fits(data: dict, config: MeasureConfig, frames_per_window: float,
         index = clean_index[segment]
         if len(index) < 4:
             continue
-        fit_f = local_fit(data["time"][index], data["frequency"][index], half_width, causal=causal)
-        fit_a = local_fit(data["time"][index], level[index], half_width, causal=causal)
+        if causal:
+            # point by point on the window [i - 2 * half_width, i]: the same function and the same points as
+            # the streaming engine (phonolab.causal), so stored causal results regenerate exactly
+            fit_f = {key: np.full(len(index), np.nan) for key in _FIT_KEYS}
+            fit_a = {key: np.full(len(index), np.nan) for key in _FIT_KEYS}
+            times, values, levels = data["time"][index], data["frequency"][index], level[index]
+            for position in range(len(index)):
+                lower = max(0, position - 2 * half_width)
+                for target, series in ((fit_f, values), (fit_a, levels)):
+                    for key, value in causal_fit_point(times[lower:position + 1], series[lower:position + 1]).items():
+                        target[key][position] = value
+        else:
+            fit_f = local_fit(data["time"][index], data["frequency"][index], half_width)
+            fit_a = local_fit(data["time"][index], level[index], half_width)
         for key in keys:
             factor = inflation if key.endswith("_se") else 1.0
             frequency[key][index] = fit_f[key] * factor
@@ -496,112 +565,225 @@ def event_order(described: list[dict]) -> list[dict]:
 
 # ----------------------------------------------------------------------------------------- transients and regions
 
-def transients(resolution: Resolution) -> list[dict]:
-    """Broadband onsets: spectral flux peaks, located by the power-weighted median reassigned time."""
-    config = resolution.config
-    level = 10 * np.log10(resolution.power + resolution.absolute_floor)
-    # flux against the frame one window length earlier (windows that do not overlap): the same onset gives
-    # a comparable flux at every resolution, instead of being spread over size/hop small increments
+class FrameStore:
+    """Per-frame rows of one resolution, addressed by absolute frame index.
+
+    Offline the store holds every frame (views of the analysis matrices); in streaming it is a ring that
+    the engine trims to the frames still needed (bounded memory). The transient and onset code reads the
+    rows through the store, so both paths compute the same values from the same rows."""
+
+    def __init__(self, absolute_floor: float, lag: int, first_frame: int = 0):
+        self.absolute_floor, self.lag = absolute_floor, lag
+        self.first_frame = first_frame          # first frame of the record (flux is zero for the first lag frames)
+        self.base = first_frame
+        self.power: list = []
+        self.magnitude: list = []
+        self.time_shift: list = []
+        self.level: list = []
+        self.times: list = []
+        self.anchors: list = []
+        self.energy: list = []
+        self.flux: list = []
+
+    @property
+    def end(self) -> int:
+        return self.base + len(self.times)
+
+    def append(self, anchor: int, time: float, power: np.ndarray, magnitude: np.ndarray, time_shift: np.ndarray) -> None:
+        frame = self.end
+        level = 10 * np.log10(power + self.absolute_floor)
+        flux = 0.0
+        if frame - self.lag >= self.first_frame:
+            flux = float(np.mean(np.maximum(level - self.level[frame - self.lag - self.base], 0.0)))
+        self.power.append(power)
+        self.magnitude.append(magnitude)
+        self.time_shift.append(time_shift)
+        self.level.append(level)
+        self.times.append(float(time))
+        self.anchors.append(int(anchor))
+        self.energy.append(float(10 * np.log10(power.sum() + self.absolute_floor)))
+        self.flux.append(flux)
+
+    def drop_before(self, frame: int) -> None:
+        drop = min(len(self.times), frame - self.base)
+        if drop <= 0:
+            return
+        for name in ("power", "magnitude", "time_shift", "level", "times", "anchors", "energy", "flux"):
+            del getattr(self, name)[:drop]
+        self.base += drop
+
+    def row(self, name: str, frame: int):
+        return getattr(self, name)[frame - self.base]
+
+    def values(self, name: str, start: int, stop: int) -> np.ndarray:
+        """Scalar column (times, anchors, energy, flux) for absolute frames ``[start, stop)`` (clipped)."""
+        start, stop = max(start, self.base), min(stop, self.end)
+        return np.asarray(getattr(self, name)[start - self.base:stop - self.base]) if stop > start else np.zeros(0)
+
+
+def store_from_resolution(resolution: Resolution) -> FrameStore:
+    """All frames of one analysed record (offline)."""
     lag = max(1, resolution.spec.size // resolution.spec.hop)
-    flux = np.zeros(len(level))
-    if len(level) > lag:
-        flux[lag:] = np.mean(np.maximum(level[lag:] - level[:-lag], 0.0), axis=1)
-    energy = 10 * np.log10(resolution.power.sum(axis=1) + resolution.absolute_floor)
+    store = FrameStore(resolution.absolute_floor, lag)
+    magnitude = np.abs(resolution.X)
+    power, shift = resolution.power, resolution.time_shift
+    for frame in range(len(resolution.times)):
+        store.append(int(resolution.anchors[frame]), resolution.times[frame], power[frame], magnitude[frame], shift[frame])
+    return store
+
+
+def transient_at(store: FrameStore, frame: int, *, config: MeasureConfig, frequencies: np.ndarray, size: int,
+                 sample_rate: int, final: bool):
+    """The broadband onset at ``frame`` (dict), ``None`` (no onset there) or ``"wait"`` (streaming: the
+    frames it needs have not arrived yet). Flux against the frame one window length earlier (windows that
+    do not overlap), local maximum over +- one window; located by the power-weighted median reassigned time
+    of the bins that carry the new energy; energy slope after the event from the first frame whose window
+    lies entirely after it. ``available_s`` is the anchor time of the newest frame used."""
+    lag = store.lag
+    threshold = config.transient_flux_db
+    if frame - lag < store.first_frame:
+        return None
+    if not final and store.end <= frame + lag:
+        return "wait"
+    flux = store.row("flux", frame)
+    if flux < threshold:
+        return None
+    window = store.values("flux", max(store.first_frame, frame - lag), frame + lag + 1)
+    if flux < window.max() or np.argmax(window) != frame - max(store.first_frame, frame - lag):
+        return None
+    before = store.row("level", frame - lag)
+    best = None
+    for candidate in range(frame - lag + 1, min(store.end, frame + lag + 1)):
+        power = store.row("power", candidate)
+        new = (store.row("level", candidate) - before >= threshold) & (power > store.absolute_floor)
+        if new.sum() < 3:
+            continue
+        reassigned = store.row("times", candidate) + store.row("time_shift", candidate)[new]
+        weights = power[new]
+        order = np.argsort(reassigned)
+        cumulative = np.cumsum(weights[order]) / weights.sum()
+        median = float(reassigned[order][min(len(order) - 1, np.searchsorted(cumulative, 0.5))])
+        spread = float(np.sqrt(np.average((reassigned - median) ** 2, weights=weights)))
+        if best is None or spread < best[1]:
+            best = (median, spread, candidate, new)
+    if best is None:
+        return None
+    median, spread, candidate, new = best
+    times = store.values("times", store.base, store.end)
+    start = store.base + int(np.searchsorted(times, median + size / sample_rate))
+    stop = start + max(20, lag)
+    if not final and store.end < stop:
+        return "wait"
+    weights = store.row("power", candidate)[new]
+    found = frequencies[new]
+    following, following_times = store.values("energy", start, stop), store.values("times", start, stop)
+    decay = float(np.polyfit(following_times, following, 1)[0]) if len(following) >= 3 else None
+    newest = min(store.end, max(stop, frame + lag + 1)) - 1
+    return {"frame": int(frame), "time_s": median, "time_spread_s": spread, "flux_db": float(flux),
+            "low_hz": float(found.min()), "high_hz": float(found.max()),
+            "centroid_hz": float(np.average(found, weights=weights)),
+            "energy_slope_db_per_s": decay, "resolution": size,
+            "available_s": store.row("anchors", newest) / sample_rate}
+
+
+def transients(resolution: Resolution) -> list[dict]:
+    """Broadband onsets of one analysed record (see :func:`transient_at`)."""
+    store = store_from_resolution(resolution)
     events = []
-    for frame in range(lag, len(flux)):
-        window = flux[max(0, frame - lag):frame + lag + 1]
-        if flux[frame] < config.transient_flux_db or flux[frame] < window.max() or np.argmax(window) != frame - max(0, frame - lag):
-            continue
-        # bins that carry the new energy (risen by the flux threshold over the pre-onset frame); their
-        # reassigned times, power weighted, place the event. The candidate frame with the smallest
-        # spread of those times is the one whose window sees the event best.
-        before = level[frame - lag]
-        best = None
-        for candidate in range(frame - lag + 1, min(len(flux), frame + lag + 1)):
-            new = (level[candidate] - before >= config.transient_flux_db) & (resolution.power[candidate] > resolution.absolute_floor)
-            if new.sum() < 3:
-                continue
-            reassigned = resolution.times[candidate] + resolution.time_shift[candidate, new]
-            weights = resolution.power[candidate, new]
-            order = np.argsort(reassigned)
-            cumulative = np.cumsum(weights[order]) / weights.sum()
-            median = float(reassigned[order][min(len(order) - 1, np.searchsorted(cumulative, 0.5))])
-            spread = float(np.sqrt(np.average((reassigned - median) ** 2, weights=weights)))
-            if best is None or spread < best[1]:
-                best = (median, spread, candidate, new)
-        if best is None:
-            continue
-        median, spread, candidate, new = best
-        frequencies = resolution.frequencies[new]
-        weights = resolution.power[candidate, new]
-        # energy trajectory after the event, from the first frame whose window lies entirely after it
-        # (for an exponential decay the windowed energy then decays at exactly the same rate)
-        start = int(np.searchsorted(resolution.times, median + resolution.spec.size / resolution.sample_rate))
-        stop = start + max(20, lag)
-        following, times = energy[start:stop], resolution.times[start:stop]
-        decay = float(np.polyfit(times, following, 1)[0]) if len(following) >= 3 else None
-        events.append({"frame": int(frame), "time_s": median, "time_spread_s": spread, "flux_db": float(flux[frame]),
-                       "low_hz": float(frequencies.min()), "high_hz": float(frequencies.max()),
-                       "centroid_hz": float(np.average(frequencies, weights=weights)),
-                       "energy_slope_db_per_s": decay, "resolution": resolution.spec.size})
+    for frame in range(store.lag, store.end):
+        found = transient_at(store, frame, config=resolution.config, frequencies=resolution.frequencies,
+                             size=resolution.spec.size, sample_rate=resolution.sample_rate, final=True)
+        if isinstance(found, dict):
+            events.append(found)
     return events
+
+
+def region_frame(power: np.ndarray, frame: int, time: float, *, config: MeasureConfig, frequencies: np.ndarray,
+                 bin_hz: float, window: str, absolute_floor: float, smooth_bins: int = 2, gap_bins: int = 2) -> list[dict]:
+    """Contiguous bands of one frame with energy wider than a few main lobes (distributed, not peaks).
+    Uses this frame only (causal)."""
+    kernel = np.ones(2 * smooth_bins + 1) / (2 * smooth_bins + 1)
+    smoothed = np.convolve(power, kernel, mode="same")
+    floor = max(float(np.quantile(power, config.region_floor_quantile)), absolute_floor)
+    with np.errstate(divide="ignore"):
+        mask = 10 * np.log10(smoothed / floor) >= config.region_snr_db
+    minimum = config.min_region_lobes * 2 * LOBE_HALF_WIDTH[window]
+    found = []
+    bins = np.flatnonzero(mask)
+    if not len(bins):
+        return found
+    for run in np.split(bins, np.flatnonzero(np.diff(bins) > gap_bins + 1) + 1):
+        low, high = int(run[0]), int(run[-1])
+        if high - low + 1 < minimum:
+            continue
+        values = power[low:high + 1]
+        band = frequencies[low:high + 1]
+        centroid = float(np.average(band, weights=values))
+        # half-power edges: outermost frequencies where the smoothed power reaches half the in-band
+        # median level (interpolated); the low/high detection edges include the skirts above the floor
+        level = smoothed[low:high + 1]
+        half = 0.5 * float(np.median(level))
+        inside = np.flatnonzero(level >= half)
+        edges = []
+        for index, step in ((inside[0], -1), (inside[-1], 1)):
+            neighbour = index + step
+            if 0 <= neighbour < len(level) and level[index] != level[neighbour]:
+                fraction = (level[index] - half) / (level[index] - level[neighbour])
+                edges.append(float(band[index] + step * fraction * bin_hz))
+            else:
+                edges.append(float(band[index]))
+        found.append({"frame": frame, "time_s": float(time),
+                      "low_hz": float(frequencies[low]), "high_hz": float(frequencies[high]),
+                      "half_power_low_hz": edges[0], "half_power_high_hz": edges[1],
+                      "centroid_hz": centroid,
+                      "bandwidth_hz": float(np.sqrt(np.average((band - centroid) ** 2, weights=values))),
+                      "energy_db": float(10 * np.log10(values.sum())),
+                      "flatness": float(np.exp(np.mean(np.log(values + 1e-300))) / np.mean(values)),
+                      "peakiness_db": float(10 * np.log10(values.max() / values.mean()))})
+    return found
 
 
 def regions(resolution: Resolution, smooth_bins: int = 2, gap_bins: int = 2) -> list[dict]:
     """Per frame: contiguous bands of energy wider than a few main lobes (distributed, not peaks)."""
-    config = resolution.config
-    power = resolution.power
-    kernel = np.ones(2 * smooth_bins + 1) / (2 * smooth_bins + 1)
-    smoothed = np.apply_along_axis(lambda row: np.convolve(row, kernel, mode="same"), 1, power)
-    floor = np.maximum(np.quantile(power, config.region_floor_quantile, axis=1), resolution.absolute_floor)
-    with np.errstate(divide="ignore"):
-        mask = 10 * np.log10(smoothed / floor[:, None]) >= config.region_snr_db
-    minimum = config.min_region_lobes * 2 * LOBE_HALF_WIDTH[resolution.spec.window]
     found = []
+    power = resolution.power
     for frame in range(len(power)):
-        bins = np.flatnonzero(mask[frame])
-        if not len(bins):
-            continue
-        for run in np.split(bins, np.flatnonzero(np.diff(bins) > gap_bins + 1) + 1):
-            low, high = int(run[0]), int(run[-1])
-            if high - low + 1 < minimum:
-                continue
-            values = power[frame, low:high + 1]
-            frequencies = resolution.frequencies[low:high + 1]
-            centroid = float(np.average(frequencies, weights=values))
-            # half-power edges: outermost frequencies where the smoothed power reaches half the in-band
-            # median level (interpolated); the low/high detection edges include the skirts above the floor
-            level = smoothed[frame, low:high + 1]
-            half = 0.5 * float(np.median(level))
-            inside = np.flatnonzero(level >= half)
-            edges = []
-            for index, step in ((inside[0], -1), (inside[-1], 1)):
-                neighbour = index + step
-                if 0 <= neighbour < len(level) and level[index] != level[neighbour]:
-                    fraction = (level[index] - half) / (level[index] - level[neighbour])
-                    edges.append(float(frequencies[index] + step * fraction * resolution.bin_hz))
-                else:
-                    edges.append(float(frequencies[index]))
-            found.append({"frame": frame, "time_s": float(resolution.times[frame]),
-                          "low_hz": float(resolution.frequencies[low]), "high_hz": float(resolution.frequencies[high]),
-                          "half_power_low_hz": edges[0], "half_power_high_hz": edges[1],
-                          "centroid_hz": centroid,
-                          "bandwidth_hz": float(np.sqrt(np.average((frequencies - centroid) ** 2, weights=values))),
-                          "energy_db": float(10 * np.log10(values.sum())),
-                          "flatness": float(np.exp(np.mean(np.log(values + 1e-300))) / np.mean(values)),
-                          "peakiness_db": float(10 * np.log10(values.max() / values.mean()))})
+        found.extend(region_frame(power[frame], frame, resolution.times[frame], config=resolution.config,
+                                  frequencies=resolution.frequencies, bin_hz=resolution.bin_hz,
+                                  window=resolution.spec.window, absolute_floor=resolution.absolute_floor,
+                                  smooth_bins=smooth_bins, gap_bins=gap_bins))
     return found
 
 
-def region_tracks(found: list[dict], hop_s: float, overlap: float = 0.3) -> list[dict]:
-    """Link per-frame regions with overlapping bands into trajectories (edges, centroid, energy)."""
-    tracks: list[list[dict]] = []
-    active: list[list[dict]] = []
-    for frame in sorted({item["frame"] for item in found}):
-        current = [item for item in found if item["frame"] == frame]
+class RegionLinker:
+    """Online linking of per-frame regions with overlapping bands into region trajectories.
+
+    A region trajectory continues into a frame when a region there overlaps its last band by ``overlap``
+    (fraction of the narrower band) within 2 frames; frames without any region do not interrupt it. A
+    trajectory is complete when it can no longer continue: at a frame with regions that does not continue
+    it, or 3 frames after its last region. Offline and streaming use this same object."""
+
+    def __init__(self, overlap: float = 0.3):
+        self.overlap = overlap
+        self.active: list[list[dict]] = []
+        self.created = 0
+
+    def step(self, frame: int, current: list[dict]) -> list[tuple[int, list[dict], int]]:
+        """Process one frame (possibly without regions); return the trajectories completed at it as
+        ``(creation index, regions, frame at which completion is known)``."""
+        completed = []
+        if not current:
+            still = []
+            for order, track in self.active:
+                if frame - track[-1]["frame"] > 2:
+                    completed.append((order, track, frame))
+                else:
+                    still.append((order, track))
+            self.active = still
+            return completed
         used = set()
         next_active = []
-        for track in active:
+        for order, track in self.active:
             last = track[-1]
             best, best_overlap = None, 0.0
             for index, item in enumerate(current):
@@ -612,75 +794,111 @@ def region_tracks(found: list[dict], hop_s: float, overlap: float = 0.3) -> list
                 fraction = shared / width if width > 0 else 0.0
                 if fraction > best_overlap:
                     best, best_overlap = index, fraction
-            if best is not None and best_overlap >= overlap and frame - last["frame"] <= 2:
+            if best is not None and best_overlap >= self.overlap and frame - last["frame"] <= 2:
                 track.append(current[best])
                 used.add(best)
-                next_active.append(track)
+                next_active.append((order, track))
+            else:
+                completed.append((order, track, frame))
         for index, item in enumerate(current):
             if index not in used:
-                track = [item]
-                tracks.append(track)
-                next_active.append(track)
-        active = next_active
-    output = []
-    for track in tracks:
-        times = np.asarray([item["time_s"] for item in track])
-        energy = np.asarray([item["energy_db"] for item in track])
-        linear = 10 ** (energy / 10)
-        plateau = float(np.median(linear))
-        onset = _crossing(times, linear, 0.5 * plateau, rising=True) if len(track) > 1 else float("nan")
-        offset = _crossing(times, linear, 0.5 * plateau, rising=False) if len(track) > 1 else float("nan")
-        output.append({"frames": len(track), "start_s": float(times[0]), "end_s": float(times[-1]),
-                       "onset_s": onset, "offset_s": offset,
-                       "low_hz": float(np.median([item["low_hz"] for item in track])),
-                       "high_hz": float(np.median([item["high_hz"] for item in track])),
-                       "half_power_low_hz": float(np.median([item["half_power_low_hz"] for item in track])),
-                       "half_power_high_hz": float(np.median([item["half_power_high_hz"] for item in track])),
-                       "centroid_hz": float(np.median([item["centroid_hz"] for item in track])),
-                       "bandwidth_hz": float(np.median([item["bandwidth_hz"] for item in track])),
-                       "flatness": float(np.median([item["flatness"] for item in track])),
-                       "energy_slope_db_per_s": float(np.polyfit(times, energy, 1)[0]) if len(track) >= 3 else None,
-                       "trajectory": {"time_s": times.tolist(), "energy_db": energy.tolist(),
-                                      "centroid_hz": [item["centroid_hz"] for item in track]}})
-    return output
+                next_active.append((self.created, [item]))
+                self.created += 1
+        self.active = next_active
+        return completed
+
+    def finish(self, frame: int) -> list[tuple[int, list[dict], int]]:
+        completed = [(order, track, frame) for order, track in self.active]
+        self.active = []
+        return completed
+
+
+def region_summary(track: list[dict]) -> dict:
+    """Edges, centroid, bandwidth, flatness and energy trajectory of one linked region trajectory."""
+    times = np.asarray([item["time_s"] for item in track])
+    energy = np.asarray([item["energy_db"] for item in track])
+    linear = 10 ** (energy / 10)
+    plateau = float(np.median(linear))
+    onset = _crossing(times, linear, 0.5 * plateau, rising=True) if len(track) > 1 else float("nan")
+    offset = _crossing(times, linear, 0.5 * plateau, rising=False) if len(track) > 1 else float("nan")
+    return {"frames": len(track), "start_s": float(times[0]), "end_s": float(times[-1]),
+            "onset_s": onset, "offset_s": offset,
+            "low_hz": float(np.median([item["low_hz"] for item in track])),
+            "high_hz": float(np.median([item["high_hz"] for item in track])),
+            "half_power_low_hz": float(np.median([item["half_power_low_hz"] for item in track])),
+            "half_power_high_hz": float(np.median([item["half_power_high_hz"] for item in track])),
+            "centroid_hz": float(np.median([item["centroid_hz"] for item in track])),
+            "bandwidth_hz": float(np.median([item["bandwidth_hz"] for item in track])),
+            "flatness": float(np.median([item["flatness"] for item in track])),
+            "energy_slope_db_per_s": float(np.polyfit(times, energy, 1)[0]) if len(track) >= 3 else None,
+            "trajectory": {"time_s": times.tolist(), "energy_db": energy.tolist(),
+                           "centroid_hz": [item["centroid_hz"] for item in track]}}
+
+
+def region_tracks(found: list[dict], hop_s: float, overlap: float = 0.3) -> list[dict]:
+    """Link per-frame regions with overlapping bands into trajectories (edges, centroid, energy)."""
+    linker = RegionLinker(overlap)
+    completed = []
+    by_frame: dict[int, list[dict]] = {}
+    for item in found:
+        by_frame.setdefault(item["frame"], []).append(item)
+    for frame in sorted(by_frame):
+        completed.extend(linker.step(frame, by_frame[frame]))
+    completed.extend(linker.finish(max(by_frame, default=0) + 1))
+    return [region_summary(track) for _, track, _ in sorted(completed, key=lambda item: item[0])]
 
 
 # ----------------------------------------------------------------------------------------- analysis of one record
 
+def evidence_mask(flags: np.ndarray) -> np.ndarray:
+    """Peaks that measure a component (reassigned frequency inside the lobe, consistent with the phase-lag
+    frequency, energy centred in the frame). Splatter around an abrupt event (a phase jump, an onset) is
+    not a second component; a truncated frame at the record's edge is off-centre because of the zeros,
+    not because of an event."""
+    flags = np.asarray(flags)
+    event = ((flags & NONSTATIONARY) != 0) & ((flags & TRUNCATED) == 0)
+    return ((flags & (OUTSIDE_LOBE | IF_INCONSISTENT | BELOW_FLOOR)) == 0) & ~event
+
+
+def centre_shift(spec) -> int:
+    """Samples from a frame's anchor to its window centre: 0 centred, -(size/2 - 1) causal. Measurements
+    of different resolutions are compared at the same *physical* time (window centre), never at the same
+    frame index or window end."""
+    return spec.size // 2 - spec.offset
+
+
 def mark_unresolved(analysis: Analysis, peaks: list[Peaks], trackers: list[Tracker]) -> int:
-    """Flag track points that are mixtures: at the same anchor a longer resolution shows two or more peaks
-    within this resolution's main lobe, or its tracker merged two predicted tracks there.
+    """Flag track points that are mixtures: at the same physical time (window centre) a longer resolution
+    shows two or more peaks within this resolution's main lobe, or its tracker merged two predicted tracks
+    there.
 
     A single peak flagged as interference at a longer resolution is *not* evidence of a mixture: a strongly
     nonlinear frequency or amplitude modulation also bends the reassigned points of one component."""
     marked = 0
     rate = analysis.sample_rate
     evidence = []
-    for found, tracker in zip(peaks, trackers):
+    for found, tracker, resolution in zip(peaks, trackers, analysis.resolutions):
+        shift = centre_shift(resolution.spec)
         merged = np.asarray(tracker.merged_points).reshape(-1, 2)
-        # peaks that measure a component (reassigned frequency inside the lobe, consistent with the
-        # phase-lag frequency, energy centred in the frame): splatter around an abrupt event (a phase jump,
-        # an onset) is not a second component
-        # (a truncated frame at the record's edge is off-centre because of the zeros, not because of an event)
-        event = ((found.flags & NONSTATIONARY) != 0) & ((found.flags & TRUNCATED) == 0)
-        measured = found.take(((found.flags & (OUTSIDE_LOBE | IF_INCONSISTENT | BELOW_FLOOR)) == 0) & ~event)
-        evidence.append({"peaks": (np.rint(measured.frame_time * rate).astype(np.int64), measured.frequency),
-                         "merged": (np.rint(merged[:, 0] * rate).astype(np.int64), merged[:, 1])})
+        measured = found.take(evidence_mask(found.flags))
+        evidence.append({"peaks": (np.rint(measured.frame_time * rate).astype(np.int64) + shift, measured.frequency),
+                         "merged": (np.rint(merged[:, 0] * rate).astype(np.int64) + shift, merged[:, 1])})
     for index, resolution in enumerate(analysis.resolutions[:-1]):
         width = LOBE_HALF_WIDTH[resolution.spec.window] * resolution.bin_hz
+        shift = centre_shift(resolution.spec)
         for track in trackers[index].tracks:
-            anchors = np.rint(np.asarray(track.frame_times) * rate).astype(np.int64)
+            centres = np.rint(np.asarray(track.frame_times) * rate).astype(np.int64) + shift
             frequencies = np.asarray(track.frequencies)
             for longer, longer_resolution in zip(evidence[index + 1:], analysis.resolutions[index + 1:]):
                 half_hop = longer_resolution.spec.hop // 2
                 for kind, needed in (("peaks", 2), ("merged", 1)):
                     where, values = longer[kind]
-                    if not len(where) or not len(anchors):
+                    if not len(where) or not len(centres):
                         continue
                     order = np.argsort(where, kind="stable")
                     where, values = where[order], values[order]
-                    lower = np.searchsorted(where, anchors - half_hop, side="left")
-                    upper = np.searchsorted(where, anchors + half_hop, side="right")
+                    lower = np.searchsorted(where, centres - half_hop, side="left")
+                    upper = np.searchsorted(where, centres + half_hop, side="right")
                     span = int((upper - lower).max())
                     if span < needed:
                         continue
@@ -694,8 +912,22 @@ def mark_unresolved(analysis: Analysis, peaks: list[Peaks], trackers: list[Track
     return marked
 
 
-def describe(analysis: Analysis, *, causal: bool = False) -> dict:
-    """Tracks, descriptors, events and relations of every resolution, plus transients and regions."""
+def describe(analysis: Analysis, *, causal: bool | None = None) -> dict:
+    """Tracks, descriptors, events and relations of every resolution, plus transients and regions.
+
+    ``causal`` (default: ``analysis.config.alignment == "causal"``) runs the causal engine
+    (:mod:`phonolab.causal`): every value then uses only audio up to its ``available_s`` and equals the
+    streaming result. A causal analysis must never be described with centred (future) fits."""
+    if causal is None:
+        causal = analysis.config.alignment == "causal"
+    if causal:
+        if analysis.config.alignment != "causal":
+            raise ValueError("A causal description needs a causal analysis (alignment='causal')")
+        from .causal import describe_causal
+
+        return describe_causal(analysis)
+    if analysis.config.alignment == "causal":
+        raise ValueError("A causal analysis is described causally (describe(..., causal=True))")
     hop_s = analysis.base_hop / analysis.sample_rate
     output = {"resolutions": []}
     all_peaks = [resolution.peaks() for resolution in analysis.resolutions]
@@ -703,12 +935,12 @@ def describe(analysis: Analysis, *, causal: bool = False) -> dict:
     for resolution, peaks in zip(analysis.resolutions, all_peaks):
         tracker = make_tracker(resolution.bin_hz, resolution.spec.hop / resolution.sample_rate, resolution.config,
                                resolution.spec.window)
-        tracker.run(peaks)
+        tracker.run(peaks, len(resolution.times))
         trackers.append(tracker)
     all_tracks = [tracker.tracks for tracker in trackers]
     output["unresolved_points"] = mark_unresolved(analysis, all_peaks, trackers)
     for resolution, tracks in zip(analysis.resolutions, all_tracks):
-        described = [descriptors(track, analysis.config, resolution.spec.hop / analysis.sample_rate, causal=causal,
+        described = [descriptors(track, analysis.config, resolution.spec.hop / analysis.sample_rate,
                                  resolution=resolution)
                      for track in tracks if track.flags.count(0) >= 1]
         output["resolutions"].append({
@@ -721,93 +953,83 @@ def describe(analysis: Analysis, *, causal: bool = False) -> dict:
 
 # ----------------------------------------------------------------------------------------- streaming
 
-class StreamAnalyzer:
-    """Causal analysis of audio pushed in chunks: the same peaks and tracks as the offline causal analysis."""
+def __getattr__(name):
+    if name in ("StreamAnalyzer", "CausalEngine"):
+        from . import causal
 
-    def __init__(self, sample_rate: int, config: MeasureConfig | None = None, engine: SpectralEngine | None = None):
-        config = config or MeasureConfig(alignment="causal")
-        if config.alignment != "causal":
-            raise ValueError("Streaming needs alignment='causal'")
-        self.sample_rate, self.config = sample_rate, config
-        self.engine = engine or SpectralEngine("cpu", precision=config.precision)
-        self.specs = config.specs(sample_rate)
-        self.buffer = np.zeros(0)
-        self.origin = 0
-        self.received = 0
-        self.next_frame = [0] * len(self.specs)
-        self.trackers = [make_tracker(sample_rate / spec.size, spec.hop / sample_rate, config, spec.window)
-                         for spec in self.specs]
-        self.peaks: list[list[Peaks]] = [[] for _ in self.specs]
-        self.latency_samples = [spec.size - 1 for spec in self.specs]
-
-    def push(self, chunk: np.ndarray) -> list[Peaks]:
-        """Append audio; return, per resolution, the peaks of the frames completed by this chunk."""
-        chunk = np.asarray(chunk, dtype=np.float64)
-        self.buffer = np.concatenate((self.buffer, chunk))
-        self.received += len(chunk)
-        produced = []
-        for index, spec in enumerate(self.specs):
-            last_anchor = self.received - 1
-            frames = np.arange(self.next_frame[index], last_anchor // spec.hop + 1, dtype=np.int64)
-            if not len(frames):
-                produced.append(Peaks.empty())
-                continue
-            anchors = frames * spec.hop
-            resolution = Resolution(self.buffer, self.sample_rate, spec, self.config, self.engine,
-                                    anchors=anchors, origin=self.origin)
-            peaks = resolution.peaks()
-            peaks.frame = frames[peaks.frame]
-            for frame in frames:
-                self.trackers[index].step(peaks.take(peaks.frame == frame))
-            self.peaks[index].append(peaks)
-            self.next_frame[index] = int(frames[-1]) + 1
-            produced.append(peaks)
-        # keep only the history the next frames need (their window and the one-sample lag)
-        needed = min(self.next_frame[i] * spec.hop - spec.offset - 1 for i, spec in enumerate(self.specs))
-        drop = max(0, needed - self.origin)
-        if drop:
-            self.buffer = self.buffer[drop:]
-            self.origin += drop
-        return produced
-
-    def all_peaks(self, index: int) -> Peaks:
-        return Peaks.concatenate(self.peaks[index])
-
-    def tracks(self, index: int) -> list[Track]:
-        return self.trackers[index].tracks
+        return getattr(causal, name)
+    raise AttributeError(name)
 
 
 def latency_report(config: MeasureConfig, sample_rate: int, timings: dict | None = None) -> list[dict]:
-    """Audio needed before / after each measured quantity, minimal latency and causal feasibility."""
+    """Audio needed before / after each measured quantity, minimal latency and causal feasibility.
+
+    ``future_samples`` counts samples after the physical time the quantity describes (the window centre of
+    its frame). For a causal analysis the definitions are those of :mod:`phonolab.causal`; quantities whose
+    latency depends on the signal (offset, final relations) report ``latency_kind = "at_track_end"`` and the
+    minimal delay after the end of the track. Every causal value also carries its own ``available_s``.
+    """
     rows = []
-    for spec in config.specs(sample_rate):
+    specs = config.specs(sample_rate)
+    longest = max(spec.size for spec in specs)
+    causal = config.alignment == "causal"
+    for spec in specs:
         size, hop = spec.size, spec.hop
         half = fit_half_width(config, size / hop)
-        centred_future = size - 1 - spec.size // 2 if config.alignment == "centered" else 0
-        past = size - 1 - centred_future
-        base = {"resolution_samples": size, "hop_samples": hop}
+        lag = max(1, size // hop)
+        centre_to_end = size - 1 - size // 2          # window centre -> newest sample of the frame
+        past = size // 2
+        own = centre_to_end                           # a frame is known once its newest sample is
+        base = {"resolution_samples": size, "hop_samples": hop, "alignment": config.alignment}
         per_frame = (timings or {}).get(size)
-        entries = [
-            ("complex_stft", past, centred_future, True),
-            ("instantaneous_frequency_reassigned", past, centred_future, True),
-            ("instantaneous_frequency_phase_lag", past + 1, centred_future, True),
-            ("reassigned_time", past, centred_future, True),
-            ("amplitude_phase", past, centred_future, True),
-            ("peaks_and_flags", past + 1, centred_future, True),
-            ("tracking_online", past + 1, centred_future, True),
-            ("slope_curvature_centred_fit", past + half * hop, centred_future + half * hop, False),
-            ("slope_curvature_causal_fit", past + 2 * half * hop, centred_future, True),
-            ("onset_half_amplitude", past, centred_future + size, False),
-            ("offset_half_amplitude", past + size, centred_future + size, False),
-            ("phase_jump", past + hop, centred_future, True),
-            ("transient_time", past + 2 * hop, centred_future + size + 2 * hop, False),
-            ("distributed_region_frame", past, centred_future, True),
-            ("relations_common_frames", past, centred_future, True),
-        ]
-        for name, before, after, causal in entries:
+        # UNRESOLVED needs the longer resolutions at the same window centre (their hop//2 of tolerance);
+        # every clean point (and what is fitted on clean points) inherits that wait
+        longest_spec = max(specs, key=lambda item: item.size)
+        unresolved = max(own, longest - 1 - longest // 2 + longest_spec.hop // 2) if causal else own + longest // 2
+        if causal:
+            entries = [
+                ("complex_stft", past, own, True, "fixed"),
+                ("instantaneous_frequency_reassigned", past, own, True, "fixed"),
+                ("instantaneous_frequency_phase_lag", past + 1, own, True, "fixed"),
+                ("reassigned_time", past, own, True, "fixed"),
+                ("amplitude_phase", past, own, True, "fixed"),
+                ("peaks_and_flags", past + 1, own, True, "fixed"),
+                ("flag_unresolved", past + 1, unresolved, True, "fixed"),
+                ("tracking_online", past + 1, own, True, "fixed"),
+                ("clean_point", past + 1, unresolved, True, "fixed"),
+                ("slope_curvature_causal_fit", past + 2 * half * hop, unresolved, True, "fixed"),
+                ("phase_deviation_after_gap", past, unresolved + half * hop, True, "fixed"),
+                ("onset_half_amplitude", past + 2 * lag * hop, unresolved + size, True, "fixed"),
+                ("offset_half_amplitude", past + size, unresolved + hop, True, "at_track_end"),
+                ("transient_time", past + 2 * lag * hop, own + lag * hop + 2 * size + max(20, lag) * hop, True, "fixed"),
+                ("distributed_region_frame", past, own, True, "fixed"),
+                ("region_trajectory_summary", past, own + hop, True, "at_track_end"),
+                ("relations_running_moments", past, unresolved, True, "fixed"),
+                ("relations_final", past, unresolved + hop, True, "at_track_end"),
+            ]
+        else:
+            entries = [
+                ("complex_stft", past, own, True, "fixed"),
+                ("instantaneous_frequency_reassigned", past, own, True, "fixed"),
+                ("instantaneous_frequency_phase_lag", past + 1, own, True, "fixed"),
+                ("reassigned_time", past, own, True, "fixed"),
+                ("amplitude_phase", past, own, True, "fixed"),
+                ("peaks_and_flags", past + 1, own, True, "fixed"),
+                ("flag_unresolved", past + 1, own + longest // 2, False, "fixed"),
+                ("tracking_online", past + 1, own, True, "fixed"),
+                ("slope_curvature_centred_fit", past + half * hop, own + half * hop, False, "fixed"),
+                ("onset_half_amplitude", past, own + size, False, "fixed"),
+                ("offset_half_amplitude", past + size, own + size, False, "at_track_end"),
+                ("phase_jump", past + hop, own, True, "fixed"),
+                ("transient_time", past + 2 * hop, own + size + 2 * hop, False, "fixed"),
+                ("distributed_region_frame", past, own, True, "fixed"),
+                ("relations_common_frames", past, own, False, "whole_record"),
+            ]
+        for name, before, after, feasible, kind in entries:
             rows.append({**base, "quantity": name, "past_samples": int(before), "future_samples": int(after),
-                         "minimal_latency_s": after / sample_rate,
-                         "causal_feasible": causal,
+                         "future_after_frame_samples": int(after - own),
+                         "minimal_latency_s": after / sample_rate, "latency_kind": kind,
+                         "causal_feasible": feasible,
                          "frame_memory_bytes": int(4 * (size // 2 + 1) * 16),
                          "compute_s_per_second_of_audio": per_frame})
     return rows

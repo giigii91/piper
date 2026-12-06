@@ -14,6 +14,15 @@ Storage: ``<results>/measurements.sqlite``
 
 RESUME refuses a different configuration or version, and a record whose PCM hash changed: the results
 would no longer be regenerable from the stored key. Use a new results directory instead.
+
+The measurements depend only on the audio and the configuration, but every row also stores the record's
+metadata (labels, partition, speaker and speaker unit, source recording, phonetic interval, condition,
+provenance) with a hash. On RESUME a record whose audio is unchanged but whose metadata changed keeps its
+spectral measurements and gets its metadata updated (reported field by field); a record whose audio equals
+an already measured one reuses that computation. Rows of records that no longer exist are removed, and
+the report lists audio shared between partitions and source units spread over several partitions:
+measurements are never read with a stale partition. A causal configuration is described causally
+(:func:`phonolab.tracking.describe` follows ``config.alignment``) and regenerated with causal fits.
 """
 
 from __future__ import annotations
@@ -22,6 +31,7 @@ import io
 import json
 import sqlite3
 import time
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -99,7 +109,9 @@ def compact(described: dict) -> dict:
 
 def regenerate(stored: dict, config: MeasureConfig, sample_rate: int) -> dict:
     """Rebuild every track's point arrays and add back the per-point fits (slope, curvature, standard
-    errors, phase deviation): the same functions as the analysis, so the values are identical."""
+    errors, phase deviation): the same functions as the analysis, so the values are identical. A causal
+    configuration regenerates causal fits (only past points), as the causal engine computed them."""
+    causal = config.alignment == "causal"
     for result in stored["resolutions"]:
         frames_per_window = result["size"] / result["hop"]
         bin_hz = sample_rate / result["size"]
@@ -110,7 +122,7 @@ def regenerate(stored: dict, config: MeasureConfig, sample_rate: int) -> dict:
                       for key, value in points.items()}
             arrays["frame_time"] = arrays["frame"] * result["hop"] / sample_rate
             track["arrays"] = arrays
-            fits = trajectory_fits(arrays, config, frames_per_window)
+            fits = trajectory_fits(arrays, config, frames_per_window, causal=causal)
             track["frequency"] = {"mean": track["frequency_mean"], "slope_hz_per_s": fits["frequency"]["slope"],
                                   "slope_se": fits["frequency"]["slope_se"],
                                   "curvature_hz_per_s2": fits["frequency"]["curvature"],
@@ -146,7 +158,39 @@ def _connect(path: Path) -> sqlite3.Connection:
     connection.execute("""CREATE TABLE IF NOT EXISTS records (
         id TEXT PRIMARY KEY, pcm_hash TEXT NOT NULL, config_key TEXT NOT NULL, split TEXT, label TEXT,
         sample_rate INTEGER, seconds REAL, compute_seconds REAL, payload BLOB NOT NULL, summary TEXT NOT NULL)""")
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(records)")}
+    for name in ("metadata", "metadata_hash"):     # databases written before these columns existed
+        if name not in columns:
+            connection.execute(f"ALTER TABLE records ADD COLUMN {name} TEXT")
     return connection
+
+
+#: Metadata stored with every measured record and compared on RESUME.
+METADATA_FIELDS = ("labels", "split", "speaker", "speaker_unit", "raw_speaker", "group", "source", "source_client_id",
+                   "source_aliases", "condition", "emotion", "origin", "origin_evidence", "background", "interval",
+                   "provenance")
+_INTERVAL_KEYS = ("start", "end", "start_sec", "end_sec", "start_s", "end_s", "begin", "offset", "offset_seconds",
+                  "start_ms", "end_ms", "duration_ms")
+
+
+def record_metadata(record) -> dict:
+    """Everything about a record except its audio: what RESUME must keep current."""
+    raw = {str(key): str(value) for key, value in dict(record.metadata).items()}
+    interval = {key: raw[key] for key in _INTERVAL_KEYS if key in raw}
+    provenance = {key: value for key, value in sorted(raw.items())
+                  if key not in interval and key not in ("file", "speaker", "phoneme", "split", "emotion", "condition")}
+    return {"labels": list(record.labels), "split": record.split, "speaker": record.speaker,
+            "speaker_unit": record.speaker_unit, "raw_speaker": record.raw_speaker, "group": record.group,
+            "source": record.source, "source_client_id": record.source_client_id,
+            "source_aliases": list(record.source_aliases), "condition": record.condition, "emotion": record.emotion,
+            "origin": record.origin, "origin_evidence": record.origin_evidence, "background": bool(record.background),
+            "interval": interval, "provenance": provenance}
+
+
+def _metadata_hash(metadata: dict) -> str:
+    import hashlib
+
+    return hashlib.sha256(json.dumps(metadata, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
 def _check_meta(connection: sqlite3.Connection, config: MeasureConfig) -> None:
@@ -184,38 +228,76 @@ def measure_dataset(roots, results: str | Path, *, config: MeasureConfig | None 
     results = Path(results)
     results.mkdir(parents=True, exist_ok=True)
     dataset = load_dataset(roots, seed=seed)
+    every = {record.id: record for record in dataset.records}
     records = [record for record in dataset.records if not splits or record.split in set(splits)]
     if limit is not None:
         records = records[:limit]
     engine = SpectralEngine(device, precision=config.precision, workers=workers)
     connection = _connect(results / DATABASE)
+    metadata_updates: dict[str, list[str]] = {}
+    removed, reused = [], []
     try:
         _check_meta(connection, config)
-        done = {row[0]: row[1] for row in connection.execute("SELECT id, pcm_hash FROM records")}
-        changed = [record.id for record in records if record.id in done and done[record.id] != record.pcm_hash]
+        done = {row[0]: {"pcm_hash": row[1], "metadata": json.loads(row[2]) if row[2] else None, "hash": row[3]}
+                for row in connection.execute("SELECT id, pcm_hash, metadata, metadata_hash FROM records")}
+        changed = [record.id for record in records if record.id in done and done[record.id]["pcm_hash"] != record.pcm_hash]
         if changed:
             raise MeasureResumeError(f"RESUME refused, the audio of {len(changed)} measured record(s) changed "
                                      f"(e.g. {changed[0]}); measure into a new results directory instead")
+        # rows of records that are no longer part of the dataset: never read again with a stale partition
+        for record_id in sorted(set(done) - set(every)):
+            connection.execute("DELETE FROM records WHERE id = ?", (record_id,))
+            removed.append(record_id)
+            del done[record_id]
+        # metadata of every stored record that is still in the dataset (selected or not) is kept current
+        for record_id, row in done.items():
+            metadata = record_metadata(every[record_id])
+            digest = _metadata_hash(metadata)
+            if row["hash"] != digest:
+                before = row["metadata"] or {}
+                metadata_updates[record_id] = sorted(key for key in METADATA_FIELDS if before.get(key) != metadata.get(key))
+                record = every[record_id]
+                connection.execute("UPDATE records SET split = ?, label = ?, metadata = ?, metadata_hash = ? WHERE id = ?",
+                                   (record.split, "+".join(record.labels), json.dumps(metadata, ensure_ascii=False),
+                                    digest, record_id))
+        connection.commit()
+        by_audio = {row["pcm_hash"]: record_id for record_id, row in done.items()}
         measured, skipped, compute, audio_seconds = 0, 0, 0.0, 0.0
         started = time.perf_counter()
         for position, record in enumerate(records):
             if record.id in done:
                 skipped += 1
                 continue
+            metadata = record_metadata(record)
+            source_row = by_audio.get(record.pcm_hash)
+            if source_row is not None:
+                # identical audio: the spectral measurements are identical; only the metadata differs
+                row = connection.execute("SELECT sample_rate, seconds, payload, summary FROM records WHERE id = ?",
+                                         (source_row,)).fetchone()
+                connection.execute(
+                    "INSERT INTO records (id, pcm_hash, config_key, split, label, sample_rate, seconds, compute_seconds,"
+                    " payload, summary, metadata, metadata_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (record.id, record.pcm_hash, config.key(), record.split, "+".join(record.labels), row[0], row[1], 0.0,
+                     row[2], row[3], json.dumps(metadata, ensure_ascii=False), _metadata_hash(metadata)))
+                connection.commit()
+                reused.append({"id": record.id, "same_audio_as": source_row})
+                continue
             audio = record.load()
             samples = np.asarray(audio.samples, dtype=np.float64)
             began = time.perf_counter()
             analysis = analyze(samples, audio.sample_rate, config, engine, identity=("measure", record.pcm_hash))
-            described = describe(analysis)
+            described = describe(analysis)     # causal configurations are described causally
             elapsed = time.perf_counter() - began
             seconds = len(samples) / audio.sample_rate
             summary = summary_of(described, seconds)
             connection.execute(
                 "INSERT INTO records (id, pcm_hash, config_key, split, label, sample_rate, seconds, compute_seconds,"
-                " payload, summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " payload, summary, metadata, metadata_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (record.id, record.pcm_hash, config.key(), record.split, "+".join(record.labels), audio.sample_rate,
-                 seconds, elapsed, pack(compact(described)), json.dumps(summary)))
+                 seconds, elapsed, pack(compact(described)), json.dumps(summary), json.dumps(metadata, ensure_ascii=False),
+                 _metadata_hash(metadata)))
             connection.commit()
+            by_audio.setdefault(record.pcm_hash, record.id)
             engine.clear_cache()
             measured += 1
             compute += elapsed
@@ -224,10 +306,17 @@ def measure_dataset(roots, results: str | Path, *, config: MeasureConfig | None 
                 progress(position + 1, len(records), record.id)
         total = connection.execute("SELECT COUNT(*), SUM(seconds), SUM(compute_seconds), SUM(LENGTH(payload)) "
                                    "FROM records").fetchone()
+        integrity = partition_integrity(connection)
     finally:
         connection.close()
     report = {
         "records_selected": len(records), "measured_now": measured, "resumed_skipped": skipped,
+        "reused_identical_audio": len(reused), "reused": reused[:50],
+        "metadata_updated": len(metadata_updates),
+        "metadata_updated_fields": dict(sorted(Counter(field for fields in metadata_updates.values() for field in fields).items())),
+        "metadata_updated_examples": dict(list(metadata_updates.items())[:20]),
+        "removed_records_no_longer_in_dataset": len(removed), "removed_examples": removed[:20],
+        "partition_integrity": integrity,
         "stored_records": total[0], "stored_audio_seconds": total[1], "stored_compute_seconds": total[2],
         "stored_payload_bytes": total[3],
         "payload_bytes_per_audio_second": (total[3] / total[1]) if total[1] else None,
@@ -235,13 +324,42 @@ def measure_dataset(roots, results: str | Path, *, config: MeasureConfig | None 
                      "compute_per_audio_second": compute / audio_seconds if audio_seconds else None,
                      "wall_seconds": time.perf_counter() - started},
         "device": device, "backend": engine.backend.name, "cuda_fallback_reason": engine.backend.fallback_reason,
-        "engine_stats": dict(engine.stats),
+        "engine_stats": dict(engine.stats), "causal": config.alignment == "causal",
         "config": config.to_dict(), "config_key": config.key(), "version": __version__,
         "measurement_revision": MEASUREMENT_REVISION, "database": str(results / DATABASE),
         "matrices_on_disk": False,
     }
     (results / "measure-report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     return report
+
+
+def partition_integrity(connection: sqlite3.Connection) -> dict:
+    """Stored rows against the partition rules: identical audio in different partitions, and speaker
+    units / source recordings present in more than one partition (both would leak between partitions)."""
+    audio, units, sources = defaultdict(set), defaultdict(set), defaultdict(set)
+    for record_id, pcm_hash, split, metadata in connection.execute("SELECT id, pcm_hash, split, metadata FROM records"):
+        audio[pcm_hash].add(split)
+        values = json.loads(metadata) if metadata else {}
+        if values.get("speaker"):
+            units[(values.get("speaker_unit", ""), values["speaker"])].add(split)
+        if values.get("group"):
+            sources[values["group"]].add(split)
+    shared_audio = sorted(key for key, splits in audio.items() if len(splits) > 1)
+    shared_units = sorted(f"{unit}:{speaker}" for (unit, speaker), splits in units.items() if len(splits) > 1)
+    shared_sources = sorted(key for key, splits in sources.items() if len(splits) > 1)
+    return {"identical_audio_in_several_partitions": len(shared_audio), "audio_examples": shared_audio[:10],
+            "speaker_units_in_several_partitions": len(shared_units), "speaker_unit_examples": shared_units[:10],
+            "source_groups_in_several_partitions": len(shared_sources), "source_examples": shared_sources[:10],
+            "clean": not (shared_audio or shared_units or shared_sources)}
+
+
+def stored_metadata(results: str | Path) -> dict[str, dict]:
+    """Current metadata of every stored record (the partition to use is this one, never a cached copy)."""
+    connection = sqlite3.connect(Path(results) / DATABASE)
+    try:
+        return {row[0]: json.loads(row[1]) if row[1] else {} for row in connection.execute("SELECT id, metadata FROM records")}
+    finally:
+        connection.close()
 
 
 def load_measurement(results: str | Path, record_id: str, *, derived: bool = True) -> dict:

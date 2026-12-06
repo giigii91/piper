@@ -1,6 +1,6 @@
 # Auditul numeric al etapei C
 
-Configurație `793b5de697c3f7d7`; CPU Float64; erori = |măsurat − adevăr analitic|.
+Configurație `1e8544c3f07406de`; CPU Float64; erori = |măsurat − adevăr analitic|.
 
 | verificare | valoare | limită | rezultat |
 |---|---|---|---|
@@ -102,19 +102,32 @@ Configurație `793b5de697c3f7d7`; CPU Float64; erori = |măsurat − adevăr ana
 | harmonics 1024: harmonics tracked >= 90% (resolved case) | 24 | = 24 | trece |
 | harmonics 1024: frequency max error (Hz) | 0.013 | < 0.05 | trece |
 | harmonics 1024: amplitude max relative error | 0.000301 | < 0.002 | trece |
-| streaming 64: max |offline - streaming| | 4.55e-13 | < 1e-09 | trece |
-| streaming 64: tracks identical | 1 | = 1.0 | trece |
-| streaming 128: max |offline - streaming| | 4.55e-13 | < 1e-09 | trece |
-| streaming 128: tracks identical | 1 | = 1.0 | trece |
-| streaming 256: max |offline - streaming| | 4.55e-13 | < 1e-09 | trece |
-| streaming 256: tracks identical | 1 | = 1.0 | trece |
-| streaming 512: max |offline - streaming| | 4.55e-13 | < 1e-09 | trece |
-| streaming 512: tracks identical | 1 | = 1.0 | trece |
-| streaming 1024: max |offline - streaming| | 4.55e-13 | < 1e-09 | trece |
-| streaming 1024: tracks identical | 1 | = 1.0 | trece |
+| causal 64: tracks with clean points (non-vacuous) | 1 | = 1.0 | trece |
+| streaming 64: peaks identical (count, NaN pattern) | 1 | = 1.0 | trece |
+| causal 128: tracks with clean points (non-vacuous) | 1 | = 1.0 | trece |
+| streaming 128: peaks identical (count, NaN pattern) | 1 | = 1.0 | trece |
+| causal 256: tracks with clean points (non-vacuous) | 1 | = 1.0 | trece |
+| streaming 256: peaks identical (count, NaN pattern) | 1 | = 1.0 | trece |
+| causal 512: tracks with clean points (non-vacuous) | 1 | = 1.0 | trece |
+| streaming 512: peaks identical (count, NaN pattern) | 1 | = 1.0 | trece |
+| causal 1024: tracks with clean points (non-vacuous) | 1 | = 1.0 | trece |
+| streaming 1024: peaks identical (count, NaN pattern) | 1 | = 1.0 | trece |
+| streaming (full history): every descriptor, flag, relation |offline - streaming| | 1.11e-10 | < 1e-09 | trece |
+| streaming (bounded history): every descriptor, flag, relation |offline - streaming| | 1.11e-10 | < 1e-09 | trece |
+| prefix: identical results before the first difference | 0 | < 1e-12 | trece |
+| prefix: points compared (non-vacuous) | 1 | = 1.0 | trece |
+| closed-form cosine window transform vs direct sum (relative) | 2.52e-15 | < 1e-12 | trece |
+| Parseval energy of two tones at 4 resolutions: max error (dB) | 3.93e-06 | < 0.001 | trece |
+| chirp 2000 Hz/s: centroid slope error (Hz/s) | 1.26e-07 | < 1.0 | trece |
+| chirp 2 Hz/ms: energy displacement (W1) error (Hz/ms) | 1.17e-07 | < 0.01 | trece |
+| causal click: window-centre spread across resolutions <= one hop (s) | 0 | < 0.001000001 | trece |
+| state: short_interval_64ms_unmeasurable | 1 | = 1.0 | trece |
+| state: silence_centroid_unmeasurable | 1 | = 1.0 | trece |
+| state: noise_long_tracks_absent | 1 | = 1.0 | trece |
+| state: noise_energy_present | 1 | = 1.0 | trece |
 
 ## Timp per secundă de audio (CPU)
 
-- analiza (5 rezoluții, STFT complex + transformatele însoțitoare): 0.127 s
-- descriptori, urmărire, relații, tranzienți, regiuni: 1.395 s
+- analiza (5 rezoluții, STFT complex + transformatele însoțitoare): 0.066 s
+- descriptori, urmărire, relații, tranzienți, regiuni: 1.423 s
 

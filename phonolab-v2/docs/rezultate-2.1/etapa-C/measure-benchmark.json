@@ -4,56 +4,56 @@
    "audio_seconds": 1.0,
    "device": "cpu",
    "precision": "float64",
-   "analysis_s_per_audio_s": 0.08817664299931494,
-   "describe_s_per_audio_s": 3.8123941780004316,
+   "analysis_s_per_audio_s": 0.0600123980002536,
+   "describe_s_per_audio_s": 3.1141911210006583,
    "per_resolution_analysis_s_per_audio_s": {
-    "64": 0.0037467620004463242,
-    "128": 0.004901910999251413,
-    "256": 0.0081318430002284,
-    "512": 0.012831361999815272,
-    "1024": 0.05842092300008517
+    "64": 0.004223316999741655,
+    "128": 0.004785864999576006,
+    "256": 0.008802964000096836,
+    "512": 0.014662231000329484,
+    "1024": 0.027491901999383117
    },
-   "peak_python_memory_bytes": 189720559,
+   "peak_python_memory_bytes": 190067419,
    "in_memory_matrices_bytes_per_audio_s": 63871808.0,
-   "stored_payload_bytes_per_audio_s": 318068.0,
-   "matrices_to_payload_ratio": 200.81180125004715,
-   "track_points_per_audio_s": 3372.0,
+   "stored_payload_bytes_per_audio_s": 323444.0,
+   "matrices_to_payload_ratio": 197.47408515848184,
+   "track_points_per_audio_s": 3317.0,
    "cache_hits_on_repeat": 5,
-   "repeat_analysis_with_cache_s_per_audio_s": 0.040334237999559264,
+   "repeat_analysis_with_cache_s_per_audio_s": 0.040949107999949774,
    "tracks_per_resolution": {
     "64": 2,
-    "128": 1,
-    "256": 3,
-    "512": 114,
-    "1024": 233
+    "128": 2,
+    "256": 6,
+    "512": 115,
+    "1024": 232
    }
   },
   {
    "audio_seconds": 4.0,
    "device": "cpu",
    "precision": "float64",
-   "analysis_s_per_audio_s": 0.19512432100009391,
-   "describe_s_per_audio_s": 3.64358616550021,
+   "analysis_s_per_audio_s": 0.10043655424988174,
+   "describe_s_per_audio_s": 2.956990661499958,
    "per_resolution_analysis_s_per_audio_s": {
-    "64": 0.002558556750045682,
-    "128": 0.005521497500012629,
-    "256": 0.009026707749853813,
-    "512": 0.025614086000132374,
-    "1024": 0.1523883059999207
+    "64": 0.0024371704998884525,
+    "128": 0.006114854249972268,
+    "256": 0.00941065450001588,
+    "512": 0.015376013750028505,
+    "1024": 0.06707780074998482
    },
-   "peak_python_memory_bytes": 504458718,
+   "peak_python_memory_bytes": 505564216,
    "in_memory_matrices_bytes_per_audio_s": 63823952.0,
-   "stored_payload_bytes_per_audio_s": 249560.5,
-   "matrices_to_payload_ratio": 255.74540842801645,
-   "track_points_per_audio_s": 2501.25,
+   "stored_payload_bytes_per_audio_s": 286360.25,
+   "matrices_to_payload_ratio": 222.87992834200975,
+   "track_points_per_audio_s": 2653.0,
    "cache_hits_on_repeat": 5,
-   "repeat_analysis_with_cache_s_per_audio_s": 0.05955397900015669,
+   "repeat_analysis_with_cache_s_per_audio_s": 0.05034838299980038,
    "tracks_per_resolution": {
-    "64": 3,
+    "64": 8,
     "128": 4,
-    "256": 19,
-    "512": 381,
-    "1024": 772
+    "256": 26,
+    "512": 402,
+    "1024": 688
    }
   }
  ],
@@ -61,31 +61,31 @@
   "audio_seconds": 1.0,
   "device": "cpu",
   "precision": "float32",
-  "analysis_s_per_audio_s": 0.04551564700068411,
-  "describe_s_per_audio_s": 4.213687415000095,
+  "analysis_s_per_audio_s": 0.06251267500010727,
+  "describe_s_per_audio_s": 3.290678759999537,
   "per_resolution_analysis_s_per_audio_s": {
-   "64": 0.003848839000056614,
-   "128": 0.0030587439996452304,
-   "256": 0.006982261999837647,
-   "512": 0.012595076999787125,
-   "1024": 0.01898436600004061
+   "64": 0.006457160000536533,
+   "128": 0.00529861900031392,
+   "256": 0.008554944000024989,
+   "512": 0.015885187000094447,
+   "1024": 0.0259341900000436
   },
-  "peak_python_memory_bytes": 157649466,
+  "peak_python_memory_bytes": 157996985,
   "in_memory_matrices_bytes_per_audio_s": 31935904.0,
-  "stored_payload_bytes_per_audio_s": 305981.0,
-  "matrices_to_payload_ratio": 104.37217997195904,
-  "track_points_per_audio_s": 3372.0,
+  "stored_payload_bytes_per_audio_s": 311424.0,
+  "matrices_to_payload_ratio": 102.54798602548294,
+  "track_points_per_audio_s": 3317.0,
   "cache_hits_on_repeat": 5,
-  "repeat_analysis_with_cache_s_per_audio_s": 0.0209383239998715,
+  "repeat_analysis_with_cache_s_per_audio_s": 0.028220805000273685,
   "tracks_per_resolution": {
    "64": 2,
-   "128": 1,
-   "256": 3,
-   "512": 114,
-   "1024": 233
+   "128": 2,
+   "256": 6,
+   "512": 115,
+   "1024": 232
   }
  },
- "audit_checks": 108,
+ "audit_checks": 121,
  "audit_failed": [],
  "config": {
   "resolutions_s": [
@@ -117,5 +117,5 @@
   "min_region_lobes": 3.0,
   "transient_flux_db": 9.0
  },
- "key": "793b5de697c3f7d7"
+ "key": "1e8544c3f07406de"
 }

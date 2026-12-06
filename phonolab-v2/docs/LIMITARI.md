@@ -59,6 +59,17 @@
 
   [Etapa C](ETAPA-C.md)
 
+- Remedierile etapei C:
+  - pe corpusul real, unitatea de vorbitor este înregistrarea sursă (`unverified`); efectele de „vorbitor” sunt efecte de înregistrare (vorbitor, canal, sesiune);
+  - testul de dependență de vecini nu controlează înregistrarea, deci un efect de vecin poate fi parțial un efect de înregistrare sau de durată;
+  - la 64 ms, 47% din segmentele TRAIN nu au nicio fereastră internă (UNMEASURABLE); la 128–240 ms, 95–99%. În modul context, aceste ferestre descriu secvența de foneme, nu fonemul;
+  - la 4 ms lobul principal are ±1.000 Hz: armonicele vocii nu se separă, deci traiectoriile lungi apar doar în 1–2% din segmente;
+  - segmentul izolat produce tranziente false la margini: 77% față de 46% în context, la 4 ms;
+  - măsurarea în context costă ~20 s CPU pe sursă de ~3 s; cu `--workers > 1` setează `OMP_NUM_THREADS=1`;
+  - etapa D nu a fost începută.
+
+  [Remedierile etapei C](REMEDIERE-C.md)
+
 - Etapa B (strategia invarianților):
   - `client_id` din Common Voice identifică un cont de contribuitor, nu o persoană verificată;
   - segmentele fără dovezi rămân nelegate (analiză între înregistrări-sursă);

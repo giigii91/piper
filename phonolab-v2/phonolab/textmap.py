@@ -42,7 +42,7 @@ def _relaxed(text):
 def parse_mapping(text):
     text = text.strip()
     if text.startswith("@"):
-        text = Path(text[1:]).read_text(encoding="utf-8")
+        text = Path(text[1:]).read_text(encoding="utf-8-sig")  # PowerShell 5.1 Set-Content -Encoding utf8 writes a BOM
     try:
         result = json.loads(text)
     except json.JSONDecodeError:

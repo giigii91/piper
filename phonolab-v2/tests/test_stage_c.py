@@ -250,14 +250,27 @@ def test_distributed_regions(results):
 
 
 def test_streaming_equals_offline(results):
+    """Offline causal vs streaming (full and bounded history): every descriptor, flag, relation,
+    transient and region; non-vacuous (tracks with clean points at every resolution)."""
     result = results("streaming_equivalence")
-    assert result["chunks"] > 5
     for size in SIZES:
-        row = result[size]
-        assert row["peaks_offline"] == row["peaks_streaming"] > 0
-        assert row["max_abs_difference"] < 1e-9 and row["nan_pattern_mismatches"] == 0
-        assert row["tracks_identical"]
-        assert row["streaming_buffer_samples"] <= 1024 + 700    # bounded history
+        assert result["tracks_with_clean_points"][str(size)] > 0, size
+        row = result["peaks"][str(size)]
+        assert row["peaks"] > 0 and row["same_count_and_nan"] and row["max_abs_difference"] < 1e-9, size
+    assert result["relations"] > 0 and result["transients"] > 0 and result["regions"] > 0
+    for history in ("full", "bounded"):
+        row = result[history]
+        assert row["chunks"] > 5
+        assert row["identical_structure"], row["mismatches"]
+        assert row["max_abs_difference"] < 1e-9 and row["values_compared"] > 10000
+
+
+def test_causal_prefix(results):
+    """Same past, different future: identical results wherever available_s precedes the difference."""
+    row = results("streaming_equivalence")["prefix"]
+    assert row["identical_structure"], row["mismatches"]
+    assert row["max_abs_difference"] < 1e-12
+    assert row["points_compared"] > 100
 
 
 def test_edge_frames_are_flagged(results):
@@ -316,8 +329,11 @@ def test_latency_report():
     assert {row["resolution_samples"] for row in rows} == set(SIZES)
     stft = [row for row in rows if row["quantity"] == "complex_stft" and row["resolution_samples"] == 1024][0]
     assert stft["past_samples"] + stft["future_samples"] == 1023
+    assert stft["future_after_frame_samples"] == 0
     causal = latency_report(MeasureConfig(alignment="causal"), 16000)
-    assert all(row["future_samples"] == 0 for row in causal if row["causal_feasible"])
+    assert all(row["causal_feasible"] for row in causal)
+    local = {"complex_stft", "peaks_and_flags", "tracking_online", "distributed_region_frame"}
+    assert all(row["future_after_frame_samples"] == 0 for row in causal if row["quantity"] in local)
 
 
 def test_deterministic_regeneration():

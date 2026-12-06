@@ -27,6 +27,7 @@ WINDOWS = {
     "blackman": "blackman",
     "blackman-harris": "blackmanharris",
     "flat-top": "flattop",
+    "nuttall": "nuttall",
     "bartlett": "bartlett",
 }
 INITIAL_SIZES = (2, 4, 8, 16, 32, 64, 80, 128, 160, 256, 320, 480, 512, 640, 960, 1024, 1920, 2048, 3840, 4096)

@@ -14,7 +14,7 @@ from time import perf_counter
 import numpy as np
 
 from .measurement import LOBE_HALF_WIDTH, TRUNCATED, MeasureConfig, Peaks, analyze, reconstruction_error
-from .tracking import StreamAnalyzer, describe, latency_report, make_tracker
+from .tracking import describe, latency_report
 
 RATE = 16000
 
@@ -456,43 +456,89 @@ def case_reconstruction(config: MeasureConfig) -> dict:
     return {"max_abs_error": reconstruction_error(analysis, x)}
 
 
-def case_streaming(config: MeasureConfig) -> dict:
-    from dataclasses import replace
-
-    causal = replace(config, alignment="causal")
-    rng = np.random.default_rng(1)
-    t = _time(0.5)
+def _causal_signal(seconds: float, seed: int) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    t = _time(seconds)
     x = (0.4 * np.cos(2 * np.pi * (600 * t + 0.5 * 1500 * t ** 2)) + 0.2 * np.where(t > 0.2, np.cos(2 * np.pi * 2100 * t), 0)
-         + 0.003 * rng.standard_normal(len(t)))
-    analysis = analyze(x, RATE, causal)
-    stream = StreamAnalyzer(RATE, causal)
-    position, chunks = 0, 0
+         + 0.15 * np.cos(2 * np.pi * 3300 * t) * np.exp(-3 * t) + 0.003 * rng.standard_normal(len(t)))
+    x[int(0.35 * RATE)] += 0.5
+    return x
+
+
+def _stream(x: np.ndarray, config: MeasureConfig, history: str, seed: int):
+    from .causal import StreamAnalyzer, assemble
+
+    rng = np.random.default_rng(seed)
+    stream = StreamAnalyzer(RATE, config, history=history)
+    position, chunks, records, peak_retained = 0, 0, [], 0
     while position < len(x):
         size = int(rng.integers(1, 700))
         stream.push(x[position:position + size])
         position += size
         chunks += 1
-    out = {"chunks": chunks}
-    for index, resolution in enumerate(analysis.resolutions):
-        offline = resolution.peaks()
-        online = stream.all_peaks(index)
-        tracker = make_tracker(resolution.bin_hz, resolution.spec.hop / RATE, causal, resolution.spec.window)
-        tracker.run(offline)
-        same = len(offline) == len(online)
-        difference, nan_mismatch = None, None
-        if same and len(offline):
-            difference, nan_mismatch = 0.0, 0
-            for name in Peaks.FIELDS:
-                a, b = np.asarray(getattr(offline, name), dtype=np.float64), np.asarray(getattr(online, name), dtype=np.float64)
-                nan_mismatch += int(np.sum(np.isnan(a) != np.isnan(b)))
-                both = np.isfinite(a) & np.isfinite(b)
-                if both.any():
-                    difference = max(difference, float(np.max(np.abs(a[both] - b[both]))))
-        out[resolution.spec.size] = {"peaks_offline": len(offline), "peaks_streaming": len(online),
-                                     "max_abs_difference": difference, "nan_pattern_mismatches": nan_mismatch,
-                                     "tracks_identical": [(track.id, track.frames) for track in tracker.tracks]
-                                     == [(track.id, track.frames) for track in stream.tracks(index)],
-                                     "streaming_buffer_samples": int(len(stream.buffer))}
+        if history == "bounded":
+            records += stream.drain()
+            peak_retained = max(peak_retained, sum(row["track_points"] + row["final_columns"] + row["rows"]
+                                                   for row in stream.retained()["resolutions"]))
+    stream.finish()
+    if history == "bounded":
+        records += stream.drain()
+        return stream, assemble(records, stream.causal), chunks, peak_retained
+    return stream, stream.describe(), chunks, peak_retained
+
+
+def case_streaming(config: MeasureConfig) -> dict:
+    """Offline causal analysis versus streaming (random chunks, full and bounded history): peaks, tracks,
+    reliability flags, every causal descriptor, relations, transients and regions; and the prefix test
+    (two signals with the same past give identical results wherever ``available_s`` precedes the first
+    difference)."""
+    from dataclasses import replace
+
+    from .causal import available_before, compare_descriptions
+
+    causal = replace(config, alignment="causal")
+    x = _causal_signal(0.5, 1)
+    analysis = analyze(x, RATE, causal)
+    offline = describe(analysis)
+    out = {"tracks_with_clean_points": {str(result["size"]): sum(1 for track in result["tracks"] if track["clean_points"])
+                                        for result in offline["resolutions"]},
+           "relations": sum(len(result["relations"]) for result in offline["resolutions"]),
+           "transients": sum(len(result["transients"]) for result in offline["resolutions"]),
+           "regions": sum(len(result["regions"]) for result in offline["resolutions"]),
+           "unresolved_points": offline["unresolved_points"]}
+    for history in ("full", "bounded"):
+        stream, described, chunks, retained = _stream(x, causal, history, 1)
+        comparison = compare_descriptions(offline, described)
+        out[history] = {"chunks": chunks, "max_abs_difference": comparison["max_abs_difference"],
+                        "values_compared": comparison["values"], "identical_structure": comparison["identical_structure"],
+                        "mismatches": comparison["mismatches"][:10], "peak_retained_rows_and_points": retained}
+        if history == "full":
+            peaks = {}
+            for index, resolution in enumerate(analysis.resolutions):
+                a, b = resolution.peaks(), stream.all_peaks(index)
+                same = len(a) == len(b)
+                difference = 0.0
+                if same:
+                    for name in Peaks.FIELDS:
+                        u, v = np.asarray(getattr(a, name), np.float64), np.asarray(getattr(b, name), np.float64)
+                        same &= bool(np.array_equal(np.isnan(u), np.isnan(v)))
+                        both = np.isfinite(u) & np.isfinite(v)
+                        if both.any():
+                            difference = max(difference, float(np.max(np.abs(u[both] - v[both]))))
+                peaks[str(resolution.spec.size)] = {"peaks": len(a), "same_count_and_nan": same, "max_abs_difference": difference}
+            out["peaks"] = peaks
+    # prefix: same past, different future
+    cut = int(0.3 * RATE)
+    y = x.copy()
+    y[cut:] = _causal_signal(0.5, 7)[cut:] * 0.7
+    a = available_before(offline, cut / RATE)
+    b = available_before(describe(analyze(y, RATE, causal)), cut / RATE)
+    comparison = compare_descriptions(a, b)
+    out["prefix"] = {"cut_s": cut / RATE, "max_abs_difference": comparison["max_abs_difference"],
+                     "identical_structure": comparison["identical_structure"], "mismatches": comparison["mismatches"][:10],
+                     "points_compared": int(sum(len(track["arrays"]["frame"]) for result in a["resolutions"]
+                                                for track in result["tracks"].values())),
+                     "items_compared": comparison["values"]}
     return out
 
 
@@ -508,12 +554,62 @@ def case_truncation(config: MeasureConfig) -> dict:
     return out
 
 
+def case_surfaces(config: MeasureConfig) -> dict:
+    """Closed-form window transform, Parseval energy across resolutions, physical-time alignment of causal
+    resolutions, chirp gradients and the explicit states of the surface descriptors."""
+    from .fourier import WindowSpec, window_values
+    from .measurement import COSINE_WINDOWS, window_response
+    from .surfaces import ABSENT, PRESENT, UNMEASURABLE, frame_centres, interval_descriptors
+
+    rng = np.random.default_rng(5)
+    closed = 0.0
+    for name in COSINE_WINDOWS:
+        for size in (8, 64, 1024, 3840):
+            values = window_values(WindowSpec(size, 1, name))
+            offsets = rng.uniform(-12, 12, 2000) * RATE / size
+            closed = max(closed, float(np.max(np.abs(window_response(values, RATE, offsets)
+                                                     - window_response(values, RATE, offsets, cosine=name))) / values.sum()))
+    t = _time(0.6)
+    tones = 0.3 * np.cos(2 * np.pi * 440 * t) + 0.2 * np.cos(2 * np.pi * 1320 * t)
+    expected = 10 * np.log10(0.3 ** 2 / 2 + 0.2 ** 2 / 2)
+    surface_config = MeasureConfig(resolutions_s=(0.008, 0.016, 0.032, 0.064), window=config.window)
+    analysis = analyze(tones, RATE, surface_config)
+    names, values, states = interval_descriptors(analysis, 0.2, 0.4, "internal")
+    energy = [abs(values[names.index(f"internal:res{ms}:energy_db")] - expected) for ms in (8, 16, 32, 64)]
+    chirp = 0.3 * np.cos(2 * np.pi * (500 * t + 1000 * t * t))
+    chirp_analysis = analyze(chirp, RATE, MeasureConfig(resolutions_s=(0.016,), window=config.window))
+    names_c, values_c, _ = interval_descriptors(chirp_analysis, 0.1, 0.5, "internal")
+    click = 1e-4 * rng.standard_normal(len(t))
+    click[int(0.3 * RATE)] += 1.0
+    causal = analyze(click, RATE, MeasureConfig(alignment="causal", resolutions_s=(0.004, 0.016, 0.064)))
+    centres = [frame_centres(r)[int(np.argmax(r.power.sum(axis=1)))] for r in causal.resolutions]
+    short = interval_descriptors(analysis, 0.1, 0.12, "internal")
+    silence = analyze(np.concatenate([tones[:4000], np.zeros(4000)]), RATE, surface_config)
+    names_s, _, states_s = interval_descriptors(silence, 0.3, 0.45, "internal")
+    noise = analyze(0.1 * rng.standard_normal(8000), RATE, surface_config)
+    from .tracking import describe
+
+    names_n, _, states_n = interval_descriptors(noise, 0.1, 0.4, "internal", description=describe(noise))
+    return {"closed_form_window_max_relative_error": closed,
+            "energy_error_db": max(energy),
+            "chirp_centroid_slope_error_hz_per_s": abs(values_c[names_c.index("internal:res16:centroid_slope_hz_per_s")] - 2000),
+            "chirp_displacement_error_hz_per_ms": abs(values_c[names_c.index("internal:res16:energy_displacement_hz_per_ms")] - 2.0),
+            "causal_centre_spread_s": float(max(centres) - min(centres)),
+            "causal_hop_s": causal.resolutions[0].spec.hop / RATE,
+            "short_interval_64ms_unmeasurable": bool(all(state == UNMEASURABLE for name, state in zip(short[0], short[2])
+                                                         if name.startswith("internal:res64:"))),
+            "silence_centroid_unmeasurable": bool(states_s[names_s.index("internal:res16:centroid_hz")] == UNMEASURABLE),
+            "noise_long_tracks_absent": bool(states_n[names_n.index("internal:res16:long_tracks")] == ABSENT),
+            "noise_energy_present": bool(states_n[names_n.index("internal:res16:energy_db")] == PRESENT)}
+
+
 CASES = {
     "constant_frequencies": case_constant, "linear_chirps": case_chirps, "nonlinear_curvature": case_curvature,
     "amplitude_functions": case_amplitude, "appear_disappear": case_onsets, "crossing": case_crossing,
     "transients_and_noise": case_noise_and_transients, "near_zero_amplitude": case_near_zero,
     "phase_change": case_phase, "multiresolution": case_multiresolution, "harmonic_complex": case_harmonics, "distributed_regions": case_regions,
     "reconstruction": case_reconstruction, "streaming_equivalence": case_streaming, "edge_frames": case_truncation,
+    "surfaces": case_surfaces,
 }
 
 
@@ -626,10 +722,27 @@ def checks(results: dict) -> list[dict]:
                 check(f"harmonics {size}: frequency max error (Hz)", row["frequency_hz"]["max"], 0.05)
                 check(f"harmonics {size}: amplitude max relative error", row["amplitude_relative"]["max"], 2e-3)
     if "streaming_equivalence" in results:
+        row = results["streaming_equivalence"]
         for size in sizes:
-            row = results["streaming_equivalence"][size]
-            check(f"streaming {size}: max |offline - streaming|", row["max_abs_difference"], 1e-9)
-            check(f"streaming {size}: tracks identical", float(row["tracks_identical"]), 1.0, "==")
+            check(f"causal {size}: tracks with clean points (non-vacuous)", float(row["tracks_with_clean_points"][str(size)] > 0), 1.0, "==")
+            check(f"streaming {size}: peaks identical (count, NaN pattern)", float(row["peaks"][str(size)]["same_count_and_nan"]), 1.0, "==")
+        for history in ("full", "bounded"):
+            check(f"streaming ({history} history): every descriptor, flag, relation |offline - streaming|",
+                  row[history]["max_abs_difference"] if row[history]["identical_structure"] else None, 1e-9)
+        check("prefix: identical results before the first difference", row["prefix"]["max_abs_difference"]
+              if row["prefix"]["identical_structure"] else None, 1e-12)
+        check("prefix: points compared (non-vacuous)", float(row["prefix"]["points_compared"] > 100), 1.0, "==")
+    if "surfaces" in results:
+        row = results["surfaces"]
+        check("closed-form cosine window transform vs direct sum (relative)", row["closed_form_window_max_relative_error"], 1e-12)
+        check("Parseval energy of two tones at 4 resolutions: max error (dB)", row["energy_error_db"], 1e-3)
+        check("chirp 2000 Hz/s: centroid slope error (Hz/s)", row["chirp_centroid_slope_error_hz_per_s"], 1.0)
+        check("chirp 2 Hz/ms: energy displacement (W1) error (Hz/ms)", row["chirp_displacement_error_hz_per_ms"], 0.01)
+        check("causal click: window-centre spread across resolutions <= one hop (s)",
+              row["causal_centre_spread_s"], row["causal_hop_s"] + 1e-9)
+        for key in ("short_interval_64ms_unmeasurable", "silence_centroid_unmeasurable", "noise_long_tracks_absent",
+                    "noise_energy_present"):
+            check(f"state: {key}", float(row[key]), 1.0, "==")
     return out
 
 

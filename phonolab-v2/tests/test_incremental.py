@@ -17,7 +17,7 @@ def _direct(segment, size, hop, frames, taper):
     return _rfft(segment[(np.arange(frames) * hop)[:, None] + np.arange(size)] * taper[None, :, None])
 
 
-EXPECTED_TAPS = {"rectangular": 1, "hann": 3, "hamming": 3, "blackman": 5, "blackman-harris": 7, "flat-top": 9,
+EXPECTED_TAPS = {"rectangular": 1, "hann": 3, "hamming": 3, "blackman": 5, "blackman-harris": 7, "nuttall": 7, "flat-top": 9,
                  "bartlett": None}
 
 

@@ -68,9 +68,33 @@ COSINE_WINDOWS = {
     "hamming": (0.54, 0.46),
     "blackman": (0.42, 0.5, 0.08),
     "blackman-harris": (0.35875, 0.48829, 0.14128, 0.01168),
+    "nuttall": (0.3635819, 0.4891775, 0.1365995, 0.0106411),
+    "flat-top": (0.21557895, 0.41663158, 0.277263158, 0.083578947, 0.006947368),
 }
 #: Half width of the main lobe, in bins (first zero of the window transform).
-LOBE_HALF_WIDTH = {"hann": 2.0, "hamming": 2.0, "blackman": 3.0, "blackman-harris": 4.0}
+LOBE_HALF_WIDTH = {"hann": 2.0, "hamming": 2.0, "blackman": 3.0, "blackman-harris": 4.0, "nuttall": 4.0,
+                   "flat-top": 5.0}
+
+#: Reliability thresholds of the flags. They are *not* research parameters: a configuration may only make
+#: them stricter than the audited defaults (+1: only larger values, -1: only smaller values), so that no
+#: search relaxes a flag to obtain more points.
+RELIABILITY_THRESHOLDS = {"snr_db": +1, "absolute_floor_dbfs": +1, "if_tolerance_bins": -1,
+                          "nonstationary_fraction": -1, "interference_tolerance": -1, "min_chirp_spread": +1}
+#: Numerical settings (they change rounding, not what is measured).
+NUMERIC_SETTINGS = ("precision",)
+#: Researchable parameters: what is measured and how measurements are linked; free within their domain.
+RESEARCH_PARAMETERS = ("resolutions_s", "hop_s", "window", "alignment", "floor_quantile", "gate_bins",
+                       "max_gap_frames", "max_occlusion_s", "merge_lobes", "fit_half_width", "fit_windows",
+                       "region_snr_db", "region_floor_quantile", "min_region_lobes", "transient_flux_db")
+#: Longest analysis window accepted (240 ms) and the shortest (8 samples).
+MAX_RESOLUTION_S = 0.24
+MIN_WINDOW_SAMPLES = 8
+#: Resolution sets used by the exploration (all within the bounds above).
+RESOLUTION_PRESETS = {
+    "default": (0.004, 0.008, 0.016, 0.032, 0.064),
+    "short": (0.001, 0.002, 0.004, 0.008),
+    "extended": (0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.24),
+}
 
 BELOW_FLOOR, OUTSIDE_LOBE, IF_INCONSISTENT, NONSTATIONARY, INTERFERENCE, UNRESOLVED, TRUNCATED = 1, 2, 4, 8, 16, 32, 64
 FLAG_NAMES = {BELOW_FLOOR: "below_floor", OUTSIDE_LOBE: "outside_lobe", IF_INCONSISTENT: "if_inconsistent",
@@ -116,12 +140,27 @@ class MeasureConfig:
             raise ValueError("alignment must be centered (research) or causal (streaming)")
         if not self.resolutions_s or min(self.resolutions_s) <= 0 or self.hop_s <= 0:
             raise ValueError("Resolutions and hop must be positive")
+        if max(self.resolutions_s) > MAX_RESOLUTION_S + 1e-12:
+            raise ValueError(f"Resolutions above {MAX_RESOLUTION_S * 1000:.0f} ms are not supported")
+        defaults = type(self).__dataclass_fields__
+        for name, direction in RELIABILITY_THRESHOLDS.items():
+            default = defaults[name].default
+            if (getattr(self, name) - default) * direction < 0:
+                raise ValueError(f"{name}={getattr(self, name)} relaxes a reliability flag (audited default {default}); "
+                                 "reliability thresholds may only be made stricter")
         if self.precision not in ("float32", "float64") or not 0 < self.floor_quantile < 1:
             raise ValueError("precision float32/float64, floor_quantile in (0, 1)")
         object.__setattr__(self, "resolutions_s", tuple(sorted(float(value) for value in self.resolutions_s)))
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+    def parameter_roles(self) -> dict:
+        """Each field by role: reliability threshold (tighten only), numeric setting, research parameter."""
+        values = self.to_dict()
+        return {"reliability_thresholds": {name: values[name] for name in RELIABILITY_THRESHOLDS},
+                "numeric_settings": {name: values[name] for name in NUMERIC_SETTINGS},
+                "research_parameters": {name: values[name] for name in RESEARCH_PARAMETERS}}
 
     @classmethod
     def from_dict(cls, values: dict) -> "MeasureConfig":
@@ -141,14 +180,76 @@ class MeasureConfig:
         base = max(1, round(self.hop_s * sample_rate))
         specs = []
         for seconds in self.resolutions_s:
-            size = max(8, 2 * round(seconds * sample_rate / 2))
+            size = max(MIN_WINDOW_SAMPLES, 2 * round(seconds * sample_rate / 2))
             # largest divisor of the base hop not above size / 4: the base grid stays common to all resolutions
             hop = max(divisor for divisor in range(1, base + 1) if base % divisor == 0 and divisor <= max(1, size // 4))
             specs.append(WindowSpec(size, hop, self.window, self.alignment))
         return specs
 
 
-MEASUREMENT_REVISION = "C1"
+MEASUREMENT_REVISION = "C3"
+
+
+def _dirichlet(x: np.ndarray, size: int, sample_rate: int) -> np.ndarray:
+    """``G(x) = sum_{n<N} exp(-i 2 pi x (n - N/2) / sr) = exp(i theta / 2) sin(N theta / 2) / sin(theta / 2)``,
+    ``theta = 2 pi x / sr`` (even ``N``); the removable singularity at ``theta = 2 pi m`` is ``N (-1)^m``
+    times the phase factor."""
+    theta = 2 * np.pi * x / sample_rate
+    half = theta / 2
+    denominator = np.sin(half)
+    m = np.round(theta / (2 * np.pi))
+    singular = np.abs(theta - 2 * np.pi * m) < 1e-9
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ratio = np.where(singular, size * np.cos(np.pi * m * (size - 1)), np.sin(size * half) / denominator)
+    return np.exp(1j * half) * ratio
+
+
+def cosine_window_response(name: str, size: int, sample_rate: int, offset_hz) -> np.ndarray:
+    """Closed form of :func:`window_response` for a periodic generalized-cosine window and ``c = 0``:
+    ``W(nu) = a_0 G(nu) + sum_{k>0} a_k / 2 [G(nu - k sr/N) + G(nu + k sr/N)]`` (``G``: :func:`_dirichlet`;
+    the sign ``(-1)^k`` of the window cancels with the phase ``exp(+-i pi k)`` of the centred time axis)."""
+    offset_hz = np.asarray(offset_hz, dtype=np.float64)
+    out = np.zeros(offset_hz.shape, dtype=np.complex128)
+    for k, a in enumerate(COSINE_WINDOWS[name]):
+        if k == 0:
+            out += a * _dirichlet(offset_hz, size, sample_rate)
+        else:
+            shift = k * sample_rate / size
+            out += a / 2 * (_dirichlet(offset_hz - shift, size, sample_rate)
+                                        + _dirichlet(offset_hz + shift, size, sample_rate))
+    return out
+
+
+def window_response(window: np.ndarray, sample_rate: int, offset_hz, chirp_rate=None, *,
+                    cosine: str | None = None) -> np.ndarray:
+    """``W(nu, c) = sum_n w[n] exp(-i 2 pi nu tau_n + i pi c tau_n^2)``, ``tau_n = (n - N/2) / sr``: the
+    response at bin offset ``nu`` (Hz) of a unit component whose frequency changes at ``c`` Hz/s
+    (``c = 0``: the ordinary window transform). ``cosine`` names the generalized-cosine window ``window``
+    is (even size): the entries with ``c = 0`` then use the closed form :func:`cosine_window_response`."""
+    size = len(window)
+    tau = (np.arange(size) - size // 2) / sample_rate
+    offset_hz = np.asarray(offset_hz, dtype=np.float64)
+    chirp = None if chirp_rate is None else np.broadcast_to(np.asarray(chirp_rate, dtype=np.float64), offset_hz.shape)
+    out = np.empty(offset_hz.shape, dtype=np.complex128)
+    flat_offset, flat_out = offset_hz.reshape(-1), out.reshape(-1)
+    flat_chirp = None if chirp is None else chirp.reshape(-1)
+    if cosine is not None and size % 2 == 0:
+        still = np.ones(flat_offset.size, dtype=bool) if flat_chirp is None else flat_chirp == 0
+        if still.any():
+            flat_out[still] = cosine_window_response(cosine, size, sample_rate, flat_offset[still])
+        moving = np.flatnonzero(~still)
+        if len(moving):
+            flat_out[moving] = window_response(window, sample_rate, flat_offset[moving], flat_chirp[moving])
+        return out
+    # blocks of rows: the (rows x window) phase matrix stays a few MB instead of growing with the record
+    block = max(1, (1 << 21) // size)
+    for start in range(0, flat_offset.size, block):
+        stop = start + block
+        argument = -2 * np.pi * np.multiply.outer(flat_offset[start:stop], tau)
+        if flat_chirp is not None:
+            argument += np.pi * np.multiply.outer(flat_chirp[start:stop], tau ** 2)
+        flat_out[start:stop] = np.exp(1j * argument) @ window
+    return out
 
 
 def _cosine_tapers(name: str, size: int, offset: int, sample_rate: int, dtype) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -210,10 +311,13 @@ class Resolution:
     """One resolution of one record: the original complex STFT and its companion transforms."""
 
     def __init__(self, samples: np.ndarray, sample_rate: int, spec: WindowSpec, config: MeasureConfig,
-                 engine: SpectralEngine, identity=None, anchors: np.ndarray | None = None, origin: int = 0):
+                 engine: SpectralEngine, identity=None, anchors: np.ndarray | None = None, origin: int = 0,
+                 record_start: int = 0):
         """``anchors``/``origin``: only these frames, ``samples`` holding the audio from sample ``origin``
-        (streaming); otherwise the whole record."""
+        (streaming); otherwise the whole record. ``record_start``: first sample that exists (a stream
+        restarted after lost audio): windows reaching before it are ``TRUNCATED``."""
         self.spec, self.sample_rate, self.config = spec, sample_rate, config
+        self.record_start = int(record_start)
         mono = np.asarray(samples, dtype=np.float64)
         if mono.ndim > 1:
             mono = mono.mean(axis=1)
@@ -290,8 +394,15 @@ class Resolution:
         """Reassigned time minus frame anchor (seconds) -- the frame's energy centroid offset."""
         with np.errstate(divide="ignore", invalid="ignore"):
             values = (self.Xt / self.X).real
-        centre_offset = (self.spec.size // 2 - self.spec.offset) / self.sample_rate  # causal frames: centre is in the past
-        return np.where(self._valid, values + centre_offset, np.nan)
+        # the time-weighted taper is referred to the anchor (tau = (n - offset) / sr), so Re(X_th / X_h) is
+        # already the centroid relative to the anchor (2.6.2/C1 added the centre offset a second time, which
+        # put every causal centroid half a window away and flagged every causal peak NONSTATIONARY)
+        return np.where(self._valid, values, np.nan)
+
+    @property
+    def centre_offset(self) -> float:
+        """Window centre minus anchor (seconds): 0 centred, -(size/2 - 1)/sr causal."""
+        return (self.spec.size // 2 - self.spec.offset) / self.sample_rate
 
     @cached_property
     def floor(self) -> np.ndarray:
@@ -310,24 +421,8 @@ class Resolution:
             return 10 * np.log10(self.power / self.floor[:, None])
 
     def window_transform(self, offset_hz: np.ndarray, chirp_rate: np.ndarray | None = None) -> np.ndarray:
-        """``W(nu, c) = sum_n w[n] exp(-i 2 pi nu tau_n + i pi c tau_n^2)``, ``tau_n = (n - c0) / sr``: the
-        response at bin offset ``nu`` (Hz) of a unit component whose frequency changes at ``c`` Hz/s
-        (``c = 0``: the ordinary window transform)."""
-        tau = (np.arange(self.spec.size) - self.spec.size // 2) / self.sample_rate
-        offset_hz = np.asarray(offset_hz, dtype=np.float64)
-        chirp = None if chirp_rate is None else np.broadcast_to(np.asarray(chirp_rate, dtype=np.float64), offset_hz.shape)
-        out = np.empty(offset_hz.shape, dtype=np.complex128)
-        flat_offset, flat_out = offset_hz.reshape(-1), out.reshape(-1)
-        flat_chirp = None if chirp is None else chirp.reshape(-1)
-        # blocks of rows: the (rows x window) phase matrix stays a few MB instead of growing with the record
-        block = max(1, (1 << 21) // self.spec.size)
-        for start in range(0, flat_offset.size, block):
-            stop = start + block
-            argument = -2 * np.pi * np.multiply.outer(flat_offset[start:stop], tau)
-            if flat_chirp is not None:
-                argument += np.pi * np.multiply.outer(flat_chirp[start:stop], tau ** 2)
-            flat_out[start:stop] = np.exp(1j * argument) @ self.window
-        return out
+        """``W(nu, c)`` of this resolution's window (see :func:`window_response`)."""
+        return window_response(self.window, self.sample_rate, offset_hz, chirp_rate, cosine=self.spec.window)
 
     @cached_property
     def flags(self) -> np.ndarray:
@@ -338,7 +433,8 @@ class Resolution:
         with np.errstate(invalid="ignore"):
             outside = np.abs(self.frequency - self.frequencies[None, :]) > LOBE_HALF_WIDTH[self.spec.window] * self.bin_hz
             inconsistent = np.abs(self.frequency - self.frequency_lag) > config.if_tolerance_bins * self.bin_hz
-            moving = np.abs(self.time_shift) > config.nonstationary_fraction * self.spec.size / self.sample_rate
+            moving = (np.abs(self.time_shift - self.centre_offset)
+                      > config.nonstationary_fraction * self.spec.size / self.sample_rate)
         flags |= np.where(outside | ~np.isfinite(self.frequency), OUTSIDE_LOBE, 0)
         # a real component at f has a mirror image at -f (and sr - f): when the distance 2f (or
         # 2 (sr/2 - f)) is under one main-lobe half width, the image's main lobe covers the component's
@@ -349,7 +445,7 @@ class Resolution:
         flags |= np.where(mirrored, INTERFERENCE, 0)
         flags |= np.where(inconsistent, IF_INCONSISTENT, 0)
         flags |= np.where(moving, NONSTATIONARY, 0)
-        truncated = (self.starts < 0) | (self.starts - 1 < 0)
+        truncated = (self.starts < self.record_start) | (self.starts - 1 < self.record_start)
         if self.full_record:
             truncated |= self.starts + self.spec.size > self.length
         flags |= np.where(truncated[:, None], TRUNCATED, 0)

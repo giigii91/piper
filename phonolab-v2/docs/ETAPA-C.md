@@ -1,6 +1,6 @@
 # Etapa C — infrastructura matematică de măsurare spectrală și temporală
 
-Versiunea rămâne 2.6.2 (compatibilă cu RESUME). `STRATEGY_STAGE = "invariants-C"`, `MEASUREMENT_REVISION = "C1"`. Etapa C nu optimizează niciun clasificator. Nu folosește LPC, MFCC, formanți, liste de foneme sau rețele neuronale. Etapa 7 (CUDA) rămâne suspendată.
+Versiunea rămâne 2.6.2 (compatibilă cu RESUME). `STRATEGY_STAGE = "invariants-C"`, `MEASUREMENT_REVISION = "C1"` (acum `"C3"`, după [remedieri](REMEDIERE-C.md)). Etapa C nu optimizează niciun clasificator. Nu folosește LPC, MFCC, formanți, liste de foneme sau rețele neuronale. Etapa 7 (CUDA) rămâne suspendată.
 
 ## 1. Ce s-a implementat
 
