@@ -1309,3 +1309,96 @@ def calibrate_permutations(observations: Iterable[Observation],
         "correction": correction, "movable_strata": int(movable),
         "minimum_attainable_raw_p": 1 / (permutations + 1),
     }
+
+
+def decision_diagnostics(predictions: Iterable[Prediction], labels: Sequence[str]) -> dict:
+    """Separate representation, calibration and abstention effects of a decision rule (diagnostic only).
+
+    * ``argmax``: the class with the highest score is chosen for every
+      single-label recording (and eligible window) of a known class, without
+      thresholds or abstention. It measures how much class information the
+      scores carry; it is NEVER used for acceptance, which keeps the strict
+      thresholded rule with UNKNOWN and AMBIGUOUS.
+    * ``statuses``: fractions of recordings and windows that the strict rule
+      recognizes, leaves UNKNOWN (no class above its threshold) or AMBIGUOUS
+      (several classes or a margin below ``min_margin``).
+    * ``scores``: per class, quantiles of the score on recordings of that class
+      and on recordings of other classes, and the top-1/top-2 gap. Scores are
+      independent one-vs-rest probabilities: they are not normalized across
+      classes, so with K classes their sum is not 1 and a common threshold
+      behaves differently for 7 or 40 classes.
+    """
+    labels = list(labels)
+    index = {label: position for position, label in enumerate(labels)}
+    records, windows = [], []
+    status_records = {"recognized": 0, "unknown": 0, "ambiguous": 0, "total": 0}
+    status_windows = {"recognized": 0, "unknown": 0, "ambiguous": 0, "total": 0}
+    positive = {label: [] for label in labels}
+    negative = {label: [] for label in labels}
+    gaps = []
+    for item in predictions:
+        known = [label for label in item.observation.labels if label in index]
+        scores = np.asarray(item.scores, dtype=float)
+        if scores.ndim == 1 and np.isfinite(scores).all():
+            status_records["total"] += 1
+            if item.abstained:
+                status_records["ambiguous"] += 1
+            elif item.unknown:
+                status_records["unknown"] += 1
+            else:
+                status_records["recognized"] += 1
+            for label, value in zip(labels, scores):
+                (positive if label in known else negative)[label].append(float(value))
+            if len(scores) > 1:
+                ordered = np.sort(scores)
+                gaps.append(float(ordered[-1] - ordered[-2]))
+            if len(known) == 1:
+                records.append((index[known[0]], int(np.argmax(scores))))
+        window_scores = item.window_scores
+        if window_scores is None:
+            continue
+        window_scores = np.asarray(window_scores, dtype=float)
+        eligible = np.ones(len(window_scores), dtype=bool) if item.window_eligible is None else np.asarray(item.window_eligible)
+        finite = eligible & np.isfinite(window_scores).all(axis=1) if window_scores.ndim == 2 else eligible
+        count = int(finite.sum())
+        if not count:
+            continue
+        status_windows["total"] += count
+        abstained = np.zeros(len(finite), dtype=bool) if item.window_abstained is None else np.asarray(item.window_abstained)
+        unknown = np.zeros(len(finite), dtype=bool) if item.window_unknown is None else np.asarray(item.window_unknown)
+        status_windows["ambiguous"] += int((abstained & finite).sum())
+        status_windows["unknown"] += int((unknown & finite & ~abstained).sum())
+        status_windows["recognized"] += int((finite & ~abstained & ~unknown).sum())
+        if len(known) == 1:
+            chosen = np.argmax(window_scores[finite], axis=1)
+            windows.extend((index[known[0]], int(value)) for value in chosen)
+
+    def argmax(pairs):
+        if not pairs:
+            return {"units": 0, "accuracy": None, "macro_recall": None}
+        truth = np.asarray([pair[0] for pair in pairs])
+        chosen = np.asarray([pair[1] for pair in pairs])
+        recalls = [float((chosen[truth == label] == label).mean()) for label in np.unique(truth)]
+        return {"units": int(len(pairs)), "accuracy": float((truth == chosen).mean()),
+                "macro_recall": float(np.mean(recalls)), "classes_present": int(len(recalls))}
+
+    def rates(counts):
+        total = counts["total"]
+        return {**counts, **{f"{key}_rate": (counts[key] / total if total else None)
+                             for key in ("recognized", "unknown", "ambiguous")}}
+
+    def quantiles(values):
+        if not values:
+            return None
+        array = np.asarray(values)
+        return {"count": int(len(array)), "mean": float(array.mean()),
+                **{f"q{int(q * 100)}": float(np.quantile(array, q)) for q in (0.1, 0.5, 0.9)}}
+
+    chance = 1.0 / len(labels) if labels else None
+    return {"diagnostic_only": True, "used_for_acceptance": False, "classes": len(labels), "chance_accuracy": chance,
+            "argmax_per_record": argmax(records), "argmax_per_window": argmax(windows),
+            "statuses_per_record": rates(status_records), "statuses_per_window": rates(status_windows),
+            "score_normalization": "independent_one_vs_rest_sigmoids_not_normalized_across_classes",
+            "top1_top2_gap": quantiles(gaps),
+            "scores_per_class": {label: {"own_class": quantiles(positive[label]),
+                                         "other_classes": quantiles(negative[label])} for label in labels}}

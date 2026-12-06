@@ -8,7 +8,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-from . import __version__
+from . import ALGORITHM_REVISION, __version__
 
 
 def json_text(value, *, indent=None):
@@ -111,10 +111,15 @@ class Journal:
                 raise ValueError("Configurația sau partițiile TRAIN/VALIDATION diferă. Jurnalul original este păstrat.")
             if self.get("version") != __version__:
                 raise ValueError("Versiunea algoritmului diferă de versiunea jurnalului.")
+            if self.get("algorithm_revision") != ALGORITHM_REVISION:
+                raise ValueError(
+                    f"Revizia algoritmului de optimizare diferă (jurnal: {self.get('algorithm_revision') or 'anterioară'}, "
+                    f"curentă: {ALGORITHM_REVISION}). Rezultatele vechi nu sunt amestecate cu cele noi: porniți "
+                    "cercetarea într-un director nou cu --from-results <director vechi> pentru reevaluarea acelorași formule.")
             return
         with self.conn:
             for key, value in {
-                "version": __version__, "created_at": time.time(), "config": config,
+                "version": __version__, "algorithm_revision": ALGORITHM_REVISION, "created_at": time.time(), "config": config,
                 "training_identity": training_identity, "input_roots": input_roots,
                 "domain": domain, "cursor": 0, "evolution": None,
                 "counts": {"batches": 0},
@@ -148,7 +153,11 @@ class Journal:
                 previous[key] = max(previous.get(key, value), value)
             self._set("counts", previous)
 
-    def release_software_errors(self):
+    def release_inconclusive(self):
+        """Release the trials whose optimization was inconclusive, exactly as software errors are released."""
+        return self.release_software_errors(status="optimization_inconclusive", counter="inconclusive_retried")
+
+    def release_software_errors(self, status="software_error", counter="software_errors_retried"):
         """Move the trials that ended in a software error to ``software_error_history``; return their records.
 
         The released formulas are no longer ``seen`` and are evaluated again;
@@ -166,17 +175,17 @@ class Journal:
                     finite_index TEXT, record TEXT NOT NULL)
             """)
             rows = self.conn.execute(
-                "SELECT signature, finite_index, record FROM trials WHERE status='software_error' ORDER BY sequence"
+                "SELECT signature, finite_index, record FROM trials WHERE status=? ORDER BY sequence", (status,)
             ).fetchall()
             now = time.time()
             self.conn.executemany(
                 "INSERT INTO software_error_history(released_at, signature, finite_index, record) VALUES(?,?,?,?)",
                 [(now, row["signature"], row["finite_index"], row["record"]) for row in rows])
-            self.conn.execute("DELETE FROM trials WHERE status='software_error'")
+            self.conn.execute("DELETE FROM trials WHERE status=?", (status,))
             counts = self.get("counts", {})
-            counts["software_errors_retried"] = counts.get("software_errors_retried", 0) + len(rows)
+            counts[counter] = counts.get(counter, 0) + len(rows)
             self._set("counts", counts)
-            stopped = self.get("stopped_for_software_error")
+            stopped = self.get("stopped_for_software_error") if status == "software_error" else None
             if stopped:
                 self._set("software_error_stops", [*self.get("software_error_stops", []), stopped])
                 self._set("stopped_for_software_error", None)
@@ -264,7 +273,41 @@ class Journal:
                                 "stopped": self.get("stopped_for_software_error"),
                                 "earlier_stops": len(self.get("software_error_stops") or [])},
             "calibration_current": (self.get("calibration", {}).get("scoped_trials") == row["trials"]),
+            # Optimization failures, kept apart from mathematical rejections and re-evaluable.
+            "optimization_inconclusive": {"current": statuses.get("optimization_inconclusive", 0),
+                                          "retried": self.get("counts", {}).get("inconclusive_retried", 0)},
+            "algorithm_revision": self.get("algorithm_revision"),
         }
+
+    REPORT_FIELDS = ["signature", "finite_index", "mode", "status", "score", "expression", "error", "cost", "bytes"]
+
+    def append_reports(self, directory, records, *, audit=True):
+        """Incremental reports during a run (also RESUME): append the new rows, rewrite only audit.json.
+
+        ``formulas.csv`` receives the rows of the batch just committed (the file
+        is never rewritten here, so a large journal costs only the new rows);
+        ``audit.json`` is replaced atomically. ``write_reports`` at the end of
+        the run rewrites every report in journal order.
+        """
+        directory = Path(directory)
+        directory.mkdir(parents=True, exist_ok=True)
+        csv_file = directory / "formulas.csv"
+        new = not csv_file.exists() or csv_file.stat().st_size == 0
+        with csv_file.open("a", newline="", encoding="utf-8-sig" if new else "utf-8") as file:
+            writer = csv.DictWriter(file, fieldnames=self.REPORT_FIELDS, extrasaction="ignore")
+            if new:
+                writer.writeheader()
+            for record in records:
+                writer.writerow(record)
+            file.flush()
+            os.fsync(file.fileno())
+        if audit:
+            summary = self.summary()
+            summary["report"] = {"kind": "incremental", "updated_at": time.time(),
+                                 "note": "formulas.csv conține rândurile comise până acum; rapoartele complete "
+                                         "se rescriu la sfârșitul rulării"}
+            write_json(directory / "audit.json", summary)
+        return len(records)
 
     def write_reports(self, directory):
         directory = Path(directory)
@@ -279,15 +322,14 @@ class Journal:
 
         categories = ("raw_properties", "intermediate_relations", "experimental_formulas", "discriminatory_candidates",
                       "accepted_invariants", "independently_validated", "rejected", "insufficient_evidence",
-                      "software_errors")
+                      "software_errors", "optimization_inconclusive")
         csv_file = directory / "formulas.csv"
         temp = csv_file.with_suffix(".tmp")
         with ExitStack() as stack:
             file = stack.enter_context(temp.open("w", newline="", encoding="utf-8-sig"))
             handles = {key: stack.enter_context((archive / f"{key}.jsonl.tmp").open("w", encoding="utf-8"))
                        for key in categories}
-            fields = ["signature", "finite_index", "mode", "status", "score", "expression", "error", "cost", "bytes"]
-            writer = csv.DictWriter(file, fieldnames=fields, extrasaction="ignore")
+            writer = csv.DictWriter(file, fieldnames=self.REPORT_FIELDS, extrasaction="ignore")
             writer.writeheader()
             accepted = []
             for trial in self.trials():
@@ -301,7 +343,7 @@ class Journal:
                     tags.append("discriminatory_candidates")
                 if status in {"experimental_invariant", "independently_validated"}:
                     tags.append("accepted_invariants")
-                if status in {"rejected", "insufficient_evidence", "independently_validated"}:
+                if status in {"rejected", "insufficient_evidence", "independently_validated", "optimization_inconclusive"}:
                     tags.append(status)
                 for tag in tags:
                     handles[tag].write(json_text(summary_row) + "\n")
@@ -335,5 +377,10 @@ class Journal:
                          f"etapa {stop['stage']}): {stop['type']}: {stop['message']}")
         if software["current"]:
             lines.append("- Detalii complete (traceback, etapă, formulă): archive/software_errors.jsonl")
+        inconclusive = summary["optimization_inconclusive"]
+        lines += ["", "## Optimizare neconcludentă (nu sunt respingeri matematice)", "",
+                  f"- Formule cu optimizare neconcludentă {inconclusive['current']}",
+                  f"- Formule reevaluate după optimizare neconcludentă {inconclusive['retried']}",
+                  "- Reevaluare: --retry-inconclusive (același jurnal) sau --replay-filter inconclusive"]
         (directory / "audit.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
         return summary

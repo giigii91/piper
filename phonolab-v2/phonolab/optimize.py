@@ -196,19 +196,29 @@ QUADRATIC_WIDTH_LIMIT = 32
 DECISIONS = ("auto", "linear", "quadratic")
 
 
-def resolve_decision(decision, width):
-    """``auto``: diagonal quadratic terms only for narrow formula outputs.
+def resolve_decision(decision, width, complex_output=False):
+    """``auto``: diagonal quadratic terms for narrow or complex-valued formula outputs.
 
     One-dimensional and other narrow outputs need interval decisions (a class in
     the middle of the range is unreachable for a monotone rule). Wide outputs
     are already linearly rich; doubling their coefficients mainly adds variance
     (measured: TRAIN 0.99 / TEST 0.79 quadratic vs 0.94 / 0.86 affine on a
     387-wide formula of the synthetic benchmark).
+
+    Complex-valued outputs (real and imaginary parts as coordinates) are the
+    exception: when the phase of a spectral coefficient is not fixed relative to
+    the analysis window, every affine function of (Re X, Im X) has a class mean
+    that does not depend on the energy |X|^2 = Re^2 + Im^2, so the affine
+    optimum of a class-balanced objective is the constant (zero) rule. The
+    diagonal quadratic terms contain |X|^2 exactly (equal coefficients on Re^2
+    and Im^2) and keep the full complex value available to the affine part
+    (measured, 2.6.2: 27 classes, 97 speakers, raw complex spectrum: affine
+    macro-F1 0.05 heldout at chance 0.037, quadratic 0.83).
     """
     if decision not in DECISIONS:
         raise ValueError(f"decision must be one of {DECISIONS}")
     if decision == "auto":
-        return "quadratic" if width <= QUADRATIC_WIDTH_LIMIT else "linear"
+        return "quadratic" if width <= QUADRATIC_WIDTH_LIMIT or complex_output else "linear"
     return decision
 
 
@@ -559,7 +569,7 @@ def fit_model(
     historical affine rule; ``"auto"`` (default) chooses by output width.
     """
     matrix, shape, is_complex = _matrix(features)
-    decision = resolve_decision(decision, matrix.shape[1])
+    decision = resolve_decision(decision, matrix.shape[1], is_complex)
     names, target = _targets(labels, classes)
     if len(matrix) != len(target):
         raise ValueError("feature and target counts differ")

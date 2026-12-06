@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import psutil
 
-from . import __version__
+from . import ALGORITHM_REVISION, __version__
 
 from .ast import FormulaError, Node, evaluate, evaluate_many, infer
 from .failures import (InsufficientData, SoftwareErrorMonitor, SystematicSoftwareError, is_mathematical,
@@ -299,7 +299,7 @@ class Experiment:
         return fit_model(np.concatenate([item for item in features if len(item)]), targets, speakers, conditions=conditions, owners=owners,
                          weights=weights, classes=classes, seed=self.config.seed,
                          strategy="random-pattern" if self.config.training_mode == "none" else self.config.strategy,
-                         max_iter=int(self.config.joint.get("steps", 80)), objective=self.config.objective,
+                         max_iter=self._convex_iterations(), objective=self.config.objective,
                          decision=self.config.decision)
 
     def model(self, node, sources, train, features, *, classes, parameters=(), labels_override=None):
@@ -366,10 +366,15 @@ class Experiment:
         result = fit_formula_parameters(node, merged, labels, speakers, specs=specs, initial=np.ones(1 + max(indices)),
                                         conditions=conditions, owners=owners, weights=weights, classes=classes,
                                         strategy=self.config.strategy, objective=self.config.objective,
-                                        max_iter=min(25, int(self.config.joint.get("steps", 80))),
-                                        model_max_iter=int(self.config.joint.get("steps", 80)),
+                                        max_iter=min(25, self._convex_iterations()),
+                                        model_max_iter=self._convex_iterations(),
                                         decision=self.config.decision)
         return tuple(result.coefficients), result.optimizer.to_dict()
+
+    def _convex_iterations(self):
+        """Iterations of the convex (non-joint) decision fits: the joint step count when fixed, else 150."""
+        steps = self.config.joint.get("steps", "auto")
+        return 150 if steps == "auto" else int(steps)
 
     def _joint_model(self, node, sources, specs, train, classes):
         result = self._joint_models([node], sources, specs, train, classes)[0]
@@ -396,6 +401,8 @@ class Experiment:
         xp = self.engine.backend.cupy if resident else np
         options = dict(self.config.joint)
         options.pop("group_size", None)
+        # The research decision family applies to the joint decision unless the joint options set one.
+        options.setdefault("decision", self.config.decision)
         direct_pcm = options.pop("direct_pcm", not resident)
         objective = options.pop("objective", None)
         spill_directory = options.pop("spill_directory", None)
@@ -408,11 +415,16 @@ class Experiment:
 
             key = _json.dumps({"node": nodes[0].to_dict() if len(nodes) == 1 else [node.to_dict() for node in nodes],
                                "sources": {k: v.to_dict() for k, v in sorted(sources.items())},
-                               "classes": list(classes), "train": sorted(str(record.id) for record in train)},
+                               "classes": list(classes), "train": sorted(str(record.id) for record in train),
+                               # A checkpoint is reused only by the same joint configuration and engine revision.
+                               "joint": {k: v for k, v in sorted(options.items()) if k not in {"resume", "stop_after", "checkpoint_every", "input_cache_mb", "micro_batch"}},
+                               "algorithm_revision": ALGORITHM_REVISION},
                               sort_keys=True, default=str)
             options["checkpoint"] = str(Path(checkpoint_dir) / f"joint-{hashlib.sha256(key.encode()).hexdigest()[:20]}.pt")
             options.setdefault("resume", True)
-            options.setdefault("checkpoint_every", max(1, int(options.get("steps", 80)) // 10))
+            # Adaptive budget: a checkpoint about every 25 updates (the budget is known only after planning).
+            steps = options.get("steps", "auto")
+            options.setdefault("checkpoint_every", 25 if steps == "auto" else max(1, int(steps) // 10))
         first_device = self.engine.backend.devices[0] if resident else None
         labels, speakers, conditions, owners, record_ids, weights = [], [], [], [], [], []
         # Inputs beyond a third of the memory budget are streamed to memory-mapped files
@@ -536,9 +548,17 @@ class Experiment:
             model = replace(model, classifier=rule)
         else:
             calibration = {"status": "insufficient_evidence", "reason": "disjoint_calibration_groups_unavailable"}
+        from .validation import decision_diagnostics
+
         controls, temporal = self.controls(train, val, model.sources, vocabulary)
-        train_report = evaluate_model(self._score_values(model, train, train_scores), model, vocabulary)
-        val_report = evaluate_model(self._score_values(model, val, val_scores), model, vocabulary)
+        train_predictions = self._score_values(model, train, train_scores)
+        val_predictions = self._score_values(model, val, val_scores)
+        train_report = evaluate_model(train_predictions, model, vocabulary)
+        val_report = evaluate_model(val_predictions, model, vocabulary)
+        # Diagnostic only (argmax without thresholds, score distributions, UNKNOWN/AMBIGUOUS rates):
+        # never used for acceptance, which keeps the strict thresholded rule below.
+        decision_report = {"train": decision_diagnostics(train_predictions, model.classifier.labels),
+                           "validation": decision_diagnostics(val_predictions, model.classifier.labels)}
         training_score = train_report["per_record"]["macro_f1"] or 0.0
         validation_score = val_report["per_record"]["macro_f1"] or 0.0
         cost_penalty = 0.002 * math.log1p(candidate["cost"])
@@ -549,7 +569,9 @@ class Experiment:
             archive_level=("raw_property" if candidate["nodes"] == 1 else "experimental_formula"),
         )
         candidate["weakest_pair"] = _weakest_pair(val_report)
+        candidate["decision_diagnostics"] = decision_report
         candidate.update(_classification(criteria, train_report, val_report, candidate))
+        _optimization_status(candidate, diagnostics)
         # Joint fits report the updates actually run (steps_run); "steps" is only the configured budget.
         done = diagnostics and diagnostics.get("iterations", diagnostics.get("steps_run", diagnostics.get("steps", 0)))
         self.fit_iterations += int(done or 0)
@@ -777,6 +799,40 @@ class Experiment:
             yield prediction(record, scores, model, eligible)
 
 
+# Optimizer outcomes after which a rejection says nothing about the formula: the optimizer did not
+# finish (still improving at the end of its budget) or the decision came only from the convex
+# fallback because gradient training made no progress.
+INCONCLUSIVE_CONVERGENCE = ("budget_exhausted_still_improving", "decision_from_convex_fallback", "no_progress")
+
+
+def _optimization_status(candidate, diagnostics):
+    """Keep optimization failures apart from mathematical rejections (re-evaluable later).
+
+    A formula rejected while its optimizer had not converged gets the status
+    ``optimization_inconclusive`` instead of ``rejected``: it is never counted
+    as a mathematical rejection, never accepted either, and can be re-evaluated
+    with ``--retry-inconclusive`` or ``--replay-filter inconclusive``. A
+    decision that stayed constant even after its convex fallback is a real
+    finding (no class information reachable with this decision family on the
+    TRAIN representation) and remains a rejection with that reason.
+    """
+    convergence = (diagnostics or {}).get("convergence") or {}
+    state = convergence.get("status")
+    candidate["optimization"] = {key: convergence.get(key) for key in (
+        "status", "converged", "decision_is_zero", "relative_improvement", "last_epoch_relative_improvement",
+        "stop_reason", "selected_state", "best_step", "epochs_run")} if convergence else None
+    if candidate.get("status") != "rejected" or not state:
+        return
+    if state in INCONCLUSIVE_CONVERGENCE:
+        candidate.update(status="optimization_inconclusive",
+                         rejection={"kind": "optimization", "convergence": state,
+                                    "note": "respingerea nu este concludentă: optimizatorul nu a convers"})
+        candidate.setdefault("acceptance", {})["status"] = "optimization_inconclusive"
+    elif state == "no_progress_constant_decision":
+        candidate["rejection"] = {"kind": "mathematical", "reason": "no_learnable_signal_for_decision_family",
+                                  "note": "nici gradientul, nici decizia convexă nu extrag informație de clasă din TRAIN"}
+
+
 def _weakest_pair(report):
     """Pair of classes with the lowest balanced per-window rate on VALIDATION (both directions averaged)."""
     rates = {}
@@ -853,6 +909,44 @@ def _candidate(node, mode, index=None):
             "expression": str(node), "ast": ast, "nodes": _nodes(node)}
 
 
+def _formula_progress(item):
+    """One console line per formula: budget, data use, losses, optimizer state, scores and statuses."""
+    optimizer = item.get("optimizer") or {}
+    monitor = optimizer.get("monitor") or {}
+    coverage = optimizer.get("coverage") or {}
+    adaptive = optimizer.get("adaptive") or {}
+    convergence = optimizer.get("convergence") or {}
+    trace = optimizer.get("trace") or []
+    last = trace[-1] if trace else {}
+    probe = adaptive.get("learning_rate_probe") or {}
+    diagnostics = item.get("decision_diagnostics") or {}
+    val_diag, train_diag = diagnostics.get("validation") or {}, diagnostics.get("train") or {}
+    statuses = (val_diag.get("statuses_per_window") or {})
+    return {
+        "expression": item.get("expression"), "status": item.get("status"),
+        "steps_configured": optimizer.get("steps_configured", optimizer.get("steps")),
+        "steps_budget": optimizer.get("steps"), "steps_run": optimizer.get("steps_run"),
+        "probe_updates": probe.get("probe_updates_total"), "epochs": optimizer.get("epochs_run"),
+        "unique_rows_seen_percent": (100 * coverage["fraction_unique_rows_seen"]
+                                     if coverage.get("fraction_unique_rows_seen") is not None else None),
+        "loss_initial": monitor.get("initial_objective"), "loss_best": monitor.get("best_objective"),
+        "loss_current": last.get("loss"), "terms_current": last.get("terms"),
+        "learning_rate": adaptive.get("learning_rate"),
+        "step_size_last": (last.get("lr_factor") * adaptive["learning_rate"]
+                           if last.get("lr_factor") is not None and adaptive.get("learning_rate") else None),
+        "gradient_norm_last": (sum(last["gradient_norms"].values()) if last.get("gradient_norms") else None),
+        "train_macro_f1": (item.get("training") or {}).get("macro_f1"),
+        "validation_macro_f1": ((item.get("validation") or {}).get("per_record") or {}).get("macro_f1"),
+        "argmax_validation_accuracy_diagnostic": (val_diag.get("argmax_per_record") or {}).get("accuracy"),
+        "argmax_train_accuracy_diagnostic": (train_diag.get("argmax_per_record") or {}).get("accuracy"),
+        "unknown_window_percent": (100 * statuses["unknown_rate"] if statuses.get("unknown_rate") is not None else None),
+        "ambiguous_window_percent": (100 * statuses["ambiguous_rate"] if statuses.get("ambiguous_rate") is not None else None),
+        "convergence": convergence.get("status"), "stop_reason": optimizer.get("stop_reason"),
+        "selected_state": optimizer.get("selected_state"), "restarts": optimizer.get("restarts"),
+        "training_seconds": optimizer.get("training_wall_seconds"), "error": item.get("error"),
+    }
+
+
 def _emit_progress(summary, elapsed, recent):
     totals = summary["totals"]
     best = recent and max((item for item in recent if "score" in item), key=lambda item: item["score"], default=None)
@@ -862,7 +956,12 @@ def _emit_progress(summary, elapsed, recent):
         "coverage": summary["coverage"], "statuses": summary["statuses"], "rss_bytes": process.memory_info().rss,
         "cpu_percent": psutil.cpu_percent(), "ram_available_bytes": psutil.virtual_memory().available,
         "best_in_batch": None if not best else {key: best[key] for key in ("expression", "score", "status")},
-        "gradient": None if not best else best["optimizer"].get("gradient_norm"),
+        "formulas": [_formula_progress(item) for item in recent],
+        "statuses_separated": {
+            "software_errors": summary["statuses"].get("software_error", 0),
+            "optimization_inconclusive": summary["statuses"].get("optimization_inconclusive", 0),
+            "insufficient_evidence": summary["statuses"].get("insufficient_evidence", 0),
+            "mathematical_rejections": summary["statuses"].get("rejected", 0)},
     }
 
 
@@ -924,7 +1023,7 @@ def _inherit(journal, directory, config, identity, space):
             journal._set("counts", {"batches": 0, "inherited_trials": imported})
 
 
-REPLAY_FILTERS = ("all", "software_errors")
+REPLAY_FILTERS = ("all", "software_errors", "inconclusive")
 
 
 def _replay_selected(record, replay_filter):
@@ -933,6 +1032,12 @@ def _replay_selected(record, replay_filter):
         return True
     if replay_filter == "software_errors":
         return record.get("status") == "software_error"
+    if replay_filter == "inconclusive":
+        # Software errors, inconclusive optimizations and - for journals written before 2.6.2 - every
+        # rejection whose optimizer returned its initial state (all-zero decision, best_step 0).
+        optimizer = record.get("optimizer") or {}
+        return (record.get("status") in {"software_error", "optimization_inconclusive"}
+                or (record.get("status") == "rejected" and optimizer.get("selected_state") == "initial"))
     if replay_filter.startswith("error:"):
         return replay_filter[len("error:"):] in (record.get("error") or "")
     raise ValueError(f"Filtru de reevaluare necunoscut: {replay_filter}")
@@ -1001,7 +1106,7 @@ def _replay_rows(journal):
 def discover(roots, directory, config, *, experiments, batch_size, resume=False, device="auto",
              max_memory=None, gpu_count=None, workers=1, progress=None, inherit=None,
              fft_algorithm="batched", autotune=False, replay=None, replay_filter=None,
-             software_error_limit=3, retry_software_errors=False):
+             software_error_limit=3, retry_software_errors=False, retry_inconclusive=False):
     """Search formulas and journal every trial.
 
     Software errors (``phonolab.failures``) are journaled with status
@@ -1009,7 +1114,8 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
     ``software_error_limit`` times the batch is committed, the reports are
     written and ``SystematicSoftwareError`` stops the research.
     ``retry_software_errors`` re-evaluates the formulas of this journal that
-    ended in a software error (same version); ``replay`` with ``replay_filter``
+    ended in a software error (same version), ``retry_inconclusive`` those whose
+    optimization was inconclusive; ``replay`` with ``replay_filter``
     re-evaluates selected formulas of an older journal in a new one.
     """
     directory = Path(directory)
@@ -1047,6 +1153,10 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
             _inherit(journal, inherit, config, ident, space)
         replay_rows = _replay(journal, replay, space, replay_filter)
         retried = journal.release_software_errors() if retry_software_errors else []
+        if retry_inconclusive:
+            # Inconclusive optimizations are evaluated again with the current (adaptive) optimizer.
+            retried = retried + journal.release_inconclusive()
+        retried = list({row["signature"]: row for row in retried}.values())
         if retried:
             # Previously failed by a defect: evaluated again first, outside the experiment budget.
             replay_rows = _chain([(item, Node.from_dict(item["ast"])) for item in
@@ -1072,6 +1182,7 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
             """).fetchone()[0]
         target = journal.summary()["totals"]["trials"] + experiments + len(retried) + selected
         started = time.perf_counter()
+        last_audit = float("-inf")
         initial_count = journal.summary()["totals"]["trials"]
         starting_count = initial_count
         prior_stats = dict(session.engine.stats)
@@ -1171,6 +1282,13 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
                                    "software_errors": sum(item.get("status") == "software_error" for item in recent)},
                            maxima=maxima)
             initial_count += len(recent)
+            # Reports follow the journal during the run (also RESUME): new rows appended to
+            # formulas.csv, audit.json replaced atomically at most every 15 s.
+            now = time.perf_counter()
+            refresh = now - last_audit >= 15.0
+            journal.append_reports(directory, _cursor_order(recent + equivalents), audit=refresh)
+            if refresh:
+                last_audit = now
             systematic = session.software_errors.systematic()
             if systematic is not None:
                 fingerprint_, count_, report_ = systematic

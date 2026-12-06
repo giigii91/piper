@@ -95,6 +95,8 @@ def _add_discovery(parser):
                         help="oprește cercetarea când același defect software apare la atâtea formule (implicit 3)")
     parser.add_argument("--retry-software-errors", action="store_true",
                         help="reevaluează formulele marcate software_error în acest jurnal (după remedierea defectului)")
+    parser.add_argument("--retry-inconclusive", action="store_true",
+                        help="reevaluează formulele marcate optimization_inconclusive în acest jurnal")
 
 
 def _add_source(parser, *, required=False):
@@ -167,9 +169,13 @@ def parser():
     _add_discovery(resume)
     _add_source(resume)
     resume.add_argument("--from-results", type=Path, help="reevaluează structurile arhivate în noul corpus și jurnal")
+    resume.add_argument("--joint", type=_mapping, default=None,
+                        help="cu --from-results: înlocuiește configurația optimizării din jurnalul vechi; "
+                             "'{}' = buget, rată de învățare și patience automate (recomandat pentru jurnale 2.6.1)")
     resume.add_argument("--replay-filter", default=None,
-                        help="cu --from-results: all (implicit), software_errors sau error:TEXT (doar formulele "
-                             "al căror mesaj de eroare conține TEXT, de ex. respinse eronat de un bug)")
+                        help="cu --from-results: all (implicit), software_errors, inconclusive (erori software, "
+                             "optimizări neconcludente și respingerile vechi cu starea inițială selectată) sau "
+                             "error:TEXT (doar formulele al căror mesaj de eroare conține TEXT)")
 
     test = commands.add_parser("test", help="evaluează o formulă fixată pe TEST, în Float64")
     _add_run(test)
@@ -443,13 +449,20 @@ def main(argv=None):
                     raise ValueError("Reevaluarea necesită --dataset cu inventarul extins.")
                 with Journal(replay / "research.sqlite3") as previous:
                     config = ResearchConfig.from_saved(previous.get("config"))
+                if args.joint is not None:
+                    # The old joint options (for example steps=80, learning_rate=0.035, patience=4) are
+                    # replaced, so the re-evaluation uses the adaptive optimizer; the domain is unchanged.
+                    config = replace(config, joint=dict(args.joint))
+            elif getattr(args, "joint", None) is not None:
+                raise ValueError("--joint la resume necesită --from-results (un jurnal se reia cu configurația sa).")
             result = discover(args.dataset, args.results, config, experiments=args.experiments, batch_size=args.batch_size,
                               resume=args.command == "resume" and replay is None, replay=replay,
                               progress=None if args.quiet else lambda status: _print(status, file=sys.stderr),
                               inherit=getattr(args, "inherit_results", None), autotune=args.autotune,
                               fft_algorithm=args.fft_algorithm, replay_filter=getattr(args, "replay_filter", None),
                               software_error_limit=args.software_error_limit,
-                              retry_software_errors=args.retry_software_errors, **_hardware(args))
+                              retry_software_errors=args.retry_software_errors,
+                              retry_inconclusive=args.retry_inconclusive, **_hardware(args))
             _print({key: value for key, value in result.items() if key != "best"})
         elif args.command == "test":
             if args.external and not args.dataset:

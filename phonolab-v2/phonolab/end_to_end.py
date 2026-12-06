@@ -53,10 +53,19 @@ OPTIMIZERS = ("adam", "adamw", "sgd", "lbfgs")
 DEFAULT_GROUP_LR = {"classifier": 1.0, "ast": 1.0, "gain_phase": 1.0, "matrix": 1.0, "warp": 1.0}
 
 
+# Values that options introduced in 2.6.2 had implicitly in checkpoints written before them
+# (the 2.6.1 schedule); a checkpoint is resumed only under the configuration that wrote it.
+LEGACY_CHECKPOINT_DEFAULTS = {"schedule_revision": 1, "decision_fallback": "off", "min_epochs": 0.0,
+                              "max_epochs": 12.0, "min_steps": 40, "max_steps": 2000, "plateau_tolerance": 2e-3,
+                              "lr_reference": 0.035, "lr_candidates": [3.0, 1.0, 0.3, 0.1], "lr_probe_steps": 0}
+
+
 @dataclass(frozen=True)
 class JointConfig:
     # Budget and structure.
-    steps: int = 80                      # optimizer updates (the experiment budget)
+    # "auto": adaptive budget measured in epochs of the TRAIN rows (see _plan); an integer is a
+    # fixed number of optimizer updates (2.6.1 default: 80, often less than one epoch).
+    steps: int | str = "auto"
     mode: str = "joint"                  # joint | alternating
     rank: int = 2
     degree: int = 2
@@ -74,7 +83,10 @@ class JointConfig:
     optimizer: str = "adam"              # adam | adamw | sgd | lbfgs | compare
     compare: tuple[str, ...] = ("adam", "adamw", "sgd")
     compare_fraction: float = 0.3
-    learning_rate: float = 0.035
+    learning_rate: float | str = "auto"  # "auto": deterministic short probe of lr_reference x lr_candidates
+    lr_reference: float = 0.035
+    lr_candidates: tuple[float, ...] = (3.0, 1.0, 0.3, 0.1)
+    lr_probe_steps: int = 0              # 0: a quarter epoch, clipped to [4, 16] updates per candidate
     group_lr: Mapping[str, float] | None = None
     weight_decay: float = 1e-3           # used by adamw and sgd
     momentum: float = 0.9
@@ -83,17 +95,32 @@ class JointConfig:
     min_lr_ratio: float = 0.1
     clip_norm: float = 1.0               # per parameter group; 0 disables
     # Monitoring, selection and restarts.
-    eval_every: int = 0                  # 0: about 16 evaluations per run
-    patience: int = 4
-    restarts: int = 2
+    eval_every: int | str = "auto"       # "auto"/0: about four evaluations per epoch (at least 16 per run)
+    patience: int | str = "auto"         # evaluations without improvement; "auto": about one epoch
+    restarts: int | str = "auto"         # "auto": 1 with the adaptive budget, 2 with a fixed one
     restart_decay: float = 0.5
     restart_noise: float = 0.02
     min_delta: float = 1e-4
+    # Adaptive budget. No early stop and no restart before min_epochs (capped by the budget):
+    # 2.6.1 stopped after 60 of 80 updates (< 1 epoch) and restored the initial state.
+    min_epochs: float = 2.0
+    max_epochs: float = 12.0
+    min_steps: int = 40
+    max_steps: int = 2000
+    plateau_tolerance: float = 2e-3      # adaptive budget: relative improvement of the best monitor per epoch
+    # "auto": when training left the decision at its starting (constant) state, a convex decision is
+    # fitted on the TRAIN representation and kept if it lowers the monitored objective.
+    decision_fallback: str = "auto"
+    # 1: the 2.6.1 schedule (fixed steps, eval_every=steps//16, no epoch gate), used only to resume
+    # checkpoints written before 2.6.2; 2: epoch-aware schedule.
+    schedule_revision: int = 2
     monitor: str = "auto"                # auto | train | speaker_holdout
     monitor_fraction: float = 0.2
     monitor_rows: int = 2048             # cap for the deterministic TRAIN monitor subset
     # Decision head and objective.
-    decision: str = "linear"             # linear | quadratic | auto (quadratic measured worse here)
+    # auto: quadratic for narrow (<= 32) or complex-valued outputs, affine otherwise. 2.6.1 used
+    # "linear" here, which makes the zero rule optimal for a raw complex spectrum (REMEDIERE-2.6.2 §8).
+    decision: str = "auto"
     warm_start: bool = False             # convex warm start of the decision (measured worse over 3 seeds)
     polish: bool = False                 # convex refit of the decision at the end (measured worse)
     balance: str = "initial"             # initial | none
@@ -123,8 +150,23 @@ class JointConfig:
     def __post_init__(self):
         if self.mode not in {"joint", "alternating"}:
             raise ValueError("joint fitting mode must be joint or alternating")
-        if self.steps < 1 or self.rank < 0 or self.degree < 1 or self.seed < 0:
+        for name in ("steps", "learning_rate", "eval_every", "patience", "restarts"):
+            value = getattr(self, name)
+            if isinstance(value, str) and value != "auto":
+                raise ValueError(f"{name} must be a number or auto")
+        if (self.steps != "auto" and (isinstance(self.steps, bool) or int(self.steps) != self.steps or self.steps < 1)) \
+                or self.rank < 0 or self.degree < 1 or self.seed < 0:
             raise ValueError("invalid joint fitting steps, rank, degree or seed")
+        if self.eval_every != "auto" and self.eval_every < 0:
+            raise ValueError("eval_every must be nonnegative or auto")
+        if not (0 <= self.min_epochs <= self.max_epochs and self.max_epochs > 0 and 1 <= self.min_steps <= self.max_steps):
+            raise ValueError("invalid adaptive budget (min/max epochs or steps)")
+        if not (np.isfinite(self.plateau_tolerance) and self.plateau_tolerance >= 0) or self.lr_probe_steps < 0:
+            raise ValueError("invalid plateau tolerance or probe length")
+        if not self.lr_candidates or any(not np.isfinite(v) or v <= 0 for v in self.lr_candidates) or self.lr_reference <= 0:
+            raise ValueError("learning-rate candidates and reference must be positive")
+        if self.decision_fallback not in {"auto", "off"} or self.schedule_revision not in {1, 2}:
+            raise ValueError("decision_fallback must be auto or off; schedule_revision 1 or 2")
         if self.max_rows is not None and self.max_rows < 2:
             raise ValueError("a sampled joint aggregate needs at least two rows")
         if self.sampling not in {"epochs", "fixed"} or self.interpolation not in {"cubic", "linear"}:
@@ -141,10 +183,11 @@ class JointConfig:
             raise ValueError("unknown residency")
         if self.hardware_profile not in {"auto", "off"}:
             raise ValueError("hardware_profile must be auto or off")
-        numbers = [self.bounds, self.learning_rate, self.classifier_bound]
+        numbers = [self.bounds, self.classifier_bound] + ([] if self.learning_rate == "auto" else [self.learning_rate])
         if not np.isfinite(numbers).all() or min(numbers) <= 0:
             raise ValueError("joint learning rate and bounds must be finite and positive")
-        if self.batch_size < 2 or self.population < 1 or self.patience < 1 or self.restarts < 0:
+        if (self.batch_size < 2 or self.population < 1 or (self.patience != "auto" and self.patience < 1)
+                or (self.restarts != "auto" and self.restarts < 0)):
             raise ValueError("invalid batch, population, patience or restarts")
         if not 0 <= self.warmup < 1 or not 0 < self.min_lr_ratio <= 1 or not 0 < self.compare_fraction < 1:
             raise ValueError("invalid warmup, minimum LR ratio or comparison fraction")
@@ -171,6 +214,7 @@ class JointConfig:
     def to_dict(self):
         data = asdict(self)
         data["compare"] = list(self.compare)
+        data["lr_candidates"] = list(self.lr_candidates)
         data["group_lr"] = dict(self.group_lr) if self.group_lr is not None else None
         return data
 
@@ -987,7 +1031,7 @@ class _Member:
         if not self.result_spec.differentiable:
             raise FormulaError("joint fitting requires a differentiable AST")
         self.output_width = prod(self.result_spec.shape) * (2 if self.result_spec.kind == "complex" else 1)
-        self.decision = resolve_decision(config.decision, self.output_width)
+        self.decision = resolve_decision(config.decision, self.output_width, self.result_spec.kind == "complex")
         self.enabled = context["enabled"]
         self.laws = {name: layout for name, layout in context["layouts"].items() if name in self.names} if self.enabled else {}
         self.rng = np.random.default_rng([config.seed, seed, member_index])
@@ -1594,13 +1638,25 @@ class _Engine:
 # Optimizer construction, schedules and checkpointing.
 # --------------------------------------------------------------------------- #
 
-def _optimizer(torch, kind, member, config, lr_scale=1.0):
+def _optimizer(torch, kind, member, config, lr_scale=1.0, learning_rate=None):
+    """Optimizer over the member's parameter groups.
+
+    ``base_lr`` is the undecayed group rate (resolved learning rate x group
+    multiplier). The restart/rollback decay ``lr_scale`` and the schedule are
+    applied once, by ``_update`` (``lr = base_lr * schedule * lr_scale``). Up to
+    2.6.1 ``base_lr`` already contained ``lr_scale`` and ``_update`` multiplied by
+    it again, so after r restarts the rate was decay^(2r) instead of decay^r.
+    """
     groups = {}
     for key, tensor in member.trainable.items():
         groups.setdefault(_group_of(key), []).append(tensor)
     multipliers = DEFAULT_GROUP_LR | dict(config.group_lr or {})
-    base = config.learning_rate * lr_scale * (10.0 if kind == "sgd" else 1.0)
-    param_groups = [{"params": tensors, "lr": base * multipliers[name], "name": name, "base_lr": base * multipliers[name]}
+    if learning_rate is None:
+        learning_rate = config.lr_reference if config.learning_rate == "auto" else config.learning_rate
+    rate = float(learning_rate)
+    base = rate * (10.0 if kind == "sgd" else 1.0)
+    param_groups = [{"params": tensors, "lr": base * multipliers[name] * lr_scale, "name": name,
+                     "base_lr": base * multipliers[name]}
                     for name, tensors in sorted(groups.items())]
     if kind == "adam":
         return torch.optim.Adam(param_groups, foreach=False)
@@ -2370,6 +2426,129 @@ def _prepare_rest(engine, members, micro, statistical_batch, config, devices, st
             precision_report, compile_report, autotune_report, initial_records, started_wall)
 
 
+def _plan(engine, config, statistical_batch):
+    """Resolved budget, evaluation period, patience, restarts and epoch gate (recorded in the audit).
+
+    Everything is derived from the number of class-stratified batches per epoch
+    of the TRAIN rows, so the schedule follows the data instead of a fixed count
+    of updates: the same formula on 7 or 27 classes, 10 or 160 speakers, short
+    or long recordings sees the same number of passes over its observations.
+    """
+    batches = _record_batches(engine.train_rows, engine.records, engine.target, statistical_batch,
+                              np.random.default_rng([config.seed, 0]), config.batch_unit)
+    per_epoch = max(1, len(batches))
+    legacy = config.schedule_revision < 2
+    adaptive = config.steps == "auto"
+    if adaptive:
+        minimum = max(config.min_steps, math.ceil(config.min_epochs * per_epoch))
+        maximum = max(minimum, min(config.max_steps, math.ceil(config.max_epochs * per_epoch)))
+    else:
+        minimum = maximum = int(config.steps)
+    if isinstance(config.eval_every, int) and config.eval_every > 0:
+        eval_every, eval_source = config.eval_every, "configured"
+    elif legacy:
+        eval_every, eval_source = max(1, maximum // 16), "legacy_steps_div_16"
+    else:
+        eval_every, eval_source = max(1, min(200, round(per_epoch / 4), maximum // 16)), "quarter_epoch"
+    if config.patience == "auto":
+        patience, patience_source = max(3, math.ceil(per_epoch / eval_every)), "one_epoch_of_evaluations"
+    else:
+        patience, patience_source = int(config.patience), "configured"
+    if config.restarts == "auto":
+        restarts = 1 if adaptive else 2
+    else:
+        restarts = int(config.restarts)
+    # Early stopping and restarts are decided only after the gate: no state can be restored and
+    # no run can end before every observation was used min_epochs times (or the budget ends).
+    gate = 0 if legacy else minimum if adaptive else min(maximum, math.ceil(config.min_epochs * per_epoch))
+    return {"adaptive_budget": adaptive, "schedule_revision": config.schedule_revision,
+            "batches_per_epoch": per_epoch, "rows_per_update": int(statistical_batch),
+            "train_rows": int(len(engine.train_rows)), "min_steps": int(minimum), "max_steps": int(maximum),
+            "min_epochs": config.min_epochs, "max_epochs": config.max_epochs if adaptive else maximum / per_epoch,
+            "eval_every": int(eval_every), "eval_every_source": eval_source, "patience": int(patience),
+            "patience_source": patience_source, "restarts": int(restarts), "gate_steps": int(gate),
+            "plateau_tolerance": config.plateau_tolerance if adaptive and not legacy else None,
+            "learning_rate": None}
+
+
+def _probe_learning_rate(engine, member, kind, micro, eval_size, statistical_batch, plan):
+    """Deterministic learning-rate choice: same start, same batches, lowest monitored objective.
+
+    Each candidate ``lr_reference * factor`` runs the same short sequence of
+    updates (a quarter epoch, 4..16 updates, on quarter-size batches of the
+    TRAIN rows) from the same starting point; the candidate with the lowest
+    monitored objective (TRAIN monitor, never VALIDATION or TEST) is kept. The
+    member is restored to its starting point afterwards.
+    """
+    torch, config = engine.torch, engine.config
+    origin = member.snapshot()
+    steps = config.lr_probe_steps or int(np.clip(math.ceil(plan["batches_per_epoch"] / 4), 4, 16))
+    rows = max(2, min(statistical_batch, max(64, statistical_batch // 4)))
+    batches = _record_batches(engine.train_rows, engine.records, engine.target, rows,
+                              np.random.default_rng([config.seed, 15485863]), config.batch_unit)
+    outcomes = []
+    for factor in config.lr_candidates:
+        rate = config.lr_reference * factor
+        member.restore(origin)
+        optimizer = _optimizer(torch, kind, member, config, learning_rate=rate)
+        scratch = {"nan_recoveries": 0, "best": origin, "lr_scale": 1.0, "stopped": False}
+        for index in range(steps):
+            if scratch["stopped"]:
+                break
+            batch = batches[index % len(batches)]
+            _update(engine, member, optimizer, batch, min(micro, len(batch)), kind, scratch["lr_scale"], scratch,
+                    record=False)
+        value, _ = engine.evaluate(member, engine.monitor_rows, "monitor", eval_size)
+        outcomes.append({"learning_rate": rate, "factor": factor, "monitor_objective": float(value),
+                         "finite": bool(np.isfinite(value)), "nan_recoveries": scratch["nan_recoveries"]})
+    member.restore(origin)
+    finite = [row for row in outcomes if row["finite"] and not row["nan_recoveries"]] or \
+        [row for row in outcomes if row["finite"]]
+    chosen = min(finite, key=lambda row: row["monitor_objective"])["learning_rate"] if finite else \
+        config.lr_reference * min(config.lr_candidates)
+    return chosen, {"method": "short_probe_lowest_monitor_objective", "updates_per_candidate": steps,
+                    "rows_per_probe_update": rows, "selection_split": engine.monitor_kind,
+                    "candidates": outcomes, "selected": chosen,
+                    "probe_updates_total": steps * len(config.lr_candidates)}
+
+
+def _coverage(engine, seen, uses):
+    """How the optimizer used the TRAIN rows: per class, speaker and recording (no row is ever excluded)."""
+    rows = engine.train_rows
+    seen_rows, use_rows = seen[rows], uses[rows]
+    weights = engine.row_weights["train"][rows]
+    total_weight = float(weights.sum()) or 1.0
+
+    def summary(mask):
+        count = int(mask.sum())
+        return {"rows": count, "rows_seen": int(seen_rows[mask].sum()),
+                "fraction_seen": float(seen_rows[mask].mean()) if count else None,
+                "mean_uses": float(use_rows[mask].mean()) if count else None,
+                "min_uses": int(use_rows[mask].min()) if count else None}
+
+    per_class = {str(name): summary(engine.target[rows, index] > 0) for index, name in enumerate(engine.label_names)}
+    result = {"rows": int(len(rows)), "unique_rows_seen": int(seen_rows.sum()),
+              "fraction_unique_rows_seen": float(seen_rows.mean()) if len(rows) else 0.0,
+              "weighted_fraction_seen": float(weights[seen_rows].sum() / total_weight),
+              "mean_uses_per_row": float(use_rows.mean()) if len(rows) else 0.0,
+              "min_uses_per_row": int(use_rows.min()) if len(rows) else 0,
+              "max_uses_per_row": int(use_rows.max()) if len(rows) else 0,
+              "per_class": per_class, "weighting": "1/windows per recording (every recording has equal total weight)",
+              "selection": "every epoch is a permutation of all TRAIN rows; no row or class is excluded"}
+    for key in ("speaker", "record"):
+        codes = engine.codes.get(key)
+        if codes is None:
+            continue
+        values = codes[rows]
+        groups = np.unique(values)
+        seen_groups = np.unique(values[seen_rows])
+        fractions = np.asarray([seen_rows[values == group].mean() for group in groups])
+        result[f"{key}s"] = {"count": int(len(groups)), "with_rows_seen": int(len(seen_groups)),
+                             "min_fraction_seen": float(fractions.min()) if len(fractions) else None,
+                             "mean_fraction_seen": float(fractions.mean()) if len(fractions) else None}
+    return result
+
+
 def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch, errors="raise"):
     torch, config = engine.torch, engine.config
     numerical = (FormulaError, ConstantFeatures, ValueError, FloatingPointError, OverflowError)
@@ -2381,8 +2560,8 @@ def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch
         for parameter in member.trainable.values():
             parameter.grad = None
         state.update(stopped=True, stop_reason="formula_error", failed=error)
-    steps = config.steps
-    eval_every = config.eval_every or max(1, steps // 16)
+    plan = _plan(engine, config, statistical_batch)
+    steps, eval_every = plan["max_steps"], plan["eval_every"]
     states = []
     for _, member in members:
         objective_value, terms = initial_monitor[id(member)]
@@ -2392,8 +2571,11 @@ def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch
                        "nan_recoveries": 0, "stopped": False, "stop_reason": None, "trace": [],
                        "evaluations": [{"step": 0, "monitor_objective": objective_value}],
                        "optimizer_kind": config.optimizer if config.optimizer != "compare" else None,
-                       "comparison": None, "max_gradients": {}, "clip_events": 0})
+                       "comparison": None, "max_gradients": {}, "clip_events": 0,
+                       "learning_rate": None if config.learning_rate == "auto" else float(config.learning_rate),
+                       "learning_rate_probe": None})
     seen = np.zeros(engine.count, dtype=bool)
+    uses = np.zeros(engine.count, dtype=np.int32)
     batches_per_epoch = None
     start_step = 0
     epoch, cursor = 0, 0
@@ -2407,13 +2589,15 @@ def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch
         volatile = {"resume", "stop_after", "input_cache_mb", "micro_batch", "checkpoint_every"}
         # Options added in later versions are absent from older checkpoints: they took their
         # default value then, so the defaults fill the gap (an older run had no such option).
-        saved_config = {**JointConfig().to_dict(), **payload["config"]}
+        saved_config = {**JointConfig().to_dict(), **LEGACY_CHECKPOINT_DEFAULTS, **payload["config"]} \
+            if "schedule_revision" not in payload["config"] else {**JointConfig().to_dict(), **payload["config"]}
         saved_config = {key: value for key, value in saved_config.items() if key not in volatile}
         current_config = {key: value for key, value in config.to_dict().items() if key not in volatile}
         if payload["identity"] != engine.identity or saved_config != current_config:
             raise ValueError("checkpoint belongs to other data or another configuration")
         start_step, epoch, cursor = payload["step"], payload["epoch"], payload["cursor"]
         seen = payload["seen"]
+        uses = payload.get("uses", seen.astype(np.int32))
         backward_seconds = payload["backward_seconds"]
         for (_, member), state, saved in zip(members, states, payload["members"]):
             member.restore(saved["current"])
@@ -2423,14 +2607,28 @@ def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch
                         "comparison", "max_gradients", "clip_events", "initial_objective"):
                 state[key] = saved[key]
             state["best_is_average"] = saved.get("best_is_average", False)
+            state["learning_rate"] = saved.get("learning_rate", state["learning_rate"])
+            state["learning_rate_probe"] = saved.get("learning_rate_probe")
+            state["last_restart_step"] = saved.get("last_restart_step", 0)
             state["best"] = saved["best"]
             state["initial"] = saved["initial"]
             state["average"] = saved.get("average")
             if saved.get("failed_message") is not None:
                 state["failed"] = FormulaError(saved["failed_message"])
         for index, ((_, member), state, saved) in enumerate(zip(members, states, payload["members"])):
-            optimizers[index] = _optimizer(torch, state["optimizer_kind"], member, config, state["lr_scale"])
+            optimizers[index] = _optimizer(torch, state["optimizer_kind"], member, config, state["lr_scale"],
+                                           state["learning_rate"])
             optimizers[index].load_state_dict(saved["optimizer"])
+    # Automatic learning rate: one deterministic probe per member before the first update.
+    if config.learning_rate == "auto" and start_step == 0:
+        for (_, member), state in zip(members, states):
+            if state["learning_rate"] is not None:
+                continue
+            try:
+                state["learning_rate"], state["learning_rate_probe"] = _probe_learning_rate(
+                    engine, member, state["optimizer_kind"] or "adam", micro, eval_size, statistical_batch, plan)
+            except numerical as error:
+                fail(member, state, error)
     # Optimizer comparison phase: each candidate runs the same budget from the same state.
     if config.optimizer == "compare" and start_step == 0:
         budget = max(2, int(steps * config.compare_fraction / max(1, len(config.compare))))
@@ -2439,7 +2637,7 @@ def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch
             outcomes = []
             for kind in config.compare:
                 member.restore(origin)
-                optimizer = _optimizer(torch, kind, member, config)
+                optimizer = _optimizer(torch, kind, member, config, learning_rate=state["learning_rate"])
                 trial_epoch, trial_cursor = 0, 0
                 for trial_step in range(budget):
                     batches = _record_batches(engine.train_rows, engine.records, engine.target, statistical_batch,
@@ -2464,7 +2662,8 @@ def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch
         start_step = 0
     for index, ((_, member), state) in enumerate(zip(members, states)):
         if optimizers[index] is None:
-            optimizers[index] = _optimizer(torch, state["optimizer_kind"], member, config, state["lr_scale"])
+            optimizers[index] = _optimizer(torch, state["optimizer_kind"] or "adam", member, config, state["lr_scale"],
+                                           state["learning_rate"])
     step = start_step
     while step < steps:
         if config.stop_after is not None and step >= config.stop_after:
@@ -2480,6 +2679,7 @@ def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch
         batch = batches[cursor]
         cursor += 1
         seen[batch] = True
+        uses[batch] += 1
         factor = _schedule(config, step, steps)
         engine.share_inputs(len(members) > 1 or micro < len(batch))
         for index, ((_, member), state) in enumerate(zip(members, states)):
@@ -2528,18 +2728,39 @@ def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch
                 state["patience"] += 1
                 if not np.isfinite(objective_value):
                     state["nan_recoveries"] += 1
-                if state["patience"] >= config.patience or not np.isfinite(objective_value):
-                    if state["restarts"] < config.restarts:
+                if step < plan["gate_steps"] and np.isfinite(objective_value):
+                    continue  # before the epoch gate: keep training, never restore or stop
+                exhausted = state["patience"] >= plan["patience"]
+                if exhausted or not np.isfinite(objective_value):
+                    if state["restarts"] < plan["restarts"]:
                         _restart(engine, member, state, index, optimizers)
                     else:
                         state.update(stopped=True, stop_reason="early_stopping_patience_exhausted")
+            # Adaptive budget: stop when the best monitored objective gained less than the plateau
+            # tolerance over the last epoch (after the gate), instead of running to max_steps.
+            if plan["plateau_tolerance"] is not None and step >= plan["gate_steps"]:
+                for index, ((_, member), state) in enumerate(zip(members, states)):
+                    if state["stopped"] or state["best_step"] == 0 or \
+                            step - state.get("last_restart_step", 0) < plan["batches_per_epoch"]:
+                        continue
+                    earlier = [row["monitor_objective"] for row in state["evaluations"]
+                               if row["step"] <= step - plan["batches_per_epoch"] and np.isfinite(row["monitor_objective"])]
+                    if not earlier:
+                        continue
+                    reference = min(earlier)
+                    gain = (reference - state["best_objective"]) / max(abs(reference), 1e-12)
+                    if gain < plan["plateau_tolerance"]:
+                        if state["restarts"] < plan["restarts"]:
+                            _restart(engine, member, state, index, optimizers)
+                        else:
+                            state.update(stopped=True, stop_reason="converged_plateau")
             engine.share_inputs(False)
         if checkpoint and config.checkpoint_every and step % config.checkpoint_every == 0:
             _save_checkpoint(torch, checkpoint, _payload(engine, members, states, optimizers, step, epoch, cursor,
-                                                         seen, backward_seconds))
+                                                         seen, backward_seconds, uses))
     if checkpoint:
         _save_checkpoint(torch, checkpoint, _payload(engine, members, states, optimizers, step, epoch, cursor,
-                                                     seen, backward_seconds))
+                                                     seen, backward_seconds, uses))
     for state in states:
         if not state["stopped"] and step >= steps:
             state["stop_reason"] = "budget_exhausted"
@@ -2547,7 +2768,7 @@ def _train(engine, members, micro, eval_size, initial_monitor, statistical_batch
             state["stop_reason"] = "interrupted"
     return {"states": states, "steps_run": step, "epochs": epoch + (cursor / batches_per_epoch if batches_per_epoch else 0),
             "observations_seen": int(seen[engine.train_rows].sum()), "batches_per_epoch": batches_per_epoch,
-            "backward_seconds": backward_seconds}
+            "backward_seconds": backward_seconds, "plan": plan, "coverage": _coverage(engine, seen, uses)}
 
 
 def _accumulate_average(member, state, decay):
@@ -2570,6 +2791,7 @@ def _restart(engine, member, state, index, optimizers):
     member.restore(state["best"])
     state["average"] = None
     state["restarts"] += 1
+    state["last_restart_step"] = state["evaluations"][-1]["step"] if state["evaluations"] else 0
     state["lr_scale"] *= config.restart_decay
     state["patience"] = 0
     if config.restart_noise:
@@ -2580,8 +2802,11 @@ def _restart(engine, member, state, index, optimizers):
                     noise = torch.randn(value.shape, generator=generator, dtype=torch.float64).to(value.device)
                     value.add_(config.restart_noise * (value.abs() + 0.01) * noise)
         member.clamp()
-    optimizers[index] = _optimizer(torch, state["optimizer_kind"], member, config, state["lr_scale"])
-    state["trace"].append({"event": "restart", "restart": state["restarts"], "lr_scale": state["lr_scale"]})
+    optimizers[index] = _optimizer(torch, state["optimizer_kind"] or "adam", member, config, state["lr_scale"],
+                                   state["learning_rate"])
+    state["trace"].append({"event": "restart", "restart": state["restarts"], "lr_scale": state["lr_scale"],
+                           "step_size": state["learning_rate"] * state["lr_scale"] if state["learning_rate"] else None,
+                           "restored_step": state["best_step"], "at_step": state["last_restart_step"]})
 
 
 def _update(engine, member, optimizer, batch, micro, kind, lr_factor, state, *, record, step=0):
@@ -2662,9 +2887,9 @@ def _update(engine, member, optimizer, batch, micro, kind, lr_factor, state, *, 
         else:
             state["nan_recoveries"] += 1
             member.restore(state["best"])
+            # Halved once: _update applies lr_scale to base_lr at the next step (2.6.1 also
+            # halved base_lr here, i.e. a factor 1/4 per rollback).
             state["lr_scale"] *= 0.5
-            for group in optimizer.param_groups:
-                group["base_lr"] *= 0.5
             optimizer.state.clear()
     else:
         active = "all"
@@ -2693,9 +2918,10 @@ def _update(engine, member, optimizer, batch, micro, kind, lr_factor, state, *, 
                                "terms": term_values, "gradient_norms": norms})
 
 
-def _payload(engine, members, states, optimizers, step, epoch, cursor, seen, backward_seconds):
+def _payload(engine, members, states, optimizers, step, epoch, cursor, seen, backward_seconds, uses=None):
     return {"format": "phonolab_joint_checkpoint_v1", "identity": engine.identity, "config": engine.config.to_dict(),
             "step": step, "epoch": epoch, "cursor": cursor, "seen": seen, "backward_seconds": backward_seconds,
+            "uses": uses,
             "members": [{"current": member.snapshot(), "multipliers": dict(member.multipliers),
                          "optimizer": optimizer.state_dict(),
                          **{key: state[key] for key in ("best_objective", "best_terms", "best_step", "patience",
@@ -2704,7 +2930,10 @@ def _payload(engine, members, states, optimizers, step, epoch, cursor, seen, bac
                                                          "comparison", "max_gradients", "clip_events",
                                                          "initial_objective", "best", "initial")},
                          "failed_message": str(state["failed"]) if state.get("failed") is not None else None,
-                         "average": state.get("average"), "best_is_average": state.get("best_is_average", False)}
+                         "average": state.get("average"), "best_is_average": state.get("best_is_average", False),
+                         "learning_rate": state.get("learning_rate"),
+                         "learning_rate_probe": state.get("learning_rate_probe"),
+                         "last_restart_step": state.get("last_restart_step", 0)}
                         for (_, member), state, optimizer in zip(members, states, optimizers)]}
 
 
@@ -2745,6 +2974,101 @@ def _finish(engine, member, state, result, micro, eval_size, gradient_checks, in
             _set_precision(engine, "float32")
 
 
+def _thin(rows, limit):
+    """At most ``limit`` evenly spaced rows, always keeping the first and the last (journal size)."""
+    if len(rows) <= limit:
+        return rows
+    keep = np.unique(np.linspace(0, len(rows) - 1, limit).round().astype(int))
+    return [rows[index] for index in keep]
+
+
+def _decision_is_constant(member):
+    """True when every decision coefficient except the biases is exactly zero (the starting point)."""
+    torch = member.torch
+    with torch.no_grad():
+        largest = float(member.weight.abs().max())
+        if member.decision == "quadratic":
+            largest = max(largest, float(member.quadratic.abs().max()))
+    return largest == 0.0
+
+
+def _convex_decision(engine, member, state, eval_size):
+    """Convex refit of the decision on the member's current TRAIN representation; kept only if better."""
+    torch, config = engine.torch, engine.config
+    features = engine.all_features(member, engine.train_rows, eval_size).cpu().numpy()
+    ordered = np.concatenate(engine.chunks(engine.train_rows, eval_size))
+    weights_np = engine.row_weights["train"][ordered]
+    target_rows = engine.target[ordered]
+    polished = fit_model(features, [tuple(np.asarray(engine.label_names)[row > 0]) for row in target_rows], None,
+                         weights=weights_np / weights_np.sum() * len(weights_np), classes=engine.label_names,
+                         decision=member.decision, max_iter=150, coefficient_bound=config.classifier_bound)
+    before = member.snapshot()
+    center, scale = member.center.cpu().numpy(), member.scale.cpu().numpy()
+    ratio = scale / polished.scale
+    shift = (center - polished.center) / polished.scale
+    w = polished.weights * ratio[:, None]
+    b = polished.bias + shift @ polished.weights
+    q = np.zeros_like(polished.weights)
+    if polished.quadratic is not None:
+        q = polished.quadratic * (ratio ** 2)[:, None]
+        w = w + 2 * (ratio * shift)[:, None] * polished.quadratic
+        b = b + (shift ** 2) @ polished.quadratic
+    with torch.no_grad():
+        member.weight.copy_(torch.as_tensor(w))
+        member.bias.copy_(torch.as_tensor(b))
+        member.quadratic.copy_(torch.as_tensor(q))
+    objective_value, terms = engine.evaluate(member, engine.monitor_rows, "monitor", eval_size)
+    report = {"monitor_objective_before": state["best_objective"], "monitor_objective_after": objective_value,
+              "rows": int(len(ordered)), "decision": member.decision, "method": "fit_model_convex_decision"}
+    if np.isfinite(objective_value) and objective_value < state["best_objective"]:
+        state["best_objective"], state["best_terms"] = objective_value, terms
+        state["best"] = member.snapshot()
+        report["accepted"] = True
+    else:
+        member.restore(before)
+        report["accepted"] = False
+    return report
+
+
+def _convergence(state, result, member, selected, initial_terms=None):
+    """Explicit convergence verdict; a constant (all-zero) decision is never reported as converged."""
+    plan = result.get("plan") or {}
+    initial, best = state["initial_objective"], state["best_objective"]
+    relative = (initial - best) / max(abs(initial), 1e-12) if np.isfinite(initial) and np.isfinite(best) else None
+    per_epoch = plan.get("batches_per_epoch") or 1
+    last = result["steps_run"]
+    earlier = [row["monitor_objective"] for row in state["evaluations"]
+               if row["step"] <= last - per_epoch and np.isfinite(row["monitor_objective"])]
+    recent = [row["monitor_objective"] for row in state["evaluations"] if np.isfinite(row["monitor_objective"])]
+    last_epoch_gain = ((min(earlier) - min(recent)) / max(abs(min(earlier)), 1e-12)) if earlier and recent else None
+    constant = _decision_is_constant(member)
+    reason = state["stop_reason"]
+    tolerance = plan.get("plateau_tolerance") or engine_default_plateau()
+    if reason in {"formula_error", "nonfinite_objective_repeated"}:
+        status = "failed"
+    elif reason == "interrupted":
+        status = "interrupted"
+    elif constant:
+        status = "no_progress_constant_decision"
+    elif "convex_decision_fallback" in selected:
+        status = "decision_from_convex_fallback"
+    elif state["best_step"] == 0 and selected == "initial":
+        status = "no_progress"
+    elif reason == "budget_exhausted" and (last_epoch_gain is None or last_epoch_gain >= tolerance):
+        status = "budget_exhausted_still_improving"
+    else:
+        status = "converged"
+    return {"status": status, "converged": status == "converged", "decision_is_zero": constant,
+            "initial_objective": initial, "best_objective": best, "relative_improvement": relative,
+            "last_epoch_relative_improvement": last_epoch_gain, "plateau_tolerance": tolerance,
+            "epochs_run": result["epochs"], "gate_steps": plan.get("gate_steps"), "stop_reason": reason,
+            "selected_state": selected, "best_step": state["best_step"]}
+
+
+def engine_default_plateau():
+    return JointConfig.__dataclass_fields__["plateau_tolerance"].default
+
+
 def _finish_evaluation(engine, member, state, result, micro, eval_size, gradient_checks, initial_norms,
                        precision_report, compile_report, autotune_report, warm, started_wall, population):
     torch, config = engine.torch, engine.config
@@ -2759,36 +3083,15 @@ def _finish_evaluation(engine, member, state, result, micro, eval_size, gradient
     # Final convex polish of the decision on the selected representation.
     polish = None
     if config.polish:
-        features = engine.all_features(member, engine.train_rows, eval_size).cpu().numpy()
-        ordered = np.concatenate(engine.chunks(engine.train_rows, eval_size))
-        weights_np = engine.row_weights["train"][ordered]
-        target_rows = engine.target[ordered]
-        polished = fit_model(features, [tuple(np.asarray(engine.label_names)[row > 0]) for row in target_rows], None,
-                             weights=weights_np / weights_np.sum() * len(weights_np), classes=engine.label_names,
-                             decision=member.decision, max_iter=150, coefficient_bound=config.classifier_bound)
-        before = member.snapshot()
-        center, scale = member.center.cpu().numpy(), member.scale.cpu().numpy()
-        ratio = scale / polished.scale
-        shift = (center - polished.center) / polished.scale
-        w = polished.weights * ratio[:, None]
-        b = polished.bias + shift @ polished.weights
-        q = np.zeros_like(polished.weights)
-        if polished.quadratic is not None:
-            q = polished.quadratic * (ratio ** 2)[:, None]
-            w = w + 2 * (ratio * shift)[:, None] * polished.quadratic
-            b = b + (shift ** 2) @ polished.quadratic
-        with torch.no_grad():
-            member.weight.copy_(torch.as_tensor(w))
-            member.bias.copy_(torch.as_tensor(b))
-            member.quadratic.copy_(torch.as_tensor(q))
-        objective_value, terms = engine.evaluate(member, engine.monitor_rows, "monitor", eval_size)
-        polish = {"monitor_objective_before": state["best_objective"], "monitor_objective_after": objective_value}
-        if np.isfinite(objective_value) and objective_value < state["best_objective"]:
-            state["best_objective"], state["best_terms"] = objective_value, terms
-            polish["accepted"] = True
-        else:
-            member.restore(before)
-            polish["accepted"] = False
+        polish = _convex_decision(engine, member, state, eval_size)
+    # A decision left at its constant starting point is never reported as converged: the convex
+    # optimum of the decision on the selected representation is computed and kept when it lowers
+    # the monitored objective (the representation itself is unchanged).
+    fallback = None
+    if config.decision_fallback == "auto" and _decision_is_constant(member) and not (polish or {}).get("accepted"):
+        fallback = _convex_decision(engine, member, state, eval_size)
+        if fallback["accepted"]:
+            selected = "convex_decision_fallback" if state["best_step"] == 0 else selected + "+convex_decision_fallback"
     representation["selected"] = _representation(engine, member, rows_for_report, eval_size)
     representation["pair_changes"] = {
         space: pair_changes(representation["initial"][space], representation["selected"][space])
@@ -2824,7 +3127,7 @@ def _finish_evaluation(engine, member, state, result, micro, eval_size, gradient
                "coefficients": {key: value.detach().cpu().tolist() for key, value in params.items()}}
         for name, params in member.law_params.items()
     }
-    trace = [row for row in state["trace"] if "loss" in row]
+    trace = _thin([row for row in state["trace"] if "loss" in row], 240)
     maximum_gradients = dict(initial_norms)
     for key, value in state["max_gradients"].items():
         maximum_gradients[key] = max(value, maximum_gradients.get(key, 0.0))
@@ -2833,7 +3136,11 @@ def _finish_evaluation(engine, member, state, result, micro, eval_size, gradient
         "engine": "phonolab-joint-2.1",
         "loss": final_objective, "terms": final_terms, "trace": trace,
         "events": [row for row in state["trace"] if "event" in row],
-        "mode": config.mode, "steps": config.steps, "steps_run": result["steps_run"],
+        "mode": config.mode, "steps": result["plan"]["max_steps"], "steps_configured": config.steps,
+        "steps_run": result["steps_run"], "adaptive": {**result["plan"], "learning_rate": state.get("learning_rate"),
+                                                       "learning_rate_probe": state.get("learning_rate_probe")},
+        "convergence": _convergence(state, result, member, selected), "coverage": result["coverage"],
+        "decision_fallback": fallback,
         "epochs_run": result["epochs"], "batches_per_epoch": result["batches_per_epoch"],
         "observations_seen": result["observations_seen"], "train_rows": int(len(engine.train_rows)),
         "monitor": {"kind": engine.monitor_kind, "rows": int(len(engine.monitor_rows)),
