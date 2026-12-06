@@ -45,6 +45,20 @@
 
   [Remediere 2.6.2 — optimizator](REMEDIERE-2.6.2-OPTIMIZATOR.md)
 
+- Etapa C (instrumentele de măsurare):
+  - rezoluția temporal-frecvențială are limite fizice. Două componente mai apropiate decât jumătatea lobului principal (4 binuri Blackman-Harris) nu se separă la acea rezoluție: punctele sunt marcate, nu măsurate;
+  - o fereastră lungă mediază o modulație rapidă (FM sinusoidală de 3 Hz, AM de 4 Hz): eroarea crește cu lungimea ferestrei și este raportată pe fiecare rezoluție;
+  - curbura este semnificativă numai la scara ferestrei. La 4 ms eroarea ei depășește valoarea unei curburi de 5000 Hz/s²;
+  - sub −85 dBFS (pragul absolut de −100 dBFS plus 15 dB SNR) nu se produc puncte;
+  - armonicele de 140 Hz se separă numai la 32 și 64 ms. O armonică de ordin mare cu vibrato rapid nu are, adesea, nicio rezoluție în care distanța depășește lobul plus baleiajul: nu produce puncte curate;
+  - în primele și ultimele 64 ms ale înregistrării, verificarea între rezoluții (`UNRESOLVED`) nu are dovezi. Pe complexul armonic, la 4 ms au rămas 2 puncte curate în afara armonicelor, la margini; ele sunt raportate separat în audit;
+  - stocarea măsurătorilor ocupă 0,25–0,32 MB pe secundă de audio. Este de 200–256 de ori mai puțin decât matricile, dar nu este neglijabilă;
+  - analiza ține în memorie ~125 MB pe secundă de audio: ~4 GB pentru o înregistrare de 30 s;
+  - descriptorii costă ~3,7 s CPU pe secundă de audio, într-un singur fir;
+  - GPU-ul este folosit numai prin FFT-ul existent. Urmărirea și descriptorii rulează pe CPU și nu au fost testați pe M1000M.
+
+  [Etapa C](ETAPA-C.md)
+
 - Etapa B (strategia invarianților):
   - `client_id` din Common Voice identifică un cont de contribuitor, nu o persoană verificată;
   - segmentele fără dovezi rămân nelegate (analiză între înregistrări-sursă);

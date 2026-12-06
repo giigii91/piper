@@ -1,6 +1,6 @@
 # Phonolab — arhitectura propusă pentru descoperirea invarianților acustici
 
-Stare: **direcția generală aprobată** după etapa A, cu 12 completări obligatorii integrate în acest document (rezumate în §20). Etapa B este implementată ([ETAPA-B](ETAPA-B.md)); etapele C–J nu sunt încă implementate. Fiecare etapă se oprește pentru aprobare. Etapa 7 CUDA rămâne suspendată.
+Stare: **direcția generală aprobată** după etapa A, cu 12 completări obligatorii integrate în acest document (rezumate în §20). Etapa B este implementată și remediată ([ETAPA-B](ETAPA-B.md), [REMEDIERE-B](REMEDIERE-B.md)); etapa C este implementată ([ETAPA-C](ETAPA-C.md)); etapele D–J nu sunt încă implementate. Fiecare etapă se oprește pentru aprobare. Etapa 7 CUDA rămâne suspendată.
 
 Cifrele de pe corpusul real (Macro-F1 strict 11,05 %, argmax 32,34 %, ~68 % decizii ambigue, 51,33 % în auditul independent cu energie relativă și dinamică multirezoluție, comportamentul LIVE al clasificatorului RBF) sunt cele raportate de dumneavoastră. Nu au fost reproduse aici: corpusul nu este disponibil în acest mediu.
 
@@ -696,7 +696,7 @@ Fiecare etapă livrează codul cumulativ, testele, rezultatele măsurate, limit�
 | Etapa | Ce se implementează | Teste și măsurători |
 |---|---|---|
 | **B** (implementată, [ETAPA-B](ETAPA-B.md)) | `phonolab speakers` (Common Voice TSV, potrivire PCM), unitatea de analiză explicită, raportul de verificare a datasetului (§13), formatul și verificarea negativelor | sintetic cu identități cunoscute (inclusiv aceeași persoană în mai multe înregistrări), potrivire PCM exactă, refuzul identităților inventate, partiții fără scurgeri; pe corpusul real numai dacă primesc metadatele |
-| **C** | grila multirezoluție sincronizată, axa fizică, verificarea ISTFT pe toate rezoluțiile, vederile noi (reasignare, putere relativă), detectorul de traiectorii, regiuni și tranziente, cache-ul | semnale cu traiectorii cunoscute analitic (chirp-uri, sinusoide modulate AM/FM, impulsuri, zgomot în bandă): eroarea frecvenței, a momentelor apariției și dispariției, a pantelor; reconstrucția; determinismul; timpul și memoria pe CPU |
+| **C** (implementată, [ETAPA-C](ETAPA-C.md)) | grila multirezoluție sincronizată, axa fizică, verificarea ISTFT pe toate rezoluțiile, vederile noi (reasignare, putere relativă), detectorul de traiectorii, regiuni și tranziente, cache-ul | semnale cu traiectorii cunoscute analitic (chirp-uri, sinusoide modulate AM/FM, impulsuri, zgomot în bandă): eroarea frecvenței, a momentelor apariției și dispariției, a pantelor; reconstrucția; determinismul; timpul și memoria pe CPU |
 | **D** | profilurile intra-vorbitor, descompunerea pe efecte, nulul de permutare | date sintetice cu efecte vorbitor și fonem cunoscute și cu interacțiune: recuperarea corectă a tipului fiecărei proprietăți |
 | **E** | comparațiile C și D între vorbitori, câștigul de anulare | proprietăți care se anulează prin raport (scalare de vorbitor) recunoscute ca specifice fonemului |
 | **F** | profilurile fonemelor (cuantile, multimodalitate, contraexemple), matricea perechilor, actualizarea incrementală | adăugarea de fișiere identică cu recalcularea completă; distribuții bimodale (normal/șoptit) detectate |

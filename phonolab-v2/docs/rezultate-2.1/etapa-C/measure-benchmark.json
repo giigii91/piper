@@ -1,0 +1,121 @@
+{
+ "timing": [
+  {
+   "audio_seconds": 1.0,
+   "device": "cpu",
+   "precision": "float64",
+   "analysis_s_per_audio_s": 0.08817664299931494,
+   "describe_s_per_audio_s": 3.8123941780004316,
+   "per_resolution_analysis_s_per_audio_s": {
+    "64": 0.0037467620004463242,
+    "128": 0.004901910999251413,
+    "256": 0.0081318430002284,
+    "512": 0.012831361999815272,
+    "1024": 0.05842092300008517
+   },
+   "peak_python_memory_bytes": 189720559,
+   "in_memory_matrices_bytes_per_audio_s": 63871808.0,
+   "stored_payload_bytes_per_audio_s": 318068.0,
+   "matrices_to_payload_ratio": 200.81180125004715,
+   "track_points_per_audio_s": 3372.0,
+   "cache_hits_on_repeat": 5,
+   "repeat_analysis_with_cache_s_per_audio_s": 0.040334237999559264,
+   "tracks_per_resolution": {
+    "64": 2,
+    "128": 1,
+    "256": 3,
+    "512": 114,
+    "1024": 233
+   }
+  },
+  {
+   "audio_seconds": 4.0,
+   "device": "cpu",
+   "precision": "float64",
+   "analysis_s_per_audio_s": 0.19512432100009391,
+   "describe_s_per_audio_s": 3.64358616550021,
+   "per_resolution_analysis_s_per_audio_s": {
+    "64": 0.002558556750045682,
+    "128": 0.005521497500012629,
+    "256": 0.009026707749853813,
+    "512": 0.025614086000132374,
+    "1024": 0.1523883059999207
+   },
+   "peak_python_memory_bytes": 504458718,
+   "in_memory_matrices_bytes_per_audio_s": 63823952.0,
+   "stored_payload_bytes_per_audio_s": 249560.5,
+   "matrices_to_payload_ratio": 255.74540842801645,
+   "track_points_per_audio_s": 2501.25,
+   "cache_hits_on_repeat": 5,
+   "repeat_analysis_with_cache_s_per_audio_s": 0.05955397900015669,
+   "tracks_per_resolution": {
+    "64": 3,
+    "128": 4,
+    "256": 19,
+    "512": 381,
+    "1024": 772
+   }
+  }
+ ],
+ "timing_float32": {
+  "audio_seconds": 1.0,
+  "device": "cpu",
+  "precision": "float32",
+  "analysis_s_per_audio_s": 0.04551564700068411,
+  "describe_s_per_audio_s": 4.213687415000095,
+  "per_resolution_analysis_s_per_audio_s": {
+   "64": 0.003848839000056614,
+   "128": 0.0030587439996452304,
+   "256": 0.006982261999837647,
+   "512": 0.012595076999787125,
+   "1024": 0.01898436600004061
+  },
+  "peak_python_memory_bytes": 157649466,
+  "in_memory_matrices_bytes_per_audio_s": 31935904.0,
+  "stored_payload_bytes_per_audio_s": 305981.0,
+  "matrices_to_payload_ratio": 104.37217997195904,
+  "track_points_per_audio_s": 3372.0,
+  "cache_hits_on_repeat": 5,
+  "repeat_analysis_with_cache_s_per_audio_s": 0.0209383239998715,
+  "tracks_per_resolution": {
+   "64": 2,
+   "128": 1,
+   "256": 3,
+   "512": 114,
+   "1024": 233
+  }
+ },
+ "audit_checks": 108,
+ "audit_failed": [],
+ "config": {
+  "resolutions_s": [
+   0.004,
+   0.008,
+   0.016,
+   0.032,
+   0.064
+  ],
+  "hop_s": 0.001,
+  "window": "blackman-harris",
+  "alignment": "centered",
+  "precision": "float64",
+  "snr_db": 15.0,
+  "floor_quantile": 0.5,
+  "absolute_floor_dbfs": -100.0,
+  "if_tolerance_bins": 0.05,
+  "nonstationary_fraction": 0.125,
+  "interference_tolerance": 0.002,
+  "min_chirp_spread": 0.02,
+  "gate_bins": 1.5,
+  "max_gap_frames": 4,
+  "max_occlusion_s": 0.3,
+  "merge_lobes": 1.0,
+  "fit_half_width": 4,
+  "fit_windows": 1.0,
+  "region_snr_db": 6.0,
+  "region_floor_quantile": 0.2,
+  "min_region_lobes": 3.0,
+  "transient_flux_db": 9.0
+ },
+ "key": "793b5de697c3f7d7"
+}

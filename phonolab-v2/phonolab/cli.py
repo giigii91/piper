@@ -336,6 +336,22 @@ def parser():
                        help="suprapunerea audio minimă comparabilă prin amprentă")
     audit.add_argument("--max-ber", type=float, default=0.2, help="rata maximă de biți diferiți pentru același audio")
 
+    measure = commands.add_parser("measure", help="etapa C: măsurători spectrale și temporale multirezoluție (RESUME)")
+    _add_source(measure, required=True)
+    measure.add_argument("--results", type=Path, required=True, help="directorul rezultatelor (measurements.sqlite)")
+    measure.add_argument("--device", default="cpu", help="cpu, auto, cuda sau cuda:<id> (FFT prin motorul existent)")
+    measure.add_argument("--config", type=_mapping, default={},
+                         help='JSON cu câmpuri MeasureConfig, de ex. {"resolutions_s":[0.008,0.032],"snr_db":15}')
+    measure.add_argument("--split", action="append", help="numai aceste partiții (se poate repeta)")
+    measure.add_argument("--limit", type=_positive, help="numai primele N înregistrări (în ordinea deterministă)")
+    measure.add_argument("--seed", type=int, default=0)
+    measure.add_argument("--workers", type=_positive, default=1)
+
+    measure_audit = commands.add_parser("measure-audit", help="etapa C: eroarea numerică a fiecărui descriptor pe semnale cunoscute")
+    measure_audit.add_argument("--output", type=Path, required=True)
+    measure_audit.add_argument("--config", type=_mapping, default={})
+    measure_audit.add_argument("--case", action="append", help="numai aceste cazuri (implicit toate)")
+
     synthetic = commands.add_parser("synth", help="generează corpusul sintetic cu raport de amplitudine cunoscut")
     synthetic.add_argument("--output", type=Path, required=True)
     synthetic.add_argument("--speakers", type=_positive, default=9)
@@ -672,6 +688,24 @@ def main(argv=None):
                     "previous_use": {key: result["previous_use"].get(key) for key in ("checked", "state", "scope", "records_compared")}
                     | {"levels": [{level: info["state"] for level, info in item["levels"].items()}
                                   for item in result["previous_use"].get("comparisons", [])]}})
+        elif args.command == "measure":
+            from .measure_run import measure_dataset
+            from .measurement import MeasureConfig
+            config = MeasureConfig.from_dict(args.config)
+            report = measure_dataset(args.dataset, args.results, config=config, device=args.device, splits=args.split,
+                                     limit=args.limit, seed=args.seed, workers=args.workers,
+                                     progress=lambda done, total, record: print(f"{done}/{total} {record}", file=sys.stderr))
+            _print({key: report[key] for key in ("records_selected", "measured_now", "resumed_skipped", "stored_records",
+                                                 "stored_payload_bytes", "this_run", "backend", "config_key")})
+        elif args.command == "measure-audit":
+            from .measure_audit import write_audit
+            from .measurement import MeasureConfig
+            result = write_audit(args.output, MeasureConfig.from_dict(args.config), cases=args.case)
+            failed = [item["check"] for item in result["checks"] if not item["passed"]]
+            _print({"output": str(args.output), "cases": list(result["results"]), "checks": len(result["checks"]),
+                    "passed": len(result["checks"]) - len(failed), "failed": failed})
+            if failed:
+                command.exit(1, "phonolab: measure-audit: some numeric checks failed\n")
         elif args.command == "synth":
             labels = None
             if args.labels:

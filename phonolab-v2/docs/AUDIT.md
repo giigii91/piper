@@ -1,5 +1,32 @@
 # Audit Phonolab 2
 
+## Strategia invarianților, etapa C (instrumentele de măsurare)
+
+- **Ce s-a adăugat:**
+  - STFT complex multirezoluție, sincronizat pe o grilă comună, păstrat nemodificat și reconstructibil;
+  - frecvența instantanee prin reasignare și prin avansul de fază, timpul reasignat, amplitudinea și faza corectate pentru fereastră și pentru chirp;
+  - un fanion de fiabilitate pentru fiecare coeficient;
+  - urmărirea componentelor fără listă fixă de frecvențe, cu identitatea păstrată la intersecții;
+  - descriptori locali cu erori standard;
+  - apariție, dispariție, ordine, relații între componente, salturi de fază, tranzienți și regiuni distribuite;
+  - streaming cauzal identic cu analiza offline;
+  - stocare compactă cu RESUME (`measure`).
+- **Auditul numeric** (`measure-audit`): 108 verificări ale erorii pe semnale cu adevăr analitic, toate trec pe CPU Float64. Ele includ complexul armonic: 24 de armonice, 0 puncte curate false în interiorul verificabil.
+- **Remedieri descoperite prin audit, înainte de livrare:**
+  - onset nedetectat când primele puncte erau marcate;
+  - timpul tranzienților greșit cu câțiva ms;
+  - amplitudinea chirp-urilor la ferestre lungi (−27 % la 64 ms), corectată prin `W(ν, c)`;
+  - rate de chirp false pe modulații de amplitudine, respinse prin testul de model;
+  - marcarea greșită ca amestec a unei componente FM neliniare;
+  - interferența cu imaginea în oglindă lângă 0 Hz;
+  - piste armonice fragmentate (zona de contopire redusă la 1 lob plus baleiajul pantei);
+  - matricea temporară din `W(ν, c)`: memoria de vârf era 665 MB pentru 1 s și 2,5 GB pentru 4 s; după calculul pe blocuri este 190 MB și 504 MB.
+- **Neverificat aici:** GPU (Quadro M1000M), Windows, corpusul real. [Etapa C](ETAPA-C.md)
+
+## Remedierea etapei B
+
+Cele patru probleme semnalate la aprobarea condiționată au fost remediate și testate. [Remedierea etapei B](REMEDIERE-B.md)
+
 ## Strategia invarianților, etapa B (identitatea vorbitorilor, negative, auditul datasetului)
 
 - **Problema raportată:** cei 161 de identificatori `speaker` ai corpusului real sunt înregistrări-sursă, nu persoane.

@@ -7,4 +7,4 @@ __version__ = "2.6.2"
 ALGORITHM_REVISION = "2.6.2-adaptive-optimizer"
 # Stage of the invariant-discovery strategy (docs/ARHITECTURA-INVARIANTI.md). The package version stays
 # 2.6.2 while the research algorithm is unchanged, so existing journals keep resuming.
-STRATEGY_STAGE = "invariants-B"
+STRATEGY_STAGE = "invariants-C"
