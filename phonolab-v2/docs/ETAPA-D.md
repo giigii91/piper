@@ -366,7 +366,11 @@ că nu poate fi eliminat. Rezultatul este exploratoriu (UNVERIFIED) și nu este 
 ## 9. Teste, performanță, memorie
 
 * **D3:**
-  * `tests/test_stage_d3.py` trece complet. Suita completă: **497 trecute, 3 omise, 16 subteste (479 s)**. `pyflakes` curat.
+  * `tests/test_stage_d3.py` trece complet: 27 de teste, inclusiv fork / spawn cu un fir BLAS și rularea fără `resource`.
+  * Suita completă, după ultima remediere: **500 trecute, 3 omise, 16 subteste (445 s)**. `pyflakes` curat.
+  * Testul fork emite un singur `DeprecationWarning` Python 3.13 („proces cu mai multe fire, fork”). Avertismentul
+    apare numai în suita completă, unde rămân fire de la testele anterioare. Fork era folosit și înainte; pe
+    Windows se folosește spawn.
   * Performanța D3 este în §13.13.
   * Auditul D3 complet (`stage-d-audit --seeds 5 --calibration-sims 200`, 529 s) trece **110/110 verificări, 0 eșecuri** (`docs/rezultate-2.1/etapa-D3/stage-d-audit.json`).
   * Calibrarea testului pereche, cu 200 de simulări pe scenariu:
