@@ -1,0 +1,405 @@
+"""Etapa D2: gramatica matematică extensibilă a relațiilor dintre proprietăți măsurate.
+
+Every expression is *typed*: each input carries its physical unit and its scale type, and an operator
+exists for an input combination only where it is mathematically and physically meaningful:
+
+=================  ==========================================  ===============================================
+operator           value                                        allowed when
+=================  ==========================================  ===============================================
+``diff``           ``b - a``                                     same unit (any scale; dB - dB is a level ratio)
+``logratio``       ``log(b / a)``                                same unit, both strictly positive (ratio scale)
+``reldiff``        ``(b - a) / (b + a)``                         same unit, both strictly positive
+``ratio``          ``b / a``                                     a ratio-scale or signed denominator (never dB)
+``power``          ``log b - lambda log a``                      both strictly positive (lambda fitted)
+``lin``            ``b - lambda a``                              same unit (lambda fitted)
+``distratio``      ``(c - b) / (b - a)``                         three of the same unit
+``relrate``        ``p_b / f_b - p_a / f_a``                     rates over their (positive) frequencies
+``per_duration``   ``(b - a) / duration``                        times (speaking-rate normalised)
+``chain``          ``+1`` / ``-1`` if every consecutive order    event orders (+1, 0, -1) of 2, 3, 4 ... events
+                   agrees, else ``0``
+``interaction``    ``(a - m_a)(b - m_b)``                        dimensionless signed (medians fitted)
+=================  ==========================================  ===============================================
+
+dB values are interval-scale (their reference is arbitrary): they are never multiplied, divided or put in a
+logarithm. Coefficients (``lambda``, medians) are fitted on the *discovery* units only (never constants
+chosen by hand, never phoneme specific). Equivalent expressions are removed: antisymmetric operators are
+canonical in their input order (a sign flip leaves every variance share unchanged), and expressions whose
+discovery values are affinely identical are dropped (numeric fingerprint).
+
+Numerical stability (:func:`evaluate`): input standard errors (the ``*_se`` features of
+:mod:`phonolab.events`, independence assumed) are propagated by the delta method; a row whose denominator
+is not distinguishable from zero (``|d| <= 2 se_d``) or whose logarithm argument is not distinguishable
+from a non-positive value is UNMEASURABLE (never a clipped epsilon); per-row condition numbers are
+reported; a relation whose propagated measurement variance reaches its total variance is UNMEASURABLE as a
+whole (reliability <= 0). Extremes are never removed: :func:`extreme_audit` classifies each one as near a
+singularity, inside its own uncertainty, a possible component-association error, or a real extreme.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import math
+from collections import Counter, defaultdict
+from itertools import combinations
+
+import numpy as np
+
+from .events import parse_feature, feature_units
+
+#: unit -> (dimension exponents (s, dB), scale): "ratio" (positive, true zero), "interval" (arbitrary
+#: reference), "signed" (any sign, true zero), "order" (+1 / 0 / -1)
+UNITS = {"Hz": ((-1, 0), "ratio"), "s": ((1, 0), "ratio"), "dB": ((0, 1), "interval"), "Hz/s": ((-2, 0), "signed"),
+         "Hz/s^2": ((-3, 0), "signed"), "dB/s": ((-1, 1), "signed"), "dB/s^2": ((-2, 1), "signed"),
+         "1": ((0, 0), "signed"), "1/s": ((-1, 0), "signed"), "1/s^2": ((-2, 0), "signed"), "order": ((0, 0), "order"),
+         "count": ((0, 0), "ratio")}
+#: properties whose values are positive physical magnitudes (logarithm allowed)
+POSITIVE = {"f", "fa", "fm", "fe", "region_centroid_hz", "region_bandwidth_hz"}
+#: per-component property -> (standard error property, factor) for the propagation of uncertainty
+SE_OF = {"f": ("f_se", 1.0), "L": ("L_se", 1.0), "fs": ("fs_se", 1.0), "fc": ("fc_se", 1.0), "Ls": ("Ls_se", 1.0),
+         "Lc": ("Lc_se", 1.0), "ton": ("t_se", 1.0), "toff": ("t_se", 1.0), "tmax": ("t_se", 1.0),
+         # a third of the independent windows: sqrt(3) x the standard error of the whole median
+         "fa": ("f_se", math.sqrt(3)), "fm": ("f_se", math.sqrt(3)), "fe": ("f_se", math.sqrt(3)),
+         "La": ("L_se", math.sqrt(3)), "Lm": ("L_se", math.sqrt(3)), "Le": ("L_se", math.sqrt(3))}
+#: robust |z| beyond which a value is listed by the extreme audit (diagnostic only: nothing is removed)
+EXTREME_Z = 5.0
+OPERATORS = ("diff", "logratio", "reldiff", "ratio", "power", "lin", "distratio", "relrate", "per_duration", "chain",
+             "interaction")
+#: families described in docs/ARHITECTURA-INVARIANTI.md that this grammar does not generate yet (stage)
+NOT_GENERATED = {"conditions / inequalities / AND-OR with fitted thresholds": "F",
+                 "spectral-surface operators (gradients, edges, split / merge)": "E",
+                 "automatically discovered spectral intervals": "E",
+                 "integrals / accumulated energy over sub-intervals": "E",
+                 "compositions of depth > 2 (except event chains)": "F"}
+
+
+def scale_of(name: str) -> tuple[str, str]:
+    unit = feature_units(name)
+    return unit, UNITS.get(unit, ((0, 0), "unknown"))[1]
+
+
+def se_name(name: str) -> tuple[str | None, float]:
+    """Name of the standard-error feature of ``name`` and its factor (None: not propagated)."""
+    info = parse_feature(name)
+    if info["kind"] != "component" or info["property"] not in SE_OF:
+        return None, 1.0
+    prop, factor = SE_OF[info["property"]]
+    return name.rsplit(":", 1)[0] + ":" + prop, factor
+
+
+# ----------------------------------------------------------------------------------------- generation
+
+def _rel(name, op, inputs, family, **extra):
+    return {"name": name, "op": op, "inputs": list(inputs), "family": family, **extra}
+
+
+def generate(names: list[str]) -> list[dict]:
+    """Every typed candidate relation over ``names`` (definitions only; no fixed rank or band span).
+
+    Event chains of three and more events are built progressively by :func:`extend_chains`."""
+    parsed = [parse_feature(name) for name in names]
+    groups: dict = defaultdict(lambda: defaultdict(dict))
+    single: dict = defaultdict(dict)
+    pairs: dict = defaultdict(dict)
+    for item in parsed:
+        if item["kind"] == "component":
+            groups[(item["mode"], item["resolution"], item["selector"])][item["property"]][item["rank"]] = item["name"]
+        elif item["kind"] in ("band", "segment"):
+            single[(item["mode"], item["resolution"])][item["property"]] = item["name"]
+        elif item["kind"] == "pair":
+            pairs[(item["mode"], item["resolution"], item["selector"], item["property"])][item["pair"]] = item["name"]
+    out = []
+    for (mode, res, selector), props in groups.items():
+        base = f"{mode}:{res}:{selector}"
+        f = props.get("f", {})
+        for a, b in combinations(sorted(f), 2):
+            out += [_rel(f"{base}:log(f{b}/f{a})", "logratio", [f[a], f[b]], "frequency"),
+                    _rel(f"{base}:f{b}-f{a}", "diff", [f[a], f[b]], "frequency"),
+                    _rel(f"{base}:(f{b}-f{a})/(f{b}+f{a})", "reldiff", [f[a], f[b]], "frequency"),
+                    _rel(f"{base}:log f{b}-lambda log f{a}", "power", [f[a], f[b]], "frequency"),
+                    _rel(f"{base}:f{b}-lambda f{a}", "lin", [f[a], f[b]], "frequency")]
+        for a, b, c in combinations(sorted(f), 3):
+            out.append(_rel(f"{base}:(f{c}-f{b})/(f{b}-f{a})", "distratio", [f[a], f[b], f[c]], "frequency distances"))
+        for prop, family in (("L", "amplitude"), ("Lb", "band dominance"), ("Ls", "amplitude slope"),
+                             ("Lc", "amplitude curvature")):
+            p = props.get(prop, {})
+            for a, b in combinations(sorted(p), 2):
+                out.append(_rel(f"{base}:{prop}{b}-{prop}{a}", "diff", [p[a], p[b]], family))
+                if prop == "L":
+                    out.append(_rel(f"{base}:L{b}-lambda L{a}", "lin", [p[a], p[b]], family))
+        for prop, family in (("fs", "frequency slope"), ("fc", "frequency curvature")):
+            p = props.get(prop, {})
+            for a, b in combinations(sorted(set(p) & set(f)), 2):
+                out.append(_rel(f"{base}:{prop}{b}/f{b}-{prop}{a}/f{a}", "relrate", [p[a], f[a], p[b], f[b]], family))
+            for k in sorted(set(p) & set(f)):
+                out.append(_rel(f"{base}:{prop}{k}/f{k}", "ratio", [f[k], p[k]], family))
+        for prop in ("tmax", "ton", "toff"):
+            p = props.get(prop, {})
+            for a, b in combinations(sorted(p), 2):
+                out += [_rel(f"{base}:{prop}{b}-{prop}{a}", "diff", [p[a], p[b]], "temporal"),
+                        _rel(f"{base}:({prop}{b}-{prop}{a})/duration", "per_duration", [p[a], p[b]], "temporal")]
+        # trajectory shape of one component: glide, level change, disappearance at the maximum
+        for k in sorted(set(props.get("fa", {})) & set(props.get("fe", {}))):
+            out.append(_rel(f"{base}:log(fe{k}/fa{k})", "logratio", [props["fa"][k], props["fe"][k]], "trajectory"))
+        for k in sorted(set(props.get("La", {})) & set(props.get("Le", {}))):
+            out.append(_rel(f"{base}:Le{k}-La{k}", "diff", [props["La"][k], props["Le"][k]], "trajectory"))
+        for k in sorted(set(props.get("tmax", {})) & set(props.get("toff", {}))):
+            out.append(_rel(f"{base}:(toff{k}-tmax{k})/duration", "per_duration", [props["tmax"][k], props["toff"][k]],
+                            "trajectory"))
+        # component against the global energy of the interval (local vs global)
+        energy = single.get((mode, res), {}).get("energy_db")
+        if energy:
+            for k in sorted(props.get("L", {})):
+                out.append(_rel(f"{base}:L{k}-energy", "diff", [energy, props["L"][k]], "component vs global"))
+    for (mode, res), props in single.items():
+        bands = sorted((int(p[4:].split("_")[0]), n) for p, n in props.items() if p.startswith("band"))
+        for (j, a), (l, b) in combinations(bands, 2):        # every band pair: near and far
+            out.append(_rel(f"{mode}:{res}:band{l}-band{j}", "diff", [a, b], "band energy ratio"))
+    # interactions of dimensionless dynamic relations of the same pair (combination of properties)
+    for (mode, res, selector, prop), found in pairs.items():
+        if prop not in ("lr", "fco", "Lco", "phx"):
+            continue
+        for pair, name in found.items():
+            other = pairs.get((mode, res, selector, "lr_s"), {}).get(pair)
+            if other and prop != "lr_s":
+                out.append(_rel(f"{mode}:{res}:{selector}{pair[0]}~{pair[1]}:{prop}*lr_s", "interaction", [name, other],
+                                "combination"))
+    # event successions of two events are the pair orders themselves; chains of three events here
+    for (mode, res, selector, prop), found in pairs.items():
+        if not prop.startswith("o_"):
+            continue
+        for (a, b), first in found.items():
+            for (b2, c), second in found.items():
+                if b2 == b and c > b:
+                    out.append(_rel(f"{mode}:{res}:{selector}{a}<{b}<{c}:{prop}", "chain", [first, second],
+                                    "event succession", events=3))
+    return [r for r in out if _typed(r)]
+
+
+def extend_chains(relations: list[dict], names: set) -> list[dict]:
+    """Chains of k + 1 events from chosen chains of k events (progressive combination)."""
+    out = []
+    for rel in relations:
+        if rel["op"] != "chain":
+            continue
+        last = parse_feature(rel["inputs"][-1])
+        a, b = last["pair"]
+        stem = rel["inputs"][-1].rsplit(":", 2)[0]
+        for c in range(b + 1, b + 64):
+            nxt = f"{stem}:{last['selector']}{b}~{c}:{last['property']}"
+            if nxt in names:
+                head = rel["name"].rsplit(":", 1)[0]
+                out.append(_rel(f"{head}<{c}:{last['property']}", "chain", rel["inputs"] + [nxt], "event succession",
+                                events=rel.get("events", len(rel["inputs"]) + 1) + 1))
+    return out
+
+
+def _typed(relation: dict) -> bool:
+    """Dimensional / domain compatibility of a relation (see the module docstring)."""
+    scales = [scale_of(name) for name in relation["inputs"]]
+    units = [u for u, _ in scales]
+    kinds = [s for _, s in scales]
+    op = relation["op"]
+    if "unknown" in kinds:
+        return False
+    props = [parse_feature(name)["property"] for name in relation["inputs"]]
+    if op in ("diff", "lin", "distratio"):
+        return len(set(units)) == 1 and "order" not in kinds
+    if op in ("logratio", "reldiff", "power"):
+        return len(set(units)) == 1 and all(p in POSITIVE for p in props)
+    if op == "ratio":
+        return kinds[0] in ("ratio", "signed") and units[0] != "dB" and kinds[1] != "interval"
+    if op == "relrate":
+        return props[1] in POSITIVE and props[3] in POSITIVE and units[0] == units[2] and "dB" not in units
+    if op == "per_duration":
+        return units == ["s", "s"]
+    if op == "chain":
+        return all(k == "order" for k in kinds)
+    if op == "interaction":
+        return all(UNITS[u][0] == (0, 0) or u in ("1/s",) for u in units) and "interval" not in kinds
+    return False
+
+
+# ----------------------------------------------------------------------------------------- evaluation
+
+def _se_column(name: str, columns: dict) -> np.ndarray | None:
+    se, factor = se_name(name)
+    if se is None or se not in columns:
+        return None
+    values, present = columns[se]
+    return np.where(present, values * factor, np.nan)
+
+
+def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | None = None, *,
+             medians: list | None = None, with_uncertainty: bool = False):
+    """Values and PRESENT mask of one relation (``columns[name] = (values, present)``); with
+    ``with_uncertainty`` also a dict with the propagated standard error, the rows refused per reason, the
+    denominator distance from zero (in its standard errors) and the condition number per row."""
+    xs = [np.asarray(columns[name][0], dtype=float) for name in relation["inputs"]]
+    present = np.logical_and.reduce([columns[name][1] for name in relation["inputs"]])
+    ses = [_se_column(name, columns) for name in relation["inputs"]]
+    known = [s if s is not None else np.zeros_like(xs[0]) for s in ses]
+    propagated = all(s is not None for s in ses)
+    op = relation["op"]
+    reasons = Counter()
+    denominator = None
+    lam = 1.0 if lam is None else lam
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        if op == "diff":
+            value = xs[1] - xs[0]
+            grads = [-np.ones_like(value), np.ones_like(value)]
+        elif op == "lin":
+            value = xs[1] - lam * xs[0]
+            grads = [-lam * np.ones_like(value), np.ones_like(value)]
+        elif op == "logratio":
+            value = np.log(xs[1] / xs[0])
+            grads = [-1 / xs[0], 1 / xs[1]]
+            denominator = (xs[0], known[0])
+        elif op == "power":
+            value = np.log(xs[1]) - lam * np.log(xs[0])
+            grads = [-lam / xs[0], 1 / xs[1]]
+            denominator = (xs[0], known[0])
+        elif op == "reldiff":
+            total = xs[1] + xs[0]
+            value = (xs[1] - xs[0]) / total
+            grads = [-2 * xs[1] / total ** 2, 2 * xs[0] / total ** 2]
+            denominator = (total, np.hypot(known[0], known[1]))
+        elif op == "ratio":
+            value = xs[1] / xs[0]
+            grads = [-xs[1] / xs[0] ** 2, 1 / xs[0]]
+            denominator = (xs[0], known[0])
+        elif op == "distratio":
+            gap = xs[1] - xs[0]
+            value = (xs[2] - xs[1]) / gap
+            grads = [(xs[2] - xs[1]) / gap ** 2, -(xs[2] - xs[0]) / gap ** 2, 1 / gap]
+            denominator = (gap, np.hypot(known[0], known[1]))
+        elif op == "relrate":
+            value = xs[2] / xs[3] - xs[0] / xs[1]
+            grads = [-1 / xs[1], xs[0] / xs[1] ** 2, 1 / xs[3], -xs[2] / xs[3] ** 2]
+            denominator = (np.minimum(np.abs(xs[1]), np.abs(xs[3])), np.where(np.abs(xs[1]) < np.abs(xs[3]), known[1], known[3]))
+        elif op == "per_duration":
+            value = (xs[1] - xs[0]) / duration
+            grads = [-1 / duration, 1 / duration]
+        elif op == "chain":
+            stacked = np.vstack(xs)
+            value = np.where(np.all(stacked == 1, axis=0), 1.0, np.where(np.all(stacked == -1, axis=0), -1.0, 0.0))
+            grads = [np.zeros_like(value) for _ in xs]
+        elif op == "interaction":
+            m = medians or [0.0, 0.0]
+            value = (xs[0] - m[0]) * (xs[1] - m[1])
+            grads = [xs[1] - m[1], xs[0] - m[0]]
+        else:
+            raise ValueError(op)
+        variance = sum((g * s) ** 2 for g, s in zip(grads, known))
+        se = np.sqrt(variance)
+        if op in ("logratio", "power", "reldiff"):
+            # logarithm / positive-sum arguments distinguishable from zero
+            for x, s in zip(xs[:2], known[:2]):
+                bad = present & ~(x > 2 * s) & np.isfinite(x)
+                reasons["LOG_ARGUMENT_NOT_POSITIVE"] += int(bad.sum())
+                present = present & ~bad
+        distance = None
+        if denominator is not None:
+            d, sd = denominator
+            distance = np.abs(d) / np.where(sd > 0, sd, np.nan)
+            singular = present & ((np.abs(d) <= 2 * sd) | (d == 0))
+            reasons["DENOMINATOR_NOT_DISTINGUISHABLE_FROM_ZERO"] += int(singular.sum())
+            present = present & ~singular
+        condition = sum(np.abs(g * x) for g, x in zip(grads, xs)) / np.abs(value)
+    finite = np.isfinite(value)
+    reasons["NOT_FINITE"] += int((present & ~finite).sum())
+    present = present & finite
+    values = np.where(present, value, np.nan)
+    if not with_uncertainty:
+        return values, present
+    return values, present, {"se": np.where(present, se, np.nan), "propagated": propagated, "reasons": dict(reasons),
+                             "denominator_z": None if distance is None else np.where(present, distance, np.nan),
+                             "condition": np.where(present, condition, np.nan)}
+
+
+def stability(values: np.ndarray, present: np.ndarray, extra: dict, rows: np.ndarray) -> dict:
+    """Reliability (1 - measurement variance / total variance), condition numbers and the rows refused."""
+    take = present & rows
+    out = {"rows": int(take.sum()), "refused": extra["reasons"], "uncertainty_propagated": extra["propagated"]}
+    if take.sum() < 3:
+        out["status"] = "INSUFFICIENT"
+        return out
+    v = values[take]
+    total = float(np.var(v))
+    cond = extra["condition"][take]
+    cond = cond[np.isfinite(cond)]
+    out["condition_median"] = float(np.median(cond)) if len(cond) else None
+    out["condition_p95"] = float(np.percentile(cond, 95)) if len(cond) else None
+    if extra["propagated"]:
+        noise = float(np.nanmean(extra["se"][take] ** 2))
+        out["measurement_variance_fraction"] = noise / total if total > 0 else math.inf
+        out["reliability"] = 1 - noise / total if total > 0 else -math.inf
+        out["status"] = "UNMEASURABLE" if (total <= 0 or noise >= total) else "MEASURABLE"
+    else:
+        out["reliability"] = None
+        out["status"] = "MEASURABLE_UNCERTAINTY_NOT_PROPAGATED"
+    return out
+
+
+def extreme_audit(values: np.ndarray, present: np.ndarray, extra: dict, rows: np.ndarray,
+                  ambiguous: np.ndarray | None = None) -> dict:
+    """Classification of the extreme values (robust |z| > :data:`EXTREME_Z`; nothing is removed):
+    NEAR_SINGULARITY (denominator within 4 standard errors of zero), WITHIN_OWN_UNCERTAINTY (the distance from
+    the median is below twice the propagated standard error), ASSOCIATION_AMBIGUOUS (an input component
+    changed frequency order with another), REAL_EXTREME (none of these)."""
+    take = np.flatnonzero(present & rows)
+    if len(take) < 5:
+        return {"extremes": 0}
+    v = values[take]
+    median = float(np.median(v))
+    mad = 1.4826 * float(np.median(np.abs(v - median)))
+    if mad <= 0:
+        spread = float(np.std(v))
+        if spread <= 0:
+            return {"extremes": 0}
+        mad = spread
+    z = (v - median) / mad
+    extreme = take[np.abs(z) > EXTREME_Z]
+    counts = Counter()
+    for r in extreme:
+        dz = extra.get("denominator_z")
+        if dz is not None and np.isfinite(dz[r]) and dz[r] < 4:
+            counts["NEAR_SINGULARITY"] += 1
+        elif extra["propagated"] and np.isfinite(extra["se"][r]) and abs(values[r] - median) < 2 * extra["se"][r]:
+            counts["WITHIN_OWN_UNCERTAINTY"] += 1
+        elif ambiguous is not None and ambiguous[r]:
+            counts["ASSOCIATION_AMBIGUOUS"] += 1
+        else:
+            counts["REAL_EXTREME"] += 1
+    return {"extremes": int(len(extreme)), "fraction": float(len(extreme) / len(take)), "by_kind": dict(counts),
+            "rows": extreme.tolist()[:20]}
+
+
+def ambiguity(relation: dict, columns: dict) -> np.ndarray | None:
+    """Rows where an input component changed frequency order with another one (its ``cross_count`` > 0)."""
+    flags = None
+    for name in relation["inputs"]:
+        info = parse_feature(name)
+        if info["kind"] != "component":
+            continue
+        cross = name.rsplit(":", 1)[0] + ":cross_count"
+        if cross in columns:
+            values, present = columns[cross]
+            mask = present & (values > 0)
+            flags = mask if flags is None else (flags | mask)
+    return flags
+
+
+def fingerprint(values: np.ndarray, present: np.ndarray) -> str | None:
+    """Hash of the affinely normalised values (sign included up to a flip): equal fingerprints have
+    identical variance shares."""
+    v = values[present]
+    if len(v) < 3 or np.std(v) <= 0:
+        return None
+    z = (v - v.mean()) / v.std()
+    first = z[np.flatnonzero(np.abs(z) > 1e-9)[0]]
+    z = np.round(z * np.sign(first), 9) + 0.0
+    return hashlib.sha1(np.packbits(present).tobytes() + z.tobytes()).hexdigest()
+
+
+__all__ = ["UNITS", "OPERATORS", "NOT_GENERATED", "EXTREME_Z", "generate", "extend_chains", "evaluate", "stability",
+           "extreme_audit", "ambiguity", "fingerprint", "se_name", "scale_of"]

@@ -415,6 +415,12 @@ def parser():
     stage_d.add_argument("--no-cancellation", action="store_true")
     stage_d.add_argument("--no-profiles", action="store_true")
     stage_d.add_argument("--seed", type=int, default=0)
+    stage_d.add_argument("--bootstrap-budget", type=int, default=1500,
+                         help="trăsături cu bootstrap + test intra-unitate pe discovery (prioritate: ponderea punctuală)")
+    stage_d.add_argument("--relation-budget", type=int, default=6000, help="relații evaluate pe discovery (registru pentru rest)")
+    stage_d.add_argument("--exploration", type=float, default=0.1, help="fracția din buget extrasă aleator din prioritățile mici")
+    stage_d.add_argument("--held-out-features", type=int, default=200,
+                         help="trăsături alese pe discovery și reestimate pe held-out (raportate separat)")
 
     stage_d_audit = commands.add_parser("stage-d-audit", help="etapa D: auditul matematic pe efecte sintetice cunoscute")
     stage_d_audit.add_argument("--output", type=Path, required=True)
@@ -841,7 +847,9 @@ def main(argv=None):
             report = analyze_stage_d(eventset, context_table=table, unit_mode=args.unit_mode, bootstrap=args.bootstrap,
                                      test_bootstrap=args.test_bootstrap, top=args.top, min_units=args.min_units,
                                      workers=args.workers, seed=args.seed, cancel=not args.no_cancellation,
-                                     profiles=not args.no_profiles,
+                                     profiles=not args.no_profiles, bootstrap_budget=args.bootstrap_budget,
+                                     relation_budget=args.relation_budget, exploration=args.exploration,
+                                     held_out_features=args.held_out_features,
                                      progress=lambda name, info: print(f"{name}: {info}", file=sys.stderr))
             paths = write_stage_d(report, args.output)
             _print({"output": str(args.output), "status": report["status"], "evidence": report["evidence"],

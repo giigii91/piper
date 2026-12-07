@@ -175,12 +175,130 @@ def run_audit(seeds: int = 5, bootstrap: int = 60, test_bootstrap: int = 199) ->
     _check(checks, "common_to_all_phonemes", "one recurrent frequency shared by every label",
            len(shared) == 1 and abs(shared[0]["median_hz"] - common[ui == 0][0]) < 60,
            shared=[f["median_hz"] for f in shared])
+    d2_checks(checks, errors, seeds=seeds, bootstrap=bootstrap, test_bootstrap=test_bootstrap)
     summary = {key: {"n": len(v), "mean_error": float(np.mean(v)), "mean_abs_error": float(np.mean(np.abs(v))),
                      "max_abs_error": float(np.max(np.abs(v)))} for key, v in sorted(errors.items())}
     failed = [c for c in checks if not c["passed"]]
     return {"seeds": seeds, "bootstrap": bootstrap, "test_bootstrap": test_bootstrap, "estimation_errors": summary,
             "checks": checks, "checked": len(checks), "failed": len(failed), "failures": failed,
             "seconds": round(time.time() - clock, 1)}
+
+
+G = "internal:res64"
+
+
+def ranked_corpus(seed, *, shared, ranks=9, units=45, labels=8, reps=3):
+    """crank1..ranks frequencies; only the ranks in ``shared`` share one unit scale."""
+    design, ui, li, _, rng = synthetic_design(units=units, labels=labels, reps=reps, seed=seed)
+    n = len(ui)
+    common = np.exp(rng.normal(0, 0.12, units))[ui]
+    present = np.ones(n, bool)
+    columns = {}
+    for k in range(1, ranks + 1):
+        scale = common if k in shared else np.exp(rng.normal(0, 0.12, units))[ui]
+        columns[f"{G}:crank{k}:f"] = (scale * rng.uniform(400 * k - 200, 400 * k, labels)[li] * np.exp(rng.normal(0, 0.01, n)),
+                                      present)
+    return columns, design
+
+
+def _confirmed(columns, design, bootstrap, test_bootstrap):
+    relations = [r for r in generate(list(columns)) if r["op"] == "logratio"]
+    discovery, held = split_units(design.unit)
+    out = search(columns, design, relations, discovery=discovery, held_out=held, top=len(relations), bootstrap=bootstrap,
+                 test_bootstrap=test_bootstrap)
+    return sorted(e["name"] for e in out["evaluated"] if e["status"] == "REDUCES_UNIT_EFFECT_HELD_OUT")
+
+
+def uncertainty_calibration(resolutions=(0.016, 0.032, 0.064), snr_db=(10, 20, 30), seeds=8) -> list[dict]:
+    """Empirical sd of frequency / level of a sinusoid in white noise (independent windows) against the
+    per-point model of :mod:`phonolab.events` (KAPPA_F, KAPPA_L)."""
+    from .events import KAPPA_F, KAPPA_L
+    from .measurement import LOBE_HALF_WIDTH, MeasureConfig, analyze
+
+    sr, rows = 16000, []
+    for resolution in resolutions:
+        config = MeasureConfig(resolutions_s=(resolution,))
+        for snr in snr_db:
+            f_err, l_err, peak_snr = [], [], []
+            for seed in range(seeds):
+                rng = np.random.default_rng(seed)
+                t = np.arange(int(0.4 * sr)) / sr
+                f0, amplitude = 1000 + rng.uniform(-30, 30), 0.1
+                sigma = amplitude / np.sqrt(2) / 10 ** (snr / 20)
+                x = amplitude * np.cos(2 * np.pi * f0 * t + rng.uniform(0, 6)) + sigma * rng.standard_normal(len(t))
+                res = analyze(x, sr, config).resolutions[0]
+                peaks = res.peaks()
+                keep = (peaks.flags == 0) & (np.abs(peaks.frequency - f0) < 50)
+                frames = np.unique(peaks.frame[keep])[::res.spec.size // res.spec.hop]
+                keep &= np.isin(peaks.frame, frames)
+                f_err += list(peaks.frequency[keep] - f0)
+                l_err += list(20 * np.log10(peaks.amplitude[keep] / amplitude))
+                peak_snr += list(peaks.snr_db[keep])
+            root = np.sqrt(2 * 10 ** (np.median(peak_snr) / 10))
+            lobe = LOBE_HALF_WIDTH[config.window] * sr / res.spec.size
+            rows.append({"resolution_s": resolution, "snr_db": snr, "points": len(f_err),
+                         "peak_snr_db": float(np.median(peak_snr)),
+                         "sd_f_hz": float(np.std(f_err)), "model_sd_f_hz": float(KAPPA_F * lobe / root),
+                         "sd_level_db": float(np.std(l_err)), "model_sd_level_db": float(KAPPA_L * 8.686 / root)})
+    return rows
+
+
+def d2_checks(checks: list, errors: dict, *, seeds: int, bootstrap: int, test_bootstrap: int) -> None:
+    """Checks of the D2 families (high-rank / distant invariants, no invariant, fitted linear coefficient,
+    uncertainty calibration, relative phase, reliability, denominator test)."""
+    from .events import measure_events, segment_features
+    from .grammar import evaluate as evaluate_typed, stability
+    from .measurement import MeasureConfig
+
+    for seed in range(seeds):
+        found = _confirmed(*ranked_corpus(100 + seed, shared=(7, 8)), bootstrap, test_bootstrap)
+        _check(checks, "high_rank_invariant", f"seed {seed}", found == [f"{G}:crank:log(f8/f7)"], found=found)
+        found = _confirmed(*ranked_corpus(200 + seed, shared=(1, 9)), bootstrap, test_bootstrap)
+        _check(checks, "distant_frequency_invariant", f"seed {seed}", f"{G}:crank:log(f9/f1)" in found, found=found)
+        found = _confirmed(*ranked_corpus(300 + seed, shared=()), bootstrap, test_bootstrap)
+        _check(checks, "no_invariant_no_confirmation", f"seed {seed}", found == [], found=found)
+        design, ui, li, _, rng = synthetic_design(units=45, labels=8, seed=400 + seed)
+        n = len(ui)
+        intensity = rng.normal(0, 6, 45)[ui]
+        present = np.ones(n, bool)
+        cols = {f"{G}:crank1:L": (intensity + rng.normal(0, 4, 8)[li] + rng.normal(0, 0.4, n), present),
+                f"{G}:crank2:L": (0.5 * intensity + rng.normal(0, 4, 8)[li] + rng.normal(0, 0.4, n), present)}
+        relation = next(r for r in generate(list(cols)) if r["op"] == "lin")
+        discovery, _ = split_units(design.unit)
+        lam = fit_lambda(cols, relation, design, np.isin(design.unit, list(discovery)))
+        errors.setdefault("linear_lambda", []).append(lam - 0.5)
+        _check(checks, "linear_coefficient", f"seed {seed}", abs(lam - 0.5) < 0.1, found=lam, expected=0.5)
+    for row in uncertainty_calibration():
+        ok = row["sd_f_hz"] <= row["model_sd_f_hz"] and row["sd_level_db"] <= row["model_sd_level_db"]
+        _check(checks, "uncertainty_model_conservative", f"{row['resolution_s']} s, {row['snr_db']} dB", ok, **row)
+    sr = 16000
+    for psi in (0.0, np.pi / 2):
+        values = []
+        for shift in (0, 37, 211):
+            t = (np.arange(int(0.35 * sr)) + shift) / sr
+            phase = 2 * np.pi * np.cumsum(180 * (1 + 0.03 * np.sin(2 * np.pi * 4 * t))) / sr
+            x = 0.1 * np.cos(phase) + 0.05 * np.cos(2 * phase + psi)
+            features = segment_features(measure_events(x, sr, 0, len(x), "isolated", MeasureConfig(resolutions_s=(0.032,))))
+            values.append(math.atan2(features["isolated:res32:crank1~2:rph_s"][1], features["isolated:res32:crank1~2:rph_c"][1]))
+        _check(checks, "relative_phase_time_shift_invariant", f"psi {psi:.2f}",
+               max(abs((v - psi + math.pi) % (2 * math.pi) - math.pi) for v in values) < 0.02, found=values)
+    rng = np.random.default_rng(1)
+    n, present = 200, np.ones(200, bool)
+    f1 = 500 + rng.normal(0, 1.0, n)
+    cols = {f"{G}:crank1:f": (f1, present), f"{G}:crank2:f": (f1 + 300 + rng.normal(0, 1.0, n), present),
+            f"{G}:crank1:f_se": (np.full(n, 5.0), present), f"{G}:crank2:f_se": (np.full(n, 5.0), present)}
+    relation = next(r for r in generate([f"{G}:crank1:f", f"{G}:crank2:f"]) if r["op"] == "diff")
+    values, ok, extra = evaluate_typed(relation, cols, np.ones(n), with_uncertainty=True)
+    result = stability(values, ok, extra, present)
+    _check(checks, "noise_dominated_relation_unmeasurable", "UNMEASURABLE", result["status"] == "UNMEASURABLE",
+           status=result["status"], reliability=result.get("reliability"))
+    cols[f"{G}:crank2:f"] = (np.where(np.arange(n) == 3, f1 + 1.0, f1 + 300), present)
+    cols[f"{G}:crank3:f"] = (f1 + 900, present)
+    cols[f"{G}:crank3:f_se"] = (np.full(n, 5.0), present)
+    relation = next(r for r in generate([f"{G}:crank{k}:f" for k in (1, 2, 3)]) if r["op"] == "distratio")
+    values, ok, extra = evaluate_typed(relation, cols, np.ones(n), with_uncertainty=True)
+    _check(checks, "denominator_not_distinguishable_from_zero", "row refused, never clipped",
+           not ok[3] and extra["reasons"].get("DENOMINATOR_NOT_DISTINGUISHABLE_FROM_ZERO") == 1, reasons=extra["reasons"])
 
 
 def write_audit(output: str | Path, **kwargs) -> dict:
@@ -192,4 +310,5 @@ def write_audit(output: str | Path, **kwargs) -> dict:
     return result
 
 
-__all__ = ["synthetic_design", "speaker_corpus", "run_audit", "write_audit"]
+__all__ = ["synthetic_design", "speaker_corpus", "ranked_corpus", "uncertainty_calibration", "d2_checks", "run_audit",
+           "write_audit"]

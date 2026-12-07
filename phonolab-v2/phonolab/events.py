@@ -1,27 +1,53 @@
 """Etapa D: evenimentele individuale ale unui segment (nu numai descriptorii agregați ai etapei C).
 
+Revision D2 (completarea arhitecturii: spațiul de cercetare fără limite structurale fixe).
+
 For one phonetic interval in one mode (``internal`` / ``isolated`` / ``context``, the analyses of
 :mod:`phonolab.surfaces`) and every resolution:
 
-* **components** -- the clean points of every trajectory inside the interval's frames (clean = no flag at
-  all, and the mixture check could run there, as in :mod:`phonolab.surfaces`). Per component: median
-  frequency, its standard error, median level (dB re full scale), frequency / level slope (longest run of
-  consecutive clean points, >= 3) and curvature (>= 5), times of the first / last clean point and of the
-  level maximum (relative to the interval start), clean points, longest run;
-* **peak clusters** -- every candidate peak of the frames (clean or flagged) grouped in frequency (gap > one
-  main-lobe half width splits a cluster): median frequency, frames with a clean / flagged peak, median
-  level of the clean ones. A flagged cluster is *missing evidence*, never an absence;
-* **bands** -- energy of fixed third-octave bands relative to the interval energy (dB), UNMEASURABLE when a
-  band is narrower than the main lobe or the frames are below the floor;
-* **transients** inside the interval, **regions** (distributed energy) overlapping it;
-* evidence scalars -- frames, alive fraction, flagged candidate fraction, ``complete`` (every frame alive,
-  no flagged candidate, no unclean track point).
+* **components** -- *every* trajectory with at least :data:`MIN_COMPONENT_POINTS` clean points inside the
+  interval's frames (clean = no flag at all, and the mixture check could run there). There is no limit on
+  their number: the count is what the data, the resolution and the reliability give. Per component
+  (:data:`COMPONENT_FIELDS`): median frequency / level with their *propagated* standard errors, frequency
+  and level slope / curvature (every clean point, standard errors inflated for the overlap of the windows),
+  first / last / level-maximum times with their physical time uncertainty (half a window), start / middle /
+  end thirds, rising / falling fractions and direction changes counted between *independent* windows (one
+  window apart) and only beyond the measurement uncertainty, span, phase coherence (circular mean of the
+  phase advance left after removing the measured frequency: time-shift invariant), order crossings with
+  the other components, and the dominance of the component in its band;
+* **trajectories** -- every clean point of every component (frame, time, frequency, level, phase at the
+  window centre, SNR), so every later relation can be computed from the measured trajectories; the complex
+  STFT itself is not stored -- it is regenerated exactly from the PCM and the configuration (the cache key
+  is the acoustic identity + :class:`~phonolab.measurement.MeasureConfig` + revisions);
+* **peak clusters**, **bands** (third octave, UNMEASURABLE when narrower than two main lobes or below the
+  floor), **transients**, **regions**, evidence scalars (alive / flagged fractions, ``complete``).
 
-:func:`segment_features` turns them into named scalar features with PRESENT / ABSENT / UNMEASURABLE states,
-with two component selectors: ``rank`` (k-th component by frequency, PRESENT only if *no* flagged or
-untracked peak lies below it -- the rank is then certain) and ``crank`` (k-th among the clean components;
-exploratory: a hidden lower component would shift it). No phoneme-specific feature exists here: selectors
-are relative orders, never frequency lists.
+Per-point measurement uncertainty (white-noise calibration, re-checked by ``stage-d-audit``):
+``sd(f) = KAPPA_F * lobe_hz / sqrt(2 snr)``, ``sd(L) = KAPPA_L * 8.686 / sqrt(2 snr)`` (``snr`` linear,
+per point). A median over ``n_eff`` independent windows has ``se = sd / sqrt(n_eff)`` (consecutive frames of
+one window overlap: they are not independent); the residual scatter of a quadratic fit is used instead
+when it is larger (a component that moves irregularly is less certain than its SNR says).
+
+:func:`segment_features` turns them into named scalar features with PRESENT / ABSENT / UNMEASURABLE states:
+
+* component selectors without an upper rank: ``rank`` (k-th component by frequency, PRESENT only if no
+  flagged / untracked peak lies below it *and* it never changes its frequency order with another component
+  inside the interval: the rank is then certain), ``crank`` (k-th clean component, exploratory: a hidden
+  lower component or a crossing would shift it) and ``lrank`` (k-th strongest by median level,
+  UNMEASURABLE when its level is not distinguishable from its neighbours' in that order);
+* **dynamic pair relations** ``{selector}{a}~{b}`` of every pair of components, on their *common* frames
+  (the same times for both): mean, slope and curvature of ``log(f_b/f_a)``, mean and slope of
+  ``L_b - L_a``, co-modulation of the detrended frequencies and levels, level lag, phase coupling
+  (correlation of the phase residual increments: time-shift invariant), and the order of their onsets /
+  level maxima / offsets (+1, 0, -1; 0 = not separable beyond one window: the physical time resolution);
+* **cross-resolution correspondence** ``x{A}~{B}``: components of two resolutions are matched by
+  *physics* -- frequency within the larger main lobe plus twice the combined standard error, and
+  overlapping time spans -- never by rank index. One-to-one matches give ``log(f_B/f_A)``,
+  ``L_B - L_A`` and the slope difference (named by the ``crank`` index at the longer window, labelled as
+  such); one-to-many and many-to-one groups are ambiguous (UNMEASURABLE), counted as evidence;
+* bands, energy, the strongest region, the first transient; evidence counts (never decomposed).
+
+No phoneme-specific feature exists here: selectors are relative orders, never frequency lists.
 
 Cache: :class:`EventCache` (SQLite), key = acoustic identity (:func:`phonolab.context.measurement_key`
 fields) + :data:`EVENTS_REVISION`; metadata never enters a key.
@@ -34,56 +60,151 @@ import io
 import json
 import math
 import sqlite3
+from itertools import combinations
 from pathlib import Path
 from typing import Mapping
 
 import numpy as np
 
 from .measurement import LOBE_HALF_WIDTH, MEASUREMENT_REVISION, MeasureConfig
-from .surfaces import (ABSENT, MODES, PRESENT, UNMEASURABLE, energy_spectrum, floor_energy, frame_centres,
+from .surfaces import (MODES, PRESENT, UNMEASURABLE, energy_spectrum, floor_energy, frame_centres,
                        select_frames, unresolved_coverage)
 
-EVENTS_REVISION = "D1"
+EVENTS_REVISION = "D2"
 #: clean points inside the interval for a trajectory to count as a component
 MIN_COMPONENT_POINTS = 3
-#: components addressed by the rank selectors
-RANKS = 4
+#: independent windows (one window apart) needed for correlations / lags between trajectories
+MIN_INDEPENDENT = 4
+#: per-point uncertainty calibration (white noise, 16-64 ms windows, 29-55 dB peak SNR: measured ratios
+#: 0.23-0.27 for the frequency and 1.00-1.18 for the level; conservative values above every measured one;
+#: re-checked by tests/test_stage_d2.py and stage-d-audit). Part of the cache key.
+KAPPA_F = 0.30
+KAPPA_L = 1.3
+DB = 20 / math.log(10)
 #: third-octave band edges (Hz), generic (not phoneme specific)
 BAND_EDGES = tuple(float(62.5 * 2 ** (k / 3)) for k in range(0, 23))
-COMPONENT_FIELDS = ("frequency_hz", "frequency_se_hz", "level_db", "frequency_slope_hz_per_s",
-                    "frequency_curvature_hz_per_s2", "level_slope_db_per_s", "level_curvature_db_per_s2",
-                    "first_s", "last_s", "peak_time_s", "clean_points", "longest_run")
+COMPONENT_FIELDS = ("frequency_hz", "frequency_se_hz", "level_db", "level_se_db",
+                    "frequency_slope_hz_per_s", "frequency_slope_se", "frequency_curvature_hz_per_s2",
+                    "frequency_curvature_se", "level_slope_db_per_s", "level_slope_se", "level_curvature_db_per_s2",
+                    "level_curvature_se", "first_s", "last_s", "peak_time_s", "clean_points", "longest_run",
+                    "frequency_start_hz", "frequency_mid_hz", "frequency_end_hz", "level_start_db", "level_mid_db",
+                    "level_end_db", "frequency_rise_fraction", "frequency_fall_fraction", "frequency_turns",
+                    "level_rise_fraction", "level_fall_fraction", "level_turns", "span_fraction", "phase_coherence",
+                    "crossings", "band_dominance_db", "independent_windows", "time_se_s")
+CF = {name: i for i, name in enumerate(COMPONENT_FIELDS)}
+TRAJECTORY_FIELDS = ("component", "frame", "time_s", "frequency_hz", "level_db", "phase_rad", "snr_db")
 CLUSTER_FIELDS = ("frequency_hz", "clean_frames", "flagged_frames", "level_db")
-#: per component property -> (feature suffix, unit)
-COMPONENT_FEATURES = {"frequency_hz": ("f", "Hz"), "level_db": ("L", "dB"), "frequency_slope_hz_per_s": ("fs", "Hz/s"),
-                      "frequency_curvature_hz_per_s2": ("fc", "Hz/s^2"), "level_slope_db_per_s": ("Ls", "dB/s"),
-                      "level_curvature_db_per_s2": ("Lc", "dB/s^2"), "first_s": ("ton", "s"),
-                      "last_s": ("toff", "s"), "peak_time_s": ("tmax", "s")}
+#: per component property -> (feature suffix, unit). Suffixes ending in ``_se`` / names with ``count`` are
+#: evidence (uncertainties, counts): kept for the propagation of uncertainty, never decomposed.
+COMPONENT_FEATURES = {
+    "frequency_hz": ("f", "Hz"), "frequency_se_hz": ("f_se", "Hz"), "level_db": ("L", "dB"), "level_se_db": ("L_se", "dB"),
+    "frequency_slope_hz_per_s": ("fs", "Hz/s"), "frequency_slope_se": ("fs_se", "Hz/s"),
+    "frequency_curvature_hz_per_s2": ("fc", "Hz/s^2"), "frequency_curvature_se": ("fc_se", "Hz/s^2"),
+    "level_slope_db_per_s": ("Ls", "dB/s"), "level_slope_se": ("Ls_se", "dB/s"),
+    "level_curvature_db_per_s2": ("Lc", "dB/s^2"), "level_curvature_se": ("Lc_se", "dB/s^2"),
+    "first_s": ("ton", "s"), "last_s": ("toff", "s"), "peak_time_s": ("tmax", "s"),
+    "frequency_start_hz": ("fa", "Hz"), "frequency_mid_hz": ("fm", "Hz"), "frequency_end_hz": ("fe", "Hz"),
+    "level_start_db": ("La", "dB"), "level_mid_db": ("Lm", "dB"), "level_end_db": ("Le", "dB"),
+    "frequency_rise_fraction": ("frise", "1"), "frequency_fall_fraction": ("ffall", "1"),
+    "frequency_turns": ("fturn", "count"), "level_rise_fraction": ("Lrise", "1"), "level_fall_fraction": ("Lfall", "1"),
+    "level_turns": ("Lturn", "count"), "span_fraction": ("span", "1"), "phase_coherence": ("phc", "1"),
+    "crossings": ("cross_count", "count"), "band_dominance_db": ("Lb", "dB"), "time_se_s": ("t_se", "s"),
+}
+#: dynamic pair relation suffix -> unit
+PAIR_FEATURES = {"lr": "1", "lr_s": "1/s", "lr_c": "1/s^2", "dL": "dB", "dL_s": "dB/s", "fco": "1", "Lco": "1",
+                 "Llag": "s", "phx": "1", "rph_c": "1", "rph_s": "1", "rph_R": "1", "o_on": "order", "o_max": "order",
+                 "o_off": "order"}
+#: cross-resolution suffix -> unit
+CROSS_FEATURES = {"lf": "1", "dL": "dB", "dfs": "Hz/s"}
+SELECTORS = ("rank", "crank", "lrank")
+PAIR_SELECTORS = ("rank", "crank")
 
 
-def _run_slices(frames: np.ndarray) -> list[slice]:
-    """Runs of consecutive frame indices (no gap)."""
-    if not len(frames):
-        return []
-    cut = np.flatnonzero(np.diff(frames) != 1) + 1
-    edges = np.concatenate([[0], cut, [len(frames)]])
-    return [slice(int(a), int(b)) for a, b in zip(edges[:-1], edges[1:])]
+# ----------------------------------------------------------------------------------------- helpers
 
-
-def _fit(times: np.ndarray, values: np.ndarray, degree: int) -> float:
-    if len(times) < degree + 1 + (1 if degree == 1 else 2) or np.ptp(times) <= 0:
-        return math.nan
+def _fit(times: np.ndarray, values: np.ndarray, degree: int, inflation: float) -> tuple[float, float]:
+    """Slope (degree 1) or curvature (2 x the quadratic coefficient, degree 2) and its standard error,
+    inflated by ``inflation`` = sqrt(points / independent windows) for the overlap of consecutive windows."""
+    if len(times) < degree + 3 or np.ptp(times) <= 0:
+        return math.nan, math.nan
     t = times - times.mean()
-    coefficients = np.polyfit(t, values, degree)
-    return float(coefficients[-2] if degree == 1 else 2 * coefficients[0])
+    try:
+        coefficients, cov = np.polyfit(t, values, degree, cov=True)
+    except (np.linalg.LinAlgError, ValueError):
+        return math.nan, math.nan
+    index = -2 if degree == 1 else 0
+    scale = 1.0 if degree == 1 else 2.0
+    se = math.sqrt(max(float(cov[index, index]), 0.0)) * scale * inflation
+    return float(coefficients[index] * scale), se
 
 
-def _components(tracks, frames, checked, start_s, frame_times) -> np.ndarray:
+def _thirds(times: np.ndarray, values: np.ndarray) -> tuple[float, float, float]:
+    if len(times) < 3 or np.ptp(times) <= 0:
+        return math.nan, math.nan, math.nan
+    edges = times.min() + np.ptp(times) * np.array([1 / 3, 2 / 3])
+    parts = (times <= edges[0], (times > edges[0]) & (times <= edges[1]), times > edges[1])
+    return tuple(float(np.median(values[p])) if p.any() else math.nan for p in parts)
+
+
+def _independent(frames: np.ndarray, step: int) -> np.ndarray:
+    """Positions of points at least one window apart (greedy from the first): independent windows."""
+    chosen, last = [], None
+    for i, frame in enumerate(frames):
+        if last is None or frame - last >= step:
+            chosen.append(i)
+            last = frame
+    return np.asarray(chosen, dtype=np.int64)
+
+
+def _directions(values: np.ndarray, sd: np.ndarray, picked: np.ndarray) -> tuple[float, float, float]:
+    """Rising / falling fractions of the steps between independent windows and the direction changes;
+    a step counts only beyond twice its measurement uncertainty (else it is 'stable')."""
+    if len(picked) < 2:
+        return math.nan, math.nan, math.nan
+    step = np.diff(values[picked])
+    limit = 2 * np.sqrt(sd[picked][1:] ** 2 + sd[picked][:-1] ** 2)
+    sign = np.where(step > limit, 1, np.where(step < -limit, -1, 0))
+    signed = sign[sign != 0]
+    turns = float(np.sum(signed[1:] != signed[:-1])) if len(picked) >= 3 else math.nan
+    return float(np.mean(sign > 0)), float(np.mean(sign < 0)), turns
+
+
+def _wrap(x: np.ndarray) -> np.ndarray:
+    return (x + np.pi) % (2 * np.pi) - np.pi
+
+
+def _phase_residuals(frames, times, frequencies, phases) -> tuple[np.ndarray, np.ndarray]:
+    """Phase advance minus 2 pi x the trapezoid of the measured frequency between consecutive frames
+    (positions of the later point and the residuals). Absolute phase never enters: time-shift invariant."""
+    consecutive = np.flatnonzero(np.diff(frames) == 1)
+    dt = times[consecutive + 1] - times[consecutive]
+    advance = 2 * np.pi * 0.5 * (frequencies[consecutive] + frequencies[consecutive + 1]) * dt
+    return consecutive + 1, _wrap(phases[consecutive + 1] - phases[consecutive] - advance)
+
+
+def _sd_points(snr_db: np.ndarray, lobe_hz: float) -> tuple[np.ndarray, np.ndarray]:
+    snr = 10 ** (np.asarray(snr_db, dtype=float) / 10)
+    root = np.sqrt(2 * np.maximum(snr, 1e-300))
+    return KAPPA_F * lobe_hz / root, KAPPA_L * DB / root
+
+
+def _band_index(frequency: float) -> int:
+    for j, (low, high) in enumerate(zip(BAND_EDGES[:-1], BAND_EDGES[1:])):
+        if low <= frequency < high:
+            return j
+    return -1
+
+
+# ----------------------------------------------------------------------------------------- components
+
+def _components(tracks, frames, checked, start_s, frame_times, *, lobe_hz: float, step: int, window_s: float,
+                duration_s: float, band_abs_db: np.ndarray) -> tuple[np.ndarray, np.ndarray, int]:
+    """Component table (sorted by median frequency), trajectories and the count of unclean points."""
     selected = np.zeros(int(frames.max()) + 1, dtype=bool)
     verified = np.zeros_like(selected)
     selected[frames] = True
     verified[frames] = True if checked is None else np.asarray(checked, dtype=bool)
-    rows, unclean = [], 0
+    rows, paths, unclean = [], [], 0
     for track in tracks:
         arrays = track["arrays"]
         frame = np.asarray(arrays["frame"])
@@ -93,19 +214,98 @@ def _components(tracks, frames, checked, start_s, frame_times) -> np.ndarray:
         unclean += int((inside & ~mask).sum())
         if mask.sum() < MIN_COMPONENT_POINTS:
             continue
+        fr = frame[mask]
         f = np.asarray(arrays["frequency"], dtype=float)[mask]
         amp = np.asarray(arrays["amplitude"], dtype=float)[mask]
+        phase = np.asarray(arrays["phase"], dtype=float)[mask]
+        snr = np.asarray(arrays["snr_db"], dtype=float)[mask]
         level = 20 * np.log10(np.maximum(amp, 1e-300))
-        times = frame_times[frame[mask]] - start_s
-        runs = _run_slices(frame[mask])
-        longest = max(runs, key=lambda item: item.stop - item.start)
-        t_run, f_run, l_run = times[longest], f[longest], level[longest]
-        rows.append((float(np.median(f)), float(np.std(f, ddof=1) / math.sqrt(len(f))) if len(f) > 1 else math.nan,
-                     float(np.median(level)), _fit(t_run, f_run, 1), _fit(t_run, f_run, 2), _fit(t_run, l_run, 1),
-                     _fit(t_run, l_run, 2), float(times.min()), float(times.max()), float(times[np.argmax(amp)]),
-                     float(mask.sum()), float(longest.stop - longest.start)))
-    table = np.asarray(rows, dtype=float).reshape(-1, len(COMPONENT_FIELDS))
-    return table[np.argsort(table[:, 0])] if len(table) else table, unclean
+        times = frame_times[fr] - start_s
+        n = len(f)
+        sd_f, sd_l = _sd_points(snr, lobe_hz)
+        picked = _independent(fr, step)
+        n_eff = max(1, len(picked))
+        inflation = math.sqrt(n / n_eff)
+        # standard error of the medians: per-point uncertainty over the independent windows, or the
+        # residual scatter of a quadratic fit when larger (irregular motion)
+        se_f = float(np.sqrt(np.mean(sd_f ** 2) / n_eff)) * math.sqrt(math.pi / 2)
+        se_l = float(np.sqrt(np.mean(sd_l ** 2) / n_eff)) * math.sqrt(math.pi / 2)
+        if n >= 5 and np.ptp(times) > 0:
+            t0 = times - times.mean()
+            for values, name in ((f, "f"), (level, "l")):
+                residual = values - np.polyval(np.polyfit(t0, values, 2), t0)
+                scatter = float(np.sqrt(np.sum(residual ** 2) / (n - 3) / n_eff)) * math.sqrt(math.pi / 2)
+                if name == "f":
+                    se_f = max(se_f, scatter)
+                else:
+                    se_l = max(se_l, scatter)
+        fs, fs_se = _fit(times, f, 1, inflation)
+        fc, fc_se = _fit(times, f, 2, inflation)
+        ls, ls_se = _fit(times, level, 1, inflation)
+        lc, lc_se = _fit(times, level, 2, inflation)
+        runs = np.split(np.arange(n), np.flatnonzero(np.diff(fr) != 1) + 1)
+        f_rise, f_fall, f_turn = _directions(f, sd_f, picked)
+        l_rise, l_fall, l_turn = _directions(level, sd_l, picked)
+        position, residuals = _phase_residuals(fr, times, f, phase)
+        coherence = float(abs(np.mean(np.exp(1j * residuals)))) if len(residuals) >= 3 else math.nan
+        median_f = float(np.median(f))
+        band = _band_index(median_f)
+        dominance = math.nan
+        if band >= 0 and np.isfinite(band_abs_db[band]):
+            dominance = float(10 * math.log10(max(float(np.median(amp)) ** 2 / 2, 1e-300)) - band_abs_db[band])
+        rows.append([median_f, se_f, float(np.median(level)), se_l, fs, fs_se, fc, fc_se, ls, ls_se, lc, lc_se,
+                     float(times.min()), float(times.max()), float(times[np.argmax(amp)]), float(n),
+                     float(max(len(r) for r in runs)), *_thirds(times, f), *_thirds(times, level),
+                     f_rise, f_fall, f_turn, l_rise, l_fall, l_turn,
+                     float(np.ptp(times) / duration_s) if duration_s > 0 else math.nan, coherence,
+                     0.0, dominance, float(n_eff), window_s / 2])
+        paths.append(np.column_stack([np.full(n, len(rows) - 1, dtype=float), fr.astype(float), times, f, level, phase,
+                                      snr]))
+    if not rows:
+        return np.zeros((0, len(COMPONENT_FIELDS))), np.zeros((0, len(TRAJECTORY_FIELDS))), unclean
+    table = np.asarray(rows, dtype=float)
+    order = np.argsort(table[:, 0], kind="stable")
+    rename = np.empty(len(order), dtype=float)
+    rename[order] = np.arange(len(order))
+    table = table[order]
+    trajectory = np.concatenate(paths)
+    trajectory[:, 0] = rename[trajectory[:, 0].astype(int)]
+    trajectory = trajectory[np.lexsort((trajectory[:, 1], trajectory[:, 0]))]
+    table[:, CF["crossings"]] = _crossings(trajectory, len(table), lobe_hz)
+    return table, trajectory, unclean
+
+
+def _split(trajectory: np.ndarray, count: int) -> list[np.ndarray]:
+    index = trajectory[:, 0].astype(int)
+    edges = np.searchsorted(index, np.arange(count + 1))
+    return [trajectory[edges[k]:edges[k + 1]] for k in range(count)]
+
+
+def _common(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    _, ia, ib = np.intersect1d(a[:, 1], b[:, 1], assume_unique=True, return_indices=True)
+    return ia, ib
+
+
+def _crossings(trajectory: np.ndarray, count: int, lobe_hz: float) -> np.ndarray:
+    """Changes of frequency order with every other component on common frames, beyond twice the combined
+    per-point uncertainty (a component inside the uncertainty of another is not ordered at that frame)."""
+    parts = _split(trajectory, count)
+    out = np.zeros(count)
+    for a, b in combinations(range(count), 2):
+        ia, ib = _common(parts[a], parts[b])
+        if len(ia) < 2:
+            continue
+        pa, pb = parts[a][ia], parts[b][ib]
+        sa, _ = _sd_points(pa[:, 6], lobe_hz)
+        sb, _ = _sd_points(pb[:, 6], lobe_hz)
+        d = pb[:, 3] - pa[:, 3]
+        limit = 2 * np.sqrt(sa ** 2 + sb ** 2)
+        sign = np.where(d > limit, 1, np.where(d < -limit, -1, 0))
+        signed = sign[sign != 0]
+        changes = float(np.sum(signed[1:] != signed[:-1]))
+        out[a] += changes
+        out[b] += changes
+    return out
 
 
 def _clusters(peaks, frames, lobe_hz) -> np.ndarray:
@@ -127,11 +327,14 @@ def _clusters(peaks, frames, lobe_hz) -> np.ndarray:
     return np.asarray(rows, dtype=float)
 
 
-def _bands(resolution, frames, alive) -> tuple[np.ndarray, np.ndarray]:
+def _bands(resolution, frames, alive) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Band levels relative to the interval energy (dB), their states, and the absolute band energies (dB
+    of mean-square units, the units of a sinusoid's ``A^2/2``; NaN where unmeasurable)."""
     values = np.full(len(BAND_EDGES) - 1, np.nan)
+    absolute = np.full(len(BAND_EDGES) - 1, np.nan)
     states = np.full(len(BAND_EDGES) - 1, UNMEASURABLE, dtype=np.int8)
     if not alive.any():
-        return values, states
+        return values, states, absolute
     energy = energy_spectrum(resolution, frames[alive]).mean(axis=0)
     total = float(energy.sum())
     lobe = LOBE_HALF_WIDTH[resolution.spec.window] * resolution.bin_hz
@@ -143,7 +346,17 @@ def _bands(resolution, frames, alive) -> tuple[np.ndarray, np.ndarray]:
         e = float(energy[band].sum())
         if e > floor * band.sum() and total > 0:
             values[j], states[j] = 10 * math.log10(e / total), PRESENT
-    return values, states
+            absolute[j] = 10 * math.log10(e)
+    return values, states, absolute
+
+
+def _empty_entry(entry: dict) -> dict:
+    entry.update(alive_fraction=0.0, complete=False, components=np.zeros((0, len(COMPONENT_FIELDS))),
+                 trajectories=np.zeros((0, len(TRAJECTORY_FIELDS))),
+                 clusters=np.zeros((0, len(CLUSTER_FIELDS))), bands=np.full(len(BAND_EDGES) - 1, np.nan),
+                 band_states=np.full(len(BAND_EDGES) - 1, UNMEASURABLE, dtype=np.int8),
+                 flagged_fraction=math.nan, transients=np.zeros(0), regions=np.zeros((0, 3)), energy_db=math.nan)
+    return entry
 
 
 def segment_events(analysis, description, start_s: float, end_s: float, mode: str, peaks=None) -> dict:
@@ -156,25 +369,26 @@ def segment_events(analysis, description, start_s: float, end_s: float, mode: st
         frames = select_frames(resolution, start_s, end_s, mode)
         label = f"{resolution.spec.size * 1000 / resolution.sample_rate:g}"
         entry = {"label": label, "frames": int(len(frames)), "lobe_hz": LOBE_HALF_WIDTH[resolution.spec.window] * resolution.bin_hz,
-                 "hop_s": resolution.spec.hop / resolution.sample_rate}
+                 "hop_s": resolution.spec.hop / resolution.sample_rate,
+                 "window_s": resolution.spec.size / resolution.sample_rate}
         if not len(frames):
-            entry.update(alive_fraction=0.0, complete=False, components=np.zeros((0, len(COMPONENT_FIELDS))),
-                         clusters=np.zeros((0, len(CLUSTER_FIELDS))), bands=np.full(len(BAND_EDGES) - 1, np.nan),
-                         band_states=np.full(len(BAND_EDGES) - 1, UNMEASURABLE, dtype=np.int8),
-                         flagged_fraction=math.nan, transients=np.zeros(0), regions=np.zeros((0, 3)), energy_db=math.nan)
-            out["resolutions"].append(entry)
+            out["resolutions"].append(_empty_entry(entry))
             continue
         energy = energy_spectrum(resolution, frames).sum(axis=1)
         alive = energy > floor_energy(resolution)
         checked = unresolved_coverage(analysis, index, frames)
         result = description["resolutions"][index]
         frame_times = frame_centres(resolution)
-        components, unclean = _components(result["tracks"], frames, checked, start_s, frame_times)
+        bands, band_states, band_abs = _bands(resolution, frames, alive)
+        step = max(1, int(round(resolution.spec.size / resolution.spec.hop)))
+        components, trajectories, unclean = _components(
+            result["tracks"], frames, checked, start_s, frame_times, lobe_hz=entry["lobe_hz"], step=step,
+            window_s=entry["window_s"], duration_s=end_s - start_s, band_abs_db=band_abs)
         clusters = _clusters(peaks[index], frames, entry["lobe_hz"])
         chosen = np.isin(peaks[index].frame, frames)
         flagged = int(np.sum(np.asarray(peaks[index].flags)[chosen] != 0))
-        bands, band_states = _bands(resolution, frames, alive)
-        hits = [item["time_s"] - start_s for item in result["transients"] if item["frame"] in set(frames.tolist())]
+        frame_set = set(frames.tolist())
+        hits = [item["time_s"] - start_s for item in result["transients"] if item["frame"] in frame_set]
         regions = []
         for item in result["regions"]:
             times = np.asarray(item["trajectory"]["time_s"])
@@ -182,8 +396,9 @@ def segment_events(analysis, description, start_s: float, end_s: float, mode: st
             if inside.any():
                 regions.append((float(np.median(np.asarray(item["trajectory"]["centroid_hz"])[inside])), item["bandwidth_hz"],
                                 float(np.median(np.asarray(item["trajectory"]["energy_db"])[inside]))))
-        entry.update(alive_fraction=float(alive.mean()), components=components, clusters=clusters, bands=bands,
-                     band_states=band_states, flagged_fraction=flagged / max(int(chosen.sum()), 1) if chosen.any() else 0.0,
+        entry.update(alive_fraction=float(alive.mean()), components=components, trajectories=trajectories,
+                     clusters=clusters, bands=bands, band_states=band_states,
+                     flagged_fraction=flagged / max(int(chosen.sum()), 1) if chosen.any() else 0.0,
                      complete=bool(alive.all() and flagged == 0 and unclean == 0),
                      transients=np.asarray(hits, dtype=float), regions=np.asarray(regions, dtype=float).reshape(-1, 3),
                      energy_db=float(10 * math.log10(max(float(energy[alive].mean()) if alive.any() else 0.0, 1e-300))))
@@ -212,76 +427,271 @@ def measure_events(samples: np.ndarray, sample_rate: int, start: int, stop: int,
 
 # ----------------------------------------------------------------------------------------- features
 
-def feature_catalogue(labels: list[str], modes=MODES) -> list[dict]:
-    """Names, units and families of every feature of :func:`segment_features`."""
-    rows = []
-    for mode in modes:
-        for label in labels:
-            for selector in ("rank", "crank"):
-                for k in range(1, RANKS + 1):
-                    for field, (suffix, unit) in COMPONENT_FEATURES.items():
-                        rows.append({"name": f"{mode}:res{label}:{selector}{k}:{suffix}", "mode": mode, "resolution": label,
-                                     "selector": selector, "rank": k, "property": suffix, "unit": unit,
-                                     "family": "component"})
-            for j in range(len(BAND_EDGES) - 1):
-                rows.append({"name": f"{mode}:res{label}:band{j}_db", "mode": mode, "resolution": label, "unit": "dB",
-                             "property": f"band{j}", "family": "band", "band_hz": (BAND_EDGES[j], BAND_EDGES[j + 1])})
-            for name, unit in (("components", "count"), ("energy_db", "dB"), ("region_centroid_hz", "Hz"),
-                               ("region_bandwidth_hz", "Hz"), ("first_transient_s", "s")):
-                rows.append({"name": f"{mode}:res{label}:{name}", "mode": mode, "resolution": label, "unit": unit,
-                             "property": name, "family": "segment"})
-    return rows
+def parse_feature(name: str) -> dict:
+    """Structure of a feature name of :func:`segment_features` (mode, resolution or resolution pair,
+    selector, rank / rank pair, property)."""
+    parts = name.split(":")
+    out = {"name": name, "mode": parts[0], "resolution": parts[1], "selector": None, "rank": None, "pair": None,
+           "property": parts[-1], "kind": "segment"}
+    if parts[1].startswith("x"):
+        out["kind"] = "cross"
+        out["resolutions"] = tuple(parts[1][1:].split("~"))
+    if len(parts) == 4:
+        head = parts[2]
+        selector = head.rstrip("0123456789~")
+        for candidate in SELECTORS:
+            if head.startswith(candidate) and head[len(candidate):len(candidate) + 1].isdigit():
+                selector = candidate
+        rest = head[len(selector):]
+        out["selector"] = selector
+        if "~" in rest:
+            a, b = rest.split("~")
+            out.update(pair=(int(a), int(b)), kind="pair")
+        else:
+            out["rank"] = int(rest)
+            if out["kind"] != "cross":
+                out["kind"] = "component"
+    elif parts[-1].startswith("band"):
+        out["kind"] = "band"
+    return out
+
+
+def _detrended(times: np.ndarray, values: np.ndarray) -> np.ndarray:
+    return values - np.polyval(np.polyfit(times - times.mean(), values, 1), times - times.mean())
+
+
+def _corr(x: np.ndarray, y: np.ndarray) -> float:
+    if len(x) < 5 or np.std(x) <= 0 or np.std(y) <= 0:
+        return math.nan
+    return float(np.corrcoef(x, y)[0, 1])
+
+
+def _order(a: float, b: float, resolution_s: float) -> float:
+    if not (np.isfinite(a) and np.isfinite(b)):
+        return math.nan
+    d = b - a
+    return 0.0 if abs(d) <= resolution_s else (1.0 if d > 0 else -1.0)
+
+
+def pair_relations(pa: np.ndarray, pb: np.ndarray, ca: np.ndarray, cb: np.ndarray, *, hop_s: float,
+                   window_s: float, lobe_hz: float) -> dict[str, float]:
+    """Dynamic relations of two components (trajectories ``pa``, ``pb``; table rows ``ca``, ``cb``) on their
+    common frames; see the module docstring. NaN = not measurable with these points."""
+    out = {name: math.nan for name in PAIR_FEATURES}
+    for key, field in (("o_on", "first_s"), ("o_max", "peak_time_s"), ("o_off", "last_s")):
+        out[key] = _order(ca[CF[field]], cb[CF[field]], window_s)
+    ia, ib = _common(pa, pb)
+    if len(ia) < MIN_COMPONENT_POINTS:
+        return out
+    a, b = pa[ia], pb[ib]
+    times = a[:, 2]
+    ratio = np.log(b[:, 3] / a[:, 3])
+    level = b[:, 4] - a[:, 4]
+    out["lr"] = float(np.mean(ratio))
+    out["dL"] = float(np.mean(level))
+    step = max(1, int(round(window_s / hop_s))) if hop_s > 0 else 1
+    independent = len(_independent(a[:, 1], step))
+    inflation = math.sqrt(len(ia) / max(1, independent))
+    out["lr_s"] = _fit(times, ratio, 1, inflation)[0]
+    out["lr_c"] = _fit(times, ratio, 2, inflation)[0]
+    out["dL_s"] = _fit(times, level, 1, inflation)[0]
+    # co-modulation, lag and phase coupling need >= MIN_INDEPENDENT independent windows and a variation
+    # above the measurement uncertainty of both components (else they would correlate measurement noise,
+    # which overlapping windows make strongly autocorrelated)
+    if independent >= MIN_INDEPENDENT and np.ptp(times) > 0:
+        sfa, sla = _sd_points(a[:, 6], lobe_hz)
+        sfb, slb = _sd_points(b[:, 6], lobe_hz)
+        fa, fb = _detrended(times, a[:, 3]), _detrended(times, b[:, 3])
+        if np.var(fa) > np.mean(sfa ** 2) and np.var(fb) > np.mean(sfb ** 2):
+            out["fco"] = _corr(fa, fb)
+        la, lb = _detrended(times, a[:, 4]), _detrended(times, b[:, 4])
+        if np.var(la) > np.mean(sla ** 2) and np.var(lb) > np.mean(slb ** 2):
+            out["Lco"] = _corr(la, lb)
+            if np.all(np.diff(a[:, 1]) == 1):
+                lags = range(-(len(ia) // 3), len(ia) // 3 + 1)
+                scores = [np.corrcoef(la[max(0, -k):len(la) - max(0, k)], lb[max(0, k):len(lb) - max(0, -k)])[0, 1]
+                          for k in lags]
+                out["Llag"] = float(list(lags)[int(np.nanargmax(scores))] * hop_s)
+        posa, ra = _phase_residuals(a[:, 1], times, a[:, 3], a[:, 5])
+        _, rb = _phase_residuals(b[:, 1], times, b[:, 3], b[:, 5])
+        # amplitude and phase noise are the two quadratures of the same complex noise: sd(phase) = sd(A)/A
+        spa = sla[posa] / DB if len(posa) else sla
+        spb = slb[posa] / DB if len(posa) else slb
+        if (len(ra) == len(rb) and len(ra) >= 5 and np.var(ra) > 2 * np.mean(spa ** 2)
+                and np.var(rb) > 2 * np.mean(spb ** 2)):
+            out["phx"] = _corr(ra, rb)
+    # relative phase of a harmonic pair: psi = phi_b - h phi_a (h = the integer nearest f_b / f_a >= 2) at the
+    # same window centres; a time shift tau adds 2 pi (f_b - h f_a) tau = 0, so psi is time-shift invariant
+    # (absolute phases are not). Measurable only when psi is consistent: Rayleigh test over the independent
+    # windows (n_eff R^2 > 3, p < 0.05); its value is the circular mean (cos, sin) and the coherence R.
+    h = int(round(float(np.median(b[:, 3] / a[:, 3]))))
+    if h >= 2 and independent >= MIN_INDEPENDENT:
+        psi = np.exp(1j * (b[:, 5] - h * a[:, 5]))
+        mean = complex(np.mean(psi))
+        coherence = abs(mean)
+        if independent * coherence ** 2 > 3:
+            out["rph_c"], out["rph_s"], out["rph_R"] = mean.real / coherence, mean.imag / coherence, coherence
+    return out
+
+
+def _match(ca: np.ndarray, cb: np.ndarray, lobe_a: float, lobe_b: float, half_a: float, half_b: float) -> tuple[dict, dict]:
+    """Physical correspondence of the components of two resolutions: frequency within the larger main
+    lobe plus twice the combined standard error, and overlapping time spans (each widened by its half
+    window). Returns (one-to-one matches a -> b, counts of the correspondence types)."""
+    edges = []
+    for i, row in enumerate(ca):
+        for j, other in enumerate(cb):
+            tolerance = max(lobe_a, lobe_b) + 2 * math.hypot(row[CF["frequency_se_hz"]], other[CF["frequency_se_hz"]])
+            overlap = (min(row[CF["last_s"]] + half_a, other[CF["last_s"]] + half_b)
+                       - max(row[CF["first_s"]] - half_a, other[CF["first_s"]] - half_b))
+            if abs(row[0] - other[0]) <= tolerance and overlap > 0:
+                edges.append((i, j))
+    degree_a, degree_b = {}, {}
+    for i, j in edges:
+        degree_a[i] = degree_a.get(i, 0) + 1
+        degree_b[j] = degree_b.get(j, 0) + 1
+    matches, counts = {}, {"matched": 0, "one_many": 0, "many_one": 0, "unmatched": 0}
+    for i, j in edges:
+        if degree_a[i] == 1 and degree_b[j] == 1:
+            matches[i] = j
+            counts["matched"] += 1
+    counts["one_many"] = sum(1 for i, d in degree_a.items() if d > 1)
+    counts["many_one"] = sum(1 for j, d in degree_b.items() if d > 1)
+    counts["unmatched"] = (len(ca) - len(degree_a)) + (len(cb) - len(degree_b))
+    return matches, counts
+
+
+def _doubtful(components: np.ndarray, clusters: np.ndarray, lobe: float) -> np.ndarray:
+    """Clusters not explained by a component (within one lobe) or carrying flagged peaks."""
+    doubtful = []
+    for row in clusters:
+        explained = len(components) and np.min(np.abs(components[:, 0] - row[0])) <= lobe
+        if row[2] > 0 or not explained:
+            doubtful.append(row[0])
+    return np.asarray(doubtful)
+
+
+def selections(components: np.ndarray, doubtful: np.ndarray, lobe: float) -> dict[str, list[tuple[int, bool]]]:
+    """For every selector, the ordered list of (component row, certain?)."""
+    out = {}
+    count = len(components)
+    out["crank"] = [(i, True) for i in range(count)]
+    out["rank"] = [(i, (not np.any(doubtful < components[i, 0] + lobe)) and components[i, CF["crossings"]] == 0)
+                   for i in range(count)]
+    by_level = sorted(range(count), key=lambda i: (-components[i, CF["level_db"]], i))
+    levels = []
+    for position, i in enumerate(by_level):
+        certain = True
+        for other in (position - 1, position + 1):
+            if 0 <= other < count:
+                j = by_level[other]
+                limit = 2 * math.hypot(components[i, CF["level_se_db"]], components[j, CF["level_se_db"]])
+                if abs(components[i, CF["level_db"]] - components[j, CF["level_db"]]) <= limit:
+                    certain = False
+        levels.append((i, certain))
+    out["lrank"] = levels
+    return out
 
 
 def segment_features(events: dict) -> dict[str, tuple[int, float]]:
-    """Named scalar features (state, value) of one segment-mode (see the module docstring)."""
+    """Named scalar features (state, value) of one segment-mode (see the module docstring). Only features
+    with something to say are emitted; a feature not emitted is UNMEASURABLE (``ABSENT`` of a rank above
+    the certain component count is implied, see :func:`implied_absent`)."""
     out: dict[str, tuple[int, float]] = {}
     mode = events["mode"]
-    for entry in events["resolutions"]:
+    entries = events["resolutions"]
+    for entry in entries:
         prefix = f"{mode}:res{entry['label']}"
-        components, clusters = np.asarray(entry["components"]), np.asarray(entry["clusters"])
+        components = np.asarray(entry["components"]).reshape(-1, len(COMPONENT_FIELDS))
+        clusters = np.asarray(entry["clusters"]).reshape(-1, len(CLUSTER_FIELDS))
+        trajectories = np.asarray(entry.get("trajectories", np.zeros((0, len(TRAJECTORY_FIELDS))))).reshape(-1, len(TRAJECTORY_FIELDS))
         complete, lobe = bool(entry["complete"]), float(entry["lobe_hz"])
         frames = entry["frames"]
-        # clusters not explained by a component (within one lobe) or carrying flagged peaks
-        doubtful = []
-        for row in clusters:
-            explained = len(components) and np.min(np.abs(components[:, 0] - row[0])) <= lobe
-            if row[2] > 0 or not explained:
-                doubtful.append(row[0])
-        doubtful = np.asarray(doubtful)
-        for k in range(1, RANKS + 1):
-            have = len(components) >= k
-            for selector in ("rank", "crank"):
+        window_s = float(entry.get("window_s") or 0.0)
+        hop_s = float(entry.get("hop_s") or 0.0)
+        doubtful = _doubtful(components, clusters, lobe)
+        chosen = selections(components, doubtful, lobe)
+        parts = _split(trajectories, len(components))
+        for selector, order in chosen.items():
+            for k, (i, certain) in enumerate(order, 1):
                 for field, (suffix, _) in COMPONENT_FEATURES.items():
-                    name = f"{prefix}:{selector}{k}:{suffix}"
-                    if have:
-                        value = float(components[k - 1, COMPONENT_FIELDS.index(field)])
-                        certain = selector == "crank" or not np.any(doubtful < components[k - 1, 0] + lobe)
-                        if certain and np.isfinite(value):
-                            out[name] = (PRESENT, value)
-                        else:
-                            out[name] = (UNMEASURABLE, math.nan)
-                    elif frames and complete and not len(doubtful):
-                        out[name] = (ABSENT, math.nan)      # fully clean evidence: fewer than k components
-                    else:
-                        out[name] = (UNMEASURABLE, math.nan)
+                    value = float(components[i, CF[field]])
+                    if certain and np.isfinite(value):
+                        out[f"{prefix}:{selector}{k}:{suffix}"] = (PRESENT, value)
+            if selector in PAIR_SELECTORS:
+                for (ka, (i, ok_a)), (kb, (j, ok_b)) in combinations(list(enumerate(order, 1)), 2):
+                    if not (ok_a and ok_b):
+                        continue
+                    for suffix, value in pair_relations(parts[i], parts[j], components[i], components[j],
+                                                        hop_s=hop_s, window_s=window_s, lobe_hz=lobe).items():
+                        if np.isfinite(value):
+                            out[f"{prefix}:{selector}{ka}~{kb}:{suffix}"] = (PRESENT, value)
         for j, (value, state) in enumerate(zip(entry["bands"], entry["band_states"])):
             out[f"{prefix}:band{j}_db"] = (int(state), float(value))
-        if frames and (complete or len(components)):
-            out[f"{prefix}:components"] = (PRESENT, float(len(components))) if complete else (UNMEASURABLE, math.nan)
-        else:
-            out[f"{prefix}:components"] = (UNMEASURABLE, math.nan)
+        out[f"{prefix}:components"] = ((PRESENT, float(len(components))) if frames and complete
+                                       else (UNMEASURABLE, math.nan))
+        certain_count = frames and complete and not len(doubtful)
+        out[f"{prefix}:certain_count"] = (PRESENT, float(len(components))) if certain_count else (UNMEASURABLE, math.nan)
         out[f"{prefix}:energy_db"] = (PRESENT, float(entry["energy_db"])) if np.isfinite(entry["energy_db"]) else (UNMEASURABLE, math.nan)
         regions = np.asarray(entry["regions"]).reshape(-1, 3)
         if len(regions):
             strongest = regions[np.argmax(regions[:, 2])]
             out[f"{prefix}:region_centroid_hz"] = (PRESENT, float(strongest[0]))
             out[f"{prefix}:region_bandwidth_hz"] = (PRESENT, float(strongest[1]))
-        else:
-            out[f"{prefix}:region_centroid_hz"] = out[f"{prefix}:region_bandwidth_hz"] = (UNMEASURABLE, math.nan)
         hits = np.asarray(entry["transients"])
-        out[f"{prefix}:first_transient_s"] = (PRESENT, float(hits.min())) if len(hits) else (UNMEASURABLE, math.nan)
+        if len(hits):
+            out[f"{prefix}:first_transient_s"] = (PRESENT, float(hits.min()))
+    # physical cross-resolution correspondence (every pair of resolutions with components)
+    for a, b in combinations(range(len(entries)), 2):
+        ea, eb = entries[a], entries[b]
+        if float(ea.get("window_s") or 0) < float(eb.get("window_s") or 0):
+            ea, eb = eb, ea                          # A = the longer window (finer frequency)
+        ca = np.asarray(ea["components"]).reshape(-1, len(COMPONENT_FIELDS))
+        cb = np.asarray(eb["components"]).reshape(-1, len(COMPONENT_FIELDS))
+        if not len(ca) or not len(cb) or not ea.get("window_s"):
+            continue
+        prefix = f"{mode}:x{ea['label']}~{eb['label']}"
+        matches, counts = _match(ca, cb, float(ea["lobe_hz"]), float(eb["lobe_hz"]), float(ea["window_s"]) / 2,
+                                 float(eb["window_s"]) / 2)
+        for key, value in counts.items():
+            out[f"{prefix}:{key}_count"] = (PRESENT, float(value))
+        for i, j in matches.items():
+            values = {"lf": math.log(cb[j, 0] / ca[i, 0]) if ca[i, 0] > 0 and cb[j, 0] > 0 else math.nan,
+                      "dL": cb[j, CF["level_db"]] - ca[i, CF["level_db"]],
+                      "dfs": cb[j, CF["frequency_slope_hz_per_s"]] - ca[i, CF["frequency_slope_hz_per_s"]]}
+            for suffix, value in values.items():
+                if np.isfinite(value):
+                    out[f"{prefix}:crank{i + 1}:{suffix}"] = (PRESENT, float(value))
     return out
+
+
+def implied_absent(name: str, certain_counts: dict[str, float]) -> bool:
+    """A ``rank`` / ``crank`` component feature of rank k is ABSENT (not merely unmeasured) when the
+    interval's evidence is complete and certain (``certain_count`` PRESENT) and holds fewer than k components."""
+    info = parse_feature(name)
+    if info["kind"] != "component" or info["selector"] not in ("rank", "crank"):
+        return False
+    count = certain_counts.get(f"{info['mode']}:{info['resolution']}")
+    return count is not None and math.isfinite(count) and count < info["rank"]
+
+
+def feature_units(name: str) -> str:
+    """Physical unit of a feature (for the typed relation grammar)."""
+    info = parse_feature(name)
+    prop = info["property"]
+    if info["kind"] == "pair":
+        return PAIR_FEATURES.get(prop, "?")
+    if info["kind"] == "cross":
+        return CROSS_FEATURES.get(prop, "count" if prop.endswith("_count") else "?")
+    if info["kind"] == "component":
+        for suffix, unit in COMPONENT_FEATURES.values():
+            if suffix == prop:
+                return unit
+        return "?"
+    if info["kind"] == "band":
+        return "dB"
+    return {"energy_db": "dB", "region_centroid_hz": "Hz", "region_bandwidth_hz": "Hz", "first_transient_s": "s",
+            "components": "count", "certain_count": "count"}.get(prop, "?")
 
 
 # ----------------------------------------------------------------------------------------- cache
@@ -289,6 +699,7 @@ def segment_features(events: dict) -> dict[str, tuple[int, float]]:
 def events_key(config: MeasureConfig, identity: Mapping, mode: str, start: int, stop: int) -> str:
     text = json.dumps({"config": config.to_dict(), "config_key": config.key(), "measurement": MEASUREMENT_REVISION,
                        "events": EVENTS_REVISION,
+                       "uncertainty": [KAPPA_F, KAPPA_L],
                        "source": {key: identity[key] for key in ("pcm_sha256", "sample_rate", "length", "channels",
                                                                  "channel_used")},
                        "mode": mode, "interval": [int(start), int(stop)]}, sort_keys=True)
@@ -347,6 +758,7 @@ class EventCache:
         self.connection.close()
 
 
-__all__ = ["EVENTS_REVISION", "MIN_COMPONENT_POINTS", "RANKS", "BAND_EDGES", "COMPONENT_FIELDS", "CLUSTER_FIELDS",
-           "COMPONENT_FEATURES", "segment_events", "measure_events", "segment_features", "feature_catalogue",
-           "events_key", "EventCache"]
+__all__ = ["EVENTS_REVISION", "MIN_COMPONENT_POINTS", "KAPPA_F", "KAPPA_L", "BAND_EDGES", "COMPONENT_FIELDS",
+           "TRAJECTORY_FIELDS", "CLUSTER_FIELDS", "COMPONENT_FEATURES", "PAIR_FEATURES", "CROSS_FEATURES", "SELECTORS",
+           "segment_events", "measure_events", "segment_features", "parse_feature", "pair_relations", "selections",
+           "implied_absent", "feature_units", "events_key", "EventCache"]

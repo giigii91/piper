@@ -35,28 +35,28 @@ import time
 import zlib
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Sequence
 
 import numpy as np
 from scipy.stats import binomtest, spearmanr
 
-from .cancellation import confirm, discover, evaluate, generate, rank_normal, select, split_units, _unit_effects
+from itertools import combinations
+
+from .cancellation import confirm, discover, evaluate, rank_normal, select, split_units, _unit_effects
 from .context import ContextCorpus, ContextError, ContextTable, _mono, pcm_identity
 from .dataset import read_audio
 from .decompose import EFFECT_SIZE, UNIT_LABEL, Design, classify, decompose
-from .events import EventCache, events_key, measure_events, segment_features
+from .events import EventCache, events_key, measure_events, parse_feature, segment_features
+from .grammar import NOT_GENERATED, extend_chains, generate, se_name
 from .measurement import MeasureConfig, analyze as analyze_signal
 from .profiles import ProfileStore, recurrent_frequencies
 from .surfaces import ABSENT, MODES, PRESENT, UNMEASURABLE
 
-STAGE_D_REVISION = "D1"
+STAGE_D_REVISION = "D2"
 #: share of TRAIN rows with a PRESENT value below which a property is LOW_COVERAGE (never "shared"/"stable")
 MIN_COVERAGE = 0.5
-#: inputs of the cancellation search need at least this PRESENT share (compute bound, reported)
-MIN_RELATION_COVERAGE = 0.2
-EVIDENCE_TOKENS = ("coverage", "alive", "excluded", "unresolved", "padding", "reliab", "eligible")
+EVIDENCE_TOKENS = ("coverage", "alive", "excluded", "unresolved", "padding", "reliab", "eligible", "_se", "_count")
 EVIDENCE_NAMES = ("track_count_change", "components", "frames")
 CONFIRMED_KINDS = ("confirmed", "person", "contributor", "client")
 
@@ -102,21 +102,92 @@ def _events_source(task) -> list[tuple]:
     return out
 
 
-@dataclass
 class EventSet:
-    """Event features (rows = TRAIN segments) with their states, metadata and peak clusters."""
+    """Event features of the TRAIN segments, stored sparsely (no fixed feature list: every component, pair
+    and correspondence the data give). Entries not stored are UNMEASURABLE; a ``rank`` / ``crank`` component
+    feature above the interval's certain component count is ABSENT (:func:`phonolab.events.implied_absent`).
 
-    names: list[str]
-    values: np.ndarray
-    states: np.ndarray
-    meta: list[dict]
-    #: (mode, resolution label) -> per row {"clusters", "lobe_hz", "alive"}
-    clusters: dict = field(default_factory=dict)
-    stats: dict = field(default_factory=dict)
+    ``rows``, ``cols``, ``values``, ``states``: one entry per stored (segment, feature)."""
+
+    def __init__(self, names: list[str], rows: np.ndarray, cols: np.ndarray, values: np.ndarray, states: np.ndarray,
+                 meta: list[dict], clusters: dict | None = None, stats: dict | None = None):
+        self.names = list(names)
+        self.rows = np.asarray(rows, dtype=np.int32)
+        self.cols = np.asarray(cols, dtype=np.int32)
+        self.values = np.asarray(values, dtype=np.float64)
+        self.states = np.asarray(states, dtype=np.int8)
+        self.meta = meta
+        self.clusters = clusters or {}
+        self.stats = stats or {}
+        self._index = None
+        self._position = {name: j for j, name in enumerate(self.names)}
+        self._certain = None
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        return len(self.meta), len(self.names)
+
+    def _build(self) -> None:
+        order = np.argsort(self.cols, kind="stable")
+        self._order = order
+        self._offsets = np.searchsorted(self.cols[order], np.arange(len(self.names) + 1))
+        self._index = True
+
+    def raw(self, j: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Stored entries of column ``j``: (rows, values, states)."""
+        if self._index is None:
+            self._build()
+        take = self._order[self._offsets[j]:self._offsets[j + 1]]
+        return self.rows[take], self.values[take], self.states[take]
+
+    def _certain_counts(self) -> dict:
+        if self._certain is None:
+            self._certain = {}
+            for j, name in enumerate(self.names):
+                if name.endswith(":certain_count"):
+                    rows, values, states = self.raw(j)
+                    column = np.full(len(self.meta), np.nan)
+                    ok = states == PRESENT
+                    column[rows[ok]] = values[ok]
+                    self._certain[name.rsplit(":", 1)[0]] = column
+        return self._certain
 
     def column(self, name: str) -> tuple[np.ndarray, np.ndarray]:
-        index = self.names.index(name)
-        return self.values[:, index], self.states[:, index]
+        """Dense (values, states) of one feature over every row (ABSENT implied where certain)."""
+        from .events import parse_feature
+
+        j = self._position[name]
+        rows, values, states = self.raw(j)
+        out_v = np.full(len(self.meta), np.nan)
+        out_s = np.full(len(self.meta), UNMEASURABLE, dtype=np.int8)
+        out_v[rows], out_s[rows] = values, states
+        info = parse_feature(name)
+        if info["kind"] == "component" and info["selector"] in ("rank", "crank"):
+            counts = self._certain_counts().get(f"{info['mode']}:{info['resolution']}")
+            if counts is not None:
+                absent = (out_s == UNMEASURABLE) & np.isfinite(counts) & (counts < info["rank"])
+                out_s[absent] = ABSENT
+        return out_v, out_s
+
+    def present_counts(self, row_mask: np.ndarray) -> np.ndarray:
+        """PRESENT entries per feature among the rows in ``row_mask``."""
+        keep = (self.states == PRESENT) & row_mask[self.rows] & np.isfinite(self.values)
+        return np.bincount(self.cols[keep], minlength=len(self.names))
+
+    def present_groups(self, row_mask: np.ndarray, groups: np.ndarray) -> np.ndarray:
+        """Distinct ``groups`` (e.g. units) with a PRESENT entry, per feature, among ``row_mask`` rows."""
+        keep = (self.states == PRESENT) & row_mask[self.rows] & np.isfinite(self.values)
+        codes = np.unique(np.asarray(groups), return_inverse=True)[1]
+        pairs = np.unique(self.cols[keep].astype(np.int64) * (codes.max() + 1) + codes[self.rows[keep]])
+        return np.bincount((pairs // (codes.max() + 1)).astype(np.int64), minlength=len(self.names))
+
+    def dense(self, names: list[str]) -> tuple[np.ndarray, np.ndarray]:
+        """Dense (rows x names) values and states (for a bounded set of names)."""
+        values = np.full((len(self.meta), len(names)), np.nan)
+        states = np.full((len(self.meta), len(names)), UNMEASURABLE, dtype=np.int8)
+        for k, name in enumerate(names):
+            values[:, k], states[:, k] = self.column(name)
+        return values, states
 
     def save(self, path: str | Path) -> None:
         arrays = {}
@@ -127,8 +198,8 @@ class EventSet:
             arrays[f"c{i}_count"] = np.asarray([len(r["clusters"]) for r in rows], dtype=np.int64)
             arrays[f"c{i}_lobe"] = np.asarray([r["lobe_hz"] for r in rows])
             arrays[f"c{i}_alive"] = np.asarray([r["alive"] for r in rows], dtype=bool)
-        np.savez_compressed(path, names=np.asarray(self.names), values=self.values, states=self.states,
-                            meta=np.asarray(json.dumps(self.meta, ensure_ascii=False)),
+        np.savez_compressed(path, names=np.asarray(self.names), rows=self.rows, cols=self.cols, values=self.values,
+                            states=self.states, meta=np.asarray(json.dumps(self.meta, ensure_ascii=False)),
                             cluster_keys=np.asarray(json.dumps(keys)), stats=np.asarray(json.dumps(self.stats)), **arrays)
 
     @classmethod
@@ -140,8 +211,61 @@ class EventSet:
                 parts = np.split(data[f"c{i}_data"], np.cumsum(counts)[:-1]) if len(counts) else []
                 clusters[tuple(key)] = [{"clusters": part, "lobe_hz": float(lobe), "alive": bool(alive)}
                                         for part, lobe, alive in zip(parts, data[f"c{i}_lobe"], data[f"c{i}_alive"])]
-            return cls([str(n) for n in data["names"]], data["values"], data["states"], json.loads(str(data["meta"])),
-                       clusters, json.loads(str(data["stats"])))
+            if "rows" not in data.files:
+                raise StageDError(f"{path} is a dense D1 event set: collect the D2 events again")
+            return cls([str(n) for n in data["names"]], data["rows"], data["cols"], data["values"], data["states"],
+                       json.loads(str(data["meta"])), clusters, json.loads(str(data["stats"])))
+
+    @classmethod
+    def from_dense(cls, names: list[str], values: np.ndarray, states: np.ndarray, meta: list[dict],
+                   clusters: dict | None = None, stats: dict | None = None) -> "EventSet":
+        """From dense (rows x names) values and states (UNMEASURABLE entries are not stored)."""
+        values, states = np.asarray(values, dtype=float), np.asarray(states, dtype=np.int8)
+        r, c = np.nonzero(states != UNMEASURABLE)
+        return cls(names, r, c, values[r, c], states[r, c], meta, clusters, stats)
+
+    @classmethod
+    def from_rows(cls, rows: list[dict], meta: list[dict], clusters: dict | None = None,
+                  stats: dict | None = None) -> "EventSet":
+        """From per-row ``{name: (state, value)}`` dicts (UNMEASURABLE entries are not stored)."""
+        builder = EventBuilder()
+        for row in rows:
+            builder.add(row)
+        return builder.finish(meta, clusters, stats)
+
+
+class EventBuilder:
+    """Incremental construction of an :class:`EventSet` (one row at a time, bounded memory per row)."""
+
+    def __init__(self):
+        self.position: dict[str, int] = {}
+        self.parts: list[tuple] = []
+        self.count = 0
+
+    def add(self, row: dict) -> None:
+        cols, states, values = [], [], []
+        for name, (state, value) in row.items():
+            if state == UNMEASURABLE:
+                continue
+            j = self.position.get(name)
+            if j is None:
+                j = self.position[name] = len(self.position)
+            cols.append(j)
+            states.append(state)
+            values.append(value)
+        self.parts.append((np.full(len(cols), self.count, dtype=np.int32), np.asarray(cols, dtype=np.int32),
+                           np.asarray(values, dtype=np.float64), np.asarray(states, dtype=np.int8)))
+        self.count += 1
+
+    def finish(self, meta: list[dict], clusters: dict | None = None, stats: dict | None = None) -> EventSet:
+        names = sorted(self.position)
+        remap = np.empty(max(len(names), 1), dtype=np.int32)
+        for new, name in enumerate(names):
+            remap[self.position[name]] = new
+        cat = (lambda k, dtype: np.concatenate([p[k] for p in self.parts]) if self.parts else np.zeros(0, dtype=dtype))  # noqa: E731
+        cols = cat(1, np.int32)
+        return EventSet(names, cat(0, np.int32), remap[cols] if len(cols) else cols, cat(2, np.float64),
+                        cat(3, np.int8), meta, clusters, stats)
 
 
 def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureConfig | None = None,
@@ -190,7 +314,7 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
     else:
         for name, task in tasks:
             save(name, _events_source(task))
-    names, values, states, meta = None, [], [], []
+    builder, meta = EventBuilder(), []
     clusters: dict = defaultdict(list)
     for name in names_sorted:
         for segment in grouped[name]:
@@ -202,19 +326,13 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
                     clusters[(mode, entry["label"])].append({"clusters": np.asarray(entry["clusters"]).reshape(-1, 4),
                                                              "lobe_hz": float(entry["lobe_hz"]),
                                                              "alive": float(entry["alive_fraction"]) > 0})
-            if names is None:
-                names = list(row)
-            elif list(row) != names:
-                raise StageDError("event feature layout differs between segments (mixed configuration?)")
-            states.append([row[n][0] for n in names])
-            values.append([row[n][1] for n in names])
+            builder.add(row)
             item = segment.metadata()
             item["event_keys"] = {mode: keys[(segment.file, mode)] for mode in modes}
             meta.append(item)
     store.close()
     stats["sources"] = len(names_sorted)
-    return EventSet(names or [], np.asarray(values, dtype=float), np.asarray(states, dtype=np.int8), meta,
-                    dict(clusters), dict(stats))
+    return builder.finish(meta, dict(clusters), dict(stats))
 
 
 # ------------------------------------------------------------------------------------------------- design
@@ -279,16 +397,22 @@ def _slim(result: dict) -> dict:
                                       "within_unit_ss_fraction", "within_unit_label_test")}
     out["missing_labels"] = len(result.get("missing_labels") or [])
     out["blocks"] = result.get("blocks") or {}
+    coverage = result.get("label_coverage") or {}
+    out["labels_covered"] = sum(1 for v in coverage.values() if v >= MIN_COVERAGE)
+    out["label_coverage"] = {k: round(v, 4) for k, v in coverage.items()}
     return out
 
 
 def _decompose_chunk(names: list[str]) -> list[tuple[str, dict]]:
     columns, design, kwargs = _STATE["columns"], _STATE["design"], dict(_STATE["kwargs"])
     seed = kwargs.pop("seed", 0)
+    mask = kwargs.pop("mask", None)
     cache: dict = {}
     out = []
     for name in names:
         values, present = columns[name]
+        if mask is not None:
+            present = present & mask
         rng = np.random.default_rng([seed, zlib.crc32(name.encode())])
         result = decompose(values, present, design, rng=rng, cache=cache, **kwargs)
         slim = _slim(result)
@@ -305,10 +429,18 @@ def _decompose_chunk(names: list[str]) -> list[tuple[str, dict]]:
 
 
 def _parallel(function, chunks, columns, design, kwargs, workers):
-    if workers > 1 and len(chunks) > 1:
-        with ProcessPoolExecutor(workers, initializer=_init, initargs=(columns, design, kwargs)) as pool:
-            return [item for part in pool.map(function, chunks) for item in part]
+    """Chunks in worker processes; the (large) columns are inherited copy-on-write (fork), not pickled."""
     _init(columns, design, kwargs)
+    if workers > 1 and len(chunks) > 1:
+        import multiprocessing
+
+        try:
+            context = multiprocessing.get_context("fork")
+        except ValueError:                       # platforms without fork: pickled initialisation
+            with ProcessPoolExecutor(workers, initializer=_init, initargs=(columns, design, kwargs)) as pool:
+                return [item for part in pool.map(function, chunks) for item in part]
+        with ProcessPoolExecutor(workers, mp_context=context) as pool:
+            return [item for part in pool.map(function, chunks) for item in part]
     return [item for chunk in chunks for item in function(chunk)]
 
 
@@ -326,23 +458,31 @@ def _bh(p_values: dict, alpha: float = 0.05) -> set:
 
 
 def decompose_features(columns: dict, design: Design, names: list[str], *, unit_mode: str, bootstrap: int,
-                       test_bootstrap: int, min_units: int, workers: int, seed: int = 0) -> dict:
-    """Decomposition, BH over the within-unit label tests, class and coverage flags of every feature."""
-    kwargs = {"mode": unit_mode, "bootstrap": bootstrap, "within_test": True, "test_bootstrap": test_bootstrap,
-              "min_units": min_units, "seed": seed}
+                       test_bootstrap: int, min_units: int, workers: int, seed: int = 0, mask: np.ndarray | None = None,
+                       within_test: bool = True) -> dict:
+    """Decomposition (rows in ``mask`` only), BH over the within-unit label tests, class and coverage flags.
+
+    Coverage is judged per label, not by one global threshold: a property is LOW_COVERAGE only when fewer
+    than two labels have it PRESENT in at least :data:`MIN_COVERAGE` of their rows (phonemes cannot be
+    compared); ``coverage_biased`` flags a presence that itself depends on the label."""
+    kwargs = {"mode": unit_mode, "bootstrap": bootstrap, "within_test": within_test, "test_bootstrap": test_bootstrap,
+              "min_units": min_units, "seed": seed, "mask": mask}
     results = dict(_parallel(_decompose_chunk, _chunks(names, 16), columns, design, kwargs, workers))
     p_values = {name: (r.get("within_unit_label_test") or {}).get("p_value") for name, r in results.items()
                 if (r.get("within_unit_label_test") or {}).get("status") == "TESTED"}
     passed = _bh(p_values)
-    n = len(design)
+    rows = np.ones(len(design), dtype=bool) if mask is None else mask
+    n = int(rows.sum())
     for name, result in results.items():
-        present_fraction = float(columns[name][1].sum()) / n if n else 0.0
-        result["present_fraction"] = present_fraction
+        result["present_fraction"] = float((columns[name][1] & rows).sum()) / n if n else 0.0
         result["within_unit_label_bh"] = name in passed
-        label_dependent = (name in passed) if name in p_values else None
+        label_dependent = (name in passed) if name in p_values else (None if not within_test else None)
         cls = classify(result, effect_size=EFFECT_SIZE, label_dependent=label_dependent)
+        if not within_test and cls != "INSUFFICIENT":
+            cls = "POINT_ESTIMATE_ONLY"
         result["class_exploratory"] = cls
-        result["class"] = "LOW_COVERAGE" if (present_fraction < MIN_COVERAGE and cls != "INSUFFICIENT") else cls
+        result["class"] = ("LOW_COVERAGE" if (result.get("labels_covered", 0) < 2 and cls not in ("INSUFFICIENT",))
+                           else cls)
     return results
 
 
@@ -462,6 +602,14 @@ def label_deviations(values: np.ndarray, states: np.ndarray, names: list[str], d
 
 # ------------------------------------------------------------------------------------------------- comparisons
 
+def family_of(name: str) -> str:
+    """Family of a feature: kind and property (``component:f``, ``pair:lr``, ``cross:lf``, ``band``, ...)."""
+    info = parse_feature(name)
+    if info["kind"] == "band":
+        return "band"
+    return f"{info['kind']}:{info['property']}"
+
+
 def mode_comparison(results: dict, columns: dict) -> dict:
     """Event features measured in the three modes: class cross-tables, shares, value agreement."""
     by_base = defaultdict(dict)
@@ -497,23 +645,74 @@ def mode_comparison(results: dict, columns: dict) -> dict:
                                         if any(n.startswith(m + ":") for n in results)}}
 
 
-def family_summary(results: dict) -> dict:
+def _label_share(r: dict) -> float:
+    return (r.get("blocks", {}).get("label") or {}).get("omega2") or 0.0
+
+
+def family_summary(results: dict, *, by_family: bool = False) -> dict:
     classes = Counter(r["class"] for r in results.values())
-    estimated = [r for r in results.values() if r.get("status") == "ESTIMATED"]
-    covered = [r for r in estimated if r["present_fraction"] >= MIN_COVERAGE]
+    estimated = [(n, r) for n, r in results.items() if r.get("status") == "ESTIMATED"]
+    covered = [(n, r) for n, r in estimated if r["class"] != "LOW_COVERAGE"]
+    best = sorted(covered, key=lambda item: (-_label_share(item[1]), item[0]))
+    out = {"features": len(results), "classes": dict(classes.most_common()),
+           "estimated": len(estimated), "covered": len(covered),
+           "median_unit_total_covered": float(np.median([r["unit_total"] for _, r in covered])) if covered else None,
+           "median_label_share_covered": float(np.median([_label_share(r) for _, r in covered])) if covered else None,
+           "max_label_share_covered": float(_label_share(best[0][1])) if best else None,
+           "top_label_share": [{"feature": n, "label_share": _label_share(r), "unit_total": r["unit_total"],
+                                "class": r["class"]} for n, r in best[:10]]}
+    if by_family:
+        groups = defaultdict(list)
+        for n, r in results.items():
+            groups[family_of(n)].append(r)
+        out["by_family"] = {f: {"features": len(rs), "classes": dict(Counter(r["class"] for r in rs).most_common()),
+                                "max_label_share": max((_label_share(r) for r in rs if r.get("status") == "ESTIMATED"),
+                                                       default=None)}
+                            for f, rs in sorted(groups.items())}
+    return out
 
-    def label_share(r):
-        return (r["blocks"].get("label") or {}).get("omega2") or 0.0
 
-    best = sorted(covered, key=label_share, reverse=True)
-    names = {id(r): n for n, r in results.items()}
-    return {"features": len(results), "classes": dict(classes.most_common()),
-            "estimated": len(estimated), "covered": len(covered),
-            "median_unit_total_covered": float(np.median([r["unit_total"] for r in covered])) if covered else None,
-            "median_label_share_covered": float(np.median([label_share(r) for r in covered])) if covered else None,
-            "max_label_share_covered": float(label_share(best[0])) if best else None,
-            "top_label_share": [{"feature": names[id(r)], "label_share": label_share(r), "unit_total": r["unit_total"],
-                                 "class": r["class"]} for r in best[:10]]}
+def presence_exclusivity(eventset: "EventSet", names: list[str], design: Design, keep: np.ndarray, mask: np.ndarray, *,
+                         min_evidence: int = 5, top: int = 10) -> dict:
+    """Per label: properties whose *presence* is specific to it (discovery rows only). Evidence = PRESENT or
+    ABSENT (UNMEASURABLE is not evidence of absence). Presence rate in the label vs every other label with
+    enough evidence; two-sided binomial test of the label's presences against the pooled rate of the other
+    labels, BH over the properties of each label."""
+    rows_all = np.flatnonzero(keep)
+    labels = design.label
+    out = defaultdict(list)
+    p_by_label = defaultdict(dict)
+    stats = {}
+    for name in names:
+        values, states = eventset.column(name)
+        s = states[rows_all][mask]
+        lab = labels[mask]
+        evidence = s != UNMEASURABLE
+        if not (s == ABSENT).any():
+            continue
+        rates = {}
+        for label in set(lab[evidence].tolist()):
+            sel = evidence & (lab == label)
+            if sel.sum() >= min_evidence:
+                rates[label] = (int((s[sel] == PRESENT).sum()), int(sel.sum()))
+        if len(rates) < 2:
+            continue
+        for label, (k, n) in rates.items():
+            others = [(kk, nn) for ll, (kk, nn) in rates.items() if ll != label]
+            pooled = sum(kk for kk, _ in others) / sum(nn for _, nn in others)
+            margin = k / n - max(kk / nn for kk, nn in others)
+            if margin <= 0 or pooled >= 1:
+                continue
+            p = binomtest(k, n, max(pooled, 1 / (2 * sum(nn for _, nn in others)))).pvalue
+            p_by_label[label][name] = p
+            stats[(label, name)] = {"feature": name, "rate": k / n, "evidence": n, "best_other_rate": k / n - margin,
+                                    "pooled_other_rate": pooled, "margin": margin, "p_value": float(p)}
+    for label, ps in p_by_label.items():
+        passed = _bh(ps)
+        ranked = sorted(passed, key=lambda name: (-stats[(label, name)]["margin"], name))
+        out[label] = [stats[(label, name)] for name in ranked[:top]]
+    return {"labels": {label: {"tested": len(p_by_label[label]), "bh": len(_bh(p_by_label[label])), "top": out[label]}
+                       for label in sorted(p_by_label)}}
 
 
 # ------------------------------------------------------------------------------------------------- cancellation
@@ -525,47 +724,162 @@ def _discover_chunk(relations: list[dict]) -> list[tuple[int, dict]]:
     return [(0, item) for item in scored]
 
 
+def _effects_chunk(names: list[str]) -> list[tuple[str, dict]]:
+    columns, design, mask = _STATE["columns"], _STATE["design"], _STATE["kwargs"]["mask"]
+    out = []
+    for name in names:
+        values, present = columns[name]
+        rows = present & mask & np.isfinite(values)
+        out.append((name, _unit_effects(np.where(rows, values, 0.0), rows, design) if rows.sum() >= 5 else {}))
+    return out
+
+
+def _priority(relation: dict, effects: dict, label_share: dict) -> float:
+    """Search priority (discovery only): for cancellation, the largest |correlation| of the unit effects of
+    the cancelled inputs with the other inputs (a common unit factor can cancel); for chains and
+    interactions (distinctiveness), the largest discovery label share of the inputs."""
+    if relation["op"] in ("chain", "interaction"):
+        return max(label_share.get(name, 0.0) for name in relation["inputs"])
+    best = 0.0
+    for a, b in combinations(relation["inputs"], 2):
+        ea, eb = effects.get(a) or {}, effects.get(b) or {}
+        common = sorted(set(ea) & set(eb))
+        if len(common) < 5:
+            continue
+        x, y = np.array([ea[u] for u in common]), np.array([eb[u] for u in common])
+        if np.std(x) > 0 and np.std(y) > 0:
+            best = max(best, abs(float(np.corrcoef(x, y)[0, 1])))
+    return best
+
+
 def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: str, top: int, bootstrap: int,
-                 test_bootstrap: int, min_units: int, workers: int, seed: int = 0) -> dict:
-    """Cancellation search: discovery units rank, held-out units confirm (see :mod:`phonolab.cancellation`)."""
-    discovery, held_out = split_units(design.unit)
+                 test_bootstrap: int, min_units: int, workers: int, seed: int = 0, discovery: set | None = None,
+                 held_out: set | None = None, budget: int = 6000, exploration: float = 0.1,
+                 label_share: dict | None = None, independence: str = "INDEPENDENT", progress: Callable | None = None) -> dict:
+    """Cancellation search (see :mod:`phonolab.cancellation`): typed relations (:mod:`phonolab.grammar`),
+    prioritised on discovery units, at most ``budget`` evaluated (a share ``exploration`` drawn at random from
+    the lower priorities so no region stays unexplored), event chains extended progressively, affinely
+    equivalent relations removed, the selected ones re-estimated on held-out units. The ledger lists what
+    was generated, evaluated and left unevaluated per family."""
+    if discovery is None or held_out is None:
+        discovery, held_out = split_units(design.unit)
+    in_disc = np.isin(design.unit, list(discovery))
     relations = generate(names)
+    generated = Counter(r["family"] for r in relations)
+    _init(columns, design, {"mask": in_disc})
+    inputs = sorted({name for r in relations for name in r["inputs"]})
+    effects = dict(_parallel(_effects_chunk, _chunks(inputs, 64), columns, design, {"mask": in_disc}, workers))
+    label_share = label_share or {}
+    for r in relations:
+        r["priority"] = _priority(r, effects, label_share)
+    relations.sort(key=lambda r: (-r["priority"], r["name"]))
+    exploit = int(round(budget * (1 - exploration)))
+    chosen = relations[:exploit]
+    rest = relations[exploit:]
+    rng = np.random.default_rng([seed, 7])
+    explore = [rest[i] for i in sorted(rng.choice(len(rest), min(len(rest), budget - exploit), replace=False))] if rest else []
+    for r in explore:
+        r["explored"] = True
+    chosen = chosen + explore
     kwargs = {"discovery": discovery, "mode": unit_mode, "min_units": min_units}
-    scored = [item for _, item in _parallel(_discover_chunk, _chunks(relations, 64), columns, design, kwargs, workers)]
+    scored = [item for _, item in _parallel(_discover_chunk, _chunks(chosen, 32), columns, design, kwargs, workers)]
+    if progress:
+        progress("cancellation_round1", {"relations": len(chosen)})
+    # progressive event chains: extend the most distinctive chains by one event
+    chains = sorted((s for s in scored if s["op"] == "chain" and s.get("label_share") is not None),
+                    key=lambda s: (-s["label_share"], s["name"]))[:50]
+    extended = [r for r in extend_chains(chains, set(columns)) if r["name"] not in {s["name"] for s in scored}]
+    for r in extended:
+        r["priority"] = None
+    if extended:
+        scored += [item for _, item in _parallel(_discover_chunk, _chunks(extended, 32), columns, design, kwargs, workers)]
+    # equivalent expressions (affinely identical discovery values): keep the first in priority order
+    seen = {}
+    for item in scored:
+        key = item.get("fingerprint")
+        if key is None:
+            continue
+        if key in seen:
+            item["status_before_equivalence"] = item["status"]
+            item["status"] = "EQUIVALENT"
+            item["equivalent_to"] = seen[key]
+        else:
+            seen[key] = item["name"]
     selected = select(scored, top)
     confirmed = confirm(columns, design, selected, held_out=held_out, mode=unit_mode, bootstrap=bootstrap,
-                        test_bootstrap=test_bootstrap, min_units=min_units, rng=np.random.default_rng(seed))
+                        test_bootstrap=test_bootstrap, min_units=min_units, rng=np.random.default_rng(seed),
+                        independence=independence)
     in_held = np.isin(design.unit, list(held_out))
     for entry in confirmed["evaluated"]:
         # counterexamples: held-out units with the most extreme unit effect left in the relation
         values, present = evaluate(entry, columns, design.duration, entry.get("lambda"))
-        effects = _unit_effects(np.where(present, values, 0.0), present & in_held, design)
-        if len(effects) >= 3:
-            e = np.asarray(list(effects.values()))
+        effects_left = _unit_effects(np.where(present, values, 0.0), present & in_held, design)
+        if len(effects_left) >= 3:
+            e = np.asarray(list(effects_left.values()))
             mad = 1.4826 * float(np.median(np.abs(e - np.median(e)))) or float(np.std(e)) or 1.0
-            ranked = sorted(effects.items(), key=lambda kv: -abs(kv[1] - np.median(e)))[:3]
+            ranked = sorted(effects_left.items(), key=lambda kv: -abs(kv[1] - np.median(e)))[:3]
             entry["extreme_units"] = [{"unit": u, "robust_z": float((v - np.median(e)) / mad)} for u, v in ranked]
+    evaluated = Counter(item["family"] for item in scored)
     by_family = defaultdict(Counter)
     for item in scored:
         by_family[item["family"]][item["status"]] += 1
-    confirmed["summary"].update({"relations": len(relations), "inputs": len(names), "discovery_units": len(discovery),
-                                 "by_status_discovery": dict(Counter(item["status"] for item in scored).most_common()),
-                                 "by_family_discovery": {k: dict(v) for k, v in sorted(by_family.items())}})
+    reasons = Counter()
+    for item in scored:
+        for reason, count in ((item.get("stability") or {}).get("refused") or {}).items():
+            reasons[reason] += count
+    extremes = Counter()
+    for item in scored:
+        for kind, count in ((item.get("extremes") or {}).get("by_kind") or {}).items():
+            extremes[kind] += count
+    confirmed["summary"].update({
+        "relations_generated": len(relations), "relations_evaluated": len(scored), "inputs": len(names),
+        "discovery_units": len(discovery), "budget": budget, "exploration_share": exploration,
+        "explored_at_random": len(explore), "chains_extended": len(extended),
+        "by_status_discovery": dict(Counter(item["status"] for item in scored).most_common()),
+        "by_family_discovery": {k: dict(v) for k, v in sorted(by_family.items())},
+        "rows_refused_by_reason": dict(reasons), "extremes_by_kind": dict(extremes)})
+    confirmed["ledger"] = {"generated_by_family": dict(generated), "evaluated_by_family": dict(evaluated),
+                           "not_evaluated_by_family": {f: generated[f] - sum(1 for r in chosen if r["family"] == f)
+                                                       for f in generated},
+                           "not_generated_families": NOT_GENERATED,
+                           "note": "not evaluated = below the budget's priority line and not drawn by the exploration; "
+                                   "deprioritised is not proven useless"}
     confirmed["discovery"] = scored
     return confirmed
 
 
 # ------------------------------------------------------------------------------------------------- analysis
 
-def _columns_from(values: np.ndarray, states: np.ndarray, names: list[str], rows: np.ndarray) -> dict:
-    return {name: (values[rows, j].copy(), states[rows, j] == PRESENT) for j, name in enumerate(names)}
+ANALYSIS_DEFAULTS = {"bootstrap_budget": 1500, "relation_budget": 6000, "exploration": 0.1, "held_out_features": 200}
+#: the held-out units of the D1 run (e0d6401) were seen and the method was changed afterwards
+HELD_OUT_INDEPENDENCE = ("COMPROMISED: these held-out units were seen in the D1 analysis (e0d6401) before the method "
+                         "was changed; they are not an independent confirmation (a one-time validation on unused "
+                         "units / VALIDATION is planned, see docs/ARHITECTURA-INVARIANTI.md)")
+
+
+def _columns(eventset: EventSet, names: list[str], rows: np.ndarray) -> dict:
+    out = {}
+    for name in names:
+        values, states = eventset.column(name)
+        out[name] = (values[rows], states[rows] == PRESENT)
+    return out
 
 
 def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, unit_mode: str = "source_recording",
             bootstrap: int = 100, test_bootstrap: int = 199, top: int = 40, min_units: int = 12, workers: int = 1,
-            seed: int = 0, cancel: bool = True, profiles: bool = True, progress: Callable | None = None) -> dict:
-    """Every stage D analysis of the TRAIN event features (see the module docstring)."""
+            seed: int = 0, cancel: bool = True, profiles: bool = True, progress: Callable | None = None,
+            bootstrap_budget: int | None = None, relation_budget: int | None = None, exploration: float | None = None,
+            held_out_features: int | None = None, held_out_independence: str = HELD_OUT_INDEPENDENCE) -> dict:
+    """Every stage D analysis of the TRAIN event features (see the module docstring).
+
+    Protocol: the units are split into discovery / held-out *first*; every selection (eligibility, budgets,
+    priorities, coefficients, relations) uses the discovery units only; held-out results are reported apart
+    (with their independence status)."""
     clock, phases = time.time(), {}
+    bootstrap_budget = ANALYSIS_DEFAULTS["bootstrap_budget"] if bootstrap_budget is None else bootstrap_budget
+    relation_budget = ANALYSIS_DEFAULTS["relation_budget"] if relation_budget is None else relation_budget
+    exploration = ANALYSIS_DEFAULTS["exploration"] if exploration is None else exploration
+    held_out_features = ANALYSIS_DEFAULTS["held_out_features"] if held_out_features is None else held_out_features
 
     def phase(name, start):
         phases[name] = {"seconds": round(time.time() - start, 2), **_usage()}
@@ -576,40 +890,106 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     _refuse(splits)
     design, keep, evidence = design_for(eventset.meta, unit_mode)
     report = {"revision": STAGE_D_REVISION, "evidence": evidence, "rows": len(eventset.meta),
-              "effect_size": EFFECT_SIZE, "min_coverage": MIN_COVERAGE, "min_units": min_units,
-              "bootstrap": bootstrap, "test_bootstrap": test_bootstrap}
+              "effect_size": EFFECT_SIZE, "min_coverage_per_label": MIN_COVERAGE, "min_units": min_units,
+              "bootstrap": bootstrap, "test_bootstrap": test_bootstrap, "bootstrap_budget": bootstrap_budget,
+              "relation_budget": relation_budget, "exploration": exploration}
     if design is None:
         report["status"] = evidence["status"]
         return report
     rows = np.flatnonzero(keep)
-    values, states = eventset.values[rows], eventset.states[rows]
     start = time.time()
-    # coverage
+    # 1. split first (deterministic, by unit id): nothing below looks at held-out values for any selection
+    discovery, held_out = split_units(design.unit)
+    in_disc = np.isin(design.unit, list(discovery))
+    in_held = ~in_disc
+    report["protocol"] = {"discovery_units": len(discovery), "held_out_units": len(held_out),
+                          "discovery_rows": int(in_disc.sum()), "held_out_rows": int(in_held.sum()),
+                          "split": "sha256(salt:unit) < 1/3 -> held-out", "held_out_independence": held_out_independence,
+                          "selection_uses": "discovery units only"}
+    # 2. coverage: unit x label (descriptive), feature presence per label (discovery rows)
     matrix = defaultdict(Counter)
     for unit, label in zip(design.unit, design.label):
         matrix[unit][label] += 1
     labels = sorted(set(design.label.tolist()))
-    label_rows = {label: design.label == label for label in labels}
-    feature_label = {name: {label: [float(np.mean(states[label_rows[label], j] == s)) for s in (PRESENT, ABSENT, UNMEASURABLE)]
-                            for label in labels} for j, name in enumerate(eventset.names)}
     report["coverage"] = {"units": len(matrix), "labels": len(labels),
                           "unit_label": {u: dict(sorted(c.items())) for u, c in sorted(matrix.items())},
                           "labels_per_unit": {"min": min(len(c) for c in matrix.values()), "median": float(np.median([len(c) for c in matrix.values()])),
                                               "max": max(len(c) for c in matrix.values())},
                           "units_per_label": {label: sum(1 for c in matrix.values() if label in c) for label in labels},
-                          "segments_per_label": {label: int(label_rows[label].sum()) for label in labels}}
-    report["_feature_label_coverage"] = feature_label
+                          "segments_per_label": {label: int((design.label == label).sum()) for label in labels}}
+    row_of = np.full(len(eventset.meta), -1)
+    row_of[rows] = np.arange(len(rows))
+    disc_mask_all = np.zeros(len(eventset.meta), dtype=bool)
+    disc_mask_all[rows[in_disc]] = True
+    units_all = np.full(len(eventset.meta), "", dtype=object)
+    units_all[rows] = design.unit
+    present_units = eventset.present_groups(disc_mask_all, units_all.astype(str))
+    present_rows = eventset.present_counts(disc_mask_all)
+    evidence_names = [name for name in eventset.names if is_evidence(name)]
     candidates = [name for name in eventset.names if not is_evidence(name)]
-    report["evidence_only"] = [name for name in eventset.names if is_evidence(name)]
+    position = {name: j for j, name in enumerate(eventset.names)}
+    eligible = [name for name in candidates if present_units[position[name]] >= min_units]
+    insufficient = [name for name in candidates if present_units[position[name]] < min_units]
+    stored = Counter(family_of(name) for name in eventset.names)
+    ledger = {"features_stored": len(eventset.names), "entries_stored": int(len(eventset.values)),
+              "evidence_features": len(evidence_names), "candidate_features": len(candidates),
+              "eligible_discovery": len(eligible), "insufficient_discovery": len(insufficient),
+              "eligibility_rule": f"PRESENT in >= {min_units} discovery units",
+              "stored_by_family": dict(sorted(stored.items())),
+              "eligible_by_family": dict(sorted(Counter(family_of(n) for n in eligible).items())),
+              "max_rank_stored": max((parse_feature(n)["rank"] or 0 for n in eventset.names), default=0),
+              "max_rank_eligible": max((parse_feature(n)["rank"] or 0 for n in eligible), default=0),
+              "rows_present_median_eligible": float(np.median([present_rows[position[n]] for n in eligible])) if eligible else None}
+    # per-unit coverage by family (all TRAIN rows: descriptive, no selection)
+    per_unit = defaultdict(Counter)
+    keep_rows = eventset.rows
+    ok = (eventset.states == PRESENT) & keep[keep_rows]
+    fam_of_col = np.asarray([family_of(name).split(":")[0] for name in eventset.names])
+    for unit_code, fam in zip(units_all[keep_rows[ok]], fam_of_col[eventset.cols[ok]]):
+        per_unit[unit_code][fam] += 1
+    seg_per_unit = Counter(design.unit.tolist())
+    report["coverage"]["entries_per_segment_by_unit_and_kind"] = {
+        u: {f: round(c / seg_per_unit[u], 2) for f, c in sorted(per_unit[u].items())} for u in sorted(per_unit)}
+    report["evidence_only"] = evidence_names
     phase("coverage", start)
-    # decomposition: event features
+    # 3. decomposition on discovery: point estimates for every eligible feature
     start = time.time()
-    columns = _columns_from(eventset.values, eventset.states, eventset.names, rows)
-    event_results = decompose_features(columns, design, candidates, unit_mode=unit_mode, bootstrap=bootstrap,
-                                       test_bootstrap=test_bootstrap, min_units=min_units, workers=workers, seed=seed)
-    report["events"] = {"summary": family_summary(event_results), "features": event_results}
-    phase("decompose_events", start)
-    # decomposition: aggregated descriptors (ContextTable, same TRAIN segments)
+    columns = _columns(eventset, eligible, rows)
+    point = decompose_features(columns, design, eligible, unit_mode=unit_mode, bootstrap=0, test_bootstrap=0,
+                               min_units=min_units, workers=workers, seed=seed, mask=in_disc, within_test=False)
+    phase("decompose_events_point", start)
+    # 4. bootstrap + within-unit test on discovery for the budget (priority: largest share, discovery only)
+    start = time.time()
+    estimated = [n for n in eligible if point[n].get("status") == "ESTIMATED"]
+    ranked = sorted(estimated, key=lambda n: (-max(_label_share(point[n]), point[n].get("unit_total") or 0.0), n))
+    deep = ranked[:bootstrap_budget]
+    deep_results = decompose_features(columns, design, deep, unit_mode=unit_mode, bootstrap=bootstrap,
+                                      test_bootstrap=test_bootstrap, min_units=min_units, workers=workers, seed=seed,
+                                      mask=in_disc)
+    event_results = {**point, **deep_results}
+    ledger.update(point_estimated=len(point), estimated=len(estimated), bootstrapped=len(deep),
+                  not_bootstrapped_budget=len(estimated) - len(deep),
+                  bootstrap_priority="max(label share, unit share) of the discovery point estimate")
+    report["events"] = {"summary": family_summary(event_results, by_family=True),
+                        "summary_bootstrapped": family_summary(deep_results, by_family=True),
+                        "features": event_results}
+    phase("decompose_events_discovery", start)
+    # 5. held-out re-estimation of features chosen on discovery (separate, not independent: see protocol)
+    start = time.time()
+    label_like = sorted((n for n in deep if deep_results[n]["class"] in ("LABEL", "UNIT_AND_LABEL")),
+                        key=lambda n: (-_label_share(deep_results[n]), n))
+    unit_like = sorted((n for n in deep if deep_results[n]["class"] == "UNIT"),
+                       key=lambda n: (-(deep_results[n].get("unit_total") or 0.0), n))
+    chosen = label_like[:max(0, held_out_features - min(len(unit_like), held_out_features // 4))]
+    chosen += unit_like[:held_out_features - len(chosen)]
+    held = decompose_features(columns, design, chosen, unit_mode=unit_mode, bootstrap=bootstrap,
+                              test_bootstrap=test_bootstrap, min_units=min_units, workers=workers, seed=seed + 1,
+                              mask=in_held)
+    agree = Counter(f"{deep_results[n]['class']}->{held[n]['class']}" for n in chosen)
+    report["events_held_out"] = {"independence": held_out_independence, "features": held,
+                                 "class_transitions": dict(agree.most_common()), "selected_on_discovery": len(chosen)}
+    phase("decompose_events_held_out", start)
+    # 6. aggregated descriptors (ContextTable, same TRAIN segments): discovery, then held-out of the same names
     if context_table is not None:
         start = time.time()
         index = {item.get("segment_id"): i for i, item in enumerate(context_table.meta)}
@@ -623,30 +1003,53 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
             agg_columns = {name: (context_table.values[take, j], context_table.states[take, j] == PRESENT)
                            for j, name in enumerate(context_table.names) if name in set(agg_names)}
             agg_results = decompose_features(agg_columns, design, agg_names, unit_mode=unit_mode, bootstrap=bootstrap,
-                                             test_bootstrap=test_bootstrap, min_units=min_units, workers=workers, seed=seed)
+                                             test_bootstrap=test_bootstrap, min_units=min_units, workers=workers,
+                                             seed=seed, mask=in_disc)
             report["aggregated"] = {"summary": family_summary(agg_results), "features": agg_results,
                                     "evidence_only": [n for n in context_table.names if is_evidence(n)]}
         phase("decompose_aggregated", start)
     report["modes"] = mode_comparison(event_results, columns)
-    covered = [name for name in candidates if event_results[name]["present_fraction"] >= MIN_COVERAGE]
+    # 7. profiles, recurrent frequencies, label deviations, presence exclusivity (discovery-chosen features)
+    covered = [n for n in deep if deep_results[n]["class"] != "LOW_COVERAGE"]
     if profiles:
         start = time.time()
-        idx = [eventset.names.index(name) for name in covered]
-        report["unit_profiles"] = unit_profiles(values[:, idx], states[:, idx], covered, design)
+        values, states = eventset.dense(covered)
+        values, states = values[rows], states[rows]
+        report["unit_profiles"] = unit_profiles(values, states, covered, design)
         phase("unit_profiles", start)
         start = time.time()
         report["recurrent"] = recurrent_summary(eventset, design, keep)
         phase("recurrent_frequencies", start)
         start = time.time()
-        report["labels"] = label_deviations(values[:, idx], states[:, idx], covered, design)
+        report["labels"] = label_deviations(values[in_disc], states[in_disc], covered, design.subset(np.flatnonzero(in_disc)))
         phase("label_deviations", start)
+        start = time.time()
+        # every candidate, eligible for the decomposition or not: a presence specific to a rare label must not
+        # be lost to the unit-count eligibility of the variance decomposition
+        absent_capable = [n for n in candidates if parse_feature(n)["kind"] == "component"
+                          and parse_feature(n)["selector"] in ("rank", "crank")]
+        report["presence"] = presence_exclusivity(eventset, absent_capable, design, keep, in_disc)
+        phase("presence_exclusivity", start)
     if cancel:
         start = time.time()
-        inputs = [name for name in candidates if event_results[name]["present_fraction"] >= MIN_RELATION_COVERAGE]
-        report["cancellation"] = cancellation(columns, design, inputs, unit_mode=unit_mode, top=top, bootstrap=bootstrap,
-                                              test_bootstrap=test_bootstrap, min_units=min_units, workers=workers, seed=seed)
-        report["cancellation"]["summary"]["min_input_coverage"] = MIN_RELATION_COVERAGE
+        se_needed = set()
+        for name in eligible:
+            se, _ = se_name(name)
+            if se:
+                se_needed.add(se)
+            info = parse_feature(name)
+            if info["kind"] == "component":
+                se_needed.add(name.rsplit(":", 1)[0] + ":cross_count")
+        extra = [n for n in sorted(se_needed) if n in position and n not in columns]
+        columns.update(_columns(eventset, extra, rows))
+        shares = {n: _label_share(point[n]) for n in eligible if point[n].get("status") == "ESTIMATED"}
+        report["cancellation"] = cancellation(columns, design, eligible, unit_mode=unit_mode, top=top, bootstrap=bootstrap,
+                                              test_bootstrap=test_bootstrap, min_units=min_units, workers=workers,
+                                              seed=seed, discovery=discovery, held_out=held_out, budget=relation_budget,
+                                              exploration=exploration, label_share=shares,
+                                              independence=held_out_independence, progress=progress)
         phase("cancellation", start)
+    report["ledger"] = ledger
     report["phases"] = phases
     report["total_seconds"] = round(time.time() - clock, 2)
     report["status"] = "DONE"
@@ -694,13 +1097,19 @@ def write_report(report: dict, output: str | Path) -> dict:
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     paths = {}
-    summary = {k: v for k, v in report.items() if not k.startswith("_") and k not in ("events", "aggregated", "unit_profiles",
-                                                                                       "recurrent", "labels", "cancellation")}
+    big = ("events", "events_held_out", "aggregated", "unit_profiles", "recurrent", "labels", "cancellation", "presence",
+           "evidence_only")
+    summary = {k: v for k, v in report.items() if not k.startswith("_") and k not in big}
+    summary["evidence_only_features"] = len(report.get("evidence_only") or [])
     for key in ("events", "aggregated"):
         if key in report:
-            summary[key] = report[key].get("summary", report[key])
+            summary[key] = {k: v for k, v in report[key].items() if k not in ("features",)}
+    if "events_held_out" in report:
+        summary["events_held_out"] = {k: v for k, v in report["events_held_out"].items() if k != "features"}
+        summary["events_held_out"]["summary"] = family_summary(report["events_held_out"]["features"])
     if "cancellation" in report:
         summary["cancellation"] = report["cancellation"]["summary"]
+        summary["cancellation_ledger"] = report["cancellation"].get("ledger")
     if "recurrent" in report:
         summary["recurrent"] = {k: {kk: vv for kk, vv in v.items() if kk != "units"} for k, v in report["recurrent"].items()}
     if "unit_profiles" in report:
@@ -709,17 +1118,25 @@ def write_report(report: dict, output: str | Path) -> dict:
                                     "differentiating_median": float(np.median([c[1] for c in counts]))}
     if "labels" in report:
         summary["labels"] = {label: {k: v for k, v in item.items() if k != "top"} for label, item in report["labels"].items()}
+    if "presence" in report:
+        summary["presence"] = {label: {k: v for k, v in item.items() if k != "top"}
+                               for label, item in report["presence"]["labels"].items()}
+    coverage = summary.get("coverage")
+    if coverage:
+        summary["coverage"] = {k: v for k, v in coverage.items() if k != "entries_per_segment_by_unit_and_kind"}
     files = {"summary.json": summary, "unit_profiles.json": report.get("unit_profiles"), "recurrent.json": report.get("recurrent"),
-             "labels.json": report.get("labels"), "modes.json": report.get("modes")}
+             "labels.json": report.get("labels"), "modes.json": report.get("modes"), "presence.json": report.get("presence"),
+             "coverage_unit_kind.json": (coverage or {}).get("entries_per_segment_by_unit_and_kind")}
     if "cancellation" in report:
         files["cancellation_held_out.json"] = {"summary": report["cancellation"]["summary"],
+                                               "ledger": report["cancellation"].get("ledger"),
                                                "evaluated": report["cancellation"]["evaluated"]}
     for name, data in files.items():
         if data is not None:
             path = output / name
             path.write_text(json.dumps(jsonable(data), ensure_ascii=False, indent=1), encoding="utf-8")
             paths[name] = str(path)
-    for key in ("events", "aggregated"):
+    for key in ("events", "events_held_out", "aggregated"):
         if key in report and "features" in report[key]:
             path = output / f"features_{key}.csv"
             _write_csv(path, FEATURE_HEADER, _feature_rows(report[key]["features"]))
@@ -730,23 +1147,32 @@ def write_report(report: dict, output: str | Path) -> dict:
         _write_csv(path, ["unit", *labels], ([u, *[row.get(label, 0) for label in labels]]
                                              for u, row in report["coverage"]["unit_label"].items()))
         paths[path.name] = str(path)
-        coverage = report.get("_feature_label_coverage") or {}
+    if "events" in report:
+        labels = sorted(report["coverage"]["segments_per_label"])
         path = output / "coverage_feature_label.csv"
-        _write_csv(path, ["feature", "state", *labels],
-                   ([name, state, *[round(per[label][k], 4) for label in labels]]
-                    for name, per in coverage.items() for k, state in enumerate(("present", "absent", "unmeasurable"))))
+        _write_csv(path, ["feature", "family", *labels],
+                   ([name, family_of(name), *[(r.get("label_coverage") or {}).get(label) for label in labels]]
+                    for name, r in sorted(report["events"]["features"].items()) if r.get("label_coverage")))
         paths[path.name] = str(path)
     if "cancellation" in report:
         path = output / "cancellation_discovery.csv"
-        _write_csv(path, ["relation", "family", "op", "status", "rows", "unit_total", "label", "gain", "retention", "lambda",
-                          "rank_unit_total", "rank_label", "rank_gain", "rank_status"],
-                   ([s["name"], s["family"], s["op"], s["status"], s.get("rows"), s.get("unit_share"), s.get("label_share"),
-                     s.get("gain"), s.get("retention"), s.get("lambda"), s.get("rank_unit_share"), s.get("rank_label_share"),
-                     s.get("rank_gain"), s.get("rank_status")] for s in report["cancellation"]["discovery"]))
+        _write_csv(path, ["relation", "family", "op", "status", "reason", "priority", "explored", "rows", "unit_total", "label",
+                          "gain", "retention", "lambda", "rank_unit_total", "rank_label", "rank_gain", "rank_status",
+                          "numeric_status", "reliability", "condition_median", "rows_refused", "extremes", "extremes_kinds",
+                          "equivalent_to"],
+                   ([s["name"], s["family"], s["op"], s["status"], s.get("reason"), s.get("priority"), bool(s.get("explored")),
+                     s.get("rows"), s.get("unit_share"), s.get("label_share"), s.get("gain"), s.get("retention"), s.get("lambda"),
+                     s.get("rank_unit_share"), s.get("rank_label_share"), s.get("rank_gain"), s.get("rank_status"),
+                     (s.get("stability") or {}).get("status"), (s.get("stability") or {}).get("reliability"),
+                     (s.get("stability") or {}).get("condition_median"),
+                     json.dumps((s.get("stability") or {}).get("refused") or {}, sort_keys=True),
+                     (s.get("extremes") or {}).get("extremes"), json.dumps((s.get("extremes") or {}).get("by_kind") or {}, sort_keys=True),
+                     s.get("equivalent_to")] for s in report["cancellation"]["discovery"]))
         paths[path.name] = str(path)
     return paths
 
 
 __all__ = ["STAGE_D_REVISION", "MIN_COVERAGE", "StageDError", "is_evidence", "EventSet", "collect_events", "design_for",
            "decompose_features", "unit_profiles", "recurrent_summary", "label_deviations", "mode_comparison",
-           "cancellation", "analyze", "write_report"]
+           "cancellation", "analyze", "write_report", "EventBuilder", "presence_exclusivity", "family_of",
+           "HELD_OUT_INDEPENDENCE"]

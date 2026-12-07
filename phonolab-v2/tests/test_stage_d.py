@@ -334,7 +334,7 @@ def _eventset(units=30, labels=5, reps=3, seed=0, split="train"):
                                              design.prev, design.next)]
     clusters = {("internal", "16"): [{"clusters": np.array([[v, 3, 0, -20.0]]), "lobe_hz": 60.0, "alive": True}
                                      for v in columns[f"{F}:rank1:f"][0]]}
-    return EventSet(names, values, states, meta, clusters, {})
+    return EventSet.from_dense(names, values, states, meta, clusters, {})
 
 
 def test_orchestrator_refuses_validation_and_test(tmp_path):
@@ -344,11 +344,11 @@ def test_orchestrator_refuses_validation_and_test(tmp_path):
 
 
 def test_orchestrator_end_to_end_on_synthetic_events(tmp_path):
-    eventset = _eventset()
+    eventset = _eventset(units=48)  # discovery = about 2/3 of the units (the split comes first)
     path = tmp_path / "events.npz"
     eventset.save(path)
     loaded = EventSet.load(path)
-    assert loaded.names == eventset.names and np.allclose(loaded.values, eventset.values)
+    assert loaded.names == eventset.names and np.allclose(loaded.values, eventset.values) and np.array_equal(loaded.cols, eventset.cols)
     assert np.allclose(loaded.clusters[("internal", "16")][3]["clusters"], eventset.clusters[("internal", "16")][3]["clusters"])
     report = analyze(loaded, bootstrap=40, test_bootstrap=99, top=6, min_units=12)
     assert report["status"] == "DONE" and report["evidence"]["evidence_level"] == "RECORDING_CONFOUNDED"
@@ -358,7 +358,10 @@ def test_orchestrator_end_to_end_on_synthetic_events(tmp_path):
     assert features[f"{F}:rank1:f"]["present_fraction"] < 1.0
     assert report["cancellation"]["summary"]["by_status_held_out"].get("REDUCES_UNIT_EFFECT_HELD_OUT", 0) >= 1
     assert set(report["coverage"]["segments_per_label"]) == {f"p{l}" for l in range(5)}
-    assert all(phase in report["phases"] for phase in ("coverage", "decompose_events", "cancellation"))
+    assert all(phase in report["phases"] for phase in ("coverage", "decompose_events_point", "decompose_events_discovery",
+                                                "decompose_events_held_out", "cancellation"))
+    assert report["protocol"]["selection_uses"] == "discovery units only"
+    assert report["ledger"]["eligible_discovery"] + report["ledger"]["insufficient_discovery"] == report["ledger"]["candidate_features"]
     paths = write_report(report, tmp_path / "out")
     assert {"summary.json", "features_events.csv", "coverage_unit_label.csv", "coverage_feature_label.csv",
             "cancellation_discovery.csv", "cancellation_held_out.json"} <= set(paths)
@@ -397,7 +400,7 @@ def test_stage_d_audit_command_passes(tmp_path):
     out = tmp_path / "audit.json"
     assert main(["stage-d-audit", "--output", str(out), "--seeds", "1", "--bootstrap", "40", "--test-bootstrap", "99"]) == 0
     result = json.loads(out.read_text(encoding="utf-8"))
-    assert result["failed"] == 0 and result["checked"] >= 16
+    assert result["failed"] == 0 and result["checked"] >= 16 + 4 + 9 + 4  # D1 + D2 per seed + calibration grid + structural
     assert {"speaker_only:unit", "phoneme_only:label", "channel:recording_component", "power_relation:lambda"} <= set(result["estimation_errors"])
 
 
