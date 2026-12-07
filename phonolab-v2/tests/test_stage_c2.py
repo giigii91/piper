@@ -511,116 +511,7 @@ def test_metadata_fields_roundtrip_and_excluded_rows(tmp_path):
     assert report["excluded_rows"] == 1
 
 
-# --------------------------------------------------------------------------- 7. statistics
-
-def _stat_table(rng, *, sources=24, per_source=30, within_effect=0.0, source_confound=True):
-    from phonolab.context import ContextTable
-
-    meta, values = [], []
-    groups = np.array(["p", "t", "k"])
-    for source in range(sources):
-        offset = rng.normal(0, 1.0)
-        # each recording has its own neighbour mix and its own level (speaker): pseudo-replication trap
-        mix = np.array([0.8, 0.1, 0.1]) if source % 3 == 0 else np.array([0.1, 0.1, 0.8]) if source % 3 == 1 else np.array([1 / 3] * 3)
-        for _ in range(per_source):
-            neighbour = rng.choice(groups, p=mix)
-            level = offset + (0.0 if not source_confound else 0.8 * (mix[0] - mix[2]))
-            effect = within_effect * {"p": 0.0, "t": 0.5, "k": 1.0}[neighbour]
-            duration = rng.uniform(0.05, 0.15)
-            values.append(level + effect + 0.3 * rng.standard_normal())
-            meta.append({"label": "a", "prev": str(neighbour), "next": "#", "split": "train",
-                         "source_record_id": f"rec{source}", "duration_s": duration})
-    values = np.asarray(values)[:, None]
-    return ContextTable(["internal:res16:value"], values, np.full(values.shape, PRESENT, dtype=np.int8), meta)
-
-
-def test_pseudo_replication_no_longer_produces_dependence():
-    """Defect 7: one-way F with individual permutations treats every segment as independent. Recording
-    levels correlated with the neighbour mix (no within-recording neighbour effect) made the naive test
-    'significant'; the recording-blocked test does not."""
-    from phonolab.context import context_dependence
-
-    table = _stat_table(np.random.default_rng(1))
-    result = context_dependence(table, side=("prev",), permutations=199, bootstrap=100)
-    test = result["tests"][0]
-    assert test["naive_p_f"] < 1e-6                                    # the defect: naive test 'finds' it
-    assert test["verdict"] == "NOT_DETECTED" and test["p_used"] > 0.05
-    assert 0 <= test["eta_squared_ci95"][0] <= test["eta_squared_ci95"][1] < 0.2
-    assert result["naive_one_way"]["passed_bh"] == 1 and result["by_mode"]["internal"]["dependent"] == 0
-
-
-def test_a_real_within_recording_effect_is_detected_with_an_interval():
-    from phonolab.context import context_dependence
-
-    table = _stat_table(np.random.default_rng(2), within_effect=1.0)
-    result = context_dependence(table, side=("prev",), permutations=199, bootstrap=100)
-    test = result["tests"][0]
-    assert test["verdict"] == "DEPENDENT" and test["p_permutation"] <= 1 / 200 + 1e-12
-    low, high = test["eta_squared_ci95"]
-    assert low > 0.3 and low <= test["partial_eta_squared"] <= high
-
-
-def test_restricted_permutations_keep_the_recording_structure_and_null_calibration():
-    from phonolab.context import _restricted_permutations, neighbour_effect
-
-    rng = np.random.default_rng(5)
-    groups = rng.integers(0, 3, 200)
-    sources = np.repeat(np.arange(10), 20)
-    permuted = _restricted_permutations(groups, sources, 50, rng)
-    for row in permuted:
-        for source in range(10):
-            assert sorted(row[sources == source]) == sorted(groups[sources == source])
-    # null data with recording levels: the permutation p-values are not anti-conservative
-    rejections = 0
-    for trial in range(60):
-        y = np.repeat(rng.normal(0, 1, 10), 20) + rng.standard_normal(200)
-        result = neighbour_effect(y, groups.astype(str), sources.astype(str), rng.uniform(0.05, 0.1, 200),
-                                  permutations=99, bootstrap=0, rng=rng)
-        rejections += result["p_permutation"] <= 0.05
-    assert rejections <= 8                                             # ~3 expected at 5%
-
-
-def test_effect_size_is_the_excess_over_the_null_expectation():
-    """Real-corpus defect: with ~76 recordings and ~137 values per test the partial eta^2 of pure noise is
-    ~0.09, so 'material' (eta^2 >= 0.06) was true for every DEPENDENT test and no interval could ever fall
-    under the effect size. The effect reported is now the excess over the null expectation."""
-    from phonolab.context import neighbour_effect
-
-    rng = np.random.default_rng(11)
-    raw, excess, upper = [], [], []
-    for _ in range(40):
-        sources = np.repeat(np.arange(60), 2).astype(str)                 # many recordings, few values each
-        groups = rng.choice(["p", "t", "k", "s", "n", "r"], 120)
-        y = np.repeat(rng.normal(0, 1, 60), 2) + rng.standard_normal(120)
-        result = neighbour_effect(y, groups, sources, rng.uniform(0.05, 0.1, 120), permutations=199, bootstrap=100, rng=rng)
-        if result["status"] == "TESTED":
-            raw.append(result["partial_eta_squared"])
-            excess.append(result["eta_squared_excess"])
-            upper.append(result["eta_squared_excess_ci95"][1])
-            assert result["eta_squared_excess"] == pytest.approx(result["partial_eta_squared"] - result["null_eta_squared_mean"])
-    assert len(raw) >= 30
-    assert np.median(raw) > 0.06                                       # the defect: noise looks 'material'
-    assert abs(np.median(excess)) < 0.02                               # the excess is centred on 0
-    # without permutations the exact Beta(df1/2, df2/2) mean is used
-    result = neighbour_effect(y, groups, sources, rng.uniform(0.05, 0.1, 120), permutations=0, bootstrap=0, rng=rng)
-    assert result["eta_squared_null_expected"] == pytest.approx(result["df1"] / (result["df1"] + result["df2"]))
-
-
-def test_insufficient_when_the_data_cannot_separate_the_effect():
-    from phonolab.context import neighbour_effect
-
-    rng = np.random.default_rng(3)
-    # every recording has a single neighbour group: no within-recording contrast
-    sources = np.repeat(np.arange(8), 10).astype(str)
-    groups = np.where(np.repeat(np.arange(8), 10) % 2 == 0, "p", "t")
-    result = neighbour_effect(rng.standard_normal(80), groups, sources, rng.uniform(0.05, 0.1, 80), permutations=19)
-    assert result["status"] == "INSUFFICIENT" and result["informative_sources"] == 0
-    # the neighbour fixes the duration exactly: the effect cannot be told from a duration effect
-    groups = np.tile(["p", "t"], 40)
-    durations = np.where(groups == "p", 0.05, 0.1)
-    sources = np.repeat(np.arange(8), 10).astype(str)
-    result = neighbour_effect(durations * 10 + 0.01 * rng.standard_normal(80), groups, sources, durations, permutations=19)
-    assert result["status"] == "INSUFFICIENT" and "duration" in result["reason"]
+# 7. statistics: superseded by tests/test_stage_c3.py (dependence-robust inference)
 
 
 # --------------------------------------------------------------------------- 9. streaming
@@ -651,7 +542,11 @@ def test_streaming_surfaces_equal_offline_causal_surfaces_for_every_block_size()
             for name, flag in zip(a.names, both):
                 compared[name] = compared.get(name, 0) + int(flag)
     assert sum(compared.values()) > 1000
-    assert min(count for name, count in compared.items() if ":res16:energy_db" in name or ":x4-16:" in name) > 0
+    # every 4-16 relation is compared at least once, except track_count_change: this signal has INTERFERENCE
+    # peaks at 4 ms (two components in one lobe), so the track count is only a lower bound there and the
+    # relation is UNMEASURABLE (C3) -- its state is still compared above
+    assert min(count for name, count in compared.items()
+               if ":res16:energy_db" in name or (":x4-16:" in name and not name.endswith("track_count_change"))) > 0
 
 
 def test_streaming_surfaces_of_a_prefix_do_not_depend_on_the_future():

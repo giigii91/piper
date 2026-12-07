@@ -326,7 +326,7 @@ def test_context_dependence_finds_neighbour_effects_without_using_them_as_inputs
     from phonolab.context import ContextError, context_dependence
 
     table = _table(np.random.default_rng(0))
-    result = context_dependence(table, permutations=99,
+    result = context_dependence(table, bootstrap=99, effect_bootstrap=0, min_clusters=12,
                                 formulas={"difference": lambda view: view["context:res16:depends"] - view["internal:res16:invariant"]})
     summary = result["by_descriptor"]
     assert summary["context:res16:depends"]["fraction_dependent"] > 0.3          # prev side for every label
@@ -338,7 +338,7 @@ def test_context_dependence_finds_neighbour_effects_without_using_them_as_inputs
         context_dependence(table, splits=("test",))
     # a formula cannot reach the neighbours or the identity of the recording
     with pytest.raises(KeyError):
-        context_dependence(table, formulas={"cheat": lambda view: view["prev"]}, permutations=9)
+        context_dependence(table, formulas={"cheat": lambda view: view["prev"]}, bootstrap=9)
 
 
 def test_forbidden_inputs_are_refused():

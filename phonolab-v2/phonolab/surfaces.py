@@ -53,13 +53,14 @@ from .tracking import region_frame
 
 ABSENT, PRESENT, UNMEASURABLE, EXCLUDED = 0, 1, 2, 3
 STATE_NAMES = {ABSENT: "ABSENT", PRESENT: "PRESENT", UNMEASURABLE: "UNMEASURABLE", EXCLUDED: "EXCLUDED"}
-#: a trajectory is "long" with at least this many clean points inside the interval
+#: a trajectory is "long" with a run of at least this many consecutive clean (and mixture-checked) points
+#: inside the interval -- consecutive frames, no gap, no flagged / UNRESOLVED / unchecked point in between
 LONG_TRACK_POINTS = 5
 MODES = ("internal", "context", "isolated")
 DEPENDENCY = {"internal": "INTERNAL", "isolated": "INTERIOR_ZERO_PADDED", "context": "CONTEXT_DEPENDENT"}
 #: octave band edges (Hz) for the relative-energy relations (generic, not phoneme specific)
 OCTAVE_EDGES = (0.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0)
-SURFACES_REVISION = "C5"
+SURFACES_REVISION = "C6"
 
 #: name -> (minimal number of frames, units, family)
 SURFACE_CATALOGUE = {
@@ -83,10 +84,18 @@ SURFACE_CATALOGUE = {
     "regions_per_frame": (1, "count/frame", "regions"), "region_energy_fraction": (1, "fraction", "regions"),
     "region_change_per_ms": (2, "count/ms", "regions"), "region_bandwidth_hz": (1, "Hz", "regions"),
     "peaks_per_frame": (1, "count/frame", "peaks"), "peak_energy_fraction": (1, "fraction", "peaks"),
-    "excluded_peak_fraction": (1, "fraction", "peaks"),
+    "peak_frame_coverage": (1, "fraction", "peaks"), "excluded_peak_fraction": (1, "fraction", "peaks"),
     "tracks": (1, "count", "tracks"), "long_tracks": (LONG_TRACK_POINTS, "count", "tracks"),
     "track_slope_abs_hz_per_s": (3, "Hz/s", "tracks"), "track_ratio": (1, "1", "tracks"),
     "track_level_difference_db": (1, "dB", "tracks"), "track_energy_fraction": (1, "fraction", "tracks"),
+    "track_frame_coverage": (1, "fraction", "tracks"),
+    "clean_track_points": (1, "count", "track continuity"),
+    "max_consecutive_clean_points": (1, "count", "track continuity"),
+    "clean_track_duration_ms": (1, "ms", "track continuity"),
+    "max_continuous_duration_ms": (1, "ms", "track continuity"),
+    "track_interruptions": (2, "count", "track continuity"),
+    "interruption_duration_ms": (2, "ms", "track continuity"),
+    "track_coverage": (1, "fraction", "track continuity"),
     "unresolved_check_coverage": (1, "fraction", "tracks"),
     "transients": (1, "count", "transients"), "transient_coverage": (1, "fraction", "transients"),
 }
@@ -94,7 +103,9 @@ SURFACE_DESCRIPTORS = {name: item[0] for name, item in SURFACE_CATALOGUE.items()
 CROSS_CATALOGUE = {
     "energy_change_db": "dB", "centroid_change_hz": "Hz", "slope_change_db_per_octave": "dB/octave",
     "energy_slope_change_db_per_s": "dB/s", "energy_curvature_change_db_per_s2": "dB/s^2",
-    "track_count_change": "count", "peak_persistence": "fraction", "flux_ratio_log": "1",
+    "track_count_change": "count", "peak_persistence": "fraction", "peak_persistence_coverage": "fraction",
+    "peak_persistence_excluded": "count", "peak_persist_confirmed": "fraction", "peak_absence_confirmed": "fraction",
+    "clean_peak_persistence": "fraction", "flux_ratio_log": "1",
 }
 CROSS_DESCRIPTORS = tuple(CROSS_CATALOGUE)
 SUPPORT_FIELDS = ("frames", "alive_frames", "dependency_start_s", "dependency_stop_s", "history_start_s",
@@ -466,12 +477,18 @@ def surface_descriptors(resolution: Resolution, frames: np.ndarray, *, tracks: l
     chosen = np.isin(peaks.frame, frames)
     clean = chosen & _is_clean_peak(peaks.flags)
     candidates, clean_count = int(chosen.sum()), int(clean.sum())
-    put("peaks_per_frame", PRESENT, clean_count / count)
     put("excluded_peak_fraction", PRESENT if candidates else UNMEASURABLE,
         (candidates - clean_count) / candidates if candidates else np.nan)
-    total_energy = float(energy.sum())
-    peak_energy = float(np.sum(peaks.amplitude[clean] ** 2)) / 2     # a sinusoid of amplitude A: A^2 / 2
-    put("peak_energy_fraction", PRESENT, min(1.0, peak_energy / total_energy))
+    # eligible frames: above the floor and without a flagged candidate peak -- a flagged peak is missing
+    # clean evidence, not a measured zero, so such frames are excluded (coverage reported), never counted as 0
+    flagged_frames = set(peaks.frame[chosen & ~clean].tolist())
+    eligible = alive & ~np.isin(frames, list(flagged_frames))
+    put("peak_frame_coverage", PRESENT, float(eligible.mean()))
+    if eligible.any():
+        in_eligible = clean & np.isin(peaks.frame, frames[eligible])
+        put("peaks_per_frame", PRESENT, int(in_eligible.sum()) / int(eligible.sum()))
+        peak_energy = float(np.sum(peaks.amplitude[in_eligible] ** 2)) / 2     # a sinusoid of amplitude A: A^2 / 2
+        put("peak_energy_fraction", PRESENT, min(1.0, peak_energy / float(energy[eligible].sum())))
     # tracks: clean points (flags == 0, as in phonolab.tracking) inside the frames
     if tracks is not None:
         selected = np.zeros(int(frames.max()) + 1, dtype=bool)
@@ -481,31 +498,75 @@ def surface_descriptors(resolution: Resolution, frames: np.ndarray, *, tracks: l
         if checked is not None:
             put("unresolved_check_coverage", PRESENT, float(np.mean(checked)))
         inside, unclean_points = [], 0
+        hop_ms = resolution.spec.hop * 1000 / resolution.sample_rate
+        position_of = np.full(int(frames.max()) + 1, -1, dtype=np.int64)
+        position_of[frames] = np.arange(count)
+        # longest stretch of selected frames one hop apart: a run cannot be longer than this
+        breaks = np.flatnonzero(~consecutive) if count >= 2 else np.zeros(0, dtype=np.int64)
+        stretch = int(np.max(np.diff(np.concatenate([[-1], breaks, [count - 1]])))) if count else 0
+        unclean_frames = np.zeros(count, dtype=bool)
+        track_energy = np.zeros(count)
+        runs_all, spans, gaps, gap_points, clean_frames = [], 0, 0, 0, np.zeros(count, dtype=bool)
         for track in tracks:
             arrays = track["arrays"]
             frame_index = np.minimum(arrays["frame"], frames.max())
             in_frames = (arrays["frame"] <= frames.max()) & selected[frame_index]
             mask = in_frames & _is_clean_peak(arrays["flags"]) & verified[frame_index]
             unclean_points += int((in_frames & ~mask).sum())
+            unclean_frames[position_of[frame_index[in_frames & ~mask]]] = True
             if mask.any():
                 slope = np.asarray(track["frequency"]["slope_hz_per_s"])[mask]
                 inside.append((float(np.median(arrays["frequency"][mask])), float(np.median(arrays["amplitude"][mask])),
                                int(mask.sum()), slope[np.isfinite(slope)],
                                float(np.sum(arrays["amplitude"][mask] ** 2)) / 2))
+                where = position_of[frame_index[mask]]
+                np.add.at(track_energy, where, arrays["amplitude"][mask] ** 2 / 2)
+                clean_frames[where] = True
+                # runs of consecutive clean points: positions one selected frame apart and one hop apart in
+                # time (no track gap, no flagged / unchecked point, no missing frame between them)
+                where = np.sort(where)
+                linked = (np.diff(where) == 1) & consecutive[where[:-1]] if len(where) >= 2 else np.zeros(0, dtype=bool)
+                cut = np.flatnonzero(~linked)
+                runs = np.diff(np.concatenate([[-1], cut, [len(where) - 1]]))
+                runs_all.append(runs)
+                # interruptions: the track's span inside the interval (first to last clean point) minus its
+                # clean points; each break between two runs is one interruption
+                span = int(where[-1] - where[0] + 1)
+                spans += span
+                gaps += len(runs) - 1
+                gap_points += span - int(mask.sum())
         # absence is evidenced only when every frame is above the floor and nothing flagged could hide it
         no_candidate = all_alive and candidates == 0
         fully_clean = all_alive and candidates == clean_count and unclean_points == 0
+        track_eligible = eligible & ~unclean_frames
+        put("track_frame_coverage", PRESENT, float(track_eligible.mean()))
         if inside:
             put("tracks", PRESENT, float(len(inside)))
-            put("track_energy_fraction", PRESENT, min(1.0, sum(item[4] for item in inside) / total_energy))
+            longest = [int(runs.max()) for runs in runs_all]
+            put("clean_track_points", PRESENT, float(sum(item[2] for item in inside)))
+            put("max_consecutive_clean_points", PRESENT, float(max(longest)))
+            put("clean_track_duration_ms", PRESENT, float(clean_frames.sum()) * hop_ms)
+            put("max_continuous_duration_ms", PRESENT, float(max(longest)) * hop_ms)
+            put("track_coverage", PRESENT, sum(item[2] for item in inside) / spans)
+            if count >= 2:
+                put("track_interruptions", PRESENT, float(gaps))
+                put("interruption_duration_ms", PRESENT, float(gap_points) * hop_ms)
         elif no_candidate:
             put("tracks", ABSENT)
+            for name in ("clean_track_points", "max_consecutive_clean_points", "clean_track_duration_ms",
+                         "max_continuous_duration_ms"):
+                put(name, ABSENT)
+        # over the frames without flagged candidates or unclean / unchecked track points (coverage above)
+        if inside and track_eligible.any():
+            put("track_energy_fraction", PRESENT,
+                min(1.0, float(track_energy[track_eligible].sum()) / float(energy[track_eligible].sum())))
+        elif no_candidate:
             put("track_energy_fraction", ABSENT)
         if count >= LONG_TRACK_POINTS:
-            long_tracks = sum(1 for item in inside if item[2] >= LONG_TRACK_POINTS)
+            long_tracks = sum(1 for runs in runs_all if runs.max() >= LONG_TRACK_POINTS)
             if long_tracks:
                 put("long_tracks", PRESENT, float(long_tracks))
-            elif fully_clean:
+            elif fully_clean and stretch >= LONG_TRACK_POINTS:
                 put("long_tracks", ABSENT)
         slopes = np.concatenate([item[3] for item in inside]) if inside else np.empty(0)
         if len(slopes):
@@ -650,13 +711,31 @@ def cross_resolution(short: Resolution, long: Resolution, frames_short: np.ndarr
     partner = dict(zip(pair_short.tolist(), pair_long.tolist()))
     chosen = np.isin(peaks_short.frame, pair_short) & _is_clean_peak(peaks_short.flags)
     if chosen.any():
+        # each short clean peak: PERSISTS (a clean long peak within the long main-lobe half width), confirmed
+        # ABSENT (no long candidate of any kind there) or UNMEASURABLE (only flagged / UNRESOLVED long
+        # candidates there: no reliable comparison). The ratio is over the eligible peaks only, reported with
+        # its coverage and the excluded count; "clean_peak_persistence" keeps the technical definition
+        # (clean long peak found / all short clean peaks), a reliability indicator, not a phonetic property.
         lobe = LOBE_HALF_WIDTH[long.spec.window] * long.bin_hz
         clean_long = _is_clean_peak(peaks_long.flags)
-        found = 0
+        persist = absent = unmeasurable = 0
         for frame, frequency in zip(peaks_short.frame[chosen], peaks_short.frequency[chosen]):
-            near = peaks_long.frequency[clean_long & (peaks_long.frame == partner[int(frame)])]
-            found += bool(np.any(np.abs(near - frequency) <= lobe))
-        put("peak_persistence", found / int(chosen.sum()))
+            same = peaks_long.frame == partner[int(frame)]
+            near = same & (np.abs(peaks_long.frequency - frequency) <= lobe)
+            if np.any(near & clean_long):
+                persist += 1
+            elif np.any(near):
+                unmeasurable += 1
+            else:
+                absent += 1
+        total = persist + absent + unmeasurable
+        put("clean_peak_persistence", persist / total)
+        put("peak_persistence_coverage", (persist + absent) / total)
+        put("peak_persistence_excluded", float(unmeasurable))
+        put("peak_persist_confirmed", persist / total)
+        put("peak_absence_confirmed", absent / total)
+        if persist + absent:
+            put("peak_persistence", persist / (persist + absent))
     if tracks_short is not None and tracks_long is not None:
         counts, evidenced = [], True
         for tracks, frames, peaks in ((tracks_short, pair_short, peaks_short), (tracks_long, pair_long, peaks_long)):
@@ -665,9 +744,11 @@ def cross_resolution(short: Resolution, long: Resolution, frames_short: np.ndarr
                 arrays = track["arrays"]
                 if np.any(np.isin(arrays["frame"], frames) & _is_clean_peak(arrays["flags"])):
                     found += 1
+                if np.any(np.isin(arrays["frame"], frames) & ~_is_clean_peak(arrays["flags"])):
+                    evidenced = False            # a flagged track point: the count is a lower bound only
             in_frames = np.isin(peaks.frame, frames)
-            if found == 0 and np.any(in_frames & ~_is_clean_peak(peaks.flags)):
-                evidenced = False                # flagged peaks may hide a track: count not evidenced
+            if np.any(in_frames & ~_is_clean_peak(peaks.flags)):
+                evidenced = False                # flagged peaks may hide a track on either side: no difference
             counts.append(found)
         if evidenced:
             put("track_count_change", float(counts[1] - counts[0]))

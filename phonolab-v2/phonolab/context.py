@@ -667,182 +667,282 @@ def _one_way_p(x: np.ndarray, groups: np.ndarray) -> float:
     return float(f_distribution.sf((between / (k - 1)) / (within / (n - k)), k - 1, n - k))
 
 
-def _within_source_stats(y: np.ndarray, groups: np.ndarray, sources: np.ndarray, duration: np.ndarray, k: int) -> dict:
-    """Per-source sufficient statistics of the fixed-effects model ``y ~ source + neighbour + duration``
-    (within-source centred): additive over sources, so a cluster bootstrap is a weighted sum."""
-    labels, source_index = np.unique(sources, return_inverse=True)
-    s = len(labels)
-    counts = np.bincount(source_index, minlength=s).astype(float)
-    y_mean = np.bincount(source_index, weights=y, minlength=s) / counts
-    d_mean = np.bincount(source_index, weights=duration, minlength=s) / counts
-    yc, dc = y - y_mean[source_index], duration - d_mean[source_index]
-    cell = source_index * k + groups
-    group_counts = np.bincount(cell, minlength=s * k).reshape(s, k)
-    syy = np.bincount(source_index, weights=yc * yc, minlength=s)
-    syd = np.bincount(source_index, weights=yc * dc, minlength=s)
-    sdd = np.bincount(source_index, weights=dc * dc, minlength=s)
-    syg = np.bincount(cell, weights=yc, minlength=s * k).reshape(s, k)          # = sum D_c * y_c
-    sdg = np.bincount(cell, weights=dc, minlength=s * k).reshape(s, k)
-    # D_c' D_c per source: diag(c) - c c' / n
-    sgg = np.einsum("sk,kl->skl", group_counts, np.eye(k)) - group_counts[:, :, None] * group_counts[:, None, :] / counts[:, None, None]
-    return {"syy": syy, "syd": syd, "sdd": sdd, "syg": syg, "sdg": sdg, "sgg": sgg, "counts": counts,
-            "group_counts": group_counts, "source_index": source_index, "yc": yc, "dc": dc}
+#: Webb's six-point distribution for the wild cluster bootstrap (mean 0, variance 1; well behaved with few
+#: clusters, unlike Rademacher weights which give only 2^G distinct draws)
+WEBB_WEIGHTS = np.array([-math.sqrt(1.5), -1.0, -math.sqrt(0.5), math.sqrt(0.5), 1.0, math.sqrt(1.5)])
+#: metadata fields that may identify the independent unit, coarsest first (a recording is nested in each)
+CLUSTER_FIELDS = ("source_client_id", "speaker_unit", "source_record_id")
 
 
-def _partial_fit(syy, syd, sdd, syg, sdg, sgg, *, use_duration: bool):
-    """Residual sums of squares of the reduced (duration) and full (neighbour + duration) models from
-    aggregated statistics; leading axes are batch axes (bootstrap / permutations). Returns (RSS0, RSS1, df1)."""
-    if use_duration:
-        with np.errstate(divide="ignore", invalid="ignore"):
-            rss0 = syy - np.where(sdd > 0, syd ** 2 / np.where(sdd > 0, sdd, 1), 0.0)
-        top = np.concatenate([sgg, sdg[..., :, None]], axis=-1)
-        bottom = np.concatenate([sdg, sdd[..., None]], axis=-1)[..., None, :]
-        xtx = np.concatenate([top, bottom], axis=-2)
-        xty = np.concatenate([syg, syd[..., None]], axis=-1)
-    else:
-        rss0 = syy
-        xtx, xty = sgg, syg
-    inverse = np.linalg.pinv(xtx, hermitian=True)
-    explained = np.einsum("...i,...ij,...j->...", xty, inverse, xty)
-    rss1 = syy - explained
-    return rss0, rss1
+def _demean(values: np.ndarray, index: np.ndarray, count: int) -> np.ndarray:
+    """``values`` minus the mean of its group ``index`` (rows), for 1-D or 2-D arrays."""
+    matrix = values[:, None] if values.ndim == 1 else values
+    sums = np.zeros((count, matrix.shape[1]))
+    np.add.at(sums, index, matrix)
+    sizes = np.bincount(index, minlength=count).astype(float)[:, None]
+    centred = matrix - (sums / sizes)[index]
+    return centred[:, 0] if values.ndim == 1 else centred
 
 
-def _restricted_permutations(groups: np.ndarray, source_index: np.ndarray, permutations: int, rng) -> np.ndarray:
-    """``permutations`` relabellings of ``groups`` shuffled within each source only (B x n)."""
-    keys = source_index[None, :] * 2.0 + rng.random((permutations, len(groups)))
-    order = np.argsort(keys, axis=1)
-    base = np.argsort(source_index, kind="stable")
-    # base[j] and order[b, j] are positions of the same source (both enumerate the source blocks in order):
-    # position base[j] receives the label of position order[b, j]
-    result = np.empty((permutations, len(groups)), dtype=groups.dtype)
-    result[:, base] = groups[order]
-    return result
+def _cluster_sums(values: np.ndarray, index: np.ndarray, count: int) -> np.ndarray:
+    out = np.zeros((count,) + values.shape[1:])
+    np.add.at(out, index, values)
+    return out
 
 
-def neighbour_effect(y: np.ndarray, groups: np.ndarray, sources: np.ndarray, duration: np.ndarray, *,
-                     permutations: int = 999, bootstrap: int = 200, min_sources: int = 5,
+def _residual_lag1(residual: np.ndarray, sources: np.ndarray, position: np.ndarray) -> float:
+    """Pooled lag-1 autocorrelation of residuals ordered by time inside each recording (diagnostic)."""
+    order = np.lexsort((position, sources))
+    r, s = residual[order], sources[order]
+    same = s[1:] == s[:-1]
+    if same.sum() < 3 or not np.any(r):
+        return math.nan
+    return float(np.sum(r[1:][same] * r[:-1][same]) / np.sum(r ** 2))
+
+
+def neighbour_effect(y: np.ndarray, groups: np.ndarray, sources: np.ndarray,
+                     covariates: Mapping[str, np.ndarray] | None = None, *, clusters: np.ndarray | None = None,
+                     position: np.ndarray | None = None, bootstrap: int = 999, effect_bootstrap: int = 400,
+                     min_clusters: int = 12, min_group_clusters: int = 5, confound_r2: float = 0.9,
                      rng: np.random.Generator | None = None) -> dict:
-    """Effect of the neighbour identity on ``y`` for one target label, accounting for the recording.
+    """Effect of the neighbour identity on ``y`` for one target label, valid under arbitrary dependence of
+    the observations of one independent unit (``clusters``, default the recording).
 
-    Model: ``y = source mean + neighbour effect + beta * duration + error`` (fixed source effects absorb
-    the recording and speaker; duration is a within-source covariate; type-II test of the neighbour term,
-    valid with unbalanced groups). Returns the partial F test, a *restricted* permutation p-value
-    (neighbour labels shuffled within each source, so the dependence of observations of one recording is
-    kept), the partial eta^2 with a cluster-bootstrap (resampling recordings) 95% interval, the null mean
-    of eta^2, assumption diagnostics (residual skewness / kurtosis, group variance ratio) and whether the
-    data can separate the effect at all (informative recordings, confounding with duration)."""
+    Model: ``y = recording mean + neighbour effect + covariates + error`` (fixed recording effects absorb the
+    speaker / channel / session level; ``covariates`` such as duration and the position of the segment in
+    its recording are within-recording regressors, so a drift over time or a duration effect is not
+    attributed to the neighbour). No assumption is made on the errors *inside* a cluster: they may be
+    autocorrelated, heteroscedastic, non-normal, and the neighbour labels may be ordered in time.
+
+    Inference (Cameron, Gelbach & Miller 2008; Webb 2014; MacKinnon & Webb 2017):
+
+    * Wald statistic of the neighbour contrasts with the cluster-robust (CR1) covariance;
+    * p-value from the wild cluster *restricted* bootstrap: the null model (covariates only) is fitted, its
+      residuals are multiplied by one Webb weight per cluster -- whole clusters keep their internal
+      dependence and order -- and the Wald statistic is recomputed; no exchangeability of observations
+      inside a recording is assumed (permuting labels within a recording is invalid when they are ordered
+      in time or tied to covariates);
+    * effect: the share of within-recording variance explained by the neighbour identity,
+      ``theta = s2_g / (s2_g + s2_e)`` with ``s2_g = pi-weighted variance of the neighbour effects``,
+      bias-corrected by subtracting ``trace(W V_CR)`` (the null expectation of the quadratic form under any
+      within-cluster dependence) and floored at 0; its 95% interval is a pairs cluster bootstrap that
+      re-estimates the corrected effect in every replicate (not a shift of a raw interval);
+    * ``INSUFFICIENT`` when fewer than ``min_clusters`` independent units contain two neighbour groups, a
+      neighbour group is seen in fewer than ``min_group_clusters`` such units (it is dropped), the neighbour
+      identity is explained by the covariates (R^2 > ``confound_r2``) or the robust covariance is singular.
+
+    Validity needs the clusters to be independent: if recordings of one speaker or session are dependent,
+    ``clusters`` must name that coarser unit."""
     rng = rng or np.random.default_rng(0)
-    labels, groups = np.unique(groups, return_inverse=True)
-    k, n = len(labels), len(y)
-    stats = _within_source_stats(y, groups, sources, duration, k)
-    informative = int(np.sum((stats["group_counts"] > 0).sum(axis=1) >= 2))
-    s = len(stats["counts"])
-    use_duration = bool(np.sum(stats["sdd"]) > 1e-12 * max(1.0, float(np.sum(duration ** 2))))
-    totals = {key: stats[key].sum(axis=0) for key in ("syy", "syd", "sdd", "syg", "sdg", "sgg")}
-    rss0, rss1 = _partial_fit(**totals, use_duration=use_duration)
-    rank_full = int(np.linalg.matrix_rank(totals["sgg"])) if k > 1 else 0
-    df1 = rank_full
-    df2 = int(n - s - df1 - (1 if use_duration else 0))
-    result = {"values": int(n), "groups": int(k), "sources": int(s), "informative_sources": informative,
-              "group_sizes": {str(label): int(count) for label, count in zip(labels, np.bincount(groups, minlength=k))},
-              "df1": df1, "df2": df2, "duration_covariate": use_duration}
-    # how much of the neighbour contrast duration already explains (within source)
-    if use_duration and k > 1:
-        projected = totals["sdg"] @ np.linalg.pinv(totals["sgg"], hermitian=True) @ totals["sdg"]
-        result["duration_neighbour_r2"] = float(projected / totals["sdd"]) if totals["sdd"] > 0 else math.nan
+    y = np.asarray(y, dtype=float)
+    labels, g = np.unique(np.asarray(groups), return_inverse=True)
+    _, s = np.unique(np.asarray(sources), return_inverse=True)
+    _, c = np.unique(np.asarray(sources if clusters is None else clusters), return_inverse=True)
+    if np.any(np.bincount(s, minlength=s.max() + 1) == 0):
+        raise ValueError("internal error: empty source")
+    source_cluster = np.full(s.max() + 1, -1)
+    for source_index, cluster_index in zip(s, c):
+        if source_cluster[source_index] not in (-1, cluster_index):
+            raise ValueError("every recording must belong to exactly one cluster")
+        source_cluster[source_index] = cluster_index
+    present = np.zeros((s.max() + 1, len(labels)), dtype=bool)
+    present[s, g] = True
+    informative_source = present.sum(axis=1) >= 2
+    per_group = [len(set(source_cluster[informative_source & present[:, j]].tolist())) for j in range(len(labels))]
+    result = {"values": int(len(y)), "groups": int(len(labels)), "sources": int(s.max() + 1),
+              "clusters": int(c.max() + 1),
+              "informative_clusters_per_group": {str(label): int(n) for label, n in zip(labels, per_group)},
+              "group_sizes": {str(label): int(n) for label, n in zip(labels, np.bincount(g, minlength=len(labels)))}}
+    keep = np.asarray(per_group) >= min_group_clusters
+    result["dropped_groups"] = [str(label) for label in labels[~keep]]
+    if keep.sum() < 2:
+        result.update(status="INSUFFICIENT", reason=f"fewer than 2 neighbour groups seen beside another group "
+                                                    f"in >= {min_group_clusters} independent units")
+        return result
+    mask = keep[g]
+    y = y[mask]
+    labels = labels[keep]
+    _, g = np.unique(g[mask], return_inverse=True)
+    _, s = np.unique(s[mask], return_inverse=True)
+    _, c = np.unique(c[mask], return_inverse=True)
+    n, S, G, k = len(y), int(s.max() + 1), int(c.max() + 1), len(labels)
+    cell = np.zeros((S, k), dtype=bool)
+    cell[s, g] = True
+    informative = len(set(c[cell[s].sum(axis=1) >= 2].tolist()))
+    result.update({"values_used": int(n), "sources_used": S, "clusters_used": G, "informative_clusters": int(informative),
+                   "groups_used": int(k)})
+    if informative < min_clusters:
+        result.update(status="INSUFFICIENT", reason=f"{informative} independent units with >= 2 neighbour groups "
+                                                    f"(< {min_clusters})")
+        return result
+    dummies = np.zeros((n, k))
+    dummies[np.arange(n), g] = 1.0
+    D = _demean(dummies[:, 1:], s, S)
+    names, columns = [], []
+    for name, values in (covariates or {}).items():
+        raw = np.asarray(values, dtype=float)[mask]
+        centred = _demean(raw, s, S)
+        if np.sum(centred ** 2) > 1e-12 * max(1.0, float(np.sum(raw ** 2))):
+            names.append(name)
+            columns.append(centred[:, None])
+    Z = np.concatenate(columns, axis=1) if columns else np.zeros((n, 0))
+    yt = _demean(y, s, S)
+    result["covariates_used"] = names
+    if Z.shape[1]:
+        coefficients = np.linalg.lstsq(Z, D, rcond=None)[0]
+        explained = 1 - np.sum((D - Z @ coefficients) ** 2, axis=0) / np.maximum(np.sum(D ** 2, axis=0), 1e-300)
+        result["covariate_neighbour_r2"] = float(explained.max())
+        if explained.max() > confound_r2:
+            result.update(status="INSUFFICIENT", reason=f"neighbour identity confounded with {names} "
+                                                        f"(within-recording R^2 > {confound_r2})")
+            return result
+    X = np.concatenate([D, Z], axis=1)
+    K, q = X.shape[1], k - 1
+    df = n - S - K
+    XX = _cluster_sums(X[:, :, None] * X[:, None, :], c, G)              # G x K x K
+    Xy = _cluster_sums(X * yt[:, None], c, G)                            # G x K
+    yy = _cluster_sums(yt * yt, c, G)                                    # G
+    counts = _cluster_sums(dummies, c, G)                                 # G x k
+    sources_per_cluster = np.bincount(np.unique(np.stack([s, c], axis=1), axis=0)[:, 1], minlength=G).astype(float)
+    XtX = XX.sum(axis=0)
+    if df < 2 or np.linalg.matrix_rank(XtX) < K:
+        result.update(status="INSUFFICIENT", reason="collinear design or too few degrees of freedom")
+        return result
+    inverse = np.linalg.inv(XtX)
+    small = G / (G - 1) * (n - 1) / df
+
+    def robust(beta, scores, weights=None, inv=None):
+        """CR1 covariance (batch over leading axis) from per-cluster scores."""
+        meat = np.einsum("bg,bgk,bgl->bkl", weights, scores, scores) if weights is not None else \
+            np.einsum("bgk,bgl->bkl", scores, scores)
+        inv = inverse[None] if inv is None else inv
+        return small * inv @ meat @ inv
+
+    def wald(beta, V):
+        bg, Vg = beta[:, :q], V[:, :q, :q]
+        return np.einsum("bi,bij,bj->b", bg, np.linalg.pinv(Vg, hermitian=True), bg) / q
+
+    beta = (inverse @ Xy.sum(axis=0))[None]
+    scores = Xy[None] - np.einsum("gkl,bl->bgk", XX, beta)
+    V = robust(beta, scores)
+    if np.linalg.matrix_rank(V[0, :q, :q]) < q:
+        result.update(status="INSUFFICIENT", reason="cluster-robust covariance of the neighbour contrasts is singular")
+        return result
+    statistic = float(wald(beta, V)[0])
+    result["wald"] = statistic
+    residual = yt - X @ beta[0]
+    if position is not None:
+        result["residual_lag1_autocorrelation"] = _residual_lag1(residual, s, np.asarray(position, dtype=float)[mask])
+    # wild cluster restricted bootstrap
+    if Z.shape[1]:
+        gamma = np.linalg.lstsq(Z, yt, rcond=None)[0]
+        fitted = Z @ gamma
     else:
-        result["duration_neighbour_r2"] = math.nan
-    if informative < min_sources or df1 < 1 or df2 < 2 or not rss0 > 0:
-        result.update({"status": "INSUFFICIENT", "reason": f"{informative} recordings with >= 2 neighbour groups"
-                       if informative < min_sources else "too few degrees of freedom"})
-        return result
-    if result["duration_neighbour_r2"] > 0.9:
-        result.update({"status": "INSUFFICIENT", "reason": "neighbour identity confounded with duration (R^2 > 0.9)"})
-        return result
-    ss = max(0.0, float(rss0 - rss1))
-    rss1 = max(float(rss1), 0.0)
-    statistic = (ss / df1) / (rss1 / df2) if rss1 > 0 else math.inf
-    result["f"] = float(statistic)
-    result["p_f"] = float(f_distribution.sf(statistic, df1, df2)) if np.isfinite(statistic) else 0.0
-    result["partial_eta_squared"] = ss / (ss + rss1) if ss + rss1 > 0 else 0.0
-    # assumptions: residuals of the full model, within-group variances
-    beta_inverse = np.linalg.pinv(np.block([[totals["sgg"], totals["sdg"][:, None]], [totals["sdg"][None, :], np.array([[totals["sdd"]]])]])
-                                  if use_duration else totals["sgg"], hermitian=True)
-    xty = np.concatenate([totals["syg"], [totals["syd"]]]) if use_duration else totals["syg"]
-    beta = beta_inverse @ xty
-    dummy = np.zeros((n, k))
-    dummy[np.arange(n), groups] = 1.0
-    source_index = stats["source_index"]
-    dummy_c = dummy - (stats["group_counts"] / stats["counts"][:, None])[source_index]
-    design = np.concatenate([dummy_c, stats["dc"][:, None]], axis=1) if use_duration else dummy_c
-    residual = stats["yc"] - design @ beta
-    scale = residual.std()
-    skew = float(np.mean(residual ** 3) / scale ** 3) if scale > 0 else 0.0
-    kurt = float(np.mean(residual ** 4) / scale ** 4 - 3) if scale > 0 else 0.0
-    variances = [residual[groups == g].var(ddof=1) for g in range(k) if np.sum(groups == g) >= 3]
-    ratio = float(max(variances) / min(variances)) if variances and min(variances) > 0 else math.inf
-    result.update({"residual_skewness": skew, "residual_excess_kurtosis": kurt, "group_variance_ratio": ratio,
-                   "assumptions_ok": bool(abs(skew) <= 2 and kurt <= 7 and ratio <= 4)})
-    # restricted permutations: within-source relabelling; D_c'D_c is invariant, the group sums change
-    if permutations:
-        permuted = _restricted_permutations(groups, source_index, permutations, rng)
-        offsets = (np.arange(permutations)[:, None] * k + permuted).ravel()
-        syg = np.bincount(offsets, weights=np.tile(stats["yc"], permutations), minlength=permutations * k).reshape(permutations, k)
-        sdg = np.bincount(offsets, weights=np.tile(stats["dc"], permutations), minlength=permutations * k).reshape(permutations, k)
-        batch = {"syy": np.full(permutations, totals["syy"]), "syd": np.full(permutations, totals["syd"]),
-                 "sdd": np.full(permutations, totals["sdd"]), "syg": syg, "sdg": sdg,
-                 "sgg": np.broadcast_to(totals["sgg"], (permutations, k, k))}
-        null0, null1 = _partial_fit(**batch, use_duration=use_duration)
-        null_ss = np.maximum(null0 - null1, 0.0)
-        # with duration, RSS0 also changes under relabelling only through nothing (it does not depend on D)
-        null_eta = null_ss / np.maximum(null_ss + np.maximum(null1, 0.0), 1e-300)
-        result["p_permutation"] = float((np.sum(null_eta >= result["partial_eta_squared"] - 1e-12) + 1) / (permutations + 1))
-        result["null_eta_squared_mean"] = float(np.mean(null_eta))
-    # cluster bootstrap over recordings
+        fitted = np.zeros(n)
+    Xf = _cluster_sums(X * fitted[:, None], c, G)
+    Xu = _cluster_sums(X * (yt - fitted)[:, None], c, G)
     if bootstrap:
-        weights = rng.multinomial(s, np.full(s, 1.0 / s), size=bootstrap).astype(float)
-        batch = {key: np.tensordot(weights, stats[key], axes=(1, 0)) for key in ("syy", "syd", "sdd", "syg", "sdg", "sgg")}
-        boot0, boot1 = _partial_fit(**batch, use_duration=use_duration)
-        boot_ss = np.maximum(boot0 - boot1, 0.0)
-        eta = boot_ss / np.maximum(boot_ss + np.maximum(boot1, 0.0), 1e-300)
-        result["eta_squared_ci95"] = [float(np.percentile(eta, 2.5)), float(np.percentile(eta, 97.5))]
-    # partial eta^2 is biased upwards when the recording effects use many degrees of freedom: its null
-    # expectation (restricted-permutation mean; without permutations the exact Beta(df1/2, df2/2) mean under
-    # normal errors) is subtracted, and the effect size reported is the excess over chance
-    expected = result.get("null_eta_squared_mean", df1 / (df1 + df2))
-    result["eta_squared_null_expected"] = float(expected)
-    result["eta_squared_excess"] = float(result["partial_eta_squared"] - expected)
-    if "eta_squared_ci95" in result:
-        result["eta_squared_excess_ci95"] = [value - float(expected) for value in result["eta_squared_ci95"]]
+        null = np.empty(bootstrap)
+        for start in range(0, bootstrap, 500):
+            v = WEBB_WEIGHTS[rng.integers(0, 6, size=(min(500, bootstrap - start), G))]       # B x G
+            Xy_star = Xf[None] + v[:, :, None] * Xu[None]                                     # B x G x K
+            beta_star = np.einsum("kl,bl->bk", inverse, Xy_star.sum(axis=1))
+            scores_star = Xy_star - np.einsum("gkl,bl->bgk", XX, beta_star)
+            null[start:start + len(v)] = wald(beta_star, robust(beta_star, scores_star))
+        result["p_value"] = float((1 + np.sum(null >= statistic * (1 - 1e-12))) / (bootstrap + 1))
+        result["bootstrap"] = int(bootstrap)
+    # bias-corrected effect and its pairs-cluster-bootstrap interval
+
+    def effect(beta_g, Vgg, rss, dof, proportions):
+        W = np.diag(proportions[1:]) - np.outer(proportions[1:], proportions[1:])
+        raw = float(beta_g @ W @ beta_g)
+        corrected = max(raw - float(np.trace(W @ Vgg)), 0.0)
+        sigma2 = rss / dof
+        return corrected / (corrected + sigma2), raw / (raw + sigma2)
+
+    proportions = counts.sum(axis=0) / n
+    rss = float(residual @ residual)
+    theta, raw_theta = effect(beta[0, :q], V[0, :q, :q], rss, df, proportions)
+    result.update({"effect": theta, "effect_uncorrected": raw_theta, "residual_variance": rss / df})
+    if effect_bootstrap:
+        w = rng.multinomial(G, np.full(G, 1.0 / G), size=effect_bootstrap).astype(float)           # B x G
+        XtX_b = np.einsum("bg,gkl->bkl", w, XX)
+        full = np.linalg.matrix_rank(XtX_b) == K
+        draws = []
+        if full.any():
+            w, XtX_b = w[full], XtX_b[full]
+            inv_b = np.linalg.inv(XtX_b)
+            beta_b = np.einsum("bkl,bl->bk", inv_b, w @ Xy)
+            scores_b = Xy[None] - np.einsum("gkl,bl->bgk", XX, beta_b)
+            V_b = robust(beta_b, scores_b, weights=w, inv=inv_b)
+            rss_b = w @ yy - 2 * np.einsum("bk,bk->b", beta_b, w @ Xy) + np.einsum("bk,bkl,bl->b", beta_b, XtX_b, beta_b)
+            n_b = w @ counts.sum(axis=1)
+            dof_b = n_b - w @ sources_per_cluster - K
+            for b in range(len(w)):
+                if dof_b[b] >= 2:
+                    draws.append(effect(beta_b[b, :q], V_b[b, :q, :q], max(float(rss_b[b]), 0.0), float(dof_b[b]),
+                                        (w[b] @ counts) / n_b[b])[0])
+        result["effect_bootstrap_used"] = len(draws)
+        if len(draws) >= max(20, effect_bootstrap // 2):
+            result["effect_ci95"] = [float(np.percentile(draws, 2.5)), float(np.percentile(draws, 97.5))]
     result["status"] = "TESTED"
     return result
+
+
+def _cluster_field(meta: Sequence[Mapping], rows: np.ndarray, cluster_by: str) -> tuple[str, np.ndarray, bool]:
+    """The independent unit of every row: ``cluster_by`` or, with ``"auto"``, the coarsest field of
+    :data:`CLUSTER_FIELDS` that is filled for every row and nests every recording. Returns (field, values,
+    verified) -- ``verified`` is false when the unit is only an unverified recording-level identity."""
+    sources = [meta[row].get("source_record_id") or meta[row].get("source", "") for row in rows]
+    candidates = CLUSTER_FIELDS if cluster_by == "auto" else (cluster_by,)
+    for name in candidates:
+        values = [str(meta[row].get(name) or "") for row in rows]
+        if not all(values):
+            continue
+        mapping: dict[str, set] = defaultdict(set)
+        for source, value in zip(sources, values):
+            mapping[source].add(value)
+        if all(len(items) == 1 for items in mapping.values()):
+            kinds = {str(meta[row].get("speaker_unit_kind", "")) for row in rows}
+            coarser = len(set(values)) < len(set(sources))
+            verified = name == "source_client_id" or (name == "speaker_unit" and coarser and "unverified" not in kinds)
+            return name, np.asarray(values), verified
+        if cluster_by != "auto":
+            raise ContextError(f"{name} does not nest every recording (a recording has several values)")
+    if cluster_by != "auto":
+        raise ContextError(f"{cluster_by} is empty for some rows")
+    return "source_record_id", np.asarray(sources), False
 
 
 def context_dependence(table: ContextTable, columns: Sequence[str] | None = None, *,
                        formulas: Mapping[str, Callable[[FeatureView], float]] | None = None,
                        splits: Sequence[str] = ("train",), side: Sequence[str] = ("prev", "next"),
-                       min_group: int = 5, min_sources: int = 5, permutations: int = 999, bootstrap: int = 200,
+                       min_group: int = 5, min_clusters: int = 12, min_group_clusters: int = 5,
+                       bootstrap: int = 999, effect_bootstrap: int = 400,
+                       covariates: Sequence[str] = ("duration", "position"), cluster_by: str = "auto",
                        alpha: float = 0.05, effect_size: float = 0.06, seed: int = 0) -> dict:
     """Does a descriptor / formula of a target label change with the identity of its neighbours, beyond
-    the recording (speaker) and the segment duration?
+    the recording, the segment duration and its position in time?
 
     For each (column or formula, target label, side): PRESENT values of the target, neighbour groups with at
-    least ``min_group`` values; :func:`neighbour_effect` (fixed recording effects, duration covariate,
-    restricted permutations within recordings, cluster bootstrap). The p-value used is the partial F
-    p-value when its assumptions hold, otherwise the restricted-permutation p-value; Benjamini-Hochberg over
-    *all* tests (FDR ``alpha``); the Holm (FWER) count is reported too.
+    least ``min_group`` values; :func:`neighbour_effect` (fixed recording effects, within-recording
+    covariates, cluster-robust Wald statistic, wild cluster restricted bootstrap p-value, bias-corrected
+    effect with a pairs cluster bootstrap interval). Benjamini-Hochberg over *all* tests (FDR ``alpha``);
+    the Holm (FWER) count and the naive one-way count (observations treated as independent) are reported.
 
-    Effect size: the excess of the partial eta^2 over its null expectation (``eta_squared_excess``, with the
-    bootstrap interval shifted by the same amount): with many recordings and few values each, the raw partial
-    eta^2 of pure noise is far from 0. ``material``: DEPENDENT with an excess >= ``effect_size``.
+    Verdicts: ``DEPENDENT`` (passes BH; ``material`` when the corrected effect >= ``effect_size``),
+    ``NOT_DETECTED`` (never evidence of independence: the interval of the effect is reported;
+    ``bounded_below_effect`` when its upper end is under ``effect_size``), ``INSUFFICIENT`` (the data cannot
+    separate the effect, see :func:`neighbour_effect`).
 
-    Verdicts: ``DEPENDENT`` (passes BH), ``NOT_DETECTED`` (with the 95% interval of the effect: a
-    non-significant test is not evidence of independence; ``bounded_below_effect`` when the whole interval of
-    the excess is under ``effect_size``), ``INSUFFICIENT`` (fewer than ``min_sources`` recordings with two neighbour
-    groups, too few degrees of freedom, or neighbour confounded with duration: the data cannot separate the
-    effect). The naive one-way F count (observations treated as independent) is reported for comparison."""
+    ``inference_status`` is ``VERIFIED`` only when the independent unit is a verified identity (contributor
+    / confirmed speaker); with recordings of unverified identity it is ``UNVERIFIED``: if two recordings
+    share a speaker or a session, their dependence is not modelled and the false-positive rate is not
+    controlled."""
     _refuse_test(splits)
+    unknown = set(covariates) - {"duration", "position"}
+    if unknown:
+        raise ValueError(f"unknown covariates {sorted(unknown)} (duration, position)")
     rng = np.random.default_rng(seed)
     rows = table.rows(splits)
     series: dict[str, tuple[np.ndarray, np.ndarray]] = {}
@@ -854,9 +954,21 @@ def context_dependence(table: ContextTable, columns: Sequence[str] | None = None
         series[f"formula:{name}"] = (computed, np.isfinite(computed))
     labels = np.asarray([table.meta[row]["label"] for row in rows])
     sources = np.asarray([table.meta[row].get("source_record_id") or table.meta[row].get("source", "") for row in rows])
+    cluster_name, clusters, verified = _cluster_field(table.meta, rows, cluster_by)
     durations = np.asarray([float(table.meta[row].get("duration_s", math.nan)) for row in rows])
-    if not np.all(np.isfinite(durations)):
-        durations = np.where(np.isfinite(durations), durations, 0.0)
+    durations = np.where(np.isfinite(durations), durations, 0.0)
+
+    def centre(row):
+        item = table.meta[row]
+        rate = float(item.get("sample_rate") or 0)
+        if rate > 0 and item.get("start") is not None and item.get("stop") is not None:
+            return (float(item["start"]) + float(item["stop"])) / 2 / rate
+        return math.nan
+
+    positions = np.asarray([centre(row) for row in rows])
+    available = {"duration": durations, "position": np.where(np.isfinite(positions), positions, 0.0)}
+    used_covariates = {name: available[name] for name in covariates
+                       if name != "position" or np.all(np.isfinite(positions))}
     tests = []
     for name, (values, present) in series.items():
         for neighbour in side:
@@ -868,61 +980,67 @@ def context_dependence(table: ContextTable, columns: Sequence[str] | None = None
                 if len(kept) < 2:
                     continue
                 mask = chosen & np.isin(context, list(kept))
-                effect = neighbour_effect(values[mask], context[mask], sources[mask], durations[mask],
-                                          permutations=permutations, bootstrap=bootstrap, min_sources=min_sources,
-                                          rng=rng)
+                effect = neighbour_effect(values[mask], context[mask], sources[mask],
+                                          {key: item[mask] for key, item in used_covariates.items()},
+                                          clusters=clusters[mask], position=available["position"][mask],
+                                          bootstrap=bootstrap, effect_bootstrap=effect_bootstrap,
+                                          min_clusters=min_clusters, min_group_clusters=min_group_clusters, rng=rng)
                 effect.update({"descriptor": name, "side": neighbour, "target": str(target),
                                "naive_p_f": _one_way_p(values[mask], context[mask])})
                 tests.append(effect)
-    tested = [test for test in tests if test["status"] == "TESTED"]
-    for test in tested:
-        test["p_used"] = test["p_f"] if test["assumptions_ok"] or "p_permutation" not in test else test["p_permutation"]
-        test["p_source"] = "partial_F" if test["p_used"] == test["p_f"] else "restricted_permutation"
+    tested = [test for test in tests if test["status"] == "TESTED" and "p_value" in test]
     if tested:
-        p = np.asarray([test["p_used"] for test in tested])
+        p = np.asarray([test["p_value"] for test in tested])
         passed, holm = _benjamini_hochberg(p, alpha), _holm(p, alpha)
         for test, flag, strict in zip(tested, passed, holm):
             test["verdict"] = "DEPENDENT" if flag else "NOT_DETECTED"
             test["holm"] = bool(strict)
-            ci = test.get("eta_squared_excess_ci95", [math.nan, math.nan])
+            ci = test.get("effect_ci95", [math.nan, math.nan])
             test["bounded_below_effect"] = bool(not flag and ci[1] < effect_size)
-            test["material"] = bool(flag and test["eta_squared_excess"] >= effect_size)
+            test["material"] = bool(flag and test["effect"] >= effect_size)
     for test in tests:
-        if test["status"] != "TESTED":
+        if "verdict" not in test:
             test["verdict"] = "INSUFFICIENT"
             test["material"] = False
+            test.setdefault("reason", "no bootstrap p-value")
     naive = [test for test in tests if np.isfinite(test.get("naive_p_f", math.nan))]
     naive_passed = _benjamini_hochberg(np.asarray([test["naive_p_f"] for test in naive]), alpha) if naive else []
 
     def summarise(items):
         verdicts = Counter(test["verdict"] for test in items)
         tested_items = [test for test in items if test["verdict"] != "INSUFFICIENT"]
-        eta = [test["partial_eta_squared"] for test in tested_items]
-        excess = [test["eta_squared_excess"] for test in tested_items]
+        effects = [test["effect"] for test in tested_items]
+        lag1 = [test["residual_lag1_autocorrelation"] for test in tested_items
+                if np.isfinite(test.get("residual_lag1_autocorrelation", math.nan))]
         return {"tests": len(items), "dependent": verdicts["DEPENDENT"], "not_detected": verdicts["NOT_DETECTED"],
                 "insufficient": verdicts["INSUFFICIENT"], "material": sum(test["material"] for test in items),
                 "bounded_below_effect": sum(test.get("bounded_below_effect", False) for test in items),
                 "fraction_dependent": verdicts["DEPENDENT"] / len(tested_items) if tested_items else math.nan,
-                "median_partial_eta_squared": float(np.median(eta)) if eta else math.nan,
-                "median_eta_squared_excess": float(np.median(excess)) if excess else math.nan}
+                "median_effect": float(np.median(effects)) if effects else math.nan,
+                "median_residual_lag1_autocorrelation": float(np.median(lag1)) if lag1 else math.nan}
 
     by_descriptor = {name: summarise([test for test in tests if test["descriptor"] == name])
                      for name in dict.fromkeys(test["descriptor"] for test in tests)}
     by_mode = {mode: summarise([test for test in tests if test["descriptor"].split(":", 1)[0] == mode])
                for mode in dict.fromkeys(test["descriptor"].split(":", 1)[0] for test in tests)}
     by_side = {name: summarise([test for test in tests if test["side"] == name]) for name in side}
-    calibration = [(test["p_f"], test["p_permutation"]) for test in tested if "p_permutation" in test]
     return {"splits": list(splits), "tests": tests, "by_descriptor": by_descriptor, "by_mode": by_mode,
-            "by_side": by_side, "permutations": permutations, "bootstrap": bootstrap, "alpha": alpha,
-            "min_group": min_group, "min_sources": min_sources, "effect_size": effect_size,
+            "by_side": by_side, "overall": summarise(tests), "bootstrap": bootstrap,
+            "effect_bootstrap": effect_bootstrap, "alpha": alpha, "min_group": min_group,
+            "min_clusters": min_clusters, "min_group_clusters": min_group_clusters, "effect_size": effect_size,
+            "covariates": list(used_covariates), "cluster_by": cluster_name,
+            "clusters": int(len(set(clusters.tolist()))),
+            "inference_status": "VERIFIED" if verified else "UNVERIFIED",
+            "inference_note": ("independent units are verified identities" if verified else
+                               f"independent unit = {cluster_name} (identity unverified): recordings of one "
+                               "speaker or session are assumed independent; if they are not, false positives "
+                               "are not controlled"),
             "naive_one_way": {"tests": len(naive), "passed_bh": int(np.sum(naive_passed))},
             "holm_passed": sum(test.get("holm", False) for test in tested),
-            "assumptions_ok_fraction": float(np.mean([test["assumptions_ok"] for test in tested])) if tested else math.nan,
-            "f_vs_permutation": {"tests": len(calibration),
-                                 "agreement_at_alpha": float(np.mean([(a <= alpha) == (b <= alpha) for a, b in calibration]))
-                                 if calibration else math.nan},
-            "method": ("fixed recording effects + within-recording duration covariate, type-II partial F; "
-                       "restricted permutations within recordings; cluster bootstrap over recordings; "
+            "method": ("fixed recording effects + within-recording covariates (duration, position); "
+                       "cluster-robust (CR1) Wald statistic; wild cluster restricted bootstrap with Webb weights "
+                       "(no within-recording exchangeability assumed); effect = share of within-recording "
+                       "variance, bias-corrected with the robust covariance, pairs cluster bootstrap interval; "
                        "BH over all tests (Holm reported)")}
 
 

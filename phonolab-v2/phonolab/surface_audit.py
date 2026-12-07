@@ -259,6 +259,38 @@ def family_structures(rows) -> None:
         state, _ = measured.get(f"internal:res{ms}:long_tracks")
         _row(rows, "structures", "crossing chirps (cross at 0.25 s)", "long_tracks state != ABSENT", ms, 1.0,
              float(state != ABSENT), state, bound=0.0, kind="definition")
+    # track continuity (C3): a steady tone is one uninterrupted run; durations are runs x hop
+    tone = 0.3 * np.cos(2 * np.pi * 1000 * t + 0.4)
+    measured = measure_interval(tone, RATE, 1600, 6400, "internal", config)
+    for ms, hop_ms in ((32, config.specs(RATE)[1].hop * 1000 / RATE), (64, config.specs(RATE)[2].hop * 1000 / RATE)):
+        prefix = f"internal:res{ms}:"
+        state, run = _get(measured, prefix + "max_consecutive_clean_points")
+        _, points = _get(measured, prefix + "clean_track_points")
+        _, duration = _get(measured, prefix + "max_continuous_duration_ms")
+        _row(rows, "structures", "steady tone 1000 Hz", "max_continuous_duration_ms - run x hop", ms, 0.0,
+             None if duration is None or run is None else duration - run * hop_ms, state, bound=1e-9, kind="definition")
+        _row(rows, "structures", "steady tone 1000 Hz", "clean_track_points - max_consecutive_clean_points", ms, 0.0,
+             None if points is None or run is None else points - run, state, bound=0.0, kind="definition",
+             note="one uninterrupted track: every clean point belongs to the longest run")
+        state, value = _get(measured, prefix + "track_interruptions")
+        _row(rows, "structures", "steady tone 1000 Hz", "track_interruptions", ms, 0.0, value, state, bound=0.0)
+        state, value = _get(measured, prefix + "track_coverage")
+        _row(rows, "structures", "steady tone 1000 Hz", "track_coverage", ms, 1.0, value, state, bound=0.0)
+        state, value = _get(measured, prefix + "long_tracks")
+        _row(rows, "structures", "steady tone 1000 Hz", "long_tracks", ms, 1.0, value, state, bound=0.0)
+    state, value = _get(measured, "internal:x32-64:peak_persistence")
+    _row(rows, "structures", "steady tone 1000 Hz", "peak_persistence", "32-64", 1.0, value, state, bound=0.0)
+    state, value = _get(measured, "internal:x32-64:peak_persistence_coverage")
+    _row(rows, "structures", "steady tone 1000 Hz", "peak_persistence_coverage", "32-64", 1.0, value, state, bound=0.0)
+    # crossing chirps: a ratio over eligible peaks is never a zero made of missing evidence
+    measured = measure_interval(crossing, RATE, 2400, 4800, "internal", config)
+    for label in ("8-32", "32-64"):
+        state, coverage = _get(measured, f"internal:x{label}:peak_persistence_coverage")
+        persistence_state, _ = measured.get(f"internal:x{label}:peak_persistence")
+        consistent = float((coverage is not None and coverage > 0) == (persistence_state == PRESENT))
+        _row(rows, "structures", "crossing chirps (cross at 0.25 s)", "peak_persistence PRESENT iff coverage > 0",
+             label, 1.0, consistent, persistence_state, bound=0.0, kind="definition",
+             note=f"coverage {coverage}")
     # click in a tone: transient time
     click = 0.1 * np.cos(2 * np.pi * 500 * t) + 0.0005 * np.random.default_rng(4).standard_normal(len(t))
     click[int(0.25 * RATE)] += 0.8

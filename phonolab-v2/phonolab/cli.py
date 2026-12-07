@@ -372,11 +372,18 @@ def parser():
     context_report.add_argument("--output", type=Path, required=True)
     context_report.add_argument("--split", action="append", help="implicit train; TEST este refuzat")
     context_report.add_argument("--match", action="append", help="numai descriptorii care conțin acest text (se poate repeta)")
-    context_report.add_argument("--permutations", type=_positive, default=999,
-                                help="permutări restrânse în interiorul înregistrării sursă")
-    context_report.add_argument("--bootstrap", type=_positive, default=200, help="bootstrap pe înregistrări (IC 95%%)")
-    context_report.add_argument("--min-sources", type=_positive, default=5,
-                                help="înregistrări cu >= 2 grupuri de vecini necesare pentru un test")
+    context_report.add_argument("--bootstrap", "--permutations", dest="bootstrap", type=_positive, default=999,
+                                help="replici wild cluster bootstrap (ponderi Webb, ipoteza nulă impusă) pentru valoarea p")
+    context_report.add_argument("--effect-bootstrap", type=int, default=400,
+                                help="replici bootstrap pe unități independente pentru IC 95%% al efectului (0 = fără IC)")
+    context_report.add_argument("--min-clusters", type=_positive, default=12,
+                                help="unități independente informative (cu >= 2 grupuri de vecini) necesare pentru un test")
+    context_report.add_argument("--min-group-clusters", type=_positive, default=5,
+                                help="unități informative în care trebuie văzut un grup de vecini")
+    context_report.add_argument("--cluster-by", choices=("auto", "source_client_id", "speaker_unit", "source_record_id"),
+                                default="auto", help="unitatea independentă (auto = cea mai grosieră care include înregistrările)")
+    context_report.add_argument("--covariate", action="append", choices=("duration", "position"),
+                                help="covariabile de ajustare (implicit duration și position)")
     context_report.add_argument("--min-group", type=_positive, default=5)
     context_report.add_argument("--seed", type=int, default=0)
 
@@ -770,12 +777,16 @@ def main(argv=None):
             columns = [name for name in table.names if not args.match or any(text in name for text in args.match)]
             report = jsonable({"modes": compare_modes(table, splits=splits),
                                "context": context_dependence(table, columns, splits=splits,
-                                                             permutations=args.permutations, min_group=args.min_group,
-                                                             min_sources=args.min_sources, bootstrap=args.bootstrap,
+                                                             bootstrap=args.bootstrap, effect_bootstrap=args.effect_bootstrap,
+                                                             min_group=args.min_group, min_clusters=args.min_clusters,
+                                                             min_group_clusters=args.min_group_clusters,
+                                                             cluster_by=args.cluster_by,
+                                                             covariates=tuple(args.covariate or ("duration", "position")),
                                                              seed=args.seed)})
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json_text(report), encoding="utf-8")
-            _print({"output": str(args.output), "rows": report["modes"]["rows"], "by_mode": report["context"]["by_mode"]})
+            _print({"output": str(args.output), "rows": report["modes"]["rows"], "by_mode": report["context"]["by_mode"],
+                    "inference_status": report["context"]["inference_status"], "cluster_by": report["context"]["cluster_by"]})
         elif args.command == "context-explore":
             from .context import explore_parameters, load_context
             from .measurement import MeasureConfig
