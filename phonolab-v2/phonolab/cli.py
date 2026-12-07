@@ -421,6 +421,11 @@ def parser():
     stage_d.add_argument("--exploration", type=float, default=0.1, help="fracția din buget extrasă aleator din prioritățile mici")
     stage_d.add_argument("--held-out-features", type=int, default=200,
                          help="trăsături alese pe discovery și reestimate pe held-out (raportate separat)")
+    stage_d.add_argument("--checkpoint", type=Path, help="director checkpoint / RESUME al fazelor analizei")
+    stage_d.add_argument("--coverage-min-rate", type=float, default=0.5, help="rata PRESENT minimă a unei etichete acoperite")
+    stage_d.add_argument("--coverage-min-rows", type=_positive, default=5)
+    stage_d.add_argument("--coverage-min-units", type=_positive, default=3)
+    stage_d.add_argument("--harmonic-rounds", type=_positive, default=20, help="runde ale nulului permutat al structurii armonice")
 
     stage_d_audit = commands.add_parser("stage-d-audit", help="etapa D: auditul matematic pe efecte sintetice cunoscute")
     stage_d_audit.add_argument("--output", type=Path, required=True)
@@ -831,6 +836,7 @@ def main(argv=None):
         elif args.command == "stage-d":
             from .context import ContextTable, load_context
             from .measurement import MeasureConfig
+            from .coverage import CoverageRule
             from .stage_d import EventSet, analyze as analyze_stage_d, collect_events, write_report as write_stage_d
             if args.events.exists():
                 eventset = EventSet.load(args.events)
@@ -849,7 +855,10 @@ def main(argv=None):
                                      workers=args.workers, seed=args.seed, cancel=not args.no_cancellation,
                                      profiles=not args.no_profiles, bootstrap_budget=args.bootstrap_budget,
                                      relation_budget=args.relation_budget, exploration=args.exploration,
-                                     held_out_features=args.held_out_features,
+                                     held_out_features=args.held_out_features, checkpoint=args.checkpoint,
+                                     coverage_rule=CoverageRule(args.coverage_min_rate, args.coverage_min_rows,
+                                                                args.coverage_min_units),
+                                     harmonic_rounds=args.harmonic_rounds,
                                      progress=lambda name, info: print(f"{name}: {info}", file=sys.stderr))
             paths = write_stage_d(report, args.output)
             _print({"output": str(args.output), "status": report["status"], "evidence": report["evidence"],
