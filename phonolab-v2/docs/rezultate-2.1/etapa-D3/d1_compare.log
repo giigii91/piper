@@ -1,0 +1,9 @@
+loaded (3170, 1485) 0.3
+relations {'REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY->REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY': 30, 'REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY->RAW_ONLY': 2, 'REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY->ARTIFICIAL_RESIDUAL_INFLATION': 3, 'REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY->RANK_ONLY': 1, 'NOT_CONFIRMED->NOT_CONFIRMED': 4} 121.9
+lambda [('isolated:res32:crank:log f3-lambda log f1', 0.4970639535244981, 0.47066679558482233), ('internal:res64:crank:log f4-lambda log f1', 0.558019525682911, 0.5373470538637658), ('isolated:res64:crank:log f4-lambda log f1', 0.558019525682911, 0.5373470538637658), ('internal:res64:crank:log f3-lambda log f1', 0.6128128357922421, 0.5971722518777461), ('isolated:res64:crank:log f3-lambda log f1', 0.6128128357922421, 0.5971722518777461), ('context:res32:crank:log f4-lambda log f1', 0.30665655983090717, 0.2874334622372027)]
+/home/user/piper/phonolab-v2/phonolab/contrasts.py:89: RuntimeWarning: Mean of empty slice
+  mean = np.nanmean(np.where(n[None] > 0, D, np.nan), axis=0)
+/tmp/claude-0/-home-user-piper/46348c8d-e663-5d11-81ad-9e7b208bb946/scratchpad/venv/lib/python3.13/site-packages/numpy/lib/_nanfunctions_impl.py:1998: RuntimeWarning: Degrees of freedom <= 0 for slice.
+  var = nanvar(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+label {'UNRESOLVED': 16, 'DURATION_OR_CONTEXT': 1, 'LABEL': 88} {'LABEL': 88, 'UNRESOLVED': 15, 'DURATION_OR_CONTEXT': 2}
+done 616.2

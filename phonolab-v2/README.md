@@ -112,9 +112,26 @@ Elementele metodei:
 
 Pe corpus (unitate = înregistrare, `UNVERIFIED`) nicio relație nu reduce efectul înregistrării separat de incertitudine pe unitățile reținute.
 
+Revizia D3 (cerințele 21–34; numai TRAIN, `UNVERIFIED`):
+- testul relațiilor este un bootstrap pereche, cu IUT peste intrări, brut, ranguri, φ = U/(U+P) și testul fonemului, plus BH. Reducerile artificiale prin umflarea reziduului sunt etichetate separat;
+- **din cele 36 de relații promițătoare din D1 nu supraviețuiește niciuna**;
+- rerularea, fără limitele de 4 componente și 3 benzi, cu traiectorii complete:
+  - 80 799 de relații generate, 6 390 evaluate, 40 reevaluate pe unitățile reținute, 0 confirmate;
+  - 4 relații au reducere de tip `TRUE_UNIT_REMOVAL`, dar nu trec IUT + BH;
+- trei căi:
+  - nativă: 102 proprietăți, dintre care 80 rămân `LABEL` pe unitățile reținute;
+  - anulare: 0 relații confirmate;
+  - complementară: 12 pași acoperă 277 din 325 de perechi;
+- contraste: 284 din 288 de perechi de foneme separate. Nu au fost separate {g, m, n} și {l, ɨ};
+- armonice:
+  - sita calibrată găsește fracții armonice de 13–21 % (z 3–8), fără f0 impus;
+  - raportul 2/1 apare la 0 cenți;
+- faza: unghiul `rph` este sensibil la înregistrare, iar `phc` este stabil.
+
 ```powershell
-python -m phonolab stage-d-audit --output runs\audit-etapa-d.json
+python -m phonolab stage-d-audit --output runs\audit-etapa-d3.json --seeds 5 --calibration-sims 200
 python -m phonolab stage-d --dataset D:\date\dataset_foneme --event-cache runs\evenimente-d1 --events runs\evenimente-train-d1.npz --context-table runs\context-c6.npz --output runs\etapa-d --workers 4
+python -m phonolab stage-d --events runs\evenimente-train-d2.npz --context-table runs\context-c6.npz --output runs\etapa-d3 --unit-mode source_recording --workers 4 --checkpoint runs\etapa-d3-checkpoint --coverage-min-rate 0.5 --coverage-min-rows 5 --coverage-min-units 3 --harmonic-rounds 20
 ```
 
 [Etapa D](docs/ETAPA-D.md)

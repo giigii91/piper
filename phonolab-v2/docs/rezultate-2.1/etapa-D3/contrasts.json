@@ -1,0 +1,4995 @@
+{
+ "properties": 891,
+ "labels": [
+  "a",
+  "b",
+  "d",
+  "dʒ",
+  "e",
+  "f",
+  "g",
+  "i",
+  "k",
+  "l",
+  "m",
+  "n",
+  "o",
+  "p",
+  "r",
+  "s",
+  "t",
+  "ts",
+  "tʃ",
+  "u",
+  "v",
+  "z",
+  "ə",
+  "ɨ",
+  "ʃ",
+  "ʒ"
+ ],
+ "pairs": 325,
+ "pairs_tested": 288,
+ "d_min": 0.5052911526399113,
+ "separated_pairs_any": 284,
+ "hardest_pairs": [
+  {
+   "pair": [
+    "g",
+    "m"
+   ],
+   "best_lower_abs_d": 0.0,
+   "feature": null
+  },
+  {
+   "pair": [
+    "g",
+    "n"
+   ],
+   "best_lower_abs_d": 0.0,
+   "feature": null
+  },
+  {
+   "pair": [
+    "l",
+    "ɨ"
+   ],
+   "best_lower_abs_d": 0.0,
+   "feature": null
+  },
+  {
+   "pair": [
+    "m",
+    "n"
+   ],
+   "best_lower_abs_d": 0.0,
+   "feature": null
+  },
+  {
+   "pair": [
+    "ə",
+    "ɨ"
+   ],
+   "best_lower_abs_d": 0.544312053214751,
+   "feature": "aggregated:context:res4:surface_saddle_fraction"
+  },
+  {
+   "pair": [
+    "f",
+    "ts"
+   ],
+   "best_lower_abs_d": 0.5488022717663155,
+   "feature": "aggregated:internal:x4-8:centroid_change_hz"
+  },
+  {
+   "pair": [
+    "m",
+    "ɨ"
+   ],
+   "best_lower_abs_d": 0.5570467775984548,
+   "feature": "aggregated:isolated:res64:energy_curvature_db_per_s2"
+  },
+  {
+   "pair": [
+    "b",
+    "n"
+   ],
+   "best_lower_abs_d": 0.6042209473104333,
+   "feature": "aggregated:internal:res4:spectral_gradient_db_per_khz"
+  },
+  {
+   "pair": [
+    "r",
+    "ɨ"
+   ],
+   "best_lower_abs_d": 0.629210328640089,
+   "feature": "aggregated:context:x32-64:slope_change_db_per_octave"
+  },
+  {
+   "pair": [
+    "dʒ",
+    "s"
+   ],
+   "best_lower_abs_d": 0.6969617016469458,
+   "feature": "aggregated:internal:res16:region_bandwidth_hz"
+  },
+  {
+   "pair": [
+    "n",
+    "v"
+   ],
+   "best_lower_abs_d": 0.7090565856366995,
+   "feature": "aggregated:internal:res32:energy_db"
+  },
+  {
+   "pair": [
+    "n",
+    "u"
+   ],
+   "best_lower_abs_d": 0.7179618160004759,
+   "feature": "aggregated:internal:res64:band3_rel_db"
+  },
+  {
+   "pair": [
+    "u",
+    "ɨ"
+   ],
+   "best_lower_abs_d": 0.7203638694660061,
+   "feature": "internal:res32:band14_db"
+  },
+  {
+   "pair": [
+    "tʃ",
+    "ʃ"
+   ],
+   "best_lower_abs_d": 0.7299739469165809,
+   "feature": "aggregated:internal:x32-64:centroid_change_hz"
+  },
+  {
+   "pair": [
+    "e",
+    "ə"
+   ],
+   "best_lower_abs_d": 0.740302342755738,
+   "feature": "isolated:res32:band12_db"
+  },
+  {
+   "pair": [
+    "l",
+    "r"
+   ],
+   "best_lower_abs_d": 0.7422635172992063,
+   "feature": "aggregated:context:x32-64:slope_change_db_per_octave"
+  },
+  {
+   "pair": [
+    "l",
+    "n"
+   ],
+   "best_lower_abs_d": 0.7504351548054446,
+   "feature": "internal:res64:band17_db"
+  },
+  {
+   "pair": [
+    "f",
+    "z"
+   ],
+   "best_lower_abs_d": 0.7538850706174561,
+   "feature": "internal:res32:band15_db"
+  },
+  {
+   "pair": [
+    "b",
+    "v"
+   ],
+   "best_lower_abs_d": 0.7714718597968309,
+   "feature": "aggregated:context:res32:band3_rel_db"
+  },
+  {
+   "pair": [
+    "b",
+    "d"
+   ],
+   "best_lower_abs_d": 0.7785209388557336,
+   "feature": "aggregated:context:res4:band6_rel_db"
+  },
+  {
+   "pair": [
+    "m",
+    "u"
+   ],
+   "best_lower_abs_d": 0.7946573337015841,
+   "feature": "aggregated:context:res64:energy_curvature_db_per_s2"
+  },
+  {
+   "pair": [
+    "e",
+    "ɨ"
+   ],
+   "best_lower_abs_d": 0.8113279874122548,
+   "feature": "internal:res64:band15_db"
+  },
+  {
+   "pair": [
+    "f",
+    "ʃ"
+   ],
+   "best_lower_abs_d": 0.8179038394537154,
+   "feature": "aggregated:internal:res32:centroid_drift_hz_per_ms"
+  },
+  {
+   "pair": [
+    "l",
+    "m"
+   ],
+   "best_lower_abs_d": 0.8286921867202864,
+   "feature": "internal:res64:band17_db"
+  },
+  {
+   "pair": [
+    "b",
+    "m"
+   ],
+   "best_lower_abs_d": 0.8336617841878933,
+   "feature": "internal:res64:band14_db"
+  },
+  {
+   "pair": [
+    "l",
+    "v"
+   ],
+   "best_lower_abs_d": 0.8596869170546182,
+   "feature": "aggregated:internal:res64:skewness"
+  },
+  {
+   "pair": [
+    "d",
+    "n"
+   ],
+   "best_lower_abs_d": 0.8640979569717979,
+   "feature": "context:res32:band19_db"
+  },
+  {
+   "pair": [
+    "ts",
+    "ʃ"
+   ],
+   "best_lower_abs_d": 0.9027407051026288,
+   "feature": "aggregated:internal:res64:energy_db"
+  },
+  {
+   "pair": [
+    "r",
+    "v"
+   ],
+   "best_lower_abs_d": 0.9182533198013456,
+   "feature": "aggregated:internal:res8:band4_rel_db"
+  },
+  {
+   "pair": [
+    "l",
+    "ə"
+   ],
+   "best_lower_abs_d": 0.9337476392672766,
+   "feature": "aggregated:context:res64:energy_curvature_db_per_s2"
+  }
+ ],
+ "never_separated": [
+  [
+   "g",
+   "m"
+  ],
+  [
+   "g",
+   "n"
+  ],
+  [
+   "l",
+   "ɨ"
+  ],
+  [
+   "m",
+   "n"
+  ]
+ ],
+ "groups_not_separated": [
+  [
+   "g",
+   "m",
+   "n"
+  ],
+  [
+   "l",
+   "ɨ"
+  ]
+ ],
+ "one_vs_rest": {
+  "a": [
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "a",
+    "units": 58,
+    "d": -2.40045494867745,
+    "ci95": [
+     -2.651581574926977,
+     -2.1493283224279227
+    ],
+    "p_value": 1.7099378189797305e-26,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.1493283224279227,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band10_db",
+    "label": "a",
+    "units": 58,
+    "d": 2.3181226981177483,
+    "ci95": [
+     2.1100803738352782,
+     2.5261650224002183
+    ],
+    "p_value": 7.554418223440741e-30,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.1100803738352782,
+    "unit_total": 0.10522204836582882,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band3_rel_db",
+    "label": "a",
+    "units": 58,
+    "d": 2.233720685495237,
+    "ci95": [
+     2.0476326489419314,
+     2.4198087220485425
+    ],
+    "p_value": 1.6209810444120957e-31,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.0476326489419314,
+    "unit_total": 0.09889390651121338,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band12_db",
+    "label": "a",
+    "units": 58,
+    "d": 2.179487301617402,
+    "ci95": [
+     1.9583226152626776,
+     2.4006519879721266
+    ],
+    "p_value": 3.764479286706915e-27,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.9583226152626776,
+    "unit_total": 0.17142067324977137,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "isolated:res64:band10_db",
+    "label": "a",
+    "units": 62,
+    "d": 2.0717037568144447,
+    "ci95": [
+     1.8945544228883149,
+     2.2488530907405746
+    ],
+    "p_value": 3.7699703574825843e-32,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.8945544228883149,
+    "unit_total": 0.17459260772886315,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band11_db",
+    "label": "a",
+    "units": 58,
+    "d": 2.024878341306242,
+    "ci95": [
+     1.8208837431774394,
+     2.228872939435045
+    ],
+    "p_value": 2.624012903110552e-27,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.8208837431774394,
+    "unit_total": 0.12686097394009757,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "context:res64:band10_db",
+    "label": "a",
+    "units": 62,
+    "d": 1.9575875896787946,
+    "ci95": [
+     1.790193754506299,
+     2.12498142485129
+    ],
+    "p_value": 3.773019313849998e-32,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.790193754506299,
+    "unit_total": 0.21012349813399978,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band4_rel_db",
+    "label": "a",
+    "units": 58,
+    "d": 1.961323540025171,
+    "ci95": [
+     1.7659162140203124,
+     2.1567308660300295
+    ],
+    "p_value": 1.5050322185774507e-27,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.7659162140203124,
+    "unit_total": 0.17970807675316286,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:isolated:res64:band3_rel_db",
+    "label": "a",
+    "units": 62,
+    "d": 1.8913114558575215,
+    "ci95": [
+     1.7493714280962815,
+     2.0332514836187614
+    ],
+    "p_value": 2.65145649492039e-35,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.7493714280962815,
+    "unit_total": 0.1804540870720096,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band13_db",
+    "label": "a",
+    "units": 58,
+    "d": 1.953528405467612,
+    "ci95": [
+     1.7187679860850023,
+     2.188288824850222
+    ],
+    "p_value": 1.4197642025618205e-23,
+    "agreeing_fraction": 0.9827586206896551,
+    "lower_abs": 1.7187679860850023,
+    "unit_total": 0.18827201550200995,
+    "recording_sensitive": false
+   }
+  ],
+  "b": [
+   {
+    "feature": "aggregated:internal:res64:band6_rel_db",
+    "label": "b",
+    "units": 10,
+    "d": -2.677143765198963,
+    "ci95": [
+     -3.641300133394702,
+     -1.7129873970032237
+    ],
+    "p_value": 0.00014416009072436772,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.7129873970032237,
+    "unit_total": 0.15003258788935292,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band5_rel_db",
+    "label": "b",
+    "units": 10,
+    "d": -3.135725486221063,
+    "ci95": [
+     -4.622509102788112,
+     -1.6489418696540137
+    ],
+    "p_value": 0.0010138912278650184,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.6489418696540137,
+    "unit_total": 0.1602418364653192,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band17_db",
+    "label": "b",
+    "units": 10,
+    "d": -2.857457462567771,
+    "ci95": [
+     -4.1227500611571415,
+     -1.5921648639784
+    ],
+    "p_value": 0.0006376085318213537,
+    "agreeing_fraction": 0.9,
+    "lower_abs": 1.5921648639784,
+    "unit_total": 0.13712377187055927,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band19_db",
+    "label": "b",
+    "units": 10,
+    "d": -2.384041104650688,
+    "ci95": [
+     -3.295463241546487,
+     -1.4726189677548889
+    ],
+    "p_value": 0.00022424087550546154,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.4726189677548889,
+    "unit_total": 0.15214756965078793,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band18_db",
+    "label": "b",
+    "units": 10,
+    "d": -2.367840831119665,
+    "ci95": [
+     -3.2788344429828,
+     -1.4568472192565296
+    ],
+    "p_value": 0.00023489632902856626,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.4568472192565296,
+    "unit_total": 0.14803141408911535,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res4:band6_rel_db",
+    "label": "b",
+    "units": 19,
+    "d": -1.7458212905088972,
+    "ci95": [
+     -2.1638641582318705,
+     -1.3277784227859237
+    ],
+    "p_value": 6.422658254674935e-08,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.3277784227859237,
+    "unit_total": 0.1689283360451363,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res4:band6_rel_db",
+    "label": "b",
+    "units": 19,
+    "d": -1.766450392628301,
+    "ci95": [
+     -2.219044867258693,
+     -1.313855917997909
+    ],
+    "p_value": 1.7217283139745842e-07,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.313855917997909,
+    "unit_total": 0.1637907131764029,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "b",
+    "units": 10,
+    "d": -2.0304530721485943,
+    "ci95": [
+     -2.753329682863145,
+     -1.3075764614340435
+    ],
+    "p_value": 0.0001322393419077759,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.3075764614340435,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:band6_rel_db",
+    "label": "b",
+    "units": 24,
+    "d": -1.6685563759771105,
+    "ci95": [
+     -2.0790775433430233,
+     -1.2580352086111977
+    ],
+    "p_value": 1.807867560971722e-08,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.2580352086111977,
+    "unit_total": 0.17480298144461895,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:band5_rel_db",
+    "label": "b",
+    "units": 24,
+    "d": -1.7906793933343437,
+    "ci95": [
+     -2.3311326433392554,
+     -1.250226143329432
+    ],
+    "p_value": 5.464277901748551e-07,
+    "agreeing_fraction": 0.9583333333333334,
+    "lower_abs": 1.250226143329432,
+    "unit_total": 0.1770437114729794,
+    "recording_sensitive": false
+   }
+  ],
+  "d": [
+   {
+    "feature": "aggregated:internal:res32:skewness",
+    "label": "d",
+    "units": 42,
+    "d": 1.7211704985547573,
+    "ci95": [
+     1.1126327635527617,
+     2.3297082335567527
+    ],
+    "p_value": 1.110499124345386e-06,
+    "agreeing_fraction": 0.8095238095238095,
+    "lower_abs": 1.1126327635527617,
+    "unit_total": 0.05192561283702292,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res16:skewness",
+    "label": "d",
+    "units": 45,
+    "d": 1.5329793492896682,
+    "ci95": [
+     1.0739196191944969,
+     1.9920390793848395
+    ],
+    "p_value": 2.845982022284119e-08,
+    "agreeing_fraction": 0.8444444444444444,
+    "lower_abs": 1.0739196191944969,
+    "unit_total": 0.05980461012990633,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:skewness",
+    "label": "d",
+    "units": 28,
+    "d": 2.2818148933494884,
+    "ci95": [
+     1.046528399631049,
+     3.5171013870679277
+    ],
+    "p_value": 0.0007690488720419891,
+    "agreeing_fraction": 0.75,
+    "lower_abs": 1.046528399631049,
+    "unit_total": 0.04544963160669547,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res16:entropy",
+    "label": "d",
+    "units": 45,
+    "d": -1.2977724844063354,
+    "ci95": [
+     -1.571654309670359,
+     -1.0238906591423118
+    ],
+    "p_value": 2.7132913523779274e-12,
+    "agreeing_fraction": 0.8888888888888888,
+    "lower_abs": 1.0238906591423118,
+    "unit_total": 0.1359367726976351,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res16:kurtosis",
+    "label": "d",
+    "units": 45,
+    "d": 1.608598589444301,
+    "ci95": [
+     0.9503100862363623,
+     2.2668870926522393
+    ],
+    "p_value": 1.2356716858566461e-05,
+    "agreeing_fraction": 0.8,
+    "lower_abs": 0.9503100862363623,
+    "unit_total": 0.05119462013969065,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band5_rel_db",
+    "label": "d",
+    "units": 28,
+    "d": -1.6821210841753733,
+    "ci95": [
+     -2.418574805091561,
+     -0.9456673632591858
+    ],
+    "p_value": 7.072144822531975e-05,
+    "agreeing_fraction": 0.8571428571428571,
+    "lower_abs": 0.9456673632591858,
+    "unit_total": 0.1602418364653192,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:entropy",
+    "label": "d",
+    "units": 42,
+    "d": -1.2792856099552996,
+    "ci95": [
+     -1.6203549926535923,
+     -0.9382162272570069
+    ],
+    "p_value": 2.57376724804766e-09,
+    "agreeing_fraction": 0.8809523809523809,
+    "lower_abs": 0.9382162272570069,
+    "unit_total": 0.14798795164909911,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:entropy",
+    "label": "d",
+    "units": 45,
+    "d": -1.1881039972801717,
+    "ci95": [
+     -1.4451542062848628,
+     -0.9310537882754806
+    ],
+    "p_value": 5.685279149953961e-12,
+    "agreeing_fraction": 0.9111111111111111,
+    "lower_abs": 0.9310537882754806,
+    "unit_total": 0.12941389270922868,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band16_db",
+    "label": "d",
+    "units": 28,
+    "d": -1.5578685593880268,
+    "ci95": [
+     -2.1883602557348887,
+     -0.9273768630411648
+    ],
+    "p_value": 2.5246285043095046e-05,
+    "agreeing_fraction": 0.8571428571428571,
+    "lower_abs": 0.9273768630411648,
+    "unit_total": 0.21465729208226683,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res16:skewness",
+    "label": "d",
+    "units": 45,
+    "d": 1.3919744470038737,
+    "ci95": [
+     0.9157669676655409,
+     1.8681819263422066
+    ],
+    "p_value": 4.878915553692692e-07,
+    "agreeing_fraction": 0.8444444444444444,
+    "lower_abs": 0.9157669676655409,
+    "unit_total": 0.06611387462726176,
+    "recording_sensitive": false
+   }
+  ],
+  "dʒ": [
+   {
+    "feature": "internal:res16:band17_db",
+    "label": "dʒ",
+    "units": 5,
+    "d": 1.919495181891742,
+    "ci95": [
+     1.206818266736835,
+     2.632172097046649
+    ],
+    "p_value": 0.0017097695583311121,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.206818266736835,
+    "unit_total": 0.18197346239567755,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res16:band6_rel_db",
+    "label": "dʒ",
+    "units": 5,
+    "d": 1.5693160301657951,
+    "ci95": [
+     1.1050652491172375,
+     2.0335668112143526
+    ],
+    "p_value": 0.0007181059549263343,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.1050652491172375,
+    "unit_total": 0.17957318226788224,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:band6_rel_db",
+    "label": "dʒ",
+    "units": 5,
+    "d": 1.5732410520671116,
+    "ci95": [
+     1.0797520763775195,
+     2.066730027756704
+    ],
+    "p_value": 0.0008995868712948565,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.0797520763775195,
+    "unit_total": 0.1797415595430636,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res16:band18_db",
+    "label": "dʒ",
+    "units": 5,
+    "d": 1.4150043712796332,
+    "ci95": [
+     1.0282210828479388,
+     1.8017876597113276
+    ],
+    "p_value": 0.00052902965321107,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.0282210828479388,
+    "unit_total": 0.17466161471664057,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "context:res32:band17_db",
+    "label": "dʒ",
+    "units": 5,
+    "d": 1.7993927573773334,
+    "ci95": [
+     1.0263700040419224,
+     2.5724155107127444
+    ],
+    "p_value": 0.0029521381857449654,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.0263700040419224,
+    "unit_total": 0.21875152792750557,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "context:res64:band17_db",
+    "label": "dʒ",
+    "units": 5,
+    "d": 1.7984209490042375,
+    "ci95": [
+     1.0245400219778675,
+     2.5723018760306076
+    ],
+    "p_value": 0.002970248346281132,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.0245400219778675,
+    "unit_total": 0.23196511939263337,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res4:band6_rel_db",
+    "label": "dʒ",
+    "units": 5,
+    "d": 1.4874578015671083,
+    "ci95": [
+     1.022493925816048,
+     1.9524216773181686
+    ],
+    "p_value": 0.0008876799671548753,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.022493925816048,
+    "unit_total": 0.1637907131764029,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "context:res16:band17_db",
+    "label": "dʒ",
+    "units": 5,
+    "d": 1.8049708768805548,
+    "ci95": [
+     1.0135941160708768,
+     2.596347637690233
+    ],
+    "p_value": 0.0031833752113512564,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.0135941160708768,
+    "unit_total": 0.21154845134678674,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res4:band6_rel_db",
+    "label": "dʒ",
+    "units": 5,
+    "d": 1.4528819727934457,
+    "ci95": [
+     0.9763860516319323,
+     1.929377893954959
+    ],
+    "p_value": 0.0010669735841476193,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 0.9763860516319323,
+    "unit_total": 0.1689283360451363,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res8:band18_db",
+    "label": "dʒ",
+    "units": 5,
+    "d": 1.410912984320579,
+    "ci95": [
+     0.9471893689692573,
+     1.8746365996719008
+    ],
+    "p_value": 0.0010757456158552484,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 0.9471893689692573,
+    "unit_total": 0.1831674276223092,
+    "recording_sensitive": false
+   }
+  ],
+  "e": [
+   {
+    "feature": "aggregated:internal:res64:energy_db",
+    "label": "e",
+    "units": 46,
+    "d": 1.9094101834040986,
+    "ci95": [
+     1.6745872642536392,
+     2.144233102554558
+    ],
+    "p_value": 1.3993526998251182e-20,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.6745872642536392,
+    "unit_total": 0.18878098253634074,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:energy_db",
+    "label": "e",
+    "units": 64,
+    "d": 1.522916925161482,
+    "ci95": [
+     1.3582689015123375,
+     1.6875649488106266
+    ],
+    "p_value": 3.9117817238946556e-27,
+    "agreeing_fraction": 0.984375,
+    "lower_abs": 1.3582689015123375,
+    "unit_total": 0.2516147374510204,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res32:energy_db",
+    "label": "e",
+    "units": 64,
+    "d": 1.4664654987411525,
+    "ci95": [
+     1.308559201081974,
+     1.624371796400331
+    ],
+    "p_value": 3.153732664644637e-27,
+    "agreeing_fraction": 0.984375,
+    "lower_abs": 1.308559201081974,
+    "unit_total": 0.24545553331216177,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res16:energy_db",
+    "label": "e",
+    "units": 64,
+    "d": 1.32762521604316,
+    "ci95": [
+     1.1962708206816781,
+     1.458979611404642
+    ],
+    "p_value": 3.2463423952538636e-29,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.1962708206816781,
+    "unit_total": 0.27025427513255934,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res16:energy_db",
+    "label": "e",
+    "units": 64,
+    "d": 1.3157168758726034,
+    "ci95": [
+     1.185617986529683,
+     1.445815765215524
+    ],
+    "p_value": 3.142546704177845e-29,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.185617986529683,
+    "unit_total": 0.268864633315569,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res8:energy_db",
+    "label": "e",
+    "units": 64,
+    "d": 1.307386207972944,
+    "ci95": [
+     1.1751093894984268,
+     1.439663026447461
+    ],
+    "p_value": 1.099020335831222e-28,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.1751093894984268,
+    "unit_total": 0.2913066823351581,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:energy_db",
+    "label": "e",
+    "units": 64,
+    "d": 1.296950789177241,
+    "ci95": [
+     1.1658124577847953,
+     1.4280891205696866
+    ],
+    "p_value": 1.0619960554567628e-28,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.1658124577847953,
+    "unit_total": 0.2899894073973726,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "e",
+    "units": 46,
+    "d": -1.4973806985276428,
+    "ci95": [
+     -1.8297844021604472,
+     -1.1649769948948383
+    ],
+    "p_value": 9.998610527924076e-12,
+    "agreeing_fraction": 0.9130434782608695,
+    "lower_abs": 1.1649769948948383,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res4:energy_db",
+    "label": "e",
+    "units": 64,
+    "d": 1.2915712563636554,
+    "ci95": [
+     1.1583965972830892,
+     1.4247459154442217
+    ],
+    "p_value": 3.068889254653513e-28,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.1583965972830892,
+    "unit_total": 0.30333967222211083,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res4:energy_db",
+    "label": "e",
+    "units": 64,
+    "d": 1.2836337730090226,
+    "ci95": [
+     1.1513750334251982,
+     1.415892512592847
+    ],
+    "p_value": 2.9489811986002165e-28,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.1513750334251982,
+    "unit_total": 0.30219112152369615,
+    "recording_sensitive": false
+   }
+  ],
+  "f": [
+   {
+    "feature": "internal:res64:band20_db",
+    "label": "f",
+    "units": 23,
+    "d": 2.329242232544679,
+    "ci95": [
+     1.9275282046902296,
+     2.730956260399128
+    ],
+    "p_value": 3.820687570153762e-11,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.9275282046902296,
+    "unit_total": 0.18004653789911076,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band6_rel_db",
+    "label": "f",
+    "units": 23,
+    "d": 2.218194906059021,
+    "ci95": [
+     1.7612668079462868,
+     2.6751230041717555
+    ],
+    "p_value": 1.0673769487932903e-09,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.7612668079462868,
+    "unit_total": 0.15003258788935292,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band19_db",
+    "label": "f",
+    "units": 23,
+    "d": 2.2938061943844223,
+    "ci95": [
+     1.7587990522851822,
+     2.8288133364836625
+    ],
+    "p_value": 9.782705334435672e-09,
+    "agreeing_fraction": 0.9565217391304348,
+    "lower_abs": 1.7587990522851822,
+    "unit_total": 0.15214756965078793,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "f",
+    "units": 23,
+    "d": 2.2325115531845485,
+    "ci95": [
+     1.6667526041745901,
+     2.798270502194507
+    ],
+    "p_value": 4.042081086484245e-08,
+    "agreeing_fraction": 0.9130434782608695,
+    "lower_abs": 1.6667526041745901,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res32:band20_db",
+    "label": "f",
+    "units": 28,
+    "d": 1.926907884666511,
+    "ci95": [
+     1.592188755708515,
+     2.261627013624507
+    ],
+    "p_value": 3.55900720484455e-12,
+    "agreeing_fraction": 0.9642857142857143,
+    "lower_abs": 1.592188755708515,
+    "unit_total": 0.23026537537015918,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res16:band20_db",
+    "label": "f",
+    "units": 28,
+    "d": 1.742398168255988,
+    "ci95": [
+     1.417938618909718,
+     2.066857717602258
+    ],
+    "p_value": 1.7029522334456622e-11,
+    "agreeing_fraction": 0.9642857142857143,
+    "lower_abs": 1.417938618909718,
+    "unit_total": 0.24467548890987326,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res32:band19_db",
+    "label": "f",
+    "units": 28,
+    "d": 1.8114251144999542,
+    "ci95": [
+     1.3782523263649933,
+     2.2445979026349154
+    ],
+    "p_value": 3.4029737456493313e-09,
+    "agreeing_fraction": 0.9285714285714286,
+    "lower_abs": 1.3782523263649933,
+    "unit_total": 0.18344630623933492,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res8:band20_db",
+    "label": "f",
+    "units": 28,
+    "d": 1.6905251268746988,
+    "ci95": [
+     1.365405005650131,
+     2.0156452480992666
+    ],
+    "p_value": 3.476928807998346e-11,
+    "agreeing_fraction": 0.9642857142857143,
+    "lower_abs": 1.365405005650131,
+    "unit_total": 0.25435189617538323,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:spectral_slope_db_per_octave",
+    "label": "f",
+    "units": 28,
+    "d": 1.7793075784324532,
+    "ci95": [
+     1.3626262590927103,
+     2.195988897772196
+    ],
+    "p_value": 2.2342914591581705e-09,
+    "agreeing_fraction": 0.9642857142857143,
+    "lower_abs": 1.3626262590927103,
+    "unit_total": 0.14526704481010705,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:band6_rel_db",
+    "label": "f",
+    "units": 28,
+    "d": 1.699507577853503,
+    "ci95": [
+     1.2843666686364004,
+     2.1146484870706055
+    ],
+    "p_value": 5.193655859984406e-09,
+    "agreeing_fraction": 0.8928571428571429,
+    "lower_abs": 1.2843666686364004,
+    "unit_total": 0.17480298144461895,
+    "recording_sensitive": false
+   }
+  ],
+  "g": [
+   {
+    "feature": "aggregated:context:res8:band4_rel_db",
+    "label": "g",
+    "units": 7,
+    "d": -1.9024265358841905,
+    "ci95": [
+     -2.6059886566528867,
+     -1.1988644151154941
+    ],
+    "p_value": 0.0005739769185471619,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.1988644151154941,
+    "unit_total": 0.1754081677248044,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:isolated:res8:band4_rel_db",
+    "label": "g",
+    "units": 7,
+    "d": -1.7335458037061466,
+    "ci95": [
+     -2.287281682326631,
+     -1.1798099250856626
+    ],
+    "p_value": 0.0002586305877955389,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.1798099250856626,
+    "unit_total": 0.18394021010537556,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:band4_rel_db",
+    "label": "g",
+    "units": 7,
+    "d": -1.813849238479477,
+    "ci95": [
+     -2.5527175974632965,
+     -1.0749808794956577
+    ],
+    "p_value": 0.000958711465769878,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.0749808794956577,
+    "unit_total": 0.16333034051482684,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:entropy",
+    "label": "g",
+    "units": 8,
+    "d": -1.594405632896168,
+    "ci95": [
+     -2.168255117080805,
+     -1.0205561487115309
+    ],
+    "p_value": 0.00031293907418567977,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.0205561487115309,
+    "unit_total": 0.14798795164909911,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:entropy",
+    "label": "g",
+    "units": 8,
+    "d": -1.5435392351440862,
+    "ci95": [
+     -2.084114803094738,
+     -1.0029636671934345
+    ],
+    "p_value": 0.00026456124814020735,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.0029636671934345,
+    "unit_total": 0.12941389270922868,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res8:entropy",
+    "label": "g",
+    "units": 8,
+    "d": -1.5301680084098779,
+    "ci95": [
+     -2.082908848412143,
+     -0.9774271684076126
+    ],
+    "p_value": 0.0003200068906917136,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 0.9774271684076126,
+    "unit_total": 0.14097796128026363,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res4:entropy",
+    "label": "g",
+    "units": 8,
+    "d": -1.453820767065765,
+    "ci95": [
+     -1.940796252689089,
+     -0.9668452814424412
+    ],
+    "p_value": 0.00020071851355100794,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 0.9668452814424412,
+    "unit_total": 0.14174475175389253,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:isolated:res8:region_bandwidth_hz",
+    "label": "g",
+    "units": 8,
+    "d": -1.3221787256094606,
+    "ci95": [
+     -1.6899062718228262,
+     -0.954451179396095
+    ],
+    "p_value": 6.167182865582534e-05,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 0.954451179396095,
+    "unit_total": 0.1259533085369785,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res4:entropy",
+    "label": "g",
+    "units": 8,
+    "d": -1.4682334790435427,
+    "ci95": [
+     -1.9842380586471915,
+     -0.9522288994398939
+    ],
+    "p_value": 0.0002703322413960649,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 0.9522288994398939,
+    "unit_total": 0.13424075145235342,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res16:entropy",
+    "label": "g",
+    "units": 8,
+    "d": -1.5403122798460651,
+    "ci95": [
+     -2.1450698178364442,
+     -0.935554741855686
+    ],
+    "p_value": 0.0005301490509867379,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 0.935554741855686,
+    "unit_total": 0.1359367726976351,
+    "recording_sensitive": false
+   }
+  ],
+  "i": [
+   {
+    "feature": "internal:res64:band12_db",
+    "label": "i",
+    "units": 36,
+    "d": -1.7898491756934598,
+    "ci95": [
+     -2.114673175847714,
+     -1.4650251755392054
+    ],
+    "p_value": 4.1674099995758445e-13,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.4650251755392054,
+    "unit_total": 0.17142067324977137,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "context:res64:band12_db",
+    "label": "i",
+    "units": 56,
+    "d": -1.5276806503370057,
+    "ci95": [
+     -1.726106589787792,
+     -1.3292547108862194
+    ],
+    "p_value": 1.2357190412338052e-21,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.3292547108862194,
+    "unit_total": 0.2576427845871147,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res32:band12_db",
+    "label": "i",
+    "units": 56,
+    "d": -1.5571779005472919,
+    "ci95": [
+     -1.8015133743156768,
+     -1.312842426778907
+    ],
+    "p_value": 4.324788790573896e-18,
+    "agreeing_fraction": 0.9642857142857143,
+    "lower_abs": 1.312842426778907,
+    "unit_total": 0.2050434683669343,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "context:res32:band12_db",
+    "label": "i",
+    "units": 56,
+    "d": -1.4983164242474165,
+    "ci95": [
+     -1.6964963454282327,
+     -1.3001365030666003
+    ],
+    "p_value": 2.7839823360866663e-21,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.3001365030666003,
+    "unit_total": 0.24392270814265113,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "isolated:res32:band12_db",
+    "label": "i",
+    "units": 56,
+    "d": -1.4569728118891112,
+    "ci95": [
+     -1.6388795948260018,
+     -1.2750660289522207
+    ],
+    "p_value": 2.0715038153875878e-22,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.2750660289522207,
+    "unit_total": 0.20321250790825954,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "isolated:res64:band12_db",
+    "label": "i",
+    "units": 56,
+    "d": -1.434937142407609,
+    "ci95": [
+     -1.6179286821920995,
+     -1.2519456026231184
+    ],
+    "p_value": 5.4114228625891195e-22,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.2519456026231184,
+    "unit_total": 0.2027386702081593,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band13_db",
+    "label": "i",
+    "units": 36,
+    "d": -1.6444153085131508,
+    "ci95": [
+     -2.0406700791745984,
+     -1.2481605378517031
+    ],
+    "p_value": 6.141657569487334e-10,
+    "agreeing_fraction": 0.8888888888888888,
+    "lower_abs": 1.2481605378517031,
+    "unit_total": 0.18827201550200995,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res64:band3_rel_db",
+    "label": "i",
+    "units": 53,
+    "d": -1.469105480153312,
+    "ci95": [
+     -1.7236195833033832,
+     -1.214591377003241
+    ],
+    "p_value": 5.116085487130518e-16,
+    "agreeing_fraction": 0.9622641509433962,
+    "lower_abs": 1.214591377003241,
+    "unit_total": 0.19265439111178878,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "context:res64:band11_db",
+    "label": "i",
+    "units": 56,
+    "d": -1.406167776653355,
+    "ci95": [
+     -1.6166782711645353,
+     -1.1956572821421745
+    ],
+    "p_value": 6.051431215100598e-19,
+    "agreeing_fraction": 0.9464285714285714,
+    "lower_abs": 1.1956572821421745,
+    "unit_total": 0.20617091775447988,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res32:band13_db",
+    "label": "i",
+    "units": 56,
+    "d": -1.4319506138487517,
+    "ci95": [
+     -1.702332147142458,
+     -1.1615690805550454
+    ],
+    "p_value": 6.333118053948967e-15,
+    "agreeing_fraction": 0.9285714285714286,
+    "lower_abs": 1.1615690805550454,
+    "unit_total": 0.22690640725434888,
+    "recording_sensitive": false
+   }
+  ],
+  "k": [
+   {
+    "feature": "aggregated:internal:res64:energy_db",
+    "label": "k",
+    "units": 37,
+    "d": -2.6949158662234725,
+    "ci95": [
+     -3.1832186728191494,
+     -2.2066130596277955
+    ],
+    "p_value": 2.8138480078522144e-13,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.2066130596277955,
+    "unit_total": 0.18878098253634074,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:energy_db",
+    "label": "k",
+    "units": 46,
+    "d": -2.2462405075786496,
+    "ci95": [
+     -2.5795303501840086,
+     -1.9129506649732906
+    ],
+    "p_value": 1.6144360940723827e-17,
+    "agreeing_fraction": 0.9782608695652174,
+    "lower_abs": 1.9129506649732906,
+    "unit_total": 0.2516147374510204,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res32:energy_db",
+    "label": "k",
+    "units": 46,
+    "d": -2.1586305862609865,
+    "ci95": [
+     -2.4789211543950165,
+     -1.8383400181269562
+    ],
+    "p_value": 1.6144360940724083e-17,
+    "agreeing_fraction": 0.9782608695652174,
+    "lower_abs": 1.8383400181269562,
+    "unit_total": 0.24545553331216177,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res16:energy_db",
+    "label": "k",
+    "units": 48,
+    "d": -1.9186081965498383,
+    "ci95": [
+     -2.2216629419169998,
+     -1.6155534511826766
+    ],
+    "p_value": 7.53309372493102e-17,
+    "agreeing_fraction": 0.9583333333333334,
+    "lower_abs": 1.6155534511826766,
+    "unit_total": 0.27025427513255934,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res4:energy_db",
+    "label": "k",
+    "units": 48,
+    "d": -1.9125528432605527,
+    "ci95": [
+     -2.2161216564412984,
+     -1.608984030079807
+    ],
+    "p_value": 8.998952024784623e-17,
+    "agreeing_fraction": 0.9583333333333334,
+    "lower_abs": 1.608984030079807,
+    "unit_total": 0.30333967222211083,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res16:energy_db",
+    "label": "k",
+    "units": 48,
+    "d": -1.900757984133626,
+    "ci95": [
+     -2.200989156446912,
+     -1.6005268118203397
+    ],
+    "p_value": 7.52938501407914e-17,
+    "agreeing_fraction": 0.9583333333333334,
+    "lower_abs": 1.6005268118203397,
+    "unit_total": 0.268864633315569,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res8:energy_db",
+    "label": "k",
+    "units": 48,
+    "d": -1.9050368649496434,
+    "ci95": [
+     -2.2107881697848875,
+     -1.5992855601143994
+    ],
+    "p_value": 1.3492750222319732e-16,
+    "agreeing_fraction": 0.9583333333333334,
+    "lower_abs": 1.5992855601143994,
+    "unit_total": 0.2913066823351581,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res4:energy_db",
+    "label": "k",
+    "units": 48,
+    "d": -1.9001082010644055,
+    "ci95": [
+     -2.20169065392052,
+     -1.5985257482082909
+    ],
+    "p_value": 8.98685459080477e-17,
+    "agreeing_fraction": 0.9583333333333334,
+    "lower_abs": 1.5985257482082909,
+    "unit_total": 0.30219112152369615,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "context:res64:energy_db",
+    "label": "k",
+    "units": 48,
+    "d": -1.9139777865452492,
+    "ci95": [
+     -2.24093271907235,
+     -1.5870228540181484
+    ],
+    "p_value": 1.2642234695530624e-15,
+    "agreeing_fraction": 0.9583333333333334,
+    "lower_abs": 1.5870228540181484,
+    "unit_total": 0.3413801573654602,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res64:energy_db",
+    "label": "k",
+    "units": 48,
+    "d": -1.9138501229301081,
+    "ci95": [
+     -2.2407832473416875,
+     -1.586916998518529
+    ],
+    "p_value": 1.2642234695530624e-15,
+    "agreeing_fraction": 0.9583333333333334,
+    "lower_abs": 1.586916998518529,
+    "unit_total": 0.3412999384675641,
+    "recording_sensitive": false
+   }
+  ],
+  "l": [
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "l",
+    "units": 26,
+    "d": -1.5586151264969013,
+    "ci95": [
+     -2.0520173873455687,
+     -1.065212865648234
+    ],
+    "p_value": 8.170572028465125e-07,
+    "agreeing_fraction": 0.8846153846153846,
+    "lower_abs": 1.065212865648234,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res4:spectral_slope_db_per_octave",
+    "label": "l",
+    "units": 52,
+    "d": -1.209009030990491,
+    "ci95": [
+     -1.4238091955492518,
+     -0.9942088664317303
+    ],
+    "p_value": 1.7006942669535038e-15,
+    "agreeing_fraction": 0.9615384615384616,
+    "lower_abs": 0.9942088664317303,
+    "unit_total": 0.1998947817539425,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res4:spectral_slope_db_per_octave",
+    "label": "l",
+    "units": 52,
+    "d": -1.1942179631160603,
+    "ci95": [
+     -1.40961801852446,
+     -0.9788179077076605
+    ],
+    "p_value": 2.9536088103951508e-15,
+    "agreeing_fraction": 0.9615384615384616,
+    "lower_abs": 0.9788179077076605,
+    "unit_total": 0.2058595618254618,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:spectral_slope_db_per_octave",
+    "label": "l",
+    "units": 52,
+    "d": -1.1674071239431638,
+    "ci95": [
+     -1.3834367534964298,
+     -0.9513774943898978
+    ],
+    "p_value": 7.456162406734907e-15,
+    "agreeing_fraction": 0.9423076923076923,
+    "lower_abs": 0.9513774943898978,
+    "unit_total": 0.17589714481808705,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res8:spectral_slope_db_per_octave",
+    "label": "l",
+    "units": 52,
+    "d": -1.1537338788387832,
+    "ci95": [
+     -1.3711312689323885,
+     -0.9363364887451779
+    ],
+    "p_value": 1.4218369088290766e-14,
+    "agreeing_fraction": 0.9423076923076923,
+    "lower_abs": 0.9363364887451779,
+    "unit_total": 0.184260833973311,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res16:band6_rel_db",
+    "label": "l",
+    "units": 51,
+    "d": -1.1517680983400385,
+    "ci95": [
+     -1.3986883078023722,
+     -0.9048478888777047
+    ],
+    "p_value": 1.3749579013777788e-12,
+    "agreeing_fraction": 0.8823529411764706,
+    "lower_abs": 0.9048478888777047,
+    "unit_total": 0.20112278844875872,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res8:band6_rel_db",
+    "label": "l",
+    "units": 49,
+    "d": -1.2010738521471054,
+    "ci95": [
+     -1.4986354732159433,
+     -0.9035122310782675
+    ],
+    "p_value": 1.4732088175704653e-10,
+    "agreeing_fraction": 0.8571428571428571,
+    "lower_abs": 0.9035122310782675,
+    "unit_total": 0.1928231927394474,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "context:res64:band20_db",
+    "label": "l",
+    "units": 52,
+    "d": -1.1568329618151736,
+    "ci95": [
+     -1.4115942634402125,
+     -0.9020716601901346
+    ],
+    "p_value": 2.7435827413128227e-12,
+    "agreeing_fraction": 0.9230769230769231,
+    "lower_abs": 0.9020716601901346,
+    "unit_total": 0.2822317131727495,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "context:res32:band20_db",
+    "label": "l",
+    "units": 52,
+    "d": -1.149981001404529,
+    "ci95": [
+     -1.4042882929193743,
+     -0.8956737098896839
+    ],
+    "p_value": 3.132805649191281e-12,
+    "agreeing_fraction": 0.9230769230769231,
+    "lower_abs": 0.8956737098896839,
+    "unit_total": 0.27315954813299287,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res16:spectral_slope_db_per_octave",
+    "label": "l",
+    "units": 52,
+    "d": -1.1180730766215334,
+    "ci95": [
+     -1.3422325648151103,
+     -0.8939135884279564
+    ],
+    "p_value": 1.231804732533201e-13,
+    "agreeing_fraction": 0.9423076923076923,
+    "lower_abs": 0.8939135884279564,
+    "unit_total": 0.17342170262370946,
+    "recording_sensitive": false
+   }
+  ],
+  "m": [
+   {
+    "feature": "aggregated:internal:res64:band6_rel_db",
+    "label": "m",
+    "units": 40,
+    "d": -2.3067292959700367,
+    "ci95": [
+     -2.729280358772017,
+     -1.8841782331680563
+    ],
+    "p_value": 1.4359711102618623e-13,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.8841782331680563,
+    "unit_total": 0.15003258788935292,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band20_db",
+    "label": "m",
+    "units": 40,
+    "d": -2.2318187599532258,
+    "ci95": [
+     -2.6394452979441834,
+     -1.824192221962268
+    ],
+    "p_value": 1.3153310211285977e-13,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.824192221962268,
+    "unit_total": 0.18004653789911076,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band19_db",
+    "label": "m",
+    "units": 40,
+    "d": -2.2227924162521786,
+    "ci95": [
+     -2.625447152193364,
+     -1.8201376803109934
+    ],
+    "p_value": 1.0289549237297939e-13,
+    "agreeing_fraction": 0.975,
+    "lower_abs": 1.8201376803109934,
+    "unit_total": 0.15214756965078793,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res4:band6_rel_db",
+    "label": "m",
+    "units": 41,
+    "d": -1.9397553376699375,
+    "ci95": [
+     -2.2631658296420896,
+     -1.6163448456977854
+    ],
+    "p_value": 5.684471069801131e-15,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.6163448456977854,
+    "unit_total": 0.1637907131764029,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res4:band6_rel_db",
+    "label": "m",
+    "units": 41,
+    "d": -1.8991923829772566,
+    "ci95": [
+     -2.2169043750089688,
+     -1.5814803909455444
+    ],
+    "p_value": 6.320871983333274e-15,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.5814803909455444,
+    "unit_total": 0.1689283360451363,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "m",
+    "units": 40,
+    "d": -1.9131525588212093,
+    "ci95": [
+     -2.2707902615959634,
+     -1.555514856046455
+    ],
+    "p_value": 2.619657883984148e-13,
+    "agreeing_fraction": 0.95,
+    "lower_abs": 1.555514856046455,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:band6_rel_db",
+    "label": "m",
+    "units": 44,
+    "d": -1.7308976378334484,
+    "ci95": [
+     -2.0008360481130576,
+     -1.4609592275538394
+    ],
+    "p_value": 2.0508280502898522e-16,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.4609592275538394,
+    "unit_total": 0.1797415595430636,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res8:band20_db",
+    "label": "m",
+    "units": 50,
+    "d": -1.736055216405339,
+    "ci95": [
+     -2.0192493320250797,
+     -1.4528611007855985
+    ],
+    "p_value": 1.278517575775485e-16,
+    "agreeing_fraction": 0.98,
+    "lower_abs": 1.4528611007855985,
+    "unit_total": 0.25435189617538323,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res32:band20_db",
+    "label": "m",
+    "units": 50,
+    "d": -1.7530489148655417,
+    "ci95": [
+     -2.053419270642299,
+     -1.4526785590887843
+    ],
+    "p_value": 7.811447888882369e-16,
+    "agreeing_fraction": 0.98,
+    "lower_abs": 1.4526785590887843,
+    "unit_total": 0.23026537537015918,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res8:band6_rel_db",
+    "label": "m",
+    "units": 44,
+    "d": -1.7131330467091852,
+    "ci95": [
+     -1.9816192606102176,
+     -1.4446468328081528
+    ],
+    "p_value": 2.428768015521175e-16,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.4446468328081528,
+    "unit_total": 0.1928231927394474,
+    "recording_sensitive": false
+   }
+  ],
+  "n": [
+   {
+    "feature": "internal:res64:band17_db",
+    "label": "n",
+    "units": 38,
+    "d": -1.9899411604930044,
+    "ci95": [
+     -2.316192282059924,
+     -1.6636900389260847
+    ],
+    "p_value": 1.0601452739890101e-14,
+    "agreeing_fraction": 0.9736842105263158,
+    "lower_abs": 1.6636900389260847,
+    "unit_total": 0.13712377187055927,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band6_rel_db",
+    "label": "n",
+    "units": 38,
+    "d": -2.0734123051754936,
+    "ci95": [
+     -2.50877382913201,
+     -1.6380507812189773
+    ],
+    "p_value": 1.2015380772606618e-11,
+    "agreeing_fraction": 0.9473684210526315,
+    "lower_abs": 1.6380507812189773,
+    "unit_total": 0.15003258788935292,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band19_db",
+    "label": "n",
+    "units": 38,
+    "d": -1.9521806124129526,
+    "ci95": [
+     -2.3867160840617765,
+     -1.5176451407641287
+    ],
+    "p_value": 5.5770608075060844e-11,
+    "agreeing_fraction": 0.9473684210526315,
+    "lower_abs": 1.5176451407641287,
+    "unit_total": 0.15214756965078793,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band18_db",
+    "label": "n",
+    "units": 38,
+    "d": -1.8953015980812127,
+    "ci95": [
+     -2.299500469646047,
+     -1.4911027265163785
+    ],
+    "p_value": 1.817802849111032e-11,
+    "agreeing_fraction": 0.9473684210526315,
+    "lower_abs": 1.4911027265163785,
+    "unit_total": 0.14803141408911535,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "n",
+    "units": 38,
+    "d": -1.8080860509675016,
+    "ci95": [
+     -2.1452008165619434,
+     -1.4709712853730599
+    ],
+    "p_value": 4.530623330566211e-13,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.4709712853730599,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:band6_rel_db",
+    "label": "n",
+    "units": 56,
+    "d": -1.6936229485770402,
+    "ci95": [
+     -1.926903940777057,
+     -1.4603419563770235
+    ],
+    "p_value": 1.6711062808388038e-20,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.4603419563770235,
+    "unit_total": 0.1797415595430636,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res4:band6_rel_db",
+    "label": "n",
+    "units": 48,
+    "d": -1.718686249808609,
+    "ci95": [
+     -1.992840045628823,
+     -1.444532453988395
+    ],
+    "p_value": 1.0786708327011632e-16,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.444532453988395,
+    "unit_total": 0.1637907131764029,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band20_db",
+    "label": "n",
+    "units": 38,
+    "d": -1.8009610057649867,
+    "ci95": [
+     -2.16517038885369,
+     -1.4367516226762838
+    ],
+    "p_value": 4.354043840042476e-12,
+    "agreeing_fraction": 0.9473684210526315,
+    "lower_abs": 1.4367516226762838,
+    "unit_total": 0.18004653789911076,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res4:band6_rel_db",
+    "label": "n",
+    "units": 47,
+    "d": -1.6731415330418247,
+    "ci95": [
+     -1.9492322389266759,
+     -1.3970508271569735
+    ],
+    "p_value": 5.090951332720361e-16,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.3970508271569735,
+    "unit_total": 0.1689283360451363,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res8:band6_rel_db",
+    "label": "n",
+    "units": 55,
+    "d": -1.6251763417516547,
+    "ci95": [
+     -1.8628535819869456,
+     -1.3874991015163638
+    ],
+    "p_value": 3.1714468800577046e-19,
+    "agreeing_fraction": 0.9636363636363636,
+    "lower_abs": 1.3874991015163638,
+    "unit_total": 0.1928231927394474,
+    "recording_sensitive": false
+   }
+  ],
+  "o": [
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "o",
+    "units": 29,
+    "d": -2.5376657380671,
+    "ci95": [
+     -2.902035224554578,
+     -2.1732962515796217
+    ],
+    "p_value": 2.271694473868384e-14,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.1732962515796217,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band19_db",
+    "label": "o",
+    "units": 29,
+    "d": -2.049238663212149,
+    "ci95": [
+     -2.439838180459198,
+     -1.6586391459651002
+    ],
+    "p_value": 1.917670957408683e-11,
+    "agreeing_fraction": 0.9655172413793104,
+    "lower_abs": 1.6586391459651002,
+    "unit_total": 0.15214756965078793,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band6_rel_db",
+    "label": "o",
+    "units": 29,
+    "d": -2.0444927005339517,
+    "ci95": [
+     -2.455829453040982,
+     -1.6331559480269213
+    ],
+    "p_value": 6.463392060872976e-11,
+    "agreeing_fraction": 0.9655172413793104,
+    "lower_abs": 1.6331559480269213,
+    "unit_total": 0.15003258788935292,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:energy_db",
+    "label": "o",
+    "units": 29,
+    "d": 1.8850337232456829,
+    "ci95": [
+     1.5391493635405955,
+     2.23091808295077
+    ],
+    "p_value": 8.029821703213284e-12,
+    "agreeing_fraction": 0.9655172413793104,
+    "lower_abs": 1.5391493635405955,
+    "unit_total": 0.18878098253634074,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band14_db",
+    "label": "o",
+    "units": 29,
+    "d": -1.9099965451200094,
+    "ci95": [
+     -2.328458173030862,
+     -1.4915349172091568
+    ],
+    "p_value": 4.1574844149463866e-10,
+    "agreeing_fraction": 0.9655172413793104,
+    "lower_abs": 1.4915349172091568,
+    "unit_total": 0.15089464285665563,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band18_db",
+    "label": "o",
+    "units": 29,
+    "d": -1.850060983678581,
+    "ci95": [
+     -2.2810748020242713,
+     -1.4190471653328909
+    ],
+    "p_value": 1.5215097426631484e-09,
+    "agreeing_fraction": 0.9310344827586207,
+    "lower_abs": 1.4190471653328909,
+    "unit_total": 0.14803141408911535,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:spectral_slope_db_per_octave",
+    "label": "o",
+    "units": 40,
+    "d": -1.6177179893619122,
+    "ci95": [
+     -1.8468836109679259,
+     -1.3885523677558986
+    ],
+    "p_value": 4.47090012265311e-17,
+    "agreeing_fraction": 0.975,
+    "lower_abs": 1.3885523677558986,
+    "unit_total": 0.14526704481010705,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:energy_db",
+    "label": "o",
+    "units": 40,
+    "d": 1.5071929977304055,
+    "ci95": [
+     1.284972023203265,
+     1.729413972257546
+    ],
+    "p_value": 1.6520824495717104e-16,
+    "agreeing_fraction": 0.975,
+    "lower_abs": 1.284972023203265,
+    "unit_total": 0.2516147374510204,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band5_rel_db",
+    "label": "o",
+    "units": 29,
+    "d": -1.6578457339339483,
+    "ci95": [
+     -2.036719775237167,
+     -1.2789716926307295
+    ],
+    "p_value": 1.017825031806105e-09,
+    "agreeing_fraction": 0.9655172413793104,
+    "lower_abs": 1.2789716926307295,
+    "unit_total": 0.1602418364653192,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band20_db",
+    "label": "o",
+    "units": 29,
+    "d": -1.7263761203714363,
+    "ci95": [
+     -2.1873917727673295,
+     -1.265360467975543
+    ],
+    "p_value": 2.3469114636574737e-08,
+    "agreeing_fraction": 0.9310344827586207,
+    "lower_abs": 1.265360467975543,
+    "unit_total": 0.18004653789911076,
+    "recording_sensitive": false
+   }
+  ],
+  "p": [
+   {
+    "feature": "aggregated:internal:res64:energy_db",
+    "label": "p",
+    "units": 21,
+    "d": -5.003585611168363,
+    "ci95": [
+     -6.164445911472569,
+     -3.8427253108641573
+    ],
+    "p_value": 1.833539247663588e-08,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 3.8427253108641573,
+    "unit_total": 0.18878098253634074,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:energy_db",
+    "label": "p",
+    "units": 40,
+    "d": -3.387318447259952,
+    "ci95": [
+     -4.084493685073483,
+     -2.69014320944642
+    ],
+    "p_value": 4.178701996656132e-12,
+    "agreeing_fraction": 0.95,
+    "lower_abs": 2.69014320944642,
+    "unit_total": 0.2516147374510204,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res32:energy_db",
+    "label": "p",
+    "units": 40,
+    "d": -3.2552031632371348,
+    "ci95": [
+     -3.9251865364558514,
+     -2.585219790018418
+    ],
+    "p_value": 4.1787019966561174e-12,
+    "agreeing_fraction": 0.95,
+    "lower_abs": 2.585219790018418,
+    "unit_total": 0.24545553331216177,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:lrank1:Lm",
+    "label": "p",
+    "units": 11,
+    "d": -3.972672972251306,
+    "ci95": [
+     -5.450754100141792,
+     -2.4945918443608197
+    ],
+    "p_value": 0.00013413004413526341,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.4945918443608197,
+    "unit_total": 0.14414842442851047,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "isolated:res64:lrank1:Lm",
+    "label": "p",
+    "units": 11,
+    "d": -3.972672972251306,
+    "ci95": [
+     -5.450754100141792,
+     -2.4945918443608197
+    ],
+    "p_value": 0.00013413004413526341,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.4945918443608197,
+    "unit_total": 0.14414842442851047,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res16:energy_db",
+    "label": "p",
+    "units": 40,
+    "d": -2.9793723403742667,
+    "ci95": [
+     -3.603758197736201,
+     -2.354986483012332
+    ],
+    "p_value": 6.916894442904765e-12,
+    "agreeing_fraction": 0.975,
+    "lower_abs": 2.354986483012332,
+    "unit_total": 0.27025427513255934,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res16:energy_db",
+    "label": "p",
+    "units": 40,
+    "d": -2.9516940054455993,
+    "ci95": [
+     -3.5702793253417746,
+     -2.333108685549424
+    ],
+    "p_value": 6.916894442904765e-12,
+    "agreeing_fraction": 0.975,
+    "lower_abs": 2.333108685549424,
+    "unit_total": 0.268864633315569,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res8:energy_db",
+    "label": "p",
+    "units": 40,
+    "d": -2.8980204248780703,
+    "ci95": [
+     -3.5530025849237377,
+     -2.243038264832403
+    ],
+    "p_value": 5.377940097214392e-11,
+    "agreeing_fraction": 0.975,
+    "lower_abs": 2.243038264832403,
+    "unit_total": 0.2913066823351581,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:energy_db",
+    "label": "p",
+    "units": 40,
+    "d": -2.873956482782289,
+    "ci95": [
+     -3.523499946593173,
+     -2.224413018971405
+    ],
+    "p_value": 5.377940097214392e-11,
+    "agreeing_fraction": 0.975,
+    "lower_abs": 2.224413018971405,
+    "unit_total": 0.2899894073973726,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res4:energy_db",
+    "label": "p",
+    "units": 40,
+    "d": -2.8728669387692944,
+    "ci95": [
+     -3.550737217683362,
+     -2.194996659855227
+    ],
+    "p_value": 1.6597827734284376e-10,
+    "agreeing_fraction": 0.975,
+    "lower_abs": 2.194996659855227,
+    "unit_total": 0.30333967222211083,
+    "recording_sensitive": false
+   }
+  ],
+  "r": [
+   {
+    "feature": "internal:res64:band13_db",
+    "label": "r",
+    "units": 12,
+    "d": 1.5200484749045742,
+    "ci95": [
+     0.9522726650943145,
+     2.087824284714834
+    ],
+    "p_value": 0.00010424930639760717,
+    "agreeing_fraction": 0.9166666666666666,
+    "lower_abs": 0.9522726650943145,
+    "unit_total": 0.18827201550200995,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:isolated:x32-64:peak_persistence",
+    "label": "r",
+    "units": 35,
+    "d": -1.313275485091352,
+    "ci95": [
+     -1.6941602161537224,
+     -0.9323907540289815
+    ],
+    "p_value": 4.377611371831575e-08,
+    "agreeing_fraction": 0.8,
+    "lower_abs": 0.9323907540289815,
+    "unit_total": 0.07109410871319852,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res32:band13_db",
+    "label": "r",
+    "units": 58,
+    "d": 0.921176741881285,
+    "ci95": [
+     0.7118406233199394,
+     1.1305128604426307
+    ],
+    "p_value": 3.1380629516813962e-12,
+    "agreeing_fraction": 0.9137931034482759,
+    "lower_abs": 0.7118406233199394,
+    "unit_total": 0.22690640725434888,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:band4_rel_db",
+    "label": "r",
+    "units": 52,
+    "d": 0.8577370236690454,
+    "ci95": [
+     0.6734333962020911,
+     1.0420406511359996
+    ],
+    "p_value": 1.2409833114552213e-12,
+    "agreeing_fraction": 0.9038461538461539,
+    "lower_abs": 0.6734333962020911,
+    "unit_total": 0.16333034051482684,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res32:band4_rel_db",
+    "label": "r",
+    "units": 61,
+    "d": 0.8286491510872782,
+    "ci95": [
+     0.6633471742876644,
+     0.993951127886892
+    ],
+    "p_value": 1.9273109366279202e-14,
+    "agreeing_fraction": 0.8852459016393442,
+    "lower_abs": 0.6633471742876644,
+    "unit_total": 0.2979837436683031,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "isolated:res64:band13_db",
+    "label": "r",
+    "units": 61,
+    "d": 0.8450194243995622,
+    "ci95": [
+     0.6625716276333974,
+     1.027467221165727
+    ],
+    "p_value": 3.551455942771446e-13,
+    "agreeing_fraction": 0.8688524590163934,
+    "lower_abs": 0.6625716276333974,
+    "unit_total": 0.22231948031959975,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "isolated:res32:band13_db",
+    "label": "r",
+    "units": 61,
+    "d": 0.8375052474101587,
+    "ci95": [
+     0.6542899083817072,
+     1.0207205864386102
+    ],
+    "p_value": 5.661486029396606e-13,
+    "agreeing_fraction": 0.8852459016393442,
+    "lower_abs": 0.6542899083817072,
+    "unit_total": 0.224636948299154,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:isolated:res64:band4_rel_db",
+    "label": "r",
+    "units": 61,
+    "d": 0.8285273443836572,
+    "ci95": [
+     0.6535377009656328,
+     1.0035169878016816
+    ],
+    "p_value": 1.6063499021527675e-13,
+    "agreeing_fraction": 0.8852459016393442,
+    "lower_abs": 0.6535377009656328,
+    "unit_total": 0.2673804644532193,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:isolated:res32:band4_rel_db",
+    "label": "r",
+    "units": 61,
+    "d": 0.815697080989738,
+    "ci95": [
+     0.6403557488240891,
+     0.991038413155387
+    ],
+    "p_value": 3.032896020138307e-13,
+    "agreeing_fraction": 0.8688524590163934,
+    "lower_abs": 0.6403557488240891,
+    "unit_total": 0.2671364745755288,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res8:band4_rel_db",
+    "label": "r",
+    "units": 53,
+    "d": 0.8048340982689266,
+    "ci95": [
+     0.6333857758964337,
+     0.9762824206414195
+    ],
+    "p_value": 7.855118716184361e-13,
+    "agreeing_fraction": 0.8867924528301887,
+    "lower_abs": 0.6333857758964337,
+    "unit_total": 0.1754081677248044,
+    "recording_sensitive": false
+   }
+  ],
+  "s": [
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "s",
+    "units": 55,
+    "d": 4.349181803564321,
+    "ci95": [
+     4.052786729798678,
+     4.6455768773299635
+    ],
+    "p_value": 6.391034196143365e-35,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 4.052786729798678,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:centroid_hz",
+    "label": "s",
+    "units": 55,
+    "d": 3.950327670863892,
+    "ci95": [
+     3.2472731738524163,
+     4.653382167875368
+    ],
+    "p_value": 8.535132161249501e-16,
+    "agreeing_fraction": 0.9636363636363636,
+    "lower_abs": 3.2472731738524163,
+    "unit_total": 0.09196434628889347,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band6_rel_db",
+    "label": "s",
+    "units": 55,
+    "d": 3.4137433715693213,
+    "ci95": [
+     3.1662679284229234,
+     3.661218814715719
+    ],
+    "p_value": 1.4661308078972528e-33,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 3.1662679284229234,
+    "unit_total": 0.15003258788935292,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band19_db",
+    "label": "s",
+    "units": 55,
+    "d": 3.330095181146176,
+    "ci95": [
+     3.063658761406809,
+     3.596531600885543
+    ],
+    "p_value": 2.064691029622309e-31,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 3.063658761406809,
+    "unit_total": 0.15214756965078793,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:spectral_slope_db_per_octave",
+    "label": "s",
+    "units": 61,
+    "d": 3.2580999619342585,
+    "ci95": [
+     3.0491768970196147,
+     3.4670230268489024
+    ],
+    "p_value": 8.794798434948663e-39,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 3.0491768970196147,
+    "unit_total": 0.14526704481010705,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band20_db",
+    "label": "s",
+    "units": 55,
+    "d": 3.1873890375633787,
+    "ci95": [
+     2.941952248341788,
+     3.432825826784969
+    ],
+    "p_value": 3.0489691023707957e-32,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.941952248341788,
+    "unit_total": 0.18004653789911076,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res16:spectral_slope_db_per_octave",
+    "label": "s",
+    "units": 62,
+    "d": 2.8985797059262284,
+    "ci95": [
+     2.7127468823228567,
+     3.0844125295296
+    ],
+    "p_value": 3.4084520162710186e-39,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.7127468823228567,
+    "unit_total": 0.15731629436932737,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:band6_rel_db",
+    "label": "s",
+    "units": 61,
+    "d": 2.8547479167183982,
+    "ci95": [
+     2.6764945168570478,
+     3.0330013165797487
+    ],
+    "p_value": 1.9486814313746342e-39,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.6764945168570478,
+    "unit_total": 0.17480298144461895,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res32:band19_db",
+    "label": "s",
+    "units": 61,
+    "d": 2.801288536437148,
+    "ci95": [
+     2.623907876827068,
+     2.9786691960472282
+    ],
+    "p_value": 4.308815970676035e-39,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.623907876827068,
+    "unit_total": 0.18344630623933492,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:spectral_slope_db_per_octave",
+    "label": "s",
+    "units": 62,
+    "d": 2.7959553251288978,
+    "ci95": [
+     2.6198541163552878,
+     2.972056533902508
+    ],
+    "p_value": 1.2285444863972557e-39,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.6198541163552878,
+    "unit_total": 0.17589714481808705,
+    "recording_sensitive": false
+   }
+  ],
+  "t": [
+   {
+    "feature": "aggregated:internal:res64:energy_db",
+    "label": "t",
+    "units": 43,
+    "d": -2.9754333126878074,
+    "ci95": [
+     -3.464846693784482,
+     -2.486019931591133
+    ],
+    "p_value": 1.787188155474612e-15,
+    "agreeing_fraction": 0.9767441860465116,
+    "lower_abs": 2.486019931591133,
+    "unit_total": 0.18878098253634074,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:energy_db",
+    "label": "t",
+    "units": 59,
+    "d": -2.6342252529581605,
+    "ci95": [
+     -2.9265325218720983,
+     -2.3419179840442226
+    ],
+    "p_value": 1.8442957744737518e-25,
+    "agreeing_fraction": 0.9661016949152542,
+    "lower_abs": 2.3419179840442226,
+    "unit_total": 0.2516147374510204,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res32:energy_db",
+    "label": "t",
+    "units": 59,
+    "d": -2.5730372300619853,
+    "ci95": [
+     -2.8727604839669447,
+     -2.273313976157026
+    ],
+    "p_value": 1.9920073531268586e-24,
+    "agreeing_fraction": 0.9661016949152542,
+    "lower_abs": 2.273313976157026,
+    "unit_total": 0.24545553331216177,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res16:energy_db",
+    "label": "t",
+    "units": 61,
+    "d": -2.1686863083435606,
+    "ci95": [
+     -2.435855135906279,
+     -1.9015174807808424
+    ],
+    "p_value": 1.2493197684552798e-23,
+    "agreeing_fraction": 0.9672131147540983,
+    "lower_abs": 1.9015174807808424,
+    "unit_total": 0.27025427513255934,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "isolated:res64:energy_db",
+    "label": "t",
+    "units": 61,
+    "d": -2.125902709557561,
+    "ci95": [
+     -2.364739373439739,
+     -1.8870660456753834
+    ],
+    "p_value": 1.2627032585599712e-25,
+    "agreeing_fraction": 0.9836065573770492,
+    "lower_abs": 1.8870660456753834,
+    "unit_total": 0.3068269797726334,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res16:energy_db",
+    "label": "t",
+    "units": 61,
+    "d": -2.1540493782330707,
+    "ci95": [
+     -2.4225508575896137,
+     -1.8855478988765277
+    ],
+    "p_value": 2.2203052213269624e-23,
+    "agreeing_fraction": 0.9672131147540983,
+    "lower_abs": 1.8855478988765277,
+    "unit_total": 0.268864633315569,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res8:energy_db",
+    "label": "t",
+    "units": 61,
+    "d": -2.137183270899888,
+    "ci95": [
+     -2.3892170377022053,
+     -1.885149504097571
+    ],
+    "p_value": 1.441279067004167e-24,
+    "agreeing_fraction": 0.9672131147540983,
+    "lower_abs": 1.885149504097571,
+    "unit_total": 0.2913066823351581,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:isolated:res64:energy_db",
+    "label": "t",
+    "units": 61,
+    "d": -2.1224744578014123,
+    "ci95": [
+     -2.361990080087942,
+     -1.8829588355148825
+    ],
+    "p_value": 1.581575258406937e-25,
+    "agreeing_fraction": 0.9836065573770492,
+    "lower_abs": 1.8829588355148825,
+    "unit_total": 0.3062280594782135,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res4:energy_db",
+    "label": "t",
+    "units": 61,
+    "d": -2.1132719088335223,
+    "ci95": [
+     -2.3531980922036704,
+     -1.873345725463374
+    ],
+    "p_value": 2.1473938622370845e-25,
+    "agreeing_fraction": 0.9836065573770492,
+    "lower_abs": 1.873345725463374,
+    "unit_total": 0.30333967222211083,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:energy_db",
+    "label": "t",
+    "units": 61,
+    "d": -2.124746419041996,
+    "ci95": [
+     -2.3779383694366096,
+     -1.871554468647382
+    ],
+    "p_value": 2.419865394171332e-24,
+    "agreeing_fraction": 0.9672131147540983,
+    "lower_abs": 1.871554468647382,
+    "unit_total": 0.2899894073973726,
+    "recording_sensitive": false
+   }
+  ],
+  "ts": [
+   {
+    "feature": "aggregated:internal:res64:band6_rel_db",
+    "label": "ts",
+    "units": 19,
+    "d": 3.1461367127440774,
+    "ci95": [
+     2.6074669160461452,
+     3.6848065094420095
+    ],
+    "p_value": 3.5215485292530957e-10,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.6074669160461452,
+    "unit_total": 0.15003258788935292,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "ts",
+    "units": 19,
+    "d": 3.487421081335909,
+    "ci95": [
+     2.574650724935655,
+     4.400191437736163
+    ],
+    "p_value": 2.3358571284955448e-07,
+    "agreeing_fraction": 0.8947368421052632,
+    "lower_abs": 2.574650724935655,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band20_db",
+    "label": "ts",
+    "units": 19,
+    "d": 3.0640852284800495,
+    "ci95": [
+     2.5231419371017383,
+     3.6050285198583607
+    ],
+    "p_value": 5.771034151398153e-10,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.5231419371017383,
+    "unit_total": 0.18004653789911076,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band19_db",
+    "label": "ts",
+    "units": 19,
+    "d": 3.1400889440786512,
+    "ci95": [
+     2.5062678479213716,
+     3.773910040235931
+    ],
+    "p_value": 4.806578732126366e-09,
+    "agreeing_fraction": 0.9473684210526315,
+    "lower_abs": 2.5062678479213716,
+    "unit_total": 0.15214756965078793,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res4:spectral_slope_db_per_octave",
+    "label": "ts",
+    "units": 23,
+    "d": 2.784215661447575,
+    "ci95": [
+     2.3024793245916175,
+     3.2659519983035326
+    ],
+    "p_value": 4.0654759595837735e-11,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.3024793245916175,
+    "unit_total": 0.1998947817539425,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:band6_rel_db",
+    "label": "ts",
+    "units": 23,
+    "d": 2.660969006010011,
+    "ci95": [
+     2.2503308813894782,
+     3.0716071306305435
+    ],
+    "p_value": 4.38648294924163e-12,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.2503308813894782,
+    "unit_total": 0.17480298144461895,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res32:band20_db",
+    "label": "ts",
+    "units": 23,
+    "d": 2.6682344120327603,
+    "ci95": [
+     2.2319116343166527,
+     3.104557189748868
+    ],
+    "p_value": 1.3646838902939899e-11,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.2319116343166527,
+    "unit_total": 0.23026537537015918,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:spectral_slope_db_per_octave",
+    "label": "ts",
+    "units": 23,
+    "d": 2.7354354634738245,
+    "ci95": [
+     2.2212089694789108,
+     3.249661957468738
+    ],
+    "p_value": 1.9638994313710243e-10,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.2212089694789108,
+    "unit_total": 0.17589714481808705,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:spectral_slope_db_per_octave",
+    "label": "ts",
+    "units": 23,
+    "d": 2.8572188832869925,
+    "ci95": [
+     2.2079771324258752,
+     3.5064606341481097
+    ],
+    "p_value": 6.194648900453218e-09,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.2079771324258752,
+    "unit_total": 0.14526704481010705,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res4:spectral_slope_db_per_octave",
+    "label": "ts",
+    "units": 23,
+    "d": 2.6668543741707795,
+    "ci95": [
+     2.205265977244651,
+     3.1284427710969083
+    ],
+    "p_value": 4.092350509102959e-11,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.205265977244651,
+    "unit_total": 0.2058595618254618,
+    "recording_sensitive": false
+   }
+  ],
+  "tʃ": [
+   {
+    "feature": "aggregated:internal:res32:spectral_slope_db_per_octave",
+    "label": "tʃ",
+    "units": 42,
+    "d": 3.20977026439808,
+    "ci95": [
+     2.902854849885371,
+     3.516685678910789
+    ],
+    "p_value": 1.1947454498119342e-23,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.902854849885371,
+    "unit_total": 0.14526704481010705,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res16:spectral_slope_db_per_octave",
+    "label": "tʃ",
+    "units": 42,
+    "d": 3.019513375687494,
+    "ci95": [
+     2.7471546523543995,
+     3.2918720990205883
+    ],
+    "p_value": 1.3162113344344952e-24,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.7471546523543995,
+    "unit_total": 0.15731629436932737,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "tʃ",
+    "units": 41,
+    "d": 3.140186768176963,
+    "ci95": [
+     2.6695667744507636,
+     3.610806761903162
+    ],
+    "p_value": 1.8145620890130763e-16,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.6695667744507636,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:spectral_slope_db_per_octave",
+    "label": "tʃ",
+    "units": 42,
+    "d": 2.923409854478732,
+    "ci95": [
+     2.659380664715024,
+     3.1874390442424403
+    ],
+    "p_value": 1.3820011388930772e-24,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.659380664715024,
+    "unit_total": 0.17589714481808705,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res4:spectral_slope_db_per_octave",
+    "label": "tʃ",
+    "units": 42,
+    "d": 2.9057044766739586,
+    "ci95": [
+     2.6551614574355713,
+     3.156247495912346
+    ],
+    "p_value": 2.364140085466905e-25,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.6551614574355713,
+    "unit_total": 0.1998947817539425,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "isolated:res64:band17_db",
+    "label": "tʃ",
+    "units": 42,
+    "d": 2.897751022360051,
+    "ci95": [
+     2.564098820980278,
+     3.2314032237398242
+    ],
+    "p_value": 1.1537922258501402e-20,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.564098820980278,
+    "unit_total": 0.16745559486446565,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "isolated:res32:band17_db",
+    "label": "tʃ",
+    "units": 42,
+    "d": 2.8841481564277998,
+    "ci95": [
+     2.5516179369195893,
+     3.2166783759360102
+    ],
+    "p_value": 1.2111424465344103e-20,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.5516179369195893,
+    "unit_total": 0.1694223476658855,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "isolated:res16:band17_db",
+    "label": "tʃ",
+    "units": 42,
+    "d": 2.876345842741155,
+    "ci95": [
+     2.543181218141748,
+     3.2095104673405617
+    ],
+    "p_value": 1.4317506578083985e-20,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.543181218141748,
+    "unit_total": 0.1707137933038135,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res4:spectral_slope_db_per_octave",
+    "label": "tʃ",
+    "units": 42,
+    "d": 2.7751274431119035,
+    "ci95": [
+     2.5177864180746576,
+     3.0324684681491494
+    ],
+    "p_value": 3.757253760357834e-24,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.5177864180746576,
+    "unit_total": 0.2058595618254618,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:centroid_hz",
+    "label": "tʃ",
+    "units": 42,
+    "d": 3.056014113208301,
+    "ci95": [
+     2.5088969804653285,
+     3.603131245951274
+    ],
+    "p_value": 3.805201955716303e-14,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.5088969804653285,
+    "unit_total": 0.0867859056898541,
+    "recording_sensitive": false
+   }
+  ],
+  "u": [
+   {
+    "feature": "internal:res64:band19_db",
+    "label": "u",
+    "units": 32,
+    "d": -2.1181027472703304,
+    "ci95": [
+     -2.4574046961217517,
+     -1.7788007984189091
+    ],
+    "p_value": 7.496629515766156e-14,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.7788007984189091,
+    "unit_total": 0.15214756965078793,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band6_rel_db",
+    "label": "u",
+    "units": 32,
+    "d": -2.2033776637460134,
+    "ci95": [
+     -2.63602945197751,
+     -1.7707258755145168
+    ],
+    "p_value": 1.2850821136117459e-11,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.7707258755145168,
+    "unit_total": 0.15003258788935292,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "u",
+    "units": 32,
+    "d": -2.105338797397396,
+    "ci95": [
+     -2.494383022943086,
+     -1.7162945718517055
+    ],
+    "p_value": 2.885707650424997e-12,
+    "agreeing_fraction": 0.96875,
+    "lower_abs": 1.7162945718517055,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band18_db",
+    "label": "u",
+    "units": 32,
+    "d": -2.216459493247358,
+    "ci95": [
+     -2.724576809147306,
+     -1.7083421773474101
+    ],
+    "p_value": 4.840846884118449e-10,
+    "agreeing_fraction": 0.875,
+    "lower_abs": 1.7083421773474101,
+    "unit_total": 0.14803141408911535,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band5_rel_db",
+    "label": "u",
+    "units": 32,
+    "d": -2.1067055881807355,
+    "ci95": [
+     -2.581925268749208,
+     -1.6314859076122634
+    ],
+    "p_value": 3.358825381586225e-10,
+    "agreeing_fraction": 0.96875,
+    "lower_abs": 1.6314859076122634,
+    "unit_total": 0.1602418364653192,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band14_db",
+    "label": "u",
+    "units": 32,
+    "d": -1.9312657018449824,
+    "ci95": [
+     -2.3815143270134906,
+     -1.481017076676474
+    ],
+    "p_value": 7.060074253327121e-10,
+    "agreeing_fraction": 0.90625,
+    "lower_abs": 1.481017076676474,
+    "unit_total": 0.15089464285665563,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band15_db",
+    "label": "u",
+    "units": 32,
+    "d": -1.9699617041373259,
+    "ci95": [
+     -2.490576360196637,
+     -1.4493470480780148
+    ],
+    "p_value": 1.0493497935874831e-08,
+    "agreeing_fraction": 0.96875,
+    "lower_abs": 1.4493470480780148,
+    "unit_total": 0.18184907943541212,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band16_db",
+    "label": "u",
+    "units": 32,
+    "d": -1.8350290398316853,
+    "ci95": [
+     -2.223178265593664,
+     -1.4468798140697068
+    ],
+    "p_value": 7.597464695086831e-11,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.4468798140697068,
+    "unit_total": 0.21465729208226683,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:isolated:res4:band5_rel_db",
+    "label": "u",
+    "units": 47,
+    "d": -1.657338035518194,
+    "ci95": [
+     -1.9250895449830394,
+     -1.3895865260533484
+    ],
+    "p_value": 2.3986374722015384e-16,
+    "agreeing_fraction": 0.9787234042553191,
+    "lower_abs": 1.3895865260533484,
+    "unit_total": 0.21688968414775392,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band20_db",
+    "label": "u",
+    "units": 32,
+    "d": -1.575344308010512,
+    "ci95": [
+     -1.8426767106858102,
+     -1.308011905335214
+    ],
+    "p_value": 3.342990730548183e-13,
+    "agreeing_fraction": 0.96875,
+    "lower_abs": 1.308011905335214,
+    "unit_total": 0.18004653789911076,
+    "recording_sensitive": false
+   }
+  ],
+  "v": [
+   {
+    "feature": "aggregated:internal:res64:spread_hz",
+    "label": "v",
+    "units": 19,
+    "d": -1.5075948880816474,
+    "ci95": [
+     -1.8006220063970346,
+     -1.2145677697662602
+    ],
+    "p_value": 2.662712186289123e-09,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.2145677697662602,
+    "unit_total": 0.044687359029498296,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:centroid_hz",
+    "label": "v",
+    "units": 19,
+    "d": -1.5990829819964354,
+    "ci95": [
+     -2.0548297921726597,
+     -1.1433361718202113
+    ],
+    "p_value": 7.700894393260787e-07,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.1433361718202113,
+    "unit_total": 0.09196434628889347,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:entropy",
+    "label": "v",
+    "units": 19,
+    "d": -1.7111687630789223,
+    "ci95": [
+     -2.2953536546110094,
+     -1.1269838715468352
+    ],
+    "p_value": 8.235308451306965e-06,
+    "agreeing_fraction": 0.9473684210526315,
+    "lower_abs": 1.1269838715468352,
+    "unit_total": 0.1519568508943246,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band6_rel_db",
+    "label": "v",
+    "units": 19,
+    "d": -1.742597565342234,
+    "ci95": [
+     -2.408600652284037,
+     -1.0765944784004313
+    ],
+    "p_value": 3.207559522553507e-05,
+    "agreeing_fraction": 0.8947368421052632,
+    "lower_abs": 1.0765944784004313,
+    "unit_total": 0.15003258788935292,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band5_rel_db",
+    "label": "v",
+    "units": 19,
+    "d": -1.7120424243823842,
+    "ci95": [
+     -2.4415264795968445,
+     -0.982558369167924
+    ],
+    "p_value": 0.00010788922543209217,
+    "agreeing_fraction": 0.8947368421052632,
+    "lower_abs": 0.982558369167924,
+    "unit_total": 0.1602418364653192,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:skewness",
+    "label": "v",
+    "units": 19,
+    "d": 1.7256525210519016,
+    "ci95": [
+     0.9699304869864483,
+     2.481374555117355
+    ],
+    "p_value": 0.00014423033195326427,
+    "agreeing_fraction": 0.8421052631578947,
+    "lower_abs": 0.9699304869864483,
+    "unit_total": 0.04544963160669547,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band16_db",
+    "label": "v",
+    "units": 19,
+    "d": -1.6069473560680974,
+    "ci95": [
+     -2.2829855495173708,
+     -0.9309091626188238
+    ],
+    "p_value": 9.407420945170337e-05,
+    "agreeing_fraction": 0.8421052631578947,
+    "lower_abs": 0.9309091626188238,
+    "unit_total": 0.21465729208226683,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band18_db",
+    "label": "v",
+    "units": 19,
+    "d": -1.4995062636514027,
+    "ci95": [
+     -2.093762509992522,
+     -0.9052500173102838
+    ],
+    "p_value": 4.858872840197766e-05,
+    "agreeing_fraction": 0.8947368421052632,
+    "lower_abs": 0.9052500173102838,
+    "unit_total": 0.14803141408911535,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "v",
+    "units": 19,
+    "d": -1.476876631381449,
+    "ci95": [
+     -2.0504519688292326,
+     -0.9033012939336654
+    ],
+    "p_value": 3.8596576337005905e-05,
+    "agreeing_fraction": 0.8947368421052632,
+    "lower_abs": 0.9033012939336654,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "context:res64:band18_db",
+    "label": "v",
+    "units": 29,
+    "d": -1.1889815987703598,
+    "ci95": [
+     -1.4954536619671983,
+     -0.8825095355735214
+    ],
+    "p_value": 1.1784476896841488e-08,
+    "agreeing_fraction": 0.9655172413793104,
+    "lower_abs": 0.8825095355735214,
+    "unit_total": 0.2066750592275398,
+    "recording_sensitive": false
+   }
+  ],
+  "z": [
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "z",
+    "units": 13,
+    "d": 2.701039452324274,
+    "ci95": [
+     1.8239923699002256,
+     3.578086534748322
+    ],
+    "p_value": 2.1644528143142137e-05,
+    "agreeing_fraction": 0.9230769230769231,
+    "lower_abs": 1.8239923699002256,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:spectral_slope_db_per_octave",
+    "label": "z",
+    "units": 14,
+    "d": 2.1433039717497455,
+    "ci95": [
+     1.6512140552917174,
+     2.6353938882077736
+    ],
+    "p_value": 3.6285120596521863e-07,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.6512140552917174,
+    "unit_total": 0.14526704481010705,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band19_db",
+    "label": "z",
+    "units": 13,
+    "d": 2.363047774781211,
+    "ci95": [
+     1.6257643327198141,
+     3.100331216842608
+    ],
+    "p_value": 1.4684119558389236e-05,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.6257643327198141,
+    "unit_total": 0.15214756965078793,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band6_rel_db",
+    "label": "z",
+    "units": 13,
+    "d": 2.2621284890315567,
+    "ci95": [
+     1.5400708774356986,
+     2.984186100627415
+    ],
+    "p_value": 1.833758830266841e-05,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.5400708774356986,
+    "unit_total": 0.15003258788935292,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res32:band19_db",
+    "label": "z",
+    "units": 14,
+    "d": 2.021231683734483,
+    "ci95": [
+     1.5237228198187984,
+     2.5187405476501676
+    ],
+    "p_value": 7.992483111762997e-07,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.5237228198187984,
+    "unit_total": 0.18344630623933492,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res16:spectral_slope_db_per_octave",
+    "label": "z",
+    "units": 15,
+    "d": 1.83917798574835,
+    "ci95": [
+     1.4223419165666409,
+     2.256014054930059
+    ],
+    "p_value": 1.8417839754607588e-07,
+    "agreeing_fraction": 0.9333333333333333,
+    "lower_abs": 1.4223419165666409,
+    "unit_total": 0.15731629436932737,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:band6_rel_db",
+    "label": "z",
+    "units": 14,
+    "d": 1.8948639372616667,
+    "ci95": [
+     1.4204282189842605,
+     2.3692996555390726
+    ],
+    "p_value": 9.679962699713473e-07,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.4204282189842605,
+    "unit_total": 0.17480298144461895,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "context:res64:crank13:fa",
+    "label": "z",
+    "units": 9,
+    "d": 2.220297929331748,
+    "ci95": [
+     1.4005409447285198,
+     3.040054913934976
+    ],
+    "p_value": 0.00024683787837831634,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.4005409447285198,
+    "unit_total": 0.0775980612342494,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "context:res64:crank13:f",
+    "label": "z",
+    "units": 9,
+    "d": 2.2246368530180387,
+    "ci95": [
+     1.396142469368185,
+     3.0531312366678924
+    ],
+    "p_value": 0.00026170580929190984,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.396142469368185,
+    "unit_total": 0.07734252203503904,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "context:res64:crank13:fe",
+    "label": "z",
+    "units": 9,
+    "d": 2.218249713239201,
+    "ci95": [
+     1.3826486591220062,
+     3.053850767356396
+    ],
+    "p_value": 0.00028264182384062124,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.3826486591220062,
+    "unit_total": 0.07711209165295316,
+    "recording_sensitive": false
+   }
+  ],
+  "ə": [
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "ə",
+    "units": 17,
+    "d": -1.9000837819761927,
+    "ci95": [
+     -2.418515571772654,
+     -1.3816519921797314
+    ],
+    "p_value": 8.085281693056979e-07,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.3816519921797314,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:energy_db",
+    "label": "ə",
+    "units": 17,
+    "d": 1.772330807071658,
+    "ci95": [
+     1.2734291251860654,
+     2.27123248895725
+    ],
+    "p_value": 1.2035888025746871e-06,
+    "agreeing_fraction": 0.9411764705882353,
+    "lower_abs": 1.2734291251860654,
+    "unit_total": 0.18878098253634074,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res64:energy_curvature_db_per_s2",
+    "label": "ə",
+    "units": 47,
+    "d": -1.4905727133703273,
+    "ci95": [
+     -1.7906186138334945,
+     -1.19052681290716
+    ],
+    "p_value": 4.074209252143345e-13,
+    "agreeing_fraction": 0.9574468085106383,
+    "lower_abs": 1.19052681290716,
+    "unit_total": 0.016078625393959312,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band9_db",
+    "label": "ə",
+    "units": 17,
+    "d": 1.5312466085985912,
+    "ci95": [
+     1.0890008541324414,
+     1.973492363064741
+    ],
+    "p_value": 1.6633225806330773e-06,
+    "agreeing_fraction": 0.8823529411764706,
+    "lower_abs": 1.0890008541324414,
+    "unit_total": 0.10214289248240718,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:energy_db",
+    "label": "ə",
+    "units": 45,
+    "d": 1.3481495285449803,
+    "ci95": [
+     1.0758788253274942,
+     1.6204202317624663
+    ],
+    "p_value": 7.126132571712222e-13,
+    "agreeing_fraction": 0.9555555555555556,
+    "lower_abs": 1.0758788253274942,
+    "unit_total": 0.2516147374510204,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res32:energy_db",
+    "label": "ə",
+    "units": 45,
+    "d": 1.295567770838372,
+    "ci95": [
+     1.0339164179555933,
+     1.5572191237211506
+    ],
+    "p_value": 7.126132571712222e-13,
+    "agreeing_fraction": 0.9555555555555556,
+    "lower_abs": 1.0339164179555933,
+    "unit_total": 0.24545553331216177,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band3_rel_db",
+    "label": "ə",
+    "units": 15,
+    "d": 1.5064868919821142,
+    "ci95": [
+     1.0240602821728317,
+     1.9889135017913966
+    ],
+    "p_value": 1.0144930288760896e-05,
+    "agreeing_fraction": 0.9333333333333333,
+    "lower_abs": 1.0240602821728317,
+    "unit_total": 0.09889390651121338,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:isolated:res64:energy_curvature_db_per_s2",
+    "label": "ə",
+    "units": 47,
+    "d": -1.3340964628267413,
+    "ci95": [
+     -1.6451345288815182,
+     -1.0230583967719644
+    ],
+    "p_value": 3.5039328855248365e-11,
+    "agreeing_fraction": 0.9361702127659575,
+    "lower_abs": 1.0230583967719644,
+    "unit_total": 0.03604718111857257,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res16:energy_db",
+    "label": "ə",
+    "units": 47,
+    "d": 1.2093072489374754,
+    "ci95": [
+     0.9973223343916402,
+     1.4212921634833107
+    ],
+    "p_value": 4.186323828586548e-15,
+    "agreeing_fraction": 0.9361702127659575,
+    "lower_abs": 0.9973223343916402,
+    "unit_total": 0.27025427513255934,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res16:energy_db",
+    "label": "ə",
+    "units": 47,
+    "d": 1.1980997236205537,
+    "ci95": [
+     0.9880943253274305,
+     1.4081051219136769
+    ],
+    "p_value": 4.176135400380136e-15,
+    "agreeing_fraction": 0.9361702127659575,
+    "lower_abs": 0.9880943253274305,
+    "unit_total": 0.268864633315569,
+    "recording_sensitive": false
+   }
+  ],
+  "ɨ": [
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "ɨ",
+    "units": 8,
+    "d": -1.8914851893475921,
+    "ci95": [
+     -2.8554465187741247,
+     -0.9275238599210596
+    ],
+    "p_value": 0.002369971768717626,
+    "agreeing_fraction": 0.875,
+    "lower_abs": 0.9275238599210596,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res16:spectral_slope_db_per_octave",
+    "label": "ɨ",
+    "units": 21,
+    "d": -1.207352598904188,
+    "ci95": [
+     -1.5210022637853713,
+     -0.8937029340230047
+    ],
+    "p_value": 1.1008813793177864e-07,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 0.8937029340230047,
+    "unit_total": 0.15731629436932737,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res16:energy_db",
+    "label": "ɨ",
+    "units": 21,
+    "d": 1.184334768896888,
+    "ci95": [
+     0.8540863856563842,
+     1.5145831521373916
+    ],
+    "p_value": 3.235677681997454e-07,
+    "agreeing_fraction": 0.9523809523809523,
+    "lower_abs": 0.8540863856563842,
+    "unit_total": 0.27025427513255934,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:spectral_slope_db_per_octave",
+    "label": "ɨ",
+    "units": 18,
+    "d": -1.2498280814393672,
+    "ci95": [
+     -1.6498867780933437,
+     -0.8497693847853907
+    ],
+    "p_value": 4.578408361826547e-06,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 0.8497693847853907,
+    "unit_total": 0.14526704481010705,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res16:energy_db",
+    "label": "ɨ",
+    "units": 21,
+    "d": 1.1733925735698914,
+    "ci95": [
+     0.8462157439869035,
+     1.5005694031528791
+    ],
+    "p_value": 3.23266639832305e-07,
+    "agreeing_fraction": 0.9523809523809523,
+    "lower_abs": 0.8462157439869035,
+    "unit_total": 0.268864633315569,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res8:energy_db",
+    "label": "ɨ",
+    "units": 21,
+    "d": 1.1753793054175232,
+    "ci95": [
+     0.8258461164811344,
+     1.524912494353912
+    ],
+    "p_value": 8.344396632064217e-07,
+    "agreeing_fraction": 0.9047619047619048,
+    "lower_abs": 0.8258461164811344,
+    "unit_total": 0.2913066823351581,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:energy_db",
+    "label": "ɨ",
+    "units": 21,
+    "d": 1.1657080096933239,
+    "ci95": [
+     0.81908202548071,
+     1.512333993905938
+    ],
+    "p_value": 8.333544751577008e-07,
+    "agreeing_fraction": 0.9047619047619048,
+    "lower_abs": 0.81908202548071,
+    "unit_total": 0.2899894073973726,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:spectral_slope_db_per_octave",
+    "label": "ɨ",
+    "units": 21,
+    "d": -1.158826860535201,
+    "ci95": [
+     -1.5047631285385523,
+     -0.8128905925318497
+    ],
+    "p_value": 8.820667739959029e-07,
+    "agreeing_fraction": 0.9523809523809523,
+    "lower_abs": 0.8128905925318497,
+    "unit_total": 0.17589714481808705,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res4:energy_db",
+    "label": "ɨ",
+    "units": 21,
+    "d": 1.1524364875033672,
+    "ci95": [
+     0.7930712758391619,
+     1.5118016991675725
+    ],
+    "p_value": 1.6436126857869866e-06,
+    "agreeing_fraction": 0.9047619047619048,
+    "lower_abs": 0.7930712758391619,
+    "unit_total": 0.30333967222211083,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:energy_db",
+    "label": "ɨ",
+    "units": 18,
+    "d": 1.2437269572214318,
+    "ci95": [
+     0.7891374359046239,
+     1.6983164785382396
+    ],
+    "p_value": 2.2535361295423514e-05,
+    "agreeing_fraction": 0.9444444444444444,
+    "lower_abs": 0.7891374359046239,
+    "unit_total": 0.2516147374510204,
+    "recording_sensitive": false
+   }
+  ],
+  "ʃ": [
+   {
+    "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+    "label": "ʃ",
+    "units": 18,
+    "d": 3.8348088888120975,
+    "ci95": [
+     3.043517610617444,
+     4.626100167006751
+    ],
+    "p_value": 1.1167300790990364e-08,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 3.043517610617444,
+    "unit_total": 0.1238926159434834,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band17_db",
+    "label": "ʃ",
+    "units": 18,
+    "d": 3.0553963612589357,
+    "ci95": [
+     2.5033099513035073,
+     3.607482771214364
+    ],
+    "p_value": 1.5271600727584695e-09,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.5033099513035073,
+    "unit_total": 0.13712377187055927,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band6_rel_db",
+    "label": "ʃ",
+    "units": 18,
+    "d": 2.946050619905274,
+    "ci95": [
+     2.4652092732410464,
+     3.4268919665695012
+    ],
+    "p_value": 3.1989992500303196e-10,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.4652092732410464,
+    "unit_total": 0.15003258788935292,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:band5_rel_db",
+    "label": "ʃ",
+    "units": 18,
+    "d": 2.9138211596439394,
+    "ci95": [
+     2.377946769011479,
+     3.4496955502763997
+    ],
+    "p_value": 1.99623370199847e-09,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.377946769011479,
+    "unit_total": 0.1602418364653192,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band18_db",
+    "label": "ʃ",
+    "units": 18,
+    "d": 2.7732608082469516,
+    "ci95": [
+     2.351115279246931,
+     3.1954063372469723
+    ],
+    "p_value": 1.0774663897443321e-10,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.351115279246931,
+    "unit_total": 0.14803141408911535,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:spectral_slope_db_per_octave",
+    "label": "ʃ",
+    "units": 21,
+    "d": 2.7855872696865442,
+    "ci95": [
+     2.2501616679145897,
+     3.3210128714584988
+    ],
+    "p_value": 7.859512381501482e-10,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.2501616679145897,
+    "unit_total": 0.14526704481010705,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res32:band17_db",
+    "label": "ʃ",
+    "units": 21,
+    "d": 2.608040492471009,
+    "ci95": [
+     2.240860931013921,
+     2.9752200539280973
+    ],
+    "p_value": 3.0194770544707144e-12,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.240860931013921,
+    "unit_total": 0.16028925992238932,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res64:band19_db",
+    "label": "ʃ",
+    "units": 18,
+    "d": 2.8005635357283776,
+    "ci95": [
+     2.2302762824549145,
+     3.3708507890018407
+    ],
+    "p_value": 9.185366935106264e-09,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.2302762824549145,
+    "unit_total": 0.15214756965078793,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res64:centroid_hz",
+    "label": "ʃ",
+    "units": 18,
+    "d": 3.194000612658912,
+    "ci95": [
+     2.224874818325043,
+     4.163126406992781
+    ],
+    "p_value": 2.329387590434518e-06,
+    "agreeing_fraction": 0.8888888888888888,
+    "lower_abs": 2.224874818325043,
+    "unit_total": 0.09196434628889347,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "internal:res16:band17_db",
+    "label": "ʃ",
+    "units": 22,
+    "d": 2.478716371947541,
+    "ci95": [
+     2.1423039190699127,
+     2.8151288248251696
+    ],
+    "p_value": 7.131159000065246e-13,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 2.1423039190699127,
+    "unit_total": 0.18197346239567755,
+    "recording_sensitive": false
+   }
+  ],
+  "ʒ": [
+   {
+    "feature": "aggregated:internal:res32:band5_rel_db",
+    "label": "ʒ",
+    "units": 7,
+    "d": 1.98985707353287,
+    "ci95": [
+     1.592862924092178,
+     2.386851222973562
+    ],
+    "p_value": 1.78959963197155e-05,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.592862924092178,
+    "unit_total": 0.1770437114729794,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res16:band5_rel_db",
+    "label": "ʒ",
+    "units": 7,
+    "d": 1.7628072200629425,
+    "ci95": [
+     1.4199584682024777,
+     2.105655971923407
+    ],
+    "p_value": 1.5436382719524125e-05,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.4199584682024777,
+    "unit_total": 0.18430496474606908,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res64:band5_rel_db",
+    "label": "ʒ",
+    "units": 7,
+    "d": 1.6784215410633787,
+    "ci95": [
+     1.1978173528792928,
+     2.1590257292474644
+    ],
+    "p_value": 0.0001408649313448605,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.1978173528792928,
+    "unit_total": 0.24001752386720437,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:isolated:res64:band5_rel_db",
+    "label": "ʒ",
+    "units": 7,
+    "d": 1.642538814605736,
+    "ci95": [
+     1.1977343294018468,
+     2.0873432998096253
+    ],
+    "p_value": 0.00010294358208247191,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.1977343294018468,
+    "unit_total": 0.19657201133833851,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res32:band5_rel_db",
+    "label": "ʒ",
+    "units": 7,
+    "d": 1.6104770865578135,
+    "ci95": [
+     1.1825648749300282,
+     2.038389298185599
+    ],
+    "p_value": 9.246948424273307e-05,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.1825648749300282,
+    "unit_total": 0.2242885818231875,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res8:band5_rel_db",
+    "label": "ʒ",
+    "units": 7,
+    "d": 1.5519444696384819,
+    "ci95": [
+     1.1792057744558766,
+     1.9246831648210871
+    ],
+    "p_value": 5.2077827507116815e-05,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.1792057744558766,
+    "unit_total": 0.1897274738266385,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:context:res16:band5_rel_db",
+    "label": "ʒ",
+    "units": 7,
+    "d": 1.5590485426475182,
+    "ci95": [
+     1.1614180620341563,
+     1.9566790232608802
+    ],
+    "p_value": 7.33271872928727e-05,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.1614180620341563,
+    "unit_total": 0.20932143405073617,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:isolated:res32:band5_rel_db",
+    "label": "ʒ",
+    "units": 7,
+    "d": 1.5842426279045037,
+    "ci95": [
+     1.1563044650573073,
+     2.0121807907517
+    ],
+    "p_value": 0.00010149091089688806,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.1563044650573073,
+    "unit_total": 0.19840469521884102,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:isolated:res16:band5_rel_db",
+    "label": "ʒ",
+    "units": 7,
+    "d": 1.5393873417409676,
+    "ci95": [
+     1.153826915516949,
+     1.9249477679649862
+    ],
+    "p_value": 6.61460050711914e-05,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.153826915516949,
+    "unit_total": 0.1989068104932157,
+    "recording_sensitive": false
+   },
+   {
+    "feature": "aggregated:internal:res32:spectral_slope_db_per_octave",
+    "label": "ʒ",
+    "units": 7,
+    "d": 1.7709210897135177,
+    "ci95": [
+     1.1158664050469045,
+     2.425975774380131
+    ],
+    "p_value": 0.0005745713628027127,
+    "agreeing_fraction": 1.0,
+    "lower_abs": 1.1158664050469045,
+    "unit_total": 0.14526704481010705,
+    "recording_sensitive": false
+   }
+  ]
+ },
+ "labels_without_one_vs_rest_property": [],
+ "counterexamples": [
+  {
+   "pair": [
+    "s",
+    "ɨ"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": 6.646464427814535,
+   "units": 6,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "o",
+    "s"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": -6.369924560297051,
+   "units": 27,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "a",
+    "s"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": -6.165555524265635,
+   "units": 49,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "p",
+    "u"
+   ],
+   "feature": "aggregated:internal:res64:energy_db",
+   "d": -6.86414798057658,
+   "units": 13,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "b",
+    "s"
+   ],
+   "feature": "aggregated:internal:res64:band6_rel_db",
+   "d": -6.538962865502166,
+   "units": 9,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "s",
+    "u"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": 5.841079663952231,
+   "units": 30,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "a",
+    "ʃ"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": -6.123577947055672,
+   "units": 17,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "a",
+    "p"
+   ],
+   "feature": "aggregated:internal:res64:energy_db",
+   "d": 6.626657576988722,
+   "units": 20,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "n",
+    "s"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": -5.726836913376808,
+   "units": 33,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "e",
+    "p"
+   ],
+   "feature": "aggregated:internal:res64:energy_db",
+   "d": 6.7625339636846045,
+   "units": 18,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "ts",
+    "u"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": 6.428141987126266,
+   "units": 9,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "m",
+    "p"
+   ],
+   "feature": "aggregated:internal:res64:energy_db",
+   "d": 6.35241757999433,
+   "units": 10,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "m",
+    "s"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": -5.666420111133947,
+   "units": 33,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "p",
+    "ə"
+   ],
+   "feature": "aggregated:internal:res64:energy_db",
+   "d": -6.8389986574716675,
+   "units": 9,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "s",
+    "ə"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": 5.807065021568621,
+   "units": 16,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "l",
+    "s"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": -5.569992230527235,
+   "units": 22,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "a",
+    "ts"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": -5.719414720475115,
+   "units": 19,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "e",
+    "s"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": -5.233882322754468,
+   "units": 41,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "s",
+    "v"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": 5.330511302431093,
+   "units": 17,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "ts",
+    "ə"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": 5.8977855067086935,
+   "units": 8,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "p",
+    "ɨ"
+   ],
+   "feature": "aggregated:internal:res32:energy_db",
+   "d": -6.131305558213374,
+   "units": 13,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "b",
+    "ts"
+   ],
+   "feature": "aggregated:internal:res64:band6_rel_db",
+   "d": -6.782923492438945,
+   "units": 5,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "o",
+    "tʃ"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": -5.490073871205416,
+   "units": 17,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "m",
+    "ʃ"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": -5.758416320516537,
+   "units": 12,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "tʃ",
+    "u"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": 5.329174274303589,
+   "units": 21,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "a",
+    "tʃ"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": -5.077764908750194,
+   "units": 37,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "u",
+    "ʃ"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": -5.855754134162471,
+   "units": 8,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "tʃ",
+    "ɨ"
+   ],
+   "feature": "aggregated:internal:res32:band2_rel_db",
+   "d": -6.794024619487021,
+   "units": 10,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "o",
+    "z"
+   ],
+   "feature": "aggregated:internal:res64:spectral_slope_db_per_octave",
+   "d": -5.584247839685957,
+   "units": 6,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  },
+  {
+   "pair": [
+    "l",
+    "p"
+   ],
+   "feature": "aggregated:internal:res64:energy_db",
+   "d": 6.202082901950256,
+   "units": 12,
+   "agreeing_fraction": 1.0,
+   "counterexample_units": 0,
+   "counterexample_examples": []
+  }
+ ],
+ "complementary": {
+  "steps": [
+   {
+    "feature": "aggregated:internal:res8:spectral_slope_db_per_octave",
+    "pairs_alone": 174,
+    "pairs_added": 174,
+    "pairs_added_examples": [
+     [
+      "a",
+      "d"
+     ],
+     [
+      "a",
+      "dʒ"
+     ],
+     [
+      "a",
+      "f"
+     ],
+     [
+      "a",
+      "i"
+     ],
+     [
+      "a",
+      "k"
+     ],
+     [
+      "a",
+      "p"
+     ],
+     [
+      "a",
+      "r"
+     ],
+     [
+      "a",
+      "s"
+     ]
+    ]
+   },
+   {
+    "feature": "aggregated:internal:res16:band4_rel_db",
+    "pairs_alone": 91,
+    "pairs_added": 41,
+    "pairs_added_examples": [
+     [
+      "a",
+      "b"
+     ],
+     [
+      "a",
+      "e"
+     ],
+     [
+      "a",
+      "g"
+     ],
+     [
+      "a",
+      "l"
+     ],
+     [
+      "a",
+      "m"
+     ],
+     [
+      "a",
+      "n"
+     ],
+     [
+      "a",
+      "o"
+     ],
+     [
+      "a",
+      "u"
+     ]
+    ]
+   },
+   {
+    "feature": "internal:res16:energy_db",
+    "pairs_alone": 144,
+    "pairs_added": 23,
+    "pairs_added_examples": [
+     [
+      "b",
+      "ɨ"
+     ],
+     [
+      "d",
+      "p"
+     ],
+     [
+      "d",
+      "u"
+     ],
+     [
+      "d",
+      "ɨ"
+     ],
+     [
+      "e",
+      "r"
+     ],
+     [
+      "e",
+      "v"
+     ],
+     [
+      "f",
+      "ʃ"
+     ],
+     [
+      "g",
+      "l"
+     ]
+    ]
+   },
+   {
+    "feature": "isolated:res32:band15_db",
+    "pairs_alone": 85,
+    "pairs_added": 14,
+    "pairs_added_examples": [
+     [
+      "d",
+      "i"
+     ],
+     [
+      "e",
+      "l"
+     ],
+     [
+      "e",
+      "m"
+     ],
+     [
+      "e",
+      "o"
+     ],
+     [
+      "e",
+      "u"
+     ],
+     [
+      "e",
+      "ɨ"
+     ],
+     [
+      "f",
+      "z"
+     ],
+     [
+      "i",
+      "z"
+     ]
+    ]
+   },
+   {
+    "feature": "aggregated:isolated:res64:energy_curvature_db_per_s2",
+    "pairs_alone": 107,
+    "pairs_added": 7,
+    "pairs_added_examples": [
+     [
+      "b",
+      "u"
+     ],
+     [
+      "l",
+      "ə"
+     ],
+     [
+      "m",
+      "o"
+     ],
+     [
+      "m",
+      "u"
+     ],
+     [
+      "m",
+      "ə"
+     ],
+     [
+      "m",
+      "ɨ"
+     ],
+     [
+      "s",
+      "tʃ"
+     ]
+    ]
+   },
+   {
+    "feature": "aggregated:internal:res16:band6_rel_db",
+    "pairs_alone": 166,
+    "pairs_added": 5,
+    "pairs_added_examples": [
+     [
+      "d",
+      "ʒ"
+     ],
+     [
+      "dʒ",
+      "i"
+     ],
+     [
+      "f",
+      "p"
+     ],
+     [
+      "l",
+      "r"
+     ],
+     [
+      "t",
+      "ʒ"
+     ]
+    ]
+   },
+   {
+    "feature": "internal:res64:band16_db",
+    "pairs_alone": 94,
+    "pairs_added": 4,
+    "pairs_added_examples": [
+     [
+      "f",
+      "t"
+     ],
+     [
+      "l",
+      "m"
+     ],
+     [
+      "o",
+      "ɨ"
+     ],
+     [
+      "ts",
+      "tʃ"
+     ]
+    ]
+   },
+   {
+    "feature": "isolated:res64:band13_db",
+    "pairs_alone": 73,
+    "pairs_added": 2,
+    "pairs_added_examples": [
+     [
+      "e",
+      "ə"
+     ],
+     [
+      "u",
+      "ɨ"
+     ]
+    ]
+   },
+   {
+    "feature": "aggregated:isolated:res64:spectral_gradient_db_per_khz",
+    "pairs_alone": 79,
+    "pairs_added": 2,
+    "pairs_added_examples": [
+     [
+      "g",
+      "i"
+     ],
+     [
+      "ə",
+      "ɨ"
+     ]
+    ]
+   },
+   {
+    "feature": "aggregated:internal:res64:energy_db",
+    "pairs_alone": 126,
+    "pairs_added": 2,
+    "pairs_added_examples": [
+     [
+      "p",
+      "t"
+     ],
+     [
+      "tʃ",
+      "ʃ"
+     ]
+    ]
+   },
+   {
+    "feature": "aggregated:context:res64:centroid_drift_hz_per_ms",
+    "pairs_alone": 94,
+    "pairs_added": 2,
+    "pairs_added_examples": [
+     [
+      "i",
+      "ʒ"
+     ],
+     [
+      "ts",
+      "z"
+     ]
+    ]
+   },
+   {
+    "feature": "isolated:res64:lrank1:Lm",
+    "pairs_alone": 44,
+    "pairs_added": 1,
+    "pairs_added_examples": [
+     [
+      "l",
+      "v"
+     ]
+    ]
+   }
+  ],
+  "pairs_covered": 277,
+  "pairs_total": 325,
+  "best_single_property": 174,
+  "complementary_gain": 103
+ },
+ "separated_by_feature": {
+  "aggregated:internal:res8:spectral_slope_db_per_octave": 174,
+  "aggregated:internal:res16:spectral_slope_db_per_octave": 172,
+  "aggregated:isolated:res4:spectral_slope_db_per_octave": 172,
+  "aggregated:context:res8:spectral_slope_db_per_octave": 171,
+  "aggregated:context:res16:spectral_slope_db_per_octave": 171,
+  "aggregated:internal:res4:spectral_slope_db_per_octave": 170,
+  "aggregated:context:res4:spectral_slope_db_per_octave": 170,
+  "aggregated:context:res32:spectral_slope_db_per_octave": 169,
+  "aggregated:isolated:res8:spectral_slope_db_per_octave": 168,
+  "aggregated:internal:res16:band6_rel_db": 166,
+  "aggregated:context:res64:band6_rel_db": 166,
+  "internal:res16:band20_db": 164,
+  "aggregated:internal:res8:band6_rel_db": 164,
+  "aggregated:context:res16:band6_rel_db": 164,
+  "aggregated:context:res32:band6_rel_db": 164,
+  "aggregated:isolated:res16:spectral_slope_db_per_octave": 164,
+  "aggregated:internal:res32:spectral_slope_db_per_octave": 163,
+  "aggregated:context:res64:spectral_slope_db_per_octave": 163,
+  "internal:res16:band19_db": 161,
+  "aggregated:isolated:res32:band6_rel_db": 161,
+  "aggregated:isolated:res64:band6_rel_db": 161,
+  "aggregated:context:res8:band6_rel_db": 160,
+  "internal:res8:band19_db": 159,
+  "aggregated:isolated:res32:spectral_slope_db_per_octave": 159,
+  "internal:res8:band20_db": 158,
+  "aggregated:isolated:res16:band6_rel_db": 158,
+  "context:res32:band20_db": 157,
+  "context:res8:band20_db": 157,
+  "context:res64:band19_db": 156,
+  "internal:res8:band18_db": 156,
+  "context:res16:band20_db": 156,
+  "context:res16:band18_db": 156,
+  "isolated:res64:band19_db": 155,
+  "isolated:res16:band19_db": 155,
+  "isolated:res8:band19_db": 155,
+  "context:res8:band19_db": 155,
+  "context:res16:band19_db": 155,
+  "context:res64:band20_db": 155,
+  "context:res8:band18_db": 155,
+  "context:res32:band18_db": 155,
+  "context:res64:band18_db": 155,
+  "aggregated:internal:res32:band6_rel_db": 155,
+  "aggregated:isolated:res8:band6_rel_db": 155,
+  "aggregated:isolated:res64:spectral_slope_db_per_octave": 155,
+  "isolated:res32:band19_db": 154,
+  "context:res32:band19_db": 154,
+  "internal:res16:band18_db": 153,
+  "aggregated:internal:res4:band6_rel_db": 153,
+  "aggregated:isolated:res4:band6_rel_db": 152,
+  "internal:res32:band19_db": 151
+ }
+}

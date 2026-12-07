@@ -12,6 +12,18 @@ măsurare). Etapa 7 CUDA rămâne suspendată. TEST nu a fost folosit; VALIDATIO
 
 ## Rezumat
 
+> **Revizia D3 (cerințele 21–34)**, cu rezultatele noi pe TRAIN, este în §12–§13.
+>
+> * Din cele 36 de relații promițătoare din D1, sub bootstrap-ul pereche nu supraviețuiește **niciuna**.
+> * Rerularea D3 (80 799 de relații generate, 6 390 evaluate, fără limitele de 4 componente / 3 benzi)
+>   nu confirmă nicio relație de anulare.
+> * 102 proprietăți native au efect mic al înregistrării; 80 dintre ele rămân LABEL pe unitățile reținute
+>   compromise.
+> * 284 din 288 de perechi de foneme sunt separabile.
+> * Structura armonică este găsită fără f0 impus.
+>
+> Secțiunile 1–11 descriu D1 și rămân valabile ca istoric.
+
 * **Corpus real, numai TRAIN**: 3170 segmente, 97 unități = 97 înregistrări (`unverified`), 27 de foneme;
   9–22 foneme pe unitate (mediana 17); 1578 din 2619 celule unitate × fonem au cel puțin un segment
   și 852 au cel puțin două. Nivelul dovezilor: `RECORDING_CONFOUNDED`, `inference_status = UNVERIFIED`.
@@ -396,6 +408,27 @@ python -m phonolab stage-d --events runs\evenimente-train-d1.npz --output runs\e
 
 `stage-d` refuză VALIDATION și TEST. Nu există nicio opțiune de partiție.
 
+Comenzile D3 (aceleași date, checkpoint pe faze, praguri de acoperire configurabile):
+
+```powershell
+# testele D3 și auditul complet (calibrarea testului pereche: 200 de simulări nule)
+python -m pytest -q tests\test_stage_d3.py
+python -m phonolab stage-d-audit --output runs\audit-etapa-d3.json --seeds 5 --calibration-sims 200
+
+# analiza D3 pe tabelul evenimentelor D2; o rulare întreruptă se reia din checkpoint
+python -m phonolab stage-d --events runs\evenimente-train-d2.npz --context-table runs\context-c6.npz `
+    --output runs\etapa-d3 --unit-mode source_recording --workers 4 --bootstrap 100 --test-bootstrap 199 `
+    --top 40 --checkpoint runs\etapa-d3-checkpoint --coverage-min-rate 0.5 --coverage-min-rows 5 `
+    --coverage-min-units 3 --harmonic-rounds 20
+
+# a doua rulare cu același checkpoint reutilizează toate fazele (55 s pe TRAIN)
+python -m phonolab stage-d --events runs\evenimente-train-d2.npz --context-table runs\context-c6.npz `
+    --output runs\etapa-d3-reluare --unit-mode source_recording --workers 4 --checkpoint runs\etapa-d3-checkpoint
+```
+
+Checkpoint-ul are o cheie formată din revizie, amprenta tabelului de evenimente și parametri. O analiză
+cu alți parametri nu reutilizează nimic.
+
 ## 11. Limitări și ce nu a fost testat
 
 * **Nicio separare timbru / fonem demonstrată**: unitatea este înregistrarea. Vorbitorul, microfonul,
@@ -413,9 +446,11 @@ python -m phonolab stage-d --events runs\evenimente-train-d1.npz --output runs\e
 * Interacțiunea pe celule cu 1–2 segmente poate fi supraestimată (maximul 0,85 pe nivelul absolut).
 * Profilurile „comun / diferențiator” sunt descriptive (fără inferență). O separare mică poate însemna
   zgomot sau cuantizare, nu o proprietate comună.
-* Regula `REDUCES_UNIT_EFFECT_HELD_OUT` folosește bootstrap separate pentru relație și intrări. Este o
-  regulă conservatoare de nesuprapunere: o reducere reală, dar mică, poate rămâne
-  `REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY`.
+* (D1) Regula `REDUCES_UNIT_EFFECT_HELD_OUT` folosea bootstrap separate pentru relație și intrări. În D3
+  a fost înlocuită cu bootstrap-ul pereche + IUT + BH (§13), iar regula veche rămâne numai diagnostic.
+* (D3) Unitățile reținute sunt compromise (văzute în D1). Puterea pe 33 de unități este mică: o reducere
+  reală de 0,05–0,10 a ponderii unității nu este, de regulă, separabilă. Relațiile între traiectorii cer
+  ≥ 4 ferestre independente, deci la 32–64 ms sunt aproape mereu nemăsurabile pe segmente de ~70 ms.
 * Cu 97 de unități, împărțirea descoperire / reținute (64 / 33) are putere limitată. VALIDATION nu a fost
   folosit deliberat (nu poate fi folosit repetat pentru selecție).
 * Nu s-a rulat nimic pe GPU (nu există GPU aici). Etapa D rulează pe CPU și nu modifică niciun kernel CUDA.
@@ -424,3 +459,393 @@ python -m phonolab stage-d --events runs\evenimente-train-d1.npz --output runs\e
 * Nu s-a făcut nicio descoperire finală, nicio optimizare de predicate și niciun clasificator. Etapele E–J
   nu au fost începute.
 
+
+## 12. Revizia D2 a reprezentării (evenimente fără limite structurale)
+
+Revizia D2 (`EVENTS_REVISION = "D2"`) elimină limitele structurale ale reprezentării D1. Lista completă,
+pe cerințe, este în [ARHITECTURA-INVARIANTI](ARHITECTURA-INVARIANTI.md) §21. Pe scurt:
+
+* **Fără `RANKS = 4`.** Se păstrează toate traiectoriile cu ≥ 3 puncte curate. Pe corpus: rangul maxim
+  stocat este 48, iar rangul maxim eligibil (PRESENT în ≥ 12 unități de descoperire) este 30.
+* **Fără `band_span = 3`.** Sunt generate toate perechile de benzi.
+* **Traiectorii complete.** Pentru fiecare punct curat se stochează timpul, `f`, nivelul, faza și SNR.
+  Forma traiectoriei: treimi, f′, f″, A′, A″ cu SE, fracții de urcare / coborâre, schimbări de direcție
+  între ferestre independente.
+* **Relații între traiectorii pe cadrele comune.** `log(f_b/f_a)` (medie / pantă / curbură),
+  `L_b − L_a`, co-modulare, ordinea evenimentelor, faza relativă armonică.
+* **Corespondența fizică între rezoluții.** Înlocuiește potrivirea pe indexul de rang.
+* **Gramatica tipată.** Unități, scale, domenii și echivalențe afine.
+* **Protocol.** Împărțirea descoperire / reținute se face prima.
+
+Tabelul evenimentelor TRAIN D2 are 38 718 proprietăți (34 799 candidate, 3 919 numai control al
+dovezilor) și 4 607 941 de intrări stocate rar. D1 avea 1 485 de proprietăți. Extracția D2 este reutilizată
+neschimbată de D3.
+
+## 13. Revizia D3: completările 21–34 și rerularea pe TRAIN
+
+`STAGE_D_REVISION = "D3"`. Corecțiile statistice sunt descrise pe cerințe în
+[ARHITECTURA-INVARIANTI](ARHITECTURA-INVARIANTI.md) §22, care conține și matricea finală
+implementat / parțial / lipsă. Toate rezultatele de mai jos:
+
+* sunt pe TRAIN, în modul `source_recording`;
+* au unitatea = înregistrarea (`RECORDING_CONFOUNDED`, `UNVERIFIED`);
+* folosesc 64 de unități de descoperire și 33 reținute.
+
+Unitățile reținute sunt **COMPROMISED**: au fost văzute în D1, deci sunt numai exploratorii. TEST nu a
+fost folosit, iar VALIDATION nu a fost folosit. Fișierele sunt în `docs/rezultate-2.1/etapa-D3/`.
+
+### 13.1 Defecte găsite și remediate în timpul rulării D3
+
+Toate au teste de regresie în `tests/test_stage_d3.py`.
+
+1. **Locuri reținute pe relații netestabile.**
+   * Problema: în prima rulare D3, 15 din cele 40 de locuri au dat `INSUFFICIENT_EVIDENCE` (de exemplu
+     9 unități reținute < 12, sau testul de fonem fără 12 unități cu două foneme).
+   * Remedierea: selecția cere acum ca acoperirea relației, judecată numai pe descoperire, să prezică
+     ≥ 12 unități reținute. Condiția se aplică atât unităților relației, cât și unităților cu ≥ 2 foneme
+     pe rândurile ei (factorul 33/64).
+   * Relațiile care nu trec rămân în registru cu `held_out_untestable`; nu sunt eliminate. Pe corpus
+     acestea sunt 22 de candidate de anulare și 26 de relații native.
+   * Rezultat: `INSUFFICIENT_EVIDENCE` a scăzut de la 15 la 2. Pragul (12 unități) nu s-a schimbat.
+   * Test: `test_relations_untestable_on_held_out_get_no_slot`.
+2. **Sita armonică nu putea decide nimic.**
+   * Problema: fereastra `2·hypot(se_k, m·se_g)` crește cu ordinul armonic `m`. Pentru `g = f_low/4`
+     ea acoperea tot intervalul dintre armonice, deci orice frecvență părea „explicată”. Nulul ajungea
+     la h = 1, percentila lui 95 era 1 la toate K și 0,0–1,4 % din segmente puteau fi declarate armonice.
+   * Remedierea, în trei părți:
+     * o componentă a cărei fereastră are probabilitatea de nimerire întâmplătoare `2·tol/g ≥ 0,5`
+       este *nedecisă* (scoasă din numitor, nu numărată ca explicată);
+     * fiecare candidat este punctat cu probabilitatea întâmplătoare a nimeririlor (coada
+       Poisson-binomială);
+     * per segment se calculează o p-valoare exactă față de nulul cu același K, plus un test agregat
+       (media h observată față de media fiecărei runde nule).
+   * Test: `test_harmonic_sieve_null_does_not_saturate_with_wide_windows`.
+3. **Histograma rapoartelor avea marginile pe rapoartele simple.** log2(2) cădea exact pe o margine de
+   bin, iar 2/1 apărea despărțit în două vârfuri la ±12,5 cenți. Binurile sunt acum centrate pe k/48
+   octavă, iar 2/1 apare la 0 cenți.
+4. **Calea nativă dubla aceeași proprietate.** La 64 ms, 6 055 din 8 071 de trăsături de componentă au
+   valori identice în `internal` și `isolated`: punctele curate cer o fereastră complet în suport în
+   ambele moduri. Calea nativă le listează acum o singură dată, cu `identical_to` (12 dubluri eliminate).
+   Anularea le elimina deja prin amprenta afină (`EQUIVALENT`). D1 nu o făcea: 5 din cele 40 de locuri D1
+   erau perechi identice internal / isolated.
+5. **Calea nativă nu avea verificare reținută pentru agregați.** Faza nouă, cu checkpoint
+   (`aggregated_held`), reestimează pe unitățile reținute cei 89 de descriptori agregați LABEL.
+6. **Performanță.** Proprietățile cu aceleași rânduri sunt grupate înainte de împărțirea în blocuri, ca să
+   împartă proiectorul. Sămânța bootstrap depinde numai de nume, deci rezultatele sunt identice. Faza
+   `aggregated_held` dura 1 915 s fără grupare.
+
+### 13.2 Cele 36 de relații promițătoare din D1 sub bootstrap-ul pereche (`d1_compare.json`)
+
+Cele 40 de relații ale verdictului D1 (36 `REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY` + 4 `NOT_CONFIRMED`)
+au fost reevaluate cu `confirm()` D3 pe aceleași 33 de unități reținute. Testul este bootstrap pereche +
+jackknife, IUT peste intrări / brut / ranguri / φ / testul fonemului, cu BH.
+
+| verdict D3 | relații | exemple |
+|---|---|---|
+| `REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY` | 30 | diferențe de benzi vecine la 32–64 ms; `isolated:res32:crank:log f3 − λ log f1` |
+| `ARTIFICIAL_RESIDUAL_INFLATION` | 3 | `crank:L4 − L2` (context res32, internal / isolated res64): U scade, φ = U/(U+P) nu |
+| `RAW_ONLY` | 2 | `isolated:res64/res32:band14 − band13` (p brut 0,045 / 0,042; pe ranguri 0,057 / 0,053) |
+| `RANK_ONLY` | 1 | `isolated:res32:crank:f3 − f1` |
+| `NOT_CONFIRMED` | 4 | `crank:f4 − f1`, `crank:f3 − f1` la 64 ms (Δ < 0) |
+| **confirmate** | **0** | — |
+
+**Din cele 36 de relații promițătoare nu supraviețuiește niciuna.** Regula marginală veche
+(diagnostic) dă `OVERLAP` la toate cele 40. Tipurile de reducere sunt:
+
+* 35 `NO_SIGNIFICANT_REDUCTION`;
+* 3 `ARTIFICIAL_RESIDUAL_INFLATION`;
+* 1 `TRUE_UNIT_REMOVAL`;
+* 1 `UNDECIDED`.
+
+Cele 40 de locuri conțin 5 perechi identice internal / isolated la 64 ms, deci sunt numai 35 de relații
+distincte (33 printre cele 36).
+
+Singurul `TRUE_UNIT_REMOVAL` este `isolated:res32:crank:log f3 − 0,497·log f1`:
+
+* Δ = 0,079, CI95 [0,011; 0,146], reducere relativă 0,98;
+* p (brut / ranguri) = 0,012 / 0,012, p φ = 0,025;
+* U_relație = 0,002, ponderea fonemului 0,117, 32 de unități.
+
+Totuși, testul intra-unitate al fonemului pe aceleași rânduri reținute nu trece corecția peste relații,
+deci p-valoarea IUT finală rămâne peste prag și verdictul este `REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY`.
+Acoperirea pe foneme a acestei relații este dezechilibrată (vezi §13.6).
+
+### 13.3 Auditul lui λ (cerința 25; logaritmi cu referința 1000 Hz)
+
+Pentru relația de mai sus (D1: λ = 0,497):
+
+| subset | OLS [CI95] | Theil–Sen | erori-în-variabile [CI95] | Deming | fiabilitate a / b |
+|---|---|---|---|---|---|
+| descoperire (62 u.) | 0,497 [0,314; 0,669] | 0,586 | 0,680 [0,438; 1,015] | 0,642 | 0,73 / 0,53 |
+| reținute (32 u.) | 0,493 [0,227; 0,706] | 0,554 | 0,857 [0,443; 2,271] | 0,695 | 0,58 / 0,48 |
+| tot TRAIN (94 u.) | 0,471 [0,344; 0,616] | 0,564 | 0,671 [0,486; 0,910] | 0,621 | 0,70 / 0,50 |
+
+Pe tot TRAIN:
+
+* stabilitatea pe jumătăți: mediana 0,482, IQR [0,438; 0,512];
+* fără câte o etichetă: 0,414–0,494;
+* pe terțile de durată: 0,42–0,43;
+* influența maximă a unei unități: 0,024.
+
+**Interpretare:**
+
+* λ este identificabil.
+* Estimatorii robuști și cei corectați pentru erori în variabile îl mută în sus (0,56–0,67). Atenuarea nu
+  explică singură diferența (`attenuation_explains = false`): corecția depășește intervalul OLS numai în
+  parte.
+* Nici ½, nici 1 nu sunt impuse. ½ este în intervalul OLS, iar 1 este exclus pe tot TRAIN.
+
+Celelalte relații de putere D1:
+
+| relație | λ D1 | OLS TRAIN | erori-în-variabile |
+|---|---|---|---|
+| `log f4 − λ log f1` (64 ms) | 0,558 | 0,537 | 0,987 [0,721; 1,368] |
+| `log f3 − λ log f1` (64 ms) | 0,613 | 0,597 | 1,04 [0,79; 1,47] |
+| `context:res32:log f4 − λ log f1` | 0,307 | 0,287 | 0,417 [0,267; 0,716] |
+
+Așadar la 64 ms un exponent aproape de 1 (raport simplu de frecvențe) este compatibil după corecția
+atenuării, iar λ OLS de ~0,6 este în mare parte atenuare.
+
+În rularea D3 nouă, relațiile `power` / `lin` selectate au auditul în `lambda_audit.json`:
+
+* `internal:res64:crank:log f7 − λ log f2`: OLS 0,29 (descoperire) / 0,43 (reținute); erori-în-variabile
+  0,68 / 0,85; `attenuation_explains = true`.
+* `context:res64:crank:L11 − λ L5`: OLS 0,75 [0,56; 0,95] pe descoperire și 0,95 pe reținute. Pe
+  reținute coeficientul iese din intervalul descoperirii.
+* `internal:res64:crank:f11 − λ f10`: neidentificabil pe descoperire (CI erori-în-variabile
+  [1,09; 12,6]).
+
+### 13.4 Cele 105 proprietăți LABEL din D1
+
+Pe aceleași date D1, cu descompunerea D3 (populația subsetului corectă, fără CI înlocuit):
+
+* descoperire: 88 `LABEL`, 16 `UNRESOLVED`, 1 `DURATION_OR_CONTEXT`;
+* reținute: 88 `LABEL`, 15 `UNRESOLVED`, 2 `DURATION_OR_CONTEXT`;
+* **77 rămân `LABEL` pe ambele**. Tranziții: 9 LABEL→UNRESOLVED, 10 UNRESOLVED→LABEL,
+  2 LABEL→DURATION_OR_CONTEXT.
+
+Nu sunt invarianți acceptați: unitatea este înregistrarea, iar unitățile reținute sunt compromise.
+
+Contrastele între foneme numai cu aceste 105 proprietăți:
+
+* 231 din 288 de perechi testate sunt separate (|d| intra-unitate cu limita inferioară ≥ 0,505, BH);
+* perechile niciodată separate (a–e, a–o, b–d, d–n, m–n, l–r, s–ʃ, …) formează o singură componentă
+  conexă de 26 de foneme;
+* `dʒ`, `g`, `z`, `ɨ` nu au nicio proprietate unu-contra-restului.
+
+Cu proprietățile D3 (891), aproape toate aceste perechi se separă (§13.7).
+
+### 13.5 Rerularea D3 pe TRAIN și comparația cu cele 645 de relații D1
+
+| | D1 | D3 |
+|---|---|---|
+| proprietăți de eveniment | 1 485 | 38 718 (11 389 eligibile) |
+| rang maxim al componentelor | 4 | 48 stocat, 30 eligibil |
+| perechi de benzi | distanță ≤ 3 | toate |
+| relații generate / evaluate | 645 / 645 | 80 799 / 6 390 (buget 6 000, 600 aleatoare, 390 lanțuri extinse) |
+| inferență reținută | CI marginale separate | bootstrap pereche + jackknife, IUT, BH, ranguri, φ |
+| verdict reținut | 36 nesepărate de incertitudine, 4 neconfirmate | 23 nesepărate, 7 colaps reținut, 4 nativ neconfirmat, 2 doar pe ranguri, 2 neconfirmate, 2 dovezi insuficiente |
+| confirmate | 0 | **0** |
+
+Statusurile de descoperire D3 (6 390 de relații):
+
+* `INSUFFICIENT` 1 709, `COLLAPSE` 1 569, `EQUIVALENT` 1 153, `CONSTANT` 622, `UNMEASURABLE` 536;
+* `NO_REDUCTION` 344, `RANK_ONLY` 190, `CANDIDATE` 158, `OUTLIER_DRIVEN` 68;
+* `RESIDUAL_ONLY` 41: U scade, dar φ nu. În D1 acestea ar fi fost candidate.
+
+Pe cele 40 de locuri reținute, 4 relații au tipul `TRUE_UNIT_REMOVAL`, dar niciuna nu trece IUT + BH:
+
+| relație | Δ | CI95 | p brut | p ranguri | p φ |
+|---|---|---|---|---|---|
+| `context:res64:crank:L11 − energy` | 0,141 | [0,020; 0,263] | 0,037 | 0,008 | 0,014 |
+| `context:res64:crank:L13 − energy` | 0,147 | [0,016; 0,278] | 0,029 | 0,011 | 0,009 |
+| `context:res64:crank:L9 − energy` | 0,135 | [−0,011; 0,280] | — | — | — |
+| `context:res64:crank:L11 − L5` | 0,066 | [−0,009; 0,140] | — | — | — |
+
+Este un tipar nou față de D1: nivelul unei componente de rang înalt (9–13) relativ la energia globală,
+la 64 ms în context. Rămâne exploratoriu: reducerea nu este separată de incertitudine după corecția
+multiplă.
+
+### 13.6 Controlul varianței reziduale (cerința 23) și acoperirea (cerința 27)
+
+**Reduceri artificiale.** Pe descoperire, 41 de relații ar fi trecut drept candidate după criteriul D1
+(U scade, P păstrat), dar φ = U/(U+P) nu scade. Ele sunt `RESIDUAL_ONLY`: reziduul crește, partea
+unității din varianța sistematică nu. Pe datele reținute D1, 3 relații sunt
+`ARTIFICIAL_RESIDUAL_INFLATION`. Profilul de varianță este raportat per relație și per intrare:
+
+* SS, varianța totală, MSE rezidual;
+* unitatea și eticheta (ajustate / marginale);
+* variația intra- / inter-fonem, raportul semnal / rezidual, interacțiunea, durata / contextul.
+
+**De ce relațiile aveau `label_coverage_biased` (`bias_probe.json`).** Afirmația că *toate* sunt afectate
+nu se confirmă: sunt 20 din 40. Există două mecanisme, ambele reale, niciunul defect de cod:
+
+1. **Excluderea de fereastră (`internal:res64`).**
+   * Rata PRESENT a fiecărui fonem este exact 1 − fracția segmentelor mai scurte de 64 ms. De exemplu,
+     `r`: 0,213 = 1 − 0,787.
+   * Corelația Spearman dintre rata pe fonem și durata mediană este 0,93.
+   * Fonemele scurte (r, l, ɨ, d, n: mediana 50–60 ms) sunt sub-reprezentate.
+   * `isolated` și `context` la aceeași rezoluție au acoperirea 1,0.
+2. **Prezența componentelor (`crank`).**
+   * `dʒ`, `g`, `h`, `v` au rata 0 la 32 ms, deși nu sunt scurte: nu au ≥ 3 puncte curate ale
+     componentei.
+   * Corelația cu durata este mai slabă (0,41–0,79).
+
+Pe toate familiile (`coverage_rates.json`): 563 din 617 familii au acoperirea dependentă de fonem. Dintre
+ele:
+
+* 497 în principal prin NEMĂSURABIL;
+* 66 în principal prin EXCLUS de fereastră;
+* 96 cu dependență de durată ρ ≥ 0,5.
+
+Numitorii sunt populația eligibilă a fiecărui subset. Ratele PRESENT / ABSENT / NEMĂSURABIL / EXCLUS sunt
+pe fonem, unitate, condiție, rezoluție, terțilă de durată și familie, cu praguri configurabile
+(`--coverage-min-rate/-rows/-units`).
+
+### 13.7 Cele trei căi (cerința 24)
+
+* **NATIVE_STABILITY**: 102 proprietăți distincte (12 dubluri eliminate).
+  * Sunt LABEL pe descoperire: limita superioară a CI pentru unitate < 0,06, iar testul intra-unitate
+    trece BH.
+  * Pe unitățile reținute: **80 rămân LABEL**, 20 devin UNRESOLVED, 2 DURATION_OR_CONTEXT.
+  * 91 sunt acoperite în ≥ 10 foneme și 30 au acoperirea dependentă de fonem.
+  * Exemple:
+    * `internal:res64:crank7:f`: unitate 0,024 [0,007; 0,047], fonem 0,249; reținute: UNRESOLVED;
+    * `internal:res32:energy_displacement_hz_per_ms` (agregat): fonem 0,276 pe reținute.
+  * Toate sunt proprietăți cu efect mic al înregistrării, **nu** invarianți acceptați.
+* **CANCELLATION**: 40 reevaluate, **0 confirmate** (§13.5).
+* **COMPLEMENTARY**: acoperirea lacomă a perechilor de foneme are 12 pași și separă 277 din 325 de
+  perechi. Cea mai bună proprietate singură separă 174, deci câștigul complementarității este 103.
+  * Primii pași: `internal:res8:spectral_slope_db_per_octave` (174 de perechi),
+    `internal:res16:band4_rel_db` (+41), `internal:res16:energy_db` (+23), `isolated:res32:band15_db`
+    (+14).
+  * Combinația R1 ∪ R2 separă perechi pe care niciuna nu le separă singură. Nu este o regulă de decizie
+    și nu are praguri optimizate.
+
+Fazele care identifică înregistrarea (`rph_c`, `rph_s`, sensibile la polaritate) sunt excluse din toate
+căile.
+
+### 13.8 Contraste între foneme (cerința 28)
+
+Pe 891 de proprietăți acoperite (evenimente + agregați), pe descoperire:
+
+* 288 din 325 de perechi au ≥ 5 unități comune și pot fi testate;
+* **284 sunt separate** de cel puțin o proprietate (|d| intra-unitate, limita inferioară a CI ≥ 0,505,
+  echivalentul efectului 0,06; BH peste toate testele);
+* **niciodată separate**: g–m, g–n, l–ɨ, m–n, adică grupurile {g, m, n} și {l, ɨ}. `g` are numai 8
+  unități;
+* fiecare fonem are cel puțin o proprietate unu-contra-restului;
+* contraexemplele (unitățile cu semn opus) sunt listate pe proprietate și pereche în `contrasts.json`.
+
+### 13.9 Rezultate fără limitele de 4 componente și de 3 benzi; traiectorii complete
+
+Clasele de descompunere ale trăsăturilor de componentă, după rang:
+
+| | LABEL | UNIT_AND_LABEL | UNRESOLVED | estimare punctuală | acoperire mică / insuficient |
+|---|---|---|---|---|---|
+| componente rang ≤ 4 | 9 | 24 | 19 | 348 | 1 463 |
+| componente rang > 4 | 16 | 21 | 34 | 121 | 2 599 |
+| forma traiectoriei (fa / fm / fe / fs / fc / urcare / coborâre / întoarceri / span / ton / toff / phc) | 18 | 32 | 37 | 389 | 3 446 |
+| relații între traiectorii (perechi: `lr`, `dL`, co-modulare, ordine, fază relativă) | 0 | 0 | 0 | 380 | 12 001 |
+| benzi (toate perechile) | — | 88 | 2 | — | — |
+
+* **Peste rangul 4 sunt mai multe proprietăți LABEL decât sub el** (16 față de 9). Cea mai puternică este
+  `internal:res64:crank7:f` (fonem 0,249, unitate 0,024), identică în `isolated`. Limita D1 de 4
+  componente le excludea.
+* **Relațiile dintre traiectoriile complete** (perechi pe cadre comune) sunt acoperite în ≥ 60 de unități
+  numai pentru 380 de trăsături. Ponderea fonemului în estimarea punctuală are maximul 0,054, sub pragul
+  0,06, deci niciuna nu putea deveni LABEL. Celelalte ~12 000 cer ≥ 4 ferestre independente, pe care
+  segmentele de ~70 ms nu le au la 32–64 ms.
+* În anulare, familiile „traiectorie” (713 evaluate din 753 generate) și „succesiune de evenimente” (806
+  din 32 814) au dat 0 relații confirmate.
+
+### 13.10 Identitatea fizică a frecvențelor recurente (cerința 29; `harmonics.json`)
+
+| mod | segmente decise | armonice | nul | test agregat z | foneme cu dovezi (BH) |
+|---|---|---|---|---|---|
+| internal 32 ms | 237 | 20,7 % | 5 % | 3,2 | a, e, i, n, o |
+| internal 64 ms | 739 | 13,3 % | 5 % | 4,7 | a, e, i, n, o, u, z |
+| context 32 ms | 740 | 15,8 % | 5 % | 6,5 | a, e, i, l, m, n, o, r, tʃ, u |
+| context 64 ms | 1 731 | 12,8 % | 5 % | 8,0 | a, e, i, l, m, n, o, ə |
+
+* **Rapoarte recurente** (față de nulul permutat în unitate): 2/1 la 0 cenți (z 21–24), 3/1 și 3/2 la −2
+  cenți, 4/1, 4/3, 5/4. Structura armonică există și a fost găsită fără normalizare f0 impusă. Vocalele și
+  nazalele au dovezi; oclusivele și fricativele surde nu (s 3–8 %, t 3–7 %, d 0–4 %, f 0 %).
+* **118–132 Hz și 132–149 Hz.** În segmentele armonice, aceste componente sunt aproape mereu `g` însuși
+  (internal 64 ms: 21 din 27 și 17 din 18; context 64 ms: 25 din 31 și 43 din 51). Sunt deci candidați f0.
+  Totuși, 85–90 % din aparițiile lor sunt în segmente fără dovezi armonice, unde identitatea rămâne
+  nedecisă.
+* **210–236 Hz** este mai des un multiplu al lui `g` (internal 64 ms: 10 din 20; context 64 ms: 21 din 35).
+  Corelația Spearman cu `g` este 0,82 / 0,57, deci frecvența urmează intonația.
+* **Intonația.** Dispersia lui `g` în unitate este de 440–780 de cenți, iar corelația cu poziția în
+  înregistrare este −0,79 / −0,36 (scădere). Aceste valori vin însă din 3–16 unități cu ≥ 5 segmente
+  armonice, deci sunt slabe.
+* Fără periodicitate (fricative, șoaptă), sita raportează „nedecis” sau „fără dovezi”, nu o eroare.
+
+### 13.11 Faza (cerința 30; `phase_sensitivity.json`)
+
+| proprietate | sensibilă la | statut |
+|---|---|---|
+| unghiul fazei relative armonice (`rph_c`, `rph_s`) | polaritate, ecou, reverberație | **RECORDING_SENSITIVE**: măsurată, niciodată recompensată |
+| `phx` (cuplaj de fază) | ecou, reverberație | sensibilă la canal; raportată |
+| `rph_R` (coerența Rayleigh) | reverberație | raportată |
+| `phc` (coerența fazei) | — | stabilă |
+
+Nu au schimbat nimic: deplasarea originii (37 / 211 eșantioane), câștigul, zgomotul la 20 dB și
+amplitudinea aproape nulă. Întârzierea de grup nu este o trăsătură de eveniment, iar relațiile complexe
+amplitudine–fază sunt în etapa E.
+
+### 13.12 Spațiul cercetat și cel necercetat
+
+* **Proprietăți.**
+  * 11 389 eligibile, din care 23 410 sub pragul de 12 unități nu au fost descompuse;
+  * 1 500 au bootstrap (bugetul); 5 024 estimate au numai estimare punctuală (`POINT_ESTIMATE_ONLY`);
+  * prioritatea bugetului este max(pondere fonem, pondere unitate) pe estimarea punctuală.
+* **Relații.**
+  * 80 799 generate, 6 390 evaluate, 74 409 neevaluate;
+  * prioritatea maximă neevaluată pe familie: frecvențe / distanțe / temporale / traiectorie ≈ 0,78;
+    raporturi de energie 0,55; succesiune 0,45; combinații 0,06;
+  * fiecare familie are un minim garantat de 128 de relații evaluate (30 % din buget împărțit pe familii);
+  * **neprioritizat nu înseamnă inutil**: registrul listează pe familie ce a rămas.
+* **Necercetat din principiu în D**:
+  * suprafețele spectrale complete și intervalele descoperite automat (E);
+  * relațiile complexe amplitudine–fază (E);
+  * compozițiile adânci și condițiile AND / OR (F);
+  * validarea independentă (I).
+
+### 13.13 Timp de calcul și memorie (CPU, 4 procese, fără GPU)
+
+| fază | timp | memorie (proces principal / copii) |
+|---|---|---|
+| acoperire pe stări și dimensiuni | 9,1 s | 580 MB |
+| sensibilitatea fazei (sintetic) | 5,6 s | 703 MB |
+| descompunere punctuală, 11 389 de proprietăți | 16,1 s | 949 / 914 MB |
+| bootstrap descoperire (1 500) | 238 s | 959 / 985 MB |
+| reținute (177 de evenimente) | 78 s | 959 / 986 MB |
+| agregați, descoperire (780) | 483 s | 977 / 1 085 MB |
+| agregați LABEL, reținute (89) | 1 915 s înainte de grupare (cu procese concurente) | 949 / 999 MB |
+| profiluri / frecvențe recurente / foneme / prezență | 12 / 2 / 11 / 0,7 s | 1 005 MB |
+| anulare (6 390 de relații + 40 reținute + audit λ) | 64 s | 1 170 / 1 219 MB |
+| contraste și căi | 6,7 s | 1 170 MB |
+| armonice (5 rezoluții × 2 moduri, 20 de runde nule) | 17 s | 1 043 MB |
+| **RESUME din checkpoint (totul reutilizat, armonicele recalculate)** | **55 s** | 1 043 MB |
+| comparația D1 (`d1_compare.py`) | 616 s | — |
+
+Ieșirile reluate din checkpoint sunt identice octet cu octet cu rularea completă (`cancellation_held_out.json`,
+`contrasts.json`, `paths.json`, `lambda_audit.json`, `features_*.csv`, `coverage_rates.json`).
+
+### 13.14 Ce este implementat, parțial, netestat
+
+* **Implementat și testat sintetic, rulat pe TRAIN**: cerințele 21–28, 31–33.
+  * Bootstrap pereche (calibrat: 5,3 % respingeri pe 1 000 de simulări nule).
+  * φ și tipurile de reducere; fără CI înlocuit.
+  * Acoperirea pe stări; λ; stabilitatea numerică cu erori dependente.
+  * Contrastele; cele trei căi; protocolul; verificarea pe ranguri; checkpoint / RESUME, registru, minim
+    pe familie, testabilitatea pe unitățile reținute.
+* **Parțial**:
+  * 29: armonice și benzi recurente făcute; co-evoluția raportată numai pe perechile cu `fco`;
+  * 30: sensibilitatea fazei făcută; întârzierea de grup nu este trăsătură; relațiile complexe sunt în E.
+* **Netestat**:
+  * GPU: nimic nu a rulat pe GPU, iar etapa D nu atinge codul CUDA;
+  * `confirmed_speaker` pe identități reale: nu există în corpus;
+  * validarea pe unități nefolosite: planificată o singură dată, în etapa I.

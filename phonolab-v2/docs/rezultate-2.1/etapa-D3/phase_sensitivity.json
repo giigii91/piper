@@ -1,0 +1,632 @@
+{
+ "angle_tolerance_rad": 0.39269908169872414,
+ "magnitude_tolerance": 0.1,
+ "properties": {
+  "phc": {
+   "features": 20,
+   "by_transform": {
+    "shift37": {
+     "measured": 20,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "shift211": {
+     "measured": 20,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "polarity": {
+     "measured": 20,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "gain0.5": {
+     "measured": 20,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "gain2": {
+     "measured": 20,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "echo": {
+     "measured": 18,
+     "sensitive": 0,
+     "lost": 2
+    },
+    "reverb": {
+     "measured": 9,
+     "sensitive": 0,
+     "lost": 11
+    },
+    "noise20dB": {
+     "measured": 20,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "weak": {
+     "measured": 20,
+     "sensitive": 0,
+     "lost": 0
+    }
+   },
+   "sensitive_to": [],
+   "recording_sensitive": false
+  },
+  "rph_angle": {
+   "features": 8,
+   "by_transform": {
+    "shift37": {
+     "measured": 8,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "shift211": {
+     "measured": 8,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "polarity": {
+     "measured": 8,
+     "sensitive": 6,
+     "lost": 0
+    },
+    "gain0.5": {
+     "measured": 8,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "gain2": {
+     "measured": 8,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "echo": {
+     "measured": 8,
+     "sensitive": 6,
+     "lost": 0
+    },
+    "reverb": {
+     "measured": 4,
+     "sensitive": 2,
+     "lost": 4
+    },
+    "noise20dB": {
+     "measured": 8,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "weak": {
+     "measured": 8,
+     "sensitive": 0,
+     "lost": 0
+    }
+   },
+   "sensitive_to": [
+    "echo",
+    "polarity",
+    "reverb"
+   ],
+   "recording_sensitive": true
+  },
+  "rph_R": {
+   "features": 8,
+   "by_transform": {
+    "shift37": {
+     "measured": 8,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "shift211": {
+     "measured": 8,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "polarity": {
+     "measured": 8,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "gain0.5": {
+     "measured": 8,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "gain2": {
+     "measured": 8,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "echo": {
+     "measured": 8,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "reverb": {
+     "measured": 4,
+     "sensitive": 2,
+     "lost": 4
+    },
+    "noise20dB": {
+     "measured": 8,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "weak": {
+     "measured": 8,
+     "sensitive": 0,
+     "lost": 0
+    }
+   },
+   "sensitive_to": [
+    "reverb"
+   ],
+   "recording_sensitive": false
+  },
+  "phx": {
+   "features": 1,
+   "by_transform": {
+    "shift37": {
+     "measured": 1,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "shift211": {
+     "measured": 1,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "polarity": {
+     "measured": 1,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "gain0.5": {
+     "measured": 1,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "gain2": {
+     "measured": 1,
+     "sensitive": 0,
+     "lost": 0
+    },
+    "echo": {
+     "measured": 1,
+     "sensitive": 1,
+     "lost": 0
+    },
+    "reverb": {
+     "measured": 1,
+     "sensitive": 1,
+     "lost": 0
+    },
+    "noise20dB": {
+     "measured": 0,
+     "sensitive": 0,
+     "lost": 1
+    },
+    "weak": {
+     "measured": 0,
+     "sensitive": 0,
+     "lost": 1
+    }
+   },
+   "sensitive_to": [
+    "echo",
+    "reverb"
+   ],
+   "recording_sensitive": false
+  }
+ },
+ "features": {
+  "isolated:res32:crank1:phc": {
+   "shift37": 4.3298697960381105e-15,
+   "shift211": 2.7644553313166398e-14,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 7.527312106958561e-14,
+   "echo": 2.1999069232947477e-12,
+   "reverb": 5.298905758621686e-11,
+   "noise20dB": 5.0733195422481003e-11,
+   "weak": 6.213918268827001e-13
+  },
+  "isolated:res32:crank1~2:rph_R": {
+   "shift37": 1.5343581960536312e-10,
+   "shift211": 1.144106254180599e-09,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 5.650055978634327e-10,
+   "echo": 0.012710409729623895,
+   "reverb": 0.08608778251095794,
+   "noise20dB": 0.00019460462741693885,
+   "weak": 3.7861691559726296e-10
+  },
+  "isolated:res32:crank1~2:rph_angle": {
+   "shift37": 3.3311964662274818e-06,
+   "shift211": 1.5868269477525843e-05,
+   "polarity": 3.141592653589793,
+   "gain0.5": 0.0,
+   "gain2": 7.37870449185607e-07,
+   "echo": 0.7265014448527887,
+   "reverb": 0.9834101107310946,
+   "noise20dB": 0.0009285782392822739,
+   "weak": 1.316753906355217e-06
+  },
+  "isolated:res32:crank1~3:rph_R": {
+   "shift37": 4.544550735730013e-09,
+   "shift211": 2.0237803100009444e-08,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 3.727429476185762e-10,
+   "echo": 6.41023954699449e-05,
+   "reverb": 0.16000215643736837,
+   "noise20dB": 0.0005116529686719495,
+   "weak": 9.190907368505918e-09
+  },
+  "isolated:res32:crank1~3:rph_angle": {
+   "shift37": 1.0011291505129805e-05,
+   "shift211": 7.420277696112976e-05,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 3.0478515151699526e-06,
+   "echo": 1.5039582612362163,
+   "reverb": 0.2563563796226105,
+   "noise20dB": 6.842633319292801e-05,
+   "weak": 2.2359967122298485e-06
+  },
+  "isolated:res32:crank1~4:rph_R": {
+   "shift37": 2.0873553996381133e-09,
+   "shift211": 6.160213839034867e-08,
+   "polarity": 0.0,
+   "gain0.5": 2.728308068356e-08,
+   "gain2": 7.798225398758518e-09,
+   "echo": 0.0018079402475734696,
+   "reverb": 0.058939066883972546,
+   "noise20dB": 0.0007570568193354665,
+   "weak": 0.0009193411423004116
+  },
+  "isolated:res32:crank1~4:rph_angle": {
+   "shift37": 2.0340358993564678e-05,
+   "shift211": 0.00010495282472122724,
+   "polarity": 3.141592653589793,
+   "gain0.5": 2.15098031475236e-05,
+   "gain2": 8.596839063734762e-06,
+   "echo": 1.5277820448980721,
+   "reverb": 0.09224734622276287,
+   "noise20dB": 0.015489741165846116,
+   "weak": 0.0013824917385427682
+  },
+  "isolated:res32:crank2:phc": {
+   "shift37": 5.850098183657337e-12,
+   "shift211": 1.3184120462028659e-11,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 1.617844726142792e-05,
+   "reverb": 8.141695292396278e-07,
+   "noise20dB": 7.25196643736048e-07,
+   "weak": 1.4066525722000733e-12
+  },
+  "isolated:res32:crank2~4:rph_R": {
+   "shift37": 3.9387066497198475e-08,
+   "shift211": 8.42423942826187e-08,
+   "polarity": 0.0,
+   "gain0.5": 9.270885170664656e-09,
+   "gain2": 0.0,
+   "echo": 0.07382156797458417,
+   "reverb": null,
+   "noise20dB": 0.0005998196747335482,
+   "weak": 0.0009160291105160256
+  },
+  "isolated:res32:crank2~4:rph_angle": {
+   "shift37": 1.690948211763299e-05,
+   "shift211": 8.601275839303923e-05,
+   "polarity": 3.141592653589793,
+   "gain0.5": 1.7283376982035747e-05,
+   "gain2": 0.0,
+   "echo": 0.07617466973031295,
+   "reverb": null,
+   "noise20dB": 0.008826019162598175,
+   "weak": 0.0013857894465294507
+  },
+  "isolated:res32:crank3:phc": {
+   "shift37": 2.4331092696172618e-11,
+   "shift211": 2.1112445125481827e-11,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 7.454566510745053e-07,
+   "reverb": 1.1067101057804507e-06,
+   "noise20dB": 1.3157686440390393e-06,
+   "weak": 1.2888246025966055e-11
+  },
+  "isolated:res32:crank4:phc": {
+   "shift37": 9.876266471309236e-11,
+   "shift211": 5.3854365411609706e-11,
+   "polarity": 0.0,
+   "gain0.5": 1.0237366510068568e-12,
+   "gain2": 0.0,
+   "echo": 2.6608967584884624e-08,
+   "reverb": 0.00010309398722130325,
+   "noise20dB": 0.0001279650088431561,
+   "weak": 0.0010131196045807256
+  },
+  "isolated:res32:crank5:phc": {
+   "shift37": 5.044076267779474e-12,
+   "shift211": 1.0639267244982875e-12,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 3.046474184031922e-11,
+   "reverb": null,
+   "noise20dB": 5.557839743985937e-10,
+   "weak": 1.1069700711630048e-11
+  },
+  "isolated:res32:lrank1:phc": {
+   "shift37": 4.3298697960381105e-15,
+   "shift211": 2.7644553313166398e-14,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 7.527312106958561e-14,
+   "echo": 2.1999069232947477e-12,
+   "reverb": null,
+   "noise20dB": 5.0733195422481003e-11,
+   "weak": 6.213918268827001e-13
+  },
+  "isolated:res32:lrank2:phc": {
+   "shift37": 5.850098183657337e-12,
+   "shift211": 1.3184120462028659e-11,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": null,
+   "reverb": null,
+   "noise20dB": 7.25196643736048e-07,
+   "weak": 1.4066525722000733e-12
+  },
+  "isolated:res32:lrank3:phc": {
+   "shift37": 2.4331092696172618e-11,
+   "shift211": 2.1112445125481827e-11,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": null,
+   "reverb": null,
+   "noise20dB": 1.3157686440390393e-06,
+   "weak": 1.2888246025966055e-11
+  },
+  "isolated:res32:lrank4:phc": {
+   "shift37": 9.876266471309236e-11,
+   "shift211": 5.3854365411609706e-11,
+   "polarity": 0.0,
+   "gain0.5": 1.0237366510068568e-12,
+   "gain2": 0.0,
+   "echo": 1.6178347591155884e-05,
+   "reverb": null,
+   "noise20dB": 0.0001279650088431561,
+   "weak": 1.109570213486677e-10
+  },
+  "isolated:res32:lrank5:phc": {
+   "shift37": 5.044076267779474e-12,
+   "shift211": 1.0639267244982875e-12,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 3.046474184031922e-11,
+   "reverb": null,
+   "noise20dB": 5.557839743985937e-10,
+   "weak": 0.0010131197044680462
+  },
+  "isolated:res64:crank1:phc": {
+   "shift37": 1.9899304426473918e-11,
+   "shift211": 9.312772775160738e-12,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 2.779390386731251e-07,
+   "reverb": 0.011740143587036678,
+   "noise20dB": 6.762923554504141e-12,
+   "weak": 1.0258460747536446e-13
+  },
+  "isolated:res64:crank1~2:rph_R": {
+   "shift37": 3.290813614942323e-07,
+   "shift211": 2.2284866407762394e-07,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 0.009290045225788135,
+   "reverb": null,
+   "noise20dB": 0.00025750684063230445,
+   "weak": 1.8561042591791477e-08
+  },
+  "isolated:res64:crank1~2:rph_angle": {
+   "shift37": 1.641974219479536e-05,
+   "shift211": 1.3813159235098738e-05,
+   "polarity": 3.141592653589793,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 0.680977079057258,
+   "reverb": null,
+   "noise20dB": 0.0038460893419767217,
+   "weak": 9.545892366791264e-06
+  },
+  "isolated:res64:crank1~3:rph_R": {
+   "shift37": 7.870887381034031e-05,
+   "shift211": 6.694397946593877e-05,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 0.0006220294850112218,
+   "reverb": 0.18337606508531235,
+   "noise20dB": 0.0006731121964000941,
+   "weak": 6.705912007909376e-07
+  },
+  "isolated:res64:crank1~3:rph_angle": {
+   "shift37": 0.0003036730637262508,
+   "shift211": 0.00047521587663368337,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 1.5122555863535936,
+   "reverb": 1.6841592987174143,
+   "noise20dB": 0.009187745318737228,
+   "weak": 0.0005881502908824388
+  },
+  "isolated:res64:crank1~4:rph_R": {
+   "shift37": 4.9478368047362054e-05,
+   "shift211": 7.190736934803432e-05,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 0.0007756994014685992,
+   "reverb": null,
+   "noise20dB": 6.982402765343121e-05,
+   "weak": 0.0009542756346474501
+  },
+  "isolated:res64:crank1~4:rph_angle": {
+   "shift37": 0.00014046644419840604,
+   "shift211": 7.31866187537733e-05,
+   "polarity": 3.141592653589793,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 1.5332210997230726,
+   "reverb": null,
+   "noise20dB": 0.0028840238867871015,
+   "weak": 0.00018079855694352887
+  },
+  "isolated:res64:crank2:phc": {
+   "shift37": 1.8537468227108889e-09,
+   "shift211": 7.047695760320494e-13,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 2.5469612774386974e-07,
+   "reverb": null,
+   "noise20dB": 5.903962647257899e-05,
+   "weak": 6.035172361862351e-13
+  },
+  "isolated:res64:crank2~4:rph_R": {
+   "shift37": 6.600804625311874e-05,
+   "shift211": 8.260774136248372e-05,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 0.04443635525897094,
+   "reverb": null,
+   "noise20dB": 0.0006153192709273947,
+   "weak": 0.0009421253211612246
+  },
+  "isolated:res64:crank2~4:rph_angle": {
+   "shift37": 4.7188145672727444e-05,
+   "shift211": 0.00012083759978365194,
+   "polarity": 3.141592653589793,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 0.10032630648757168,
+   "reverb": null,
+   "noise20dB": 0.02740655776705392,
+   "weak": 6.243310735865037e-05
+  },
+  "isolated:res64:crank3:phc": {
+   "shift37": 1.9466074308027714e-08,
+   "shift211": 3.2330557342419297e-07,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 2.936350309579172e-05,
+   "reverb": 2.9367396030988147e-05,
+   "noise20dB": 0.00010254856113645072,
+   "weak": 1.3766575579499118e-07
+  },
+  "isolated:res64:crank3~4:phx": {
+   "shift37": 0.033370723931857055,
+   "shift211": 0.0037851728610266977,
+   "polarity": 5.004330283497893e-14,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 0.12639448017583876,
+   "reverb": 0.1882083344495969,
+   "noise20dB": null,
+   "weak": null
+  },
+  "isolated:res64:crank4:phc": {
+   "shift37": 9.483884899630368e-08,
+   "shift211": 2.0932777622384435e-08,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 4.5373924395519794e-08,
+   "reverb": 0.00034426997830971917,
+   "noise20dB": 8.934277133354485e-05,
+   "weak": 8.20438860626993e-07
+  },
+  "isolated:res64:crank5:phc": {
+   "shift37": 8.992806499463768e-15,
+   "shift211": 1.0180745135812685e-13,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 4.282241228281691e-12,
+   "reverb": 0.00034894040882749167,
+   "noise20dB": 1.681277339571352e-11,
+   "weak": 4.04121180963557e-14
+  },
+  "isolated:res64:lrank1:phc": {
+   "shift37": 1.9899304426473918e-11,
+   "shift211": 9.312772775160738e-12,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 2.779390386731251e-07,
+   "reverb": 3.621248875707028e-05,
+   "noise20dB": 6.762923554504141e-12,
+   "weak": 1.0258460747536446e-13
+  },
+  "isolated:res64:lrank2:phc": {
+   "shift37": 1.8537468227108889e-09,
+   "shift211": 7.047695760320494e-13,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 3.620859387010178e-05,
+   "reverb": null,
+   "noise20dB": 5.903962647257899e-05,
+   "weak": 6.035172361862351e-13
+  },
+  "isolated:res64:lrank3:phc": {
+   "shift37": 1.9466074308027714e-08,
+   "shift211": 3.2330557342419297e-07,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 5.70152334655738e-06,
+   "reverb": null,
+   "noise20dB": 0.00010254856113645072,
+   "weak": 1.3766575579499118e-07
+  },
+  "isolated:res64:lrank4:phc": {
+   "shift37": 9.483884899630368e-08,
+   "shift211": 2.0932777622384435e-08,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 8.434973756132891e-07,
+   "reverb": null,
+   "noise20dB": 8.934277133354485e-05,
+   "weak": 1.0981988010083654e-06
+  },
+  "isolated:res64:lrank5:phc": {
+   "shift37": 8.992806499463768e-15,
+   "shift211": 1.0180745135812685e-13,
+   "polarity": 0.0,
+   "gain0.5": 0.0,
+   "gain2": 0.0,
+   "echo": 4.282241228281691e-12,
+   "reverb": null,
+   "noise20dB": 1.681277339571352e-11,
+   "weak": 1.9186376212232403e-06
+  }
+ }
+}

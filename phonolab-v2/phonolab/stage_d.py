@@ -28,6 +28,7 @@ inference status is ``UNVERIFIED``. Nothing here is an accepted invariant.
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import math
 import resource
@@ -471,7 +472,16 @@ def decompose_features(columns: dict, design: Design, names: list[str], *, unit_
     compared); ``coverage_biased`` flags a presence that itself depends on the label."""
     kwargs = {"mode": unit_mode, "bootstrap": bootstrap, "within_test": within_test, "test_bootstrap": test_bootstrap,
               "min_units": min_units, "seed": seed, "mask": mask}
-    results = dict(_parallel(_decompose_chunk, _chunks(names, 16), columns, design, kwargs, workers))
+    # features with the same rows share their projectors inside a chunk (the cache of _decompose_chunk): group
+    # them before chunking. Each feature's bootstrap seed depends on its name only, so the order changes no result.
+    def rows_key(name):
+        values, present = columns[name]
+        rows_used = present & np.isfinite(values) if mask is None else present & mask & np.isfinite(values)
+        return hashlib.sha1(np.packbits(rows_used).tobytes()).hexdigest()
+
+    ordered = sorted(names, key=lambda n: (rows_key(n), n))
+    results = dict(_parallel(_decompose_chunk, _chunks(ordered, 16), columns, design, kwargs, workers))
+    results = {name: results[name] for name in names}
     p_values = {name: (r.get("within_unit_label_test") or {}).get("p_value") for name, r in results.items()
                 if (r.get("within_unit_label_test") or {}).get("status") == "TESTED"}
     passed = _bh(p_values)
@@ -834,7 +844,8 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
                     item["status_before_sensitivity"] = item["status"]
                     item["status"], item["path"] = "RECORDING_SENSITIVE", None
                     item["reason"] = f"phase inputs sensitive to polarity / time origin: {bad}"
-    selected = select(scored, top)
+    held_fraction = len(held_out) / max(len(discovery), 1)
+    selected = select(scored, top, held_fraction=held_fraction, min_units=min_units)
     confirmed = confirm(columns, design, selected, held_out=held_out, mode=unit_mode, bootstrap=bootstrap,
                         test_bootstrap=test_bootstrap, min_units=min_units, rng=np.random.default_rng(seed),
                         independence=independence)
@@ -892,6 +903,14 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
                            "not_evaluated_by_family": {f: len(not_evaluated.get(f, [])) for f in generated},
                            "not_evaluated_max_priority_by_family": {f: (max(v) if v else None) for f, v in not_evaluated.items()},
                            "family_floor": floor,
+                           "held_out_testability": {
+                               "held_fraction": held_fraction,
+                               "rule": "discovery units x held_fraction >= min_units, for the relation's units and for its units "
+                                       "with >= 2 labels (judged on discovery only)",
+                               "untestable_candidates": sum(1 for s in scored if s.get("held_out_untestable") and s["status"] == "CANDIDATE"),
+                               "untestable_native": sum(1 for s in scored if s.get("held_out_untestable") and s.get("path") == "NATIVE_STABILITY"
+                                                        and s["status"] != "CANDIDATE"),
+                               "note": "not given a held-out slot: untestable here is not evidence against the relation"},
                            "selection_multiplicity": {"evaluated_in_discovery": len(scored), "selected_for_held_out": len(selected),
                                                       "control": "held-out decisions are BH-corrected over the selected relations; "
                                                                  "discovery ranks are never p-values"},
@@ -1143,8 +1162,17 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
             agg_results = cached("aggregated", lambda: decompose_features(
                 agg_columns, design, agg_names, unit_mode=unit_mode, bootstrap=bootstrap, test_bootstrap=test_bootstrap,
                 min_units=min_units, workers=workers, seed=seed, mask=in_disc))
+            # held-out re-estimation of the aggregated descriptors classified LABEL on discovery (NATIVE path)
+            agg_native = sorted(n for n in agg_names if agg_results[n].get("class") == "LABEL")
+            agg_held = cached("aggregated_held", lambda: decompose_features(
+                agg_columns, design, agg_native, unit_mode=unit_mode, bootstrap=bootstrap, test_bootstrap=test_bootstrap,
+                min_units=min_units, workers=workers, seed=seed + 1, mask=in_held))
             report["aggregated"] = {"summary": family_summary(agg_results), "features": agg_results,
-                                    "evidence_only": [n for n in context_table.names if is_evidence(n)]}
+                                    "evidence_only": [n for n in context_table.names if is_evidence(n)],
+                                    "held_out": {"independence": held_out_independence, "features": agg_held,
+                                                 "selected_on_discovery": len(agg_native),
+                                                 "class_transitions": dict(Counter(
+                                                     f"LABEL->{agg_held[n]['class']}" for n in agg_native).most_common())}}
         phase("decompose_aggregated", start)
     report["modes"] = mode_comparison(event_results, columns)
     # 7. profiles, recurrent frequencies, label deviations, presence exclusivity (discovery-chosen features)
@@ -1200,8 +1228,10 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     shares_all = {**{n: deep_results[n] for n in covered}, **{f"aggregated:{n}": r for n, r in agg_feats.items()}}
     report["contrasts"] = cached("contrasts", lambda: analyze_contrasts(contrast_columns, contrast_names, design, in_disc,
                                                                         sensitive=sensitive, shares=shares_all))
+    held_all = {**held, **{f"aggregated:{n}": r for n, r in
+                           (((report.get("aggregated") or {}).get("held_out") or {}).get("features") or {}).items()}}
     report["paths"] = paths({**deep_results, **{f"aggregated:{n}": r for n, r in agg_feats.items()}},
-                            report.get("cancellation"), report["contrasts"], sensitive=sensitive)
+                            report.get("cancellation"), report["contrasts"], sensitive=sensitive, held_out=held_all)
     phase("contrasts_and_paths", start)
     # requirement 29: harmonic structure of the components (discovery rows), without an imposed f0
     start = time.time()
@@ -1272,7 +1302,11 @@ def write_report(report: dict, output: str | Path) -> dict:
     summary["evidence_only_features"] = len(report.get("evidence_only") or [])
     for key in ("events", "aggregated"):
         if key in report:
-            summary[key] = {k: v for k, v in report[key].items() if k not in ("features",)}
+            summary[key] = {k: v for k, v in report[key].items() if k not in ("features", "held_out")}
+    agg_held = (report.get("aggregated") or {}).get("held_out")
+    if agg_held:
+        summary["aggregated"]["held_out"] = {k: v for k, v in agg_held.items() if k != "features"}
+        summary["aggregated"]["held_out"]["summary"] = family_summary(agg_held["features"])
     if "events_held_out" in report:
         summary["events_held_out"] = {k: v for k, v in report["events_held_out"].items() if k != "features"}
         summary["events_held_out"]["summary"] = family_summary(report["events_held_out"]["features"])
@@ -1305,8 +1339,13 @@ def write_report(report: dict, output: str | Path) -> dict:
                                                            "complementary_gain")}
     if "paths" in report:
         summary["paths"] = {k: v["count"] for k, v in report["paths"].items() if isinstance(v, dict) and "count" in v}
+        native = report["paths"].get("NATIVE_STABILITY") or {}
+        summary["paths"]["NATIVE_STABILITY_detail"] = {k: native.get(k) for k in (
+            "duplicates_removed", "held_out_classes", "labels_covered_distribution", "coverage_biased")}
     if "harmonics" in report:
-        summary["harmonics"] = {k: {kk: v.get(kk) for kk in ("status", "segments_with_3_components", "harmonic_fraction",
+        summary["harmonics"] = {k: {kk: v.get(kk) for kk in ("status", "segments_with_3_components", "segments_decided",
+                                                             "harmonic_fraction", "harmonic_fraction_under_null", "aggregate_h_test",
+                                                             "labels_with_harmonic_evidence",
                                                              "g_within_unit_spread_cents_median", "g_position_spearman_median")}
                                 for k, v in report["harmonics"].items() if isinstance(v, dict) and "status" in v}
     if "phase_sensitivity" in report:
@@ -1337,6 +1376,10 @@ def write_report(report: dict, output: str | Path) -> dict:
             path = output / f"features_{key}.csv"
             _write_csv(path, FEATURE_HEADER, _feature_rows(report[key]["features"]))
             paths[path.name] = str(path)
+    if agg_held:
+        path = output / "features_aggregated_held_out.csv"
+        _write_csv(path, FEATURE_HEADER, _feature_rows(agg_held["features"]))
+        paths[path.name] = str(path)
     if "coverage" in report:
         labels = sorted(report["coverage"]["segments_per_label"])
         path = output / "coverage_unit_label.csv"

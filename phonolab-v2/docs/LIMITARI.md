@@ -77,6 +77,11 @@
   - interacțiunea pe celule cu 1–2 segmente poate fi supraestimată;
   - profilurile „comun / diferențiator” sunt descriptive. O separare mică poate însemna zgomot sau cuantizare;
   - nicio relație de anulare nu a fost confirmată pe unități reținute. Puterea este limitată (64 / 33 de unități), iar VALIDATION nu a fost folosit;
+  - (D3) unitățile reținute au fost deja văzute în D1, deci sunt compromise. Reducerile reale de 0,05–0,10 nu sunt, de regulă, separabile pe 33 de unități;
+  - (D3) relațiile între traiectorii complete sunt aproape mereu nemăsurabile pe segmente scurte: 0 clasificate, iar ponderea maximă a fonemului este 0,054;
+  - (D3) puterea sitei armonice este limitată când eroarea standard a frecvenței este ~3 Hz. Doar ordinele 2, 3 și 5 pot fi decise, iar corelația lui g cu poziția se bazează pe 3–16 unități;
+  - (D3) cerința 29 este parțială: co-evoluția este raportată numai pe perechile cu `fco`;
+  - (D3) cerința 30 este parțială: întârzierea de grup nu este trăsătură, iar relațiile complexe sunt amânate pentru etapa E;
   - etapele E–J nu au fost începute; etapa 7 CUDA rămâne suspendată.
 
   [Etapa D](ETAPA-D.md)

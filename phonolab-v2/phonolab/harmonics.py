@@ -10,10 +10,20 @@ per segment, and its absence (whisper, voiceless consonants, noise) is a result,
   ``Z_PEAK`` null standard deviations; each is described by its ratio and its distance (cents) to the
   nearest integer and to the nearest simple fraction -- reported, never imposed.
 * **Harmonic sieve.** For a segment with ``K`` components, candidates ``g = f_low / n`` (``n = 1..4``); a
-  component is explained when ``|f_k - m g| <= 2 * hypot(se_k, m * se_g)`` (its own calibrated
-  uncertainty) for an integer ``m``. ``h`` = share of the other components explained by the best
-  candidate. The same statistic on the shuffled segments gives the null distribution for each ``K``; a
-  segment is HARMONIC when ``h`` exceeds the null's 95th percentile. Reported per label and per unit.
+  component is explained when ``|f_k - m g| <= tol = 2 * hypot(se_k, m * se_g)`` (its own calibrated
+  uncertainty) for an integer ``m``. The window grows with the harmonic order ``m``: once ``2 tol / g``
+  (the chance that an unrelated frequency falls inside it) reaches ``INFORMATIVE`` (one half), the
+  component cannot discriminate harmonic from unrelated and is *undecided* -- left out of the
+  denominator, never counted as explained. (D3 defect fixed: counted as explained, those windows made the
+  null itself reach ``h = 1``, its 95th percentile was 1 for every ``K`` and no segment could be judged.)
+  A candidate is scored by the chance probability of its hits: with ``p_k = 2 tol_k / g`` for each decided
+  component, ``score = -log10 P(at least the observed hits)`` (Poisson-binomial tail), so two hits in wide
+  windows weigh less than six in narrow ones; the most surprising candidate is kept, and ``h`` (share of
+  its decided components explained, at least two decided) is reported. The same score on the shuffled
+  segments gives the null for each ``K`` (this absorbs the maximum over candidates); per segment the
+  p-value is ``(#null >= score + 1) / (#null + 1)``, HARMONIC when below 0.05. Under the
+  null about 5 % of segments are HARMONIC: the fraction is reported next to that level, with an aggregate
+  test (observed mean ``h`` against the mean ``h`` of every null round).
 * **Recurrent bands** (e.g. 118-132, 132-149, 210-236 Hz): how often a component lies in the band, how often
   it is the sieve's ``g`` itself or one of its multiples, and how its frequency co-varies with ``g``
   across segments (intonation dependence); ``g`` within-unit variation and its rank correlation with the
@@ -31,12 +41,14 @@ import re
 from collections import defaultdict
 
 import numpy as np
-from scipy.stats import spearmanr
+from scipy.stats import binomtest, spearmanr
 
 Z_PEAK = 4.0
 BINS_PER_OCTAVE = 48
 OCTAVES = 3.0
 DEFAULT_BANDS = ((118.0, 132.0), (132.0, 149.0), (210.0, 236.0))
+INFORMATIVE = 0.5
+ALPHA = 0.05
 
 
 def component_matrix(eventset, mode: str, resolution: str, rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -97,24 +109,49 @@ def _simple_fraction(r: float, q_max: int = 4) -> tuple[str, float]:
     return best
 
 
-def sieve(f: np.ndarray, se: np.ndarray) -> tuple[float, float, int]:
-    """(h, g, n) of one segment: best candidate ``g = f_low / n`` and the share of the other components it
-    explains within their uncertainty."""
-    ok = np.isfinite(f) & (f > 0)
-    f, se = f[ok], np.where(np.isfinite(se[ok]), se[ok], np.inf)
-    if len(f) < 2:
-        return math.nan, math.nan, 0
+def _tail(p: np.ndarray, hits: int) -> float:
+    """P(X >= hits) for X a sum of independent Bernoulli(p_k) (Poisson-binomial, exact recursion)."""
+    dist = np.zeros(len(p) + 1)
+    dist[0] = 1.0
+    for q in p:
+        dist[1:] = dist[1:] * (1 - q) + dist[:-1] * q
+        dist[0] *= 1 - q
+    return float(dist[hits:].sum())
+
+
+def sieve_score(f: np.ndarray, se: np.ndarray) -> tuple[float, float, int, float]:
+    """(h, g, decided, score) of one segment (module docstring). For each candidate ``g`` the decided
+    components and their chance-hit probabilities ``p_k = 2 tol_k / g``; ``score = -log10`` of the
+    probability of at least the observed hits by chance (Poisson-binomial tail). The candidate with the
+    largest score is kept. NaN when no candidate decides at least two components."""
+    ok = np.isfinite(f) & (f > 0) & np.isfinite(se)
+    f, se = f[ok], se[ok]
+    if len(f) < 3:
+        return math.nan, math.nan, 0, math.nan
     order = np.argsort(f)
     f, se = f[order], se[order]
-    best = (-1.0, math.nan, 0)
+    best = (math.nan, math.nan, 0, -1.0)
     for n in range(1, 5):
         g, sg = f[0] / n, se[0] / n
         m = np.round(f[1:] / g)
         tol = 2 * np.hypot(se[1:], m * sg)
-        h = float(np.mean((m >= 1) & (np.abs(f[1:] - m * g) <= tol)))
-        if h > best[0]:
-            best = (h, g, n)
-    return best
+        chance = 2 * tol / g
+        decided = (m >= 1) & (chance < INFORMATIVE)
+        d = int(decided.sum())
+        if d < 2:
+            continue
+        hit = (np.abs(f[1:] - m * g) <= tol)[decided]
+        score = -math.log10(max(_tail(chance[decided], int(hit.sum())), 1e-300))
+        if score > best[3]:
+            best = (float(np.mean(hit)), g, d, score)
+    return best if best[3] >= 0 else (math.nan, math.nan, 0, math.nan)
+
+
+def sieve(f: np.ndarray, se: np.ndarray) -> tuple[float, float, int]:
+    """(h, g, decided): share of the decided components explained by the most surprising candidate
+    ``g`` (:func:`sieve_score`)."""
+    h, g, d, _ = sieve_score(f, se)
+    return h, g, d
 
 
 def harmonic_analysis(eventset, rows: np.ndarray, design, mask: np.ndarray, *, modes=("internal",),
@@ -136,16 +173,23 @@ def harmonic_analysis(eventset, rows: np.ndarray, design, mask: np.ndarray, *, m
             if (counts >= 2).sum() < 30:
                 out[f"{mode}:{res}"] = {"status": "INSUFFICIENT", "segments_with_2_components": int((counts >= 2).sum())}
                 continue
-            edges = np.linspace(0, OCTAVES, int(OCTAVES * BINS_PER_OCTAVE) + 1)
+            # bins centred on k / 48 octave: an exact simple ratio (2/1 = 1 octave) lies at a bin centre, not on
+            # an edge where its counts would split between two bins reported at +-12.5 cents
+            edges = (np.arange(int(OCTAVES * BINS_PER_OCTAVE) + 2) - 0.5) / BINS_PER_OCTAVE
             observed = np.histogram(_ratios(F), edges)[0]
-            null_hist, null_h = [], defaultdict(list)
+            null_hist, null_h, null_means = [], defaultdict(list), []
             for _ in range(null_rounds):
                 G, GS = _shuffle(F, S, unit, rng)
                 null_hist.append(np.histogram(_ratios(G), edges)[0])
+                round_h = []
                 for i in range(len(G)):
                     k = int(np.isfinite(G[i]).sum())
                     if k >= 3:
-                        null_h[k].append(sieve(G[i], GS[i])[0])
+                        hv, _, _, sv = sieve_score(G[i], GS[i])
+                        if math.isfinite(sv):
+                            null_h[k].append(sv)
+                            round_h.append(hv)
+                null_means.append(float(np.mean(round_h)) if round_h else math.nan)
             null_hist = np.asarray(null_hist, dtype=float)
             mu, sd = null_hist.mean(axis=0), null_hist.std(axis=0, ddof=1)
             z = np.where(sd > 0, (observed - mu) / np.where(sd > 0, sd, 1), 0.0)
@@ -160,20 +204,46 @@ def harmonic_analysis(eventset, rows: np.ndarray, design, mask: np.ndarray, *, m
             # sieve on the real segments
             h = np.full(len(F), np.nan)
             g = np.full(len(F), np.nan)
+            pval = np.full(len(F), np.nan)
             harmonic = np.zeros(len(F), dtype=bool)
-            thresholds = {k: float(np.percentile(v, 95)) for k, v in null_h.items() if len(v) >= 20}
+            nulls = {k: np.sort(np.asarray(v)) for k, v in null_h.items() if len(v) >= 20}
             for i in range(len(F)):
                 k = int(np.isfinite(F[i]).sum())
-                if k >= 3 and k in thresholds:
-                    h[i], g[i], _ = sieve(F[i], S[i])
-                    harmonic[i] = h[i] > thresholds[k]
-            tested = np.isfinite(h)
+                if k >= 3 and k in nulls:
+                    hv, gv, _, sv = sieve_score(F[i], S[i])
+                    if math.isfinite(sv):
+                        h[i], g[i] = hv, gv
+                        v = nulls[k]
+                        pval[i] = (len(v) - np.searchsorted(v, sv - 1e-12, side="left") + 1) / (len(v) + 1)
+                        harmonic[i] = pval[i] < ALPHA
+            tested = np.isfinite(pval)
+            nm = np.asarray([x for x in null_means if math.isfinite(x)])
+            observed_mean = float(np.mean(h[tested])) if tested.any() else math.nan
+            aggregate = {"observed_mean_h": observed_mean,
+                         "null_mean_h": float(nm.mean()) if len(nm) else None,
+                         "null_sd_h": float(nm.std(ddof=1)) if len(nm) > 1 else None,
+                         "z": (float((observed_mean - nm.mean()) / nm.std(ddof=1)) if len(nm) > 1 and nm.std(ddof=1) > 0 else None),
+                         "p_rounds": float((np.sum(nm >= observed_mean) + 1) / (len(nm) + 1)) if len(nm) else None}
             per_label = {}
             for lab in sorted(set(label.tolist())):
                 sel = tested & (label == lab)
                 if sel.sum() >= 5:
                     per_label[lab] = {"segments": int(sel.sum()), "harmonic_fraction": float(harmonic[sel].mean()),
-                                      "h_median": float(np.median(h[sel]))}
+                                      "h_median": float(np.median(h[sel])),
+                                      "binomial_p": float(binomtest(int(harmonic[sel].sum()), int(sel.sum()), ALPHA,
+                                                                    alternative="greater").pvalue)}
+            # harmonic evidence per label: fraction above the null level (one-sided binomial), BH over labels
+            labs = sorted(per_label)
+            pv = np.asarray([per_label[lab]["binomial_p"] for lab in labs])
+            if len(pv):
+                order = np.argsort(pv)
+                ranked = pv[order] * len(pv) / np.arange(1, len(pv) + 1)
+                passed = np.zeros(len(pv), dtype=bool)
+                below = np.flatnonzero(ranked <= ALPHA)
+                if len(below):
+                    passed[order[: below.max() + 1]] = True
+                for lab, ok in zip(labs, passed):
+                    per_label[lab]["harmonic_evidence_bh"] = bool(ok)
             # intonation: g within units (harmonic segments only)
             spread, rho = [], []
             for u in np.unique(unit):
@@ -211,11 +281,14 @@ def harmonic_analysis(eventset, rows: np.ndarray, design, mask: np.ndarray, *, m
                     "spearman_with_g_when_not_g": (float(spearmanr(fb[both], g[both])[0]) if both.sum() >= 10 and np.ptp(fb[both]) > 0
                                                    else None)}
             out[f"{mode}:{res}"] = {
-                "status": "ESTIMATED", "segments": int(len(F)), "segments_with_3_components": int(tested.sum()),
+                "status": "ESTIMATED", "segments": int(len(F)), "segments_with_3_components": int((np.isfinite(F).sum(axis=1) >= 3).sum()),
                 "ratio_peaks": sorted(peaks, key=lambda p: -p["z"])[:20], "null_rounds": null_rounds,
+                "segments_decided": int(tested.sum()), "segments_undecided": int((np.isfinite(F).sum(axis=1) >= 3).sum() - tested.sum()),
                 "harmonic_segments": int(harmonic.sum()), "harmonic_fraction": float(harmonic[tested].mean()) if tested.any() else None,
+                "harmonic_fraction_under_null": ALPHA, "aggregate_h_test": aggregate, "informative_window": INFORMATIVE,
                 "per_label": per_label,
-                "labels_without_harmonic_evidence": sorted(lab for lab, v in per_label.items() if v["harmonic_fraction"] <= 0.05),
+                "labels_with_harmonic_evidence": sorted(lab for lab, v in per_label.items() if v.get("harmonic_evidence_bh")),
+                "labels_without_harmonic_evidence": sorted(lab for lab, v in per_label.items() if not v.get("harmonic_evidence_bh")),
                 "g_within_unit_spread_cents_median": float(np.median(spread)) if spread else None,
                 "g_position_spearman_median": float(np.median(rho)) if rho else None, "units_with_g": len(spread),
                 "bands": band_out}
@@ -238,4 +311,4 @@ def co_evolution(pairs: dict) -> dict:
             "far_from_integer": {"n": len(far), "fco_median": float(np.median(far)) if far else None}}
 
 
-__all__ = ["harmonic_analysis", "sieve", "component_matrix", "co_evolution", "DEFAULT_BANDS"]
+__all__ = ["sieve_score", "harmonic_analysis", "sieve", "component_matrix", "co_evolution", "DEFAULT_BANDS"]

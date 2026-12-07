@@ -304,3 +304,79 @@ def test_every_family_keeps_a_floor_of_the_budget():
     for family, generated in ledger["generated_by_family"].items():
         assert ledger["evaluated_by_family"].get(family, 0) >= min(generated, floor), family
     assert ledger["selection_multiplicity"]["evaluated_in_discovery"] >= 40
+
+
+def test_relations_untestable_on_held_out_get_no_slot():
+    """A relation whose discovery coverage predicts < min_units held-out units (or < min_units units with
+    two labels for the within-unit label test) is flagged and not selected; judged on discovery only."""
+    from phonolab.cancellation import select, testable_on_held_out
+
+    def item(name, units, two, gain):
+        return {"name": name, "status": "CANDIDATE", "path": "CANCELLATION", "units": units, "units_two_labels": two,
+                "label_share": 0.3, "unit_share": 0.3 - gain, "rank_label_share": 0.3, "rank_unit_share": 0.3 - gain}
+
+    scored = [item("wide", 64, 60, 0.1), item("narrow", 18, 18, 0.25), item("one_label", 64, 15, 0.2)]
+    assert testable_on_held_out(scored[0], 33 / 64, 12)
+    assert not testable_on_held_out(scored[1], 33 / 64, 12)
+    chosen = select(scored, 3, held_fraction=33 / 64, min_units=12)
+    assert [s["name"] for s in chosen] == ["wide"]
+    assert scored[1]["held_out_untestable"] and scored[2]["held_out_untestable"]
+    assert len(select(scored, 3)) == 3          # without the rule every candidate competes
+
+
+def _harmonic_field(se, seed=11):
+    rng = np.random.default_rng(seed)
+    design, ui, li, _, _ = synthetic_design(units=30, labels=2, reps=8, seed=seed)
+    n = len(ui)
+    rows, meta = [], []
+    for i in range(n):
+        row = {}
+        if li[i] == 0:
+            g = rng.uniform(100, 160)
+            freqs = [g * k for k in (1, 2, 3, 5, 7, 9)]
+        else:
+            freqs = list(rng.uniform(100, 2500, 6))
+        for k, f in enumerate(sorted(freqs), 1):
+            row[f"internal:res64:crank{k}:f"] = (PRESENT, float(f))
+            row[f"internal:res64:crank{k}:f_se"] = (PRESENT, se)
+        rows.append(row)
+        meta.append({"label": design.label[i], "segment_id": str(i)})
+    es = EventSet.from_rows(rows, meta)
+    return harmonic_analysis(es, np.arange(n), design, np.ones(n, bool), modes=("internal",), resolutions=["res64"],
+                             null_rounds=10)["internal:res64"]
+
+
+def test_harmonic_sieve_null_does_not_saturate_with_wide_windows():
+    """D3 defect: with g = f_low / 4 and the window 2 * hypot(se_k, m * se_g) growing with the order m, any
+    frequency was 'explained', the null reached h = 1 and no segment could be judged. Windows wider than
+    the informative limit are now undecided and each candidate is scored by the chance probability of its
+    hits: unrelated components stay near the 5 % null level, harmonic ones are found."""
+    r = _harmonic_field(1.5)                         # real median SE of a component frequency: 1-2.8 Hz
+    assert r["per_label"]["p0"]["harmonic_fraction"] > 0.8
+    assert r["per_label"]["p1"]["harmonic_fraction"] < 0.15
+    assert r["labels_with_harmonic_evidence"] == ["p0"]
+    assert r["aggregate_h_test"]["p_rounds"] < 0.1
+    wide = _harmonic_field(3.0)                      # only orders 2, 3, 5 decidable: weaker, never saturated
+    assert wide["per_label"]["p1"]["harmonic_fraction"] < 0.15
+    assert wide["per_label"]["p0"]["harmonic_fraction"] > 3 * wide["per_label"]["p1"]["harmonic_fraction"]
+    assert wide["labels_with_harmonic_evidence"] == ["p0"]
+    # an undecidable segment is not counted as explained
+    h, g, d = sieve(np.array([100.0, 1013.0, 2077.0]), np.array([30.0, 30.0, 30.0]))
+    assert not np.isfinite(h) and d == 0
+
+
+def test_native_path_lists_identical_features_once_with_their_held_out_class():
+    from phonolab.contrasts import paths
+
+    def res(cls, unit, label, rows=100):
+        return {"class": cls, "rows": rows, "units": 20, "unit_total": unit, "unit_total_ci95": [0.0, 0.04],
+                "labels_covered": 5, "coverage_biased": False, "blocks": {"label": {"omega2": label}}}
+
+    results = {"internal:res64:crank7:f": res("LABEL", 0.02, 0.25), "isolated:res64:crank7:f": res("LABEL", 0.02, 0.25),
+               "internal:res32:crank2:f": res("LABEL", 0.03, 0.2), "internal:res32:band3_db": res("UNIT", 0.3, 0.0)}
+    held = {"internal:res64:crank7:f": {"class": "UNRESOLVED", "unit_total_ci95": [0.0, 0.2]}}
+    out = paths(results, None, None, held_out=held)["NATIVE_STABILITY"]
+    assert out["count"] == 2 and out["duplicates_removed"] == 1
+    first = out["items"][0]
+    assert first["identical_to"] == ["isolated:res64:crank7:f"] and first["held_out_class"] == "UNRESOLVED"
+    assert out["held_out_classes"] == {"UNRESOLVED": 1, "NOT_RE_ESTIMATED": 1}

@@ -1,5 +1,24 @@
 # Audit Phonolab 2
 
+## Etapa D, revizia D3 (cerințele 21–34)
+
+- **Defecte găsite pe TRAIN și remediate, cu teste de regresie:**
+  - **15 din 40 de locuri reținute ajungeau `INSUFFICIENT_EVIDENCE`.** Relațiile erau alese fără să se verifice că pot fi testate pe unitățile reținute. Acum un loc se dă numai dacă unități × 33/64 ≥ 12 (pragul este neschimbat). După remediere au rămas 2 locuri insuficiente.
+  - **Nulul sitei armonice era saturat** (percentila 95 = 1), din cauza toleranței care crește cu ordinul armonicului.
+    - Componentele cu probabilitate de potrivire întâmplătoare ≥ 0,5 sunt acum excluse.
+    - Scorul este coada Poisson-binomială, cu p-valoare pe segment și test binomial + BH pe fonem.
+  - **Histograma rapoartelor împărțea 2/1 la ±12,5 cenți.** Coșurile sunt acum centrate pe k/48 octavă.
+  - **Calea nativă avea elemente duplicate** (internal ≡ isolated la 64 ms). Duplicatele sunt eliminate și marcate.
+  - **Descompunerea agregatelor pe unitățile reținute dura 1 915 s.** Măștile de prezență eterogene nu împărțeau proiectoarele. Proprietățile sunt acum grupate după amprenta măștii, cu rezultate identice.
+- **Bootstrap pereche:** calibrat la 5,3 % respingeri pe 1 000 de simulări nule. Un CI lipsă nu este înlocuit niciodată de o estimare punctuală.
+- **Corpus (TRAIN, `UNVERIFIED`):**
+  - 0 din 36 de relații promițătoare D1 supraviețuiesc;
+  - 0 din 40 de relații D3 sunt confirmate pe unitățile reținute;
+  - 80 din 102 proprietăți native rămân `LABEL` pe unitățile reținute.
+- **Neverificat aici:** GPU (etapa D nu atinge codul CUDA); `confirmed_speaker` pe identități reale.
+
+[Etapa D](ETAPA-D.md) (§12–§13)
+
 ## Etapa D: efectele unității și ale fonemului
 
 - **Audit matematic** (`stage-d-audit`, 5 semințe): 64/64 verificări. Erorile medii ale ponderilor:

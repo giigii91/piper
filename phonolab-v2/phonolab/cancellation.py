@@ -171,7 +171,13 @@ def discover(columns: dict, design: Design, relations: list[dict], *, discovery:
                                           with_uncertainty=True)
         rows = present & in_disc
         chosen = values[rows]
-        base = {**relation, **coefficients, "rows": int(len(chosen))}
+        units_rows = design.unit[rows]
+        labels_rows = np.asarray(design.label)[rows]
+        per_unit = {}
+        for u, lab in zip(units_rows.tolist(), labels_rows.tolist()):
+            per_unit.setdefault(u, set()).add(lab)
+        base = {**relation, **coefficients, "rows": int(len(chosen)), "units": len(per_unit),
+                "units_two_labels": sum(1 for labs in per_unit.values() if len(labs) >= 2)}
         numeric = stability(values, present, extra, in_disc)
         base["stability"] = numeric
         base["fingerprint"] = fingerprint(values, rows)
@@ -225,13 +231,33 @@ def discover(columns: dict, design: Design, relations: list[dict], *, discovery:
     return scored
 
 
-def select(scored: list[dict], top: int, native_share: float = 0.25) -> list[dict]:
+def testable_on_held_out(item: dict, held_fraction: float | None, min_units: int) -> bool:
+    """Whether a relation can be tested on the held-out units at all, judged from discovery only: its
+    discovery unit counts scaled by ``held_fraction`` (held-out units / discovery units) must reach
+    ``min_units`` both for the paired bootstrap (units with the relation) and for the within-unit label
+    test (units with >= 2 labels on the relation's rows). No held-out value is looked at."""
+    if held_fraction is None:
+        return True
+    return (item.get("units", 0) * held_fraction >= min_units
+            and item.get("units_two_labels", 0) * held_fraction >= min_units)
+
+
+def select(scored: list[dict], top: int, native_share: float = 0.25, *, held_fraction: float | None = None,
+           min_units: int = 12) -> list[dict]:
     """Best discovery relations by label share minus unit share (raw and rank), per path: CANCELLATION
-    candidates and, for a share ``native_share`` of ``top``, NATIVE_STABILITY relations (no reduction needed)."""
+    candidates and, for a share ``native_share`` of ``top``, NATIVE_STABILITY relations (no reduction needed).
+
+    With ``held_fraction``, a relation whose discovery coverage predicts fewer than ``min_units`` held-out
+    units (:func:`testable_on_held_out`) is not given a held-out slot: it is flagged ``held_out_untestable``
+    (kept in the discovery ledger with its scores; untestable here is not evidence against it)."""
+    for s in scored:
+        if s["status"] == "CANDIDATE" or s.get("path") == "NATIVE_STABILITY":
+            s["held_out_untestable"] = not testable_on_held_out(s, held_fraction, min_units)
+    ok = lambda s: not s.get("held_out_untestable")  # noqa: E731
     key = lambda s: (-min(s["label_share"] - s["unit_share"], s["rank_label_share"] - s["rank_unit_share"]), s["name"])  # noqa: E731
-    cancel = sorted((s for s in scored if s["status"] == "CANDIDATE"), key=key)
+    cancel = sorted((s for s in scored if s["status"] == "CANDIDATE" and ok(s)), key=key)
     native = sorted((s for s in scored if s.get("path") == "NATIVE_STABILITY" and s["status"] != "CANDIDATE"
-                     and s["status"] not in ("EQUIVALENT",)), key=key)
+                     and s["status"] not in ("EQUIVALENT",) and ok(s)), key=key)
     n_native = min(len(native), int(round(top * native_share)))
     return cancel[:top - n_native] + native[:n_native]
 
@@ -244,7 +270,7 @@ def search(columns: dict, design: Design, relations: list[dict], *, discovery: s
     if scored is None:
         scored = discover(columns, design, relations, discovery=discovery, mode=mode, effect_size=effect_size,
                           min_units=min_units, progress=progress)
-    selected = select(scored, top)
+    selected = select(scored, top, held_fraction=len(held_out) / max(len(discovery), 1), min_units=min_units)
     out = confirm(columns, design, selected, held_out=held_out, mode=mode, effect_size=effect_size, bootstrap=bootstrap,
                   test_bootstrap=test_bootstrap, min_units=min_units, rng=rng)
     out["summary"].update({"relations": len(relations), "discovery_units": len(discovery),

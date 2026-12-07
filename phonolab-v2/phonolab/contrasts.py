@@ -28,6 +28,8 @@ of the pairs; no thresholds or predicates are optimised here).
 from __future__ import annotations
 
 import math
+import warnings
+from collections import Counter
 from collections import defaultdict
 
 import numpy as np
@@ -86,8 +88,10 @@ def contrasts(values: np.ndarray, present: np.ndarray, unit: np.ndarray, label: 
     D = Z[:, :, None] - Z[:, None, :]                                     # U x L x L
     n = np.sum(np.isfinite(D), axis=0)
     with np.errstate(invalid="ignore", divide="ignore"):
-        mean = np.nanmean(np.where(n[None] > 0, D, np.nan), axis=0)
-        sdd = np.nanstd(np.where(n[None] > 1, D, np.nan), axis=0, ddof=1)
+        with warnings.catch_warnings():               # pairs never observed together give NaN, handled below
+            warnings.simplefilter("ignore", RuntimeWarning)
+            mean = np.nanmean(np.where(n[None] > 0, D, np.nan), axis=0)
+            sdd = np.nanstd(np.where(n[None] > 1, D, np.nan), axis=0, ddof=1)
         se = sdd / np.sqrt(n)
         tstat = mean / se
     df = np.maximum(n - 1, 1)
@@ -101,8 +105,9 @@ def contrasts(values: np.ndarray, present: np.ndarray, unit: np.ndarray, label: 
     rest = []
     for j in range(len(labels)):
         others = np.delete(Z, j, axis=1)
-        with np.errstate(invalid="ignore"):
-            d = Z[:, j] - np.nanmean(others, axis=1)
+        # units with no other label give NaN (excluded below), without numpy's empty-slice warning
+        seen = np.isfinite(others).sum(axis=1)
+        d = Z[:, j] - np.nansum(np.where(np.isfinite(others), others, 0.0), axis=1) / np.where(seen > 0, seen, np.nan)
         d = d[np.isfinite(d)]
         if len(d) >= min_units:
             m, s = float(d.mean()), float(d.std(ddof=1)) / math.sqrt(len(d))
@@ -236,18 +241,38 @@ def complementary_cover(sep: dict, n_pairs: int, *, sensitive: set | None = None
             "complementary_gain": len(covered) - best_single}
 
 
-def paths(results: dict, cancellation: dict | None, contrast: dict | None, *, sensitive: set | None = None) -> dict:
-    """The three discovery paths (requirement 24) with their values, uncertainty and provenance."""
-    native = []
-    for name, r in results.items():
+def paths(results: dict, cancellation: dict | None, contrast: dict | None, *, sensitive: set | None = None,
+          held_out: dict | None = None) -> dict:
+    """The three discovery paths (requirement 24) with their values, uncertainty and provenance.
+
+    NATIVE_STABILITY: features classified LABEL on discovery (unit share bounded below the effect size, the
+    within-unit label test passed), with their held-out re-estimation when one exists (``held_out``;
+    exploratory, see the protocol). Features whose discovery decomposition is numerically identical
+    (the same values measured in two modes, e.g. a component at 64 ms with a full-support window in both
+    ``internal`` and ``isolated``) are listed once, with ``identical_to``."""
+    held_out = held_out or {}
+    native, seen = [], {}
+    for name, r in sorted(results.items()):
         if r.get("class") == "LABEL" and r.get("unit_total_ci95") is not None:
-            native.append({"feature": name, "unit_total": r.get("unit_total"), "unit_total_ci95": r.get("unit_total_ci95"),
-                           "unit_ci95": (r.get("blocks", {}).get("unit") or {}).get("ci95"),
-                           "label": (r.get("blocks", {}).get("label") or {}).get("omega2"),
-                           "within_label_ci95": (r.get("within_unit_label_test") or {}).get("effect_ci95"),
-                           "labels_covered": r.get("labels_covered"), "coverage_biased": r.get("coverage_biased"),
-                           "recording_sensitive": bool(sensitive and _sensitive(name, sensitive)),
-                           "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH)"})
+            label = (r.get("blocks", {}).get("label") or {}).get("omega2")
+            key = (r.get("rows"), r.get("units"), r.get("unit_total"), label, r.get("labels_covered"))
+            if key in seen:
+                seen[key]["identical_to"].append(name)
+                continue
+            h = held_out.get(name) or {}
+            item = {"feature": name, "unit_total": r.get("unit_total"), "unit_total_ci95": r.get("unit_total_ci95"),
+                    "unit_ci95": (r.get("blocks", {}).get("unit") or {}).get("ci95"), "label": label,
+                    "within_label_ci95": (r.get("within_unit_label_test") or {}).get("effect_ci95"),
+                    "labels_covered": r.get("labels_covered"), "coverage_biased": r.get("coverage_biased"),
+                    "recording_sensitive": bool(sensitive and _sensitive(name, sensitive)),
+                    "held_out_class": h.get("class") if h else None,
+                    "held_out_unit_total_ci95": h.get("unit_total_ci95") if h else None,
+                    "held_out_within_label_ci95": ((h.get("within_unit_label_test") or {}).get("effect_ci95")) if h else None,
+                    "identical_to": [],
+                    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH)"
+                                  + ("; held-out re-estimation (exploratory)" if h else "")}
+            seen[key] = item
+            native.append(item)
     cancel = []
     for e in (cancellation or {}).get("evaluated", []):
         cancel.append({"relation": e["name"], "path": e.get("path"), "status": e["status"],
@@ -256,7 +281,13 @@ def paths(results: dict, cancellation: dict | None, contrast: dict | None, *, se
                        "delta_ci95": ((e.get("paired") or {}).get("raw") or {}).get("delta_ci95"),
                        "provenance": "discovery relation, held-out paired re-estimation"})
     comp = (contrast or {}).get("complementary") or {}
-    return {"NATIVE_STABILITY": {"count": len(native), "items": sorted(native, key=lambda x: -(x["label"] or 0))[:100]},
+    covered = Counter(min(int(x["labels_covered"] or 0), 10) for x in native)
+    return {"NATIVE_STABILITY": {
+                "count": len(native), "duplicates_removed": sum(len(x["identical_to"]) for x in native),
+                "held_out_classes": dict(Counter(x["held_out_class"] or "NOT_RE_ESTIMATED" for x in native).most_common()),
+                "labels_covered_distribution": {("10+" if k == 10 else str(k)): v for k, v in sorted(covered.items())},
+                "coverage_biased": sum(1 for x in native if x["coverage_biased"]),
+                "items": sorted(native, key=lambda x: -(x["label"] or 0))},
             "CANCELLATION": {"count": len(cancel), "items": cancel},
             "COMPLEMENTARY": {"count": len(comp.get("steps", [])), "cover": comp},
             "note": "none of these is an accepted invariant: discovery / compromised held-out evidence only"}

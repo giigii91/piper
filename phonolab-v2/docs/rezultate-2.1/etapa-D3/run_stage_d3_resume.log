@@ -1,0 +1,15 @@
+loaded (3170, 38718) 4607941 0.9
+coverage {'seconds': 2.24, 'max_rss_mb': 543.07421875, 'children_max_rss_mb': 0.0} 3
+phase_sensitivity {'seconds': 0.0, 'max_rss_mb': 543.07421875, 'children_max_rss_mb': 0.0} 3
+decompose_events_point {'seconds': 0.65, 'max_rss_mb': 910.15234375, 'children_max_rss_mb': 0.0} 4
+decompose_events_discovery {'seconds': 0.06, 'max_rss_mb': 920.02734375, 'children_max_rss_mb': 0.0} 4
+decompose_events_held_out {'seconds': 0.0, 'max_rss_mb': 920.90234375, 'children_max_rss_mb': 0.0} 4
+decompose_aggregated {'seconds': 0.05, 'max_rss_mb': 948.77734375, 'children_max_rss_mb': 0.0} 4
+unit_profiles {'seconds': 13.69, 'max_rss_mb': 972.67578125, 'children_max_rss_mb': 0.0} 21
+recurrent_frequencies {'seconds': 2.69, 'max_rss_mb': 973.05078125, 'children_max_rss_mb': 0.0} 24
+label_deviations {'seconds': 13.23, 'max_rss_mb': 983.05078125, 'children_max_rss_mb': 0.0} 37
+presence_exclusivity {'seconds': 1.29, 'max_rss_mb': 983.05078125, 'children_max_rss_mb': 0.0} 38
+cancellation {'seconds': 0.19, 'max_rss_mb': 1035.05078125, 'children_max_rss_mb': 0.0} 38
+contrasts_and_paths {'seconds': 0.0, 'max_rss_mb': 1035.67578125, 'children_max_rss_mb': 0.0} 38
+harmonics {'seconds': 17.28, 'max_rss_mb': 1042.67578125, 'children_max_rss_mb': 0.0} 56
+done DONE 54.63 ['cancellation_discovery.csv', 'cancellation_held_out.json', 'contrasts.json', 'coverage_family_unit.csv', 'coverage_feature_label.csv', 'coverage_feature_label_states.csv', 'coverage_rates.json', 'coverage_unit_kind.json', 'coverage_unit_label.csv', 'features_aggregated.csv', 'features_aggregated_held_out.csv', 'features_events.csv', 'features_events_held_out.csv', 'harmonics.json', 'labels.json', 'lambda_audit.json', 'modes.json', 'paths.json', 'phase_sensitivity.json', 'presence.json', 'recurrent.json', 'summary.json', 'unit_profiles.json']
