@@ -414,7 +414,7 @@ def _decompose_chunk(names: list[str]) -> list[tuple[str, dict]]:
         if mask is not None:
             present = present & mask
         rng = np.random.default_rng([seed, zlib.crc32(name.encode())])
-        result = decompose(values, present, design, rng=rng, cache=cache, **kwargs)
+        result = decompose(values, present, design, rng=rng, cache=cache, population=mask, **kwargs)
         slim = _slim(result)
         if result.get("status") == "ESTIMATED":
             # robustness diagnostic: point shares on the rank-normal scores of the same rows

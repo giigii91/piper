@@ -357,21 +357,29 @@ def _cached_projector(cache: dict | None, design: Design, rows: np.ndarray, nest
 def decompose(y: np.ndarray, present: np.ndarray, design: Design, *, mode: str = "source_recording",
               min_units: int = 12, min_unit_rows: int = 2, context_min: int = 5, bootstrap: int = 0,
               within_test: bool = False, test_bootstrap: int = 999, rng: np.random.Generator | None = None,
-              cache: dict | None = None) -> dict:
-    """Effect decomposition of one property (see the module docstring)."""
+              cache: dict | None = None, population: np.ndarray | None = None,
+              effect_bootstrap: int | None = None) -> dict:
+    """Effect decomposition of one property (see the module docstring).
+
+    ``population``: the eligible rows of the subset analysed (e.g. the discovery or the held-out units);
+    the per-label coverage is PRESENT rows / eligible rows *of that population* (default: every row).
+    ``effect_bootstrap``: replicates of the within-unit label effect's interval (default 400 when
+    ``bootstrap`` is set, else 0)."""
     if mode not in UNIT_LABEL:
         raise ValueError(f"mode must be one of {tuple(UNIT_LABEL)}")
     rng = rng or np.random.default_rng(0)
     y = np.asarray(y, dtype=float)
-    rows = np.asarray(present, dtype=bool) & np.isfinite(y)
+    pop = np.ones(len(y), dtype=bool) if population is None else np.asarray(population, dtype=bool)
+    rows = np.asarray(present, dtype=bool) & np.isfinite(y) & pop
     # units with too few values carry no within-unit information
     counts = Counter(design.unit[rows].tolist())
     rows &= np.isin(design.unit, [u for u, c in counts.items() if c >= min_unit_rows])
-    labels_all = Counter(design.label.tolist())
+    labels_all = Counter(design.label[pop].tolist())
     labels_present = Counter(design.label[rows].tolist())
     coverage = {label: labels_present.get(label, 0) / count for label, count in sorted(labels_all.items())}
     values = [v for v in coverage.values() if v > 0]
     result = {"mode": mode, "unit_meaning": UNIT_LABEL[mode], "rows": int(rows.sum()), "rows_total": len(rows),
+              "rows_population": int(pop.sum()),
               "units": len(set(design.unit[rows].tolist())), "labels": len(labels_present),
               "label_coverage": coverage,
               "coverage_biased": bool(values and min(values) < 0.5 * max(values)) or any(v == 0 for v in coverage.values()),
@@ -423,7 +431,7 @@ def decompose(y: np.ndarray, present: np.ndarray, design: Design, *, mode: str =
         cluster = sub.unit
         test = neighbour_effect(yy, sub.label, sub.recording if nested else sub.unit,
                                 {"duration": sub.duration, "position": sub.position}, clusters=cluster,
-                                position=sub.position, bootstrap=test_bootstrap, effect_bootstrap=400 if bootstrap else 0,
+                                position=sub.position, bootstrap=test_bootstrap, effect_bootstrap=(400 if bootstrap else 0) if effect_bootstrap is None else effect_bootstrap,
                                 min_clusters=min_units, rng=rng)
         result["within_unit_label_test"] = {k: test.get(k) for k in ("status", "reason", "p_value", "effect", "effect_ci95",
                                                                      "informative_clusters", "groups_used", "dropped_groups")}
@@ -433,7 +441,8 @@ def decompose(y: np.ndarray, present: np.ndarray, design: Design, *, mode: str =
 def classify(result: dict, *, effect_size: float = EFFECT_SIZE, label_dependent: bool | None = None) -> str:
     """Type of a property from its decomposition (exploratory; see docs/ETAPA-D.md):
 
-    INSUFFICIENT, DURATION_OR_CONTEXT, UNIT, LABEL, UNIT_AND_LABEL, BOUNDED_SMALL (no block above
+    INSUFFICIENT, INSUFFICIENT_EVIDENCE (an interval needed by the decision is missing: a point estimate is
+    never used in its place), DURATION_OR_CONTEXT, UNIT, LABEL, UNIT_AND_LABEL, BOUNDED_SMALL (no block above
     ``effect_size``), UNRESOLVED (intervals too wide to decide). ``UNIT`` means recording in the
     ``source_recording`` mode. ``label_dependent``: the within-unit label test passed the multiple-test
     correction (None: use the interval of the effect alone)."""
@@ -441,20 +450,21 @@ def classify(result: dict, *, effect_size: float = EFFECT_SIZE, label_dependent:
         return "INSUFFICIENT"
     blocks = result["blocks"]
     unit = blocks.get("unit", {})
-    unit_ci = unit.get("ci95") or [unit.get("omega2") or 0.0] * 2
+    if unit.get("identifiable") == "NON_IDENTIFIABLE":
+        return "UNRESOLVED"
+    unit_ci = unit.get("ci95")
     test = result.get("within_unit_label_test") or {}
     label_ci = test.get("effect_ci95") if test.get("status") == "TESTED" else None
     if label_ci is None:
-        block = blocks.get("label", {})
-        label_ci = block.get("ci95") or [block.get("omega2") or 0.0] * 2
+        label_ci = blocks.get("label", {}).get("ci95")
+    if unit_ci is None or label_ci is None:
+        return "INSUFFICIENT_EVIDENCE"
     label_on = label_ci[0] >= effect_size and label_dependent is not False
     duration_context = max((blocks.get(name, {}).get("omega2") or 0.0) for name in ("duration", "prev", "next"))
     marginal = result.get("label_marginal") or 0.0
     adjusted = blocks.get("label", {}).get("omega2") or 0.0
     if marginal >= effect_size and adjusted < effect_size / 2 and duration_context >= effect_size:
         return "DURATION_OR_CONTEXT"
-    if unit.get("identifiable") == "NON_IDENTIFIABLE":
-        return "UNRESOLVED"
     if unit_ci[0] >= effect_size and label_on:
         return "UNIT_AND_LABEL"
     if unit_ci[0] >= effect_size and label_ci[1] < effect_size:

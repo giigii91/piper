@@ -60,6 +60,8 @@ SE_OF = {"f": ("f_se", 1.0), "L": ("L_se", 1.0), "fs": ("fs_se", 1.0), "fc": ("f
          # a third of the independent windows: sqrt(3) x the standard error of the whole median
          "fa": ("f_se", math.sqrt(3)), "fm": ("f_se", math.sqrt(3)), "fe": ("f_se", math.sqrt(3)),
          "La": ("L_se", math.sqrt(3)), "Lm": ("L_se", math.sqrt(3)), "Le": ("L_se", math.sqrt(3))}
+#: explicit references of the logarithms of dimensional magnitudes (``log(x / ref)``, requirement 25)
+REFERENCE = {"Hz": 1000.0, "s": 1.0, "count": 1.0}
 #: robust |z| beyond which a value is listed by the extreme audit (diagnostic only: nothing is removed)
 EXTREME_Z = 5.0
 OPERATORS = ("diff", "logratio", "reldiff", "ratio", "power", "lin", "distratio", "relrate", "per_duration", "chain",
@@ -221,6 +223,15 @@ def _typed(relation: dict) -> bool:
 
 # ----------------------------------------------------------------------------------------- evaluation
 
+def dependence_group(name: str) -> str:
+    """Inputs with the same group are measured on the same component (or the same pair / segment
+    quantity) of the same mode and resolution: their measurement errors may be correlated."""
+    info = parse_feature(name)
+    if info["kind"] in ("component", "pair"):
+        return name.rsplit(":", 1)[0]
+    return name
+
+
 def _se_column(name: str, columns: dict) -> np.ndarray | None:
     se, factor = se_name(name)
     if se is None or se not in columns:
@@ -242,6 +253,12 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
     op = relation["op"]
     reasons = Counter()
     denominator = None
+    groups = [dependence_group(name) for name in relation["inputs"]]
+    dependent = len(set(groups)) < len(groups)
+
+    def combine(i, j):
+        """SE of a sum / difference of inputs i and j: quadrature if independent, |rho| = 1 bound otherwise."""
+        return known[i] + known[j] if groups[i] == groups[j] else np.hypot(known[i], known[j])
     lam = 1.0 if lam is None else lam
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         if op == "diff":
@@ -255,14 +272,17 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
             grads = [-1 / xs[0], 1 / xs[1]]
             denominator = (xs[0], known[0])
         elif op == "power":
-            value = np.log(xs[1]) - lam * np.log(xs[0])
+            # dimensionless arguments: each magnitude divided by the explicit reference of its unit (the
+            # reference only adds the constant (lambda - 1) log(ref): no variance share changes)
+            ref = REFERENCE.get(feature_units(relation["inputs"][0]), 1.0)
+            value = np.log(xs[1] / ref) - lam * np.log(xs[0] / ref)
             grads = [-lam / xs[0], 1 / xs[1]]
             denominator = (xs[0], known[0])
         elif op == "reldiff":
             total = xs[1] + xs[0]
             value = (xs[1] - xs[0]) / total
             grads = [-2 * xs[1] / total ** 2, 2 * xs[0] / total ** 2]
-            denominator = (total, np.hypot(known[0], known[1]))
+            denominator = (total, combine(0, 1))
         elif op == "ratio":
             value = xs[1] / xs[0]
             grads = [-xs[1] / xs[0] ** 2, 1 / xs[0]]
@@ -271,7 +291,7 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
             gap = xs[1] - xs[0]
             value = (xs[2] - xs[1]) / gap
             grads = [(xs[2] - xs[1]) / gap ** 2, -(xs[2] - xs[0]) / gap ** 2, 1 / gap]
-            denominator = (gap, np.hypot(known[0], known[1]))
+            denominator = (gap, combine(0, 1))
         elif op == "relrate":
             value = xs[2] / xs[3] - xs[0] / xs[1]
             grads = [-1 / xs[1], xs[0] / xs[1] ** 2, 1 / xs[3], -xs[2] / xs[3] ** 2]
@@ -289,8 +309,13 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
             grads = [xs[1] - m[1], xs[0] - m[0]]
         else:
             raise ValueError(op)
-        variance = sum((g * s) ** 2 for g, s in zip(grads, known))
-        se = np.sqrt(variance)
+        independent = np.sqrt(sum((g * s) ** 2 for g, s in zip(grads, known)))
+        # inputs measured on the same component (same frames, same STFT noise) may have correlated errors:
+        # their contributions add linearly (worst case |rho| = 1), groups add in quadrature
+        by_group = defaultdict(lambda: 0.0)
+        for g, s, key in zip(grads, known, groups):
+            by_group[key] = by_group[key] + np.abs(g * s)
+        se = np.sqrt(sum(v ** 2 for v in by_group.values())) if dependent else independent
         if op in ("logratio", "power", "reldiff"):
             # logarithm / positive-sum arguments distinguishable from zero
             for x, s in zip(xs[:2], known[:2]):
@@ -311,7 +336,8 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
     values = np.where(present, value, np.nan)
     if not with_uncertainty:
         return values, present
-    return values, present, {"se": np.where(present, se, np.nan), "propagated": propagated, "reasons": dict(reasons),
+    return values, present, {"se": np.where(present, se, np.nan), "se_independent": np.where(present, independent, np.nan),
+                             "dependent_inputs": dependent, "propagated": propagated, "reasons": dict(reasons),
                              "denominator_z": None if distance is None else np.where(present, distance, np.nan),
                              "condition": np.where(present, condition, np.nan)}
 
@@ -333,6 +359,9 @@ def stability(values: np.ndarray, present: np.ndarray, extra: dict, rows: np.nda
         noise = float(np.nanmean(extra["se"][take] ** 2))
         out["measurement_variance_fraction"] = noise / total if total > 0 else math.inf
         out["reliability"] = 1 - noise / total if total > 0 else -math.inf
+        out["dependent_inputs"] = bool(extra.get("dependent_inputs"))
+        if extra.get("se_independent") is not None and extra.get("dependent_inputs"):
+            out["reliability_if_independent"] = 1 - float(np.nanmean(extra["se_independent"][take] ** 2)) / total if total > 0 else -math.inf
         out["status"] = "UNMEASURABLE" if (total <= 0 or noise >= total) else "MEASURABLE"
     else:
         out["reliability"] = None

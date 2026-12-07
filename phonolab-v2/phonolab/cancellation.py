@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+from collections import Counter
 import numpy as np
 from scipy.stats import norm, rankdata
 
@@ -181,37 +182,58 @@ def discover(columns: dict, design: Design, relations: list[dict], *, discovery:
             scored.append({**base, "status": "UNMEASURABLE", "reason": "measurement variance >= total variance"})
             continue
         (u_r, p_r), (ur_r, pr_r) = _both(values, present, design, in_disc, mode, min_units, cache)
-        inputs = [_both(columns[name][0], present, design, in_disc, mode, min_units, cache) for name in cancelled_inputs(relation)]
-        u_in = [raw[0] for raw, _ in inputs if math.isfinite(raw[0])]
-        p_in = [raw[1] for raw, _ in inputs if math.isfinite(raw[1])]
-        ur_in = [ranked[0] for _, ranked in inputs if math.isfinite(ranked[0])]
-        pr_in = [ranked[1] for _, ranked in inputs if math.isfinite(ranked[1])]
-        if not math.isfinite(u_r) or not u_in or not math.isfinite(ur_r) or not ur_in:
-            scored.append({**base, "status": "INSUFFICIENT"})
+        names_in = cancelled_inputs(relation)
+        inputs = [_both(columns[name][0], present, design, in_disc, mode, min_units, cache) for name in names_in]
+        # an input whose estimate failed is never dropped (a relation must not pass by losing a comparison)
+        failed = [name for name, (raw, ranked) in zip(names_in, inputs)
+                  if not (math.isfinite(raw[0]) and math.isfinite(ranked[0]))]
+        if not math.isfinite(u_r) or not math.isfinite(ur_r) or failed or not inputs:
+            scored.append({**base, "status": "INSUFFICIENT",
+                           "reason": "relation not estimable" if not (math.isfinite(u_r) and math.isfinite(ur_r))
+                           else f"inputs not estimable on the relation's rows: {failed}" if failed else "no input"})
             continue
+        u_in = [raw[0] for raw, _ in inputs]
+        p_in = [raw[1] for raw, _ in inputs]
+        ur_in = [ranked[0] for _, ranked in inputs]
+        pr_in = [ranked[1] for _, ranked in inputs]
         gain, status = judge(u_r, p_r, u_in, p_in)
         gain_rank, status_rank = judge(ur_r, pr_r, ur_in, pr_in)
         reason = None
-        if status == "CANDIDATE" and status_rank != "CANDIDATE":
+        phi = lambda u, p: u / (u + p) if u + p > 0 else math.nan  # noqa: E731
+        phi_r, phi_in = phi(u_r, p_r), [phi(u, p) for u, p in zip(u_in, p_in)]
+        phi_rank, phi_rank_in = phi(ur_r, pr_r), [phi(u, p) for u, p in zip(ur_in, pr_in)]
+        phi_falls = (math.isfinite(phi_r) and all(math.isfinite(x) and phi_r < x for x in phi_in)
+                     and math.isfinite(phi_rank) and all(math.isfinite(x) and phi_rank < x for x in phi_rank_in))
+        if status == "CANDIDATE" and status_rank == "CANDIDATE" and not phi_falls:
+            # requirement 23: U fell but the unit's part of the systematic variance did not (residual inflation)
+            status, reason = "RESIDUAL_ONLY", "unit share reduced without a fall of phi = U / (U + P) (raw and rank)"
+        elif status == "CANDIDATE" and status_rank != "CANDIDATE":
             status, reason = "OUTLIER_DRIVEN", "reduction / label share present on the raw values only"
         elif status != "CANDIDATE" and status_rank == "CANDIDATE":
             status, reason = "RANK_ONLY", "reduction / label share present on the rank-normal scores only"
         audit = extreme_audit(values, present, extra, in_disc, ambiguity(relation, columns))
         retention = p_r / max(p_in) if p_in and max(p_in) > 0 else math.nan
-        scored.append({**base, "unit_share": u_r, "label_share": p_r, "inputs_unit_share": u_in,
+        # discovery path (requirement 24): gain > 0 is not required of a natively stable relation
+        native = (u_r < effect_size and p_r >= effect_size and ur_r < effect_size and pr_r >= effect_size)
+        path = "CANCELLATION" if status == "CANDIDATE" else "NATIVE_STABILITY" if native else None
+        scored.append({**base, "path": path, "unit_share": u_r, "label_share": p_r, "inputs_unit_share": u_in,
                        "inputs_label_share": p_in, "gain": gain, "retention": retention, "status": status,
                        "reason": reason, "rank_unit_share": ur_r, "rank_label_share": pr_r, "rank_gain": gain_rank,
-                       "rank_status": status_rank, "extremes": audit})
+                       "rank_status": status_rank, "extremes": audit, "phi": phi_r, "inputs_phi": phi_in})
         if progress and index % 200 == 0:
             progress(index, len(relations))
     return scored
 
 
-def select(scored: list[dict], top: int) -> list[dict]:
-    """Best candidates by label share minus unit share (discovery scores only)."""
-    candidates = [s for s in scored if s["status"] == "CANDIDATE"]
+def select(scored: list[dict], top: int, native_share: float = 0.25) -> list[dict]:
+    """Best discovery relations by label share minus unit share (raw and rank), per path: CANCELLATION
+    candidates and, for a share ``native_share`` of ``top``, NATIVE_STABILITY relations (no reduction needed)."""
     key = lambda s: (-min(s["label_share"] - s["unit_share"], s["rank_label_share"] - s["rank_unit_share"]), s["name"])  # noqa: E731
-    return sorted(candidates, key=key)[:top]
+    cancel = sorted((s for s in scored if s["status"] == "CANDIDATE"), key=key)
+    native = sorted((s for s in scored if s.get("path") == "NATIVE_STABILITY" and s["status"] != "CANDIDATE"
+                     and s["status"] not in ("EQUIVALENT",)), key=key)
+    n_native = min(len(native), int(round(top * native_share)))
+    return cancel[:top - n_native] + native[:n_native]
 
 
 def search(columns: dict, design: Design, relations: list[dict], *, discovery: set, held_out: set,
@@ -234,81 +256,107 @@ def search(columns: dict, design: Design, relations: list[dict], *, discovery: s
 
 def confirm(columns: dict, design: Design, selected: list[dict], *, held_out: set, mode: str = "source_recording",
             effect_size: float = EFFECT_SIZE, bootstrap: int = 200, test_bootstrap: int = 999, min_units: int = 12,
-            rng: np.random.Generator | None = None, independence: str = "INDEPENDENT") -> dict:
-    """Re-estimation of the selected relations on the held-out units (intervals, within-unit test, BH)."""
+            rng: np.random.Generator | None = None, independence: str = "INDEPENDENT", alpha: float = 0.05) -> dict:
+    """Re-estimation of the selected relations on the held-out units (requirements 21-23, 32).
+
+    Every relation and its inputs: paired unit bootstrap + jackknife on exactly the same rows, raw and
+    rank-normal (:func:`phonolab.inference.paired_unit_bootstrap`); the within-unit label test of C3 on the
+    same rows. A missing interval or a failed input estimate gives ``INSUFFICIENT_EVIDENCE`` (never a point
+    estimate in its place, never a dropped input). The confirmation hypothesis is the intersection of: the
+    reduction against every input (raw and rank), the fall of ``phi`` (no artificial reduction), the
+    within-unit label dependence; its p-value is the maximum of the component p-values (intersection-union
+    test), Benjamini-Hochberg over the evaluated relations; the label effect's lower bound must reach
+    ``effect_size``. NATIVE_STABILITY relations are confirmed by their own intervals (unit share upper bound
+    below ``effect_size``, label test passed) -- no reduction is required of them."""
+    from .inference import paired_unit_bootstrap, reduction_type, bh
+
     rng = rng or np.random.default_rng(0)
     in_held = np.isin(design.unit, list(held_out))
-    cache: dict = {}
-    evaluated = []
-    p_values = []
+    evaluated, finals = [], []
     for item in selected:
         values, present, extra = evaluate(item, columns, design.duration, item.get("lambda"), medians=item.get("medians"),
                                           with_uncertainty=True)
-        result = decompose(values, present & in_held, design, mode=mode, min_units=min_units, bootstrap=bootstrap,
-                           within_test=True, test_bootstrap=test_bootstrap, rng=rng)
-        u_r, p_r = _shares(result)
-        entry = {k: item.get(k) for k in ("name", "op", "inputs", "family", "lambda", "medians")}
+        names_in = cancelled_inputs(item)
+        entry = {k: item.get(k) for k in ("name", "op", "inputs", "family", "lambda", "medians", "path")}
         entry["held_out_stability"] = stability(values, present, extra, in_held)
         entry["discovery"] = {k: item.get(k) for k in ("unit_share", "label_share", "gain", "retention", "rank_unit_share",
-                                                       "rank_label_share", "rank_gain", "rows")}
-        if result.get("status") != "ESTIMATED":
-            entry.update(held_out={"status": result.get("status"), "reason": result.get("reason")}, status="INSUFFICIENT")
-            evaluated.append(entry)
-            continue
-        inputs = []
-        for name in cancelled_inputs(item):
-            # the inputs on exactly the relation's held-out rows (paired comparison)
-            r_in = decompose(columns[name][0], present & in_held, design, mode=mode, min_units=min_units,
-                             bootstrap=bootstrap, rng=rng, cache=cache)
-            inputs.append(r_in)
-        label_block = result["blocks"]["label"]
-        rows = present & in_held
-        rank_result = decompose(rank_normal(values, rows), rows, design, mode=mode, min_units=min_units, cache=cache)
-        rank_u, rank_p = _shares(rank_result)
-        u_inputs = [r["unit_total"] for r in inputs if r.get("status") == "ESTIMATED"]
+                                                       "rank_label_share", "rank_gain", "rows", "path")}
+        paired = paired_unit_bootstrap(values, [columns[n][0] for n in names_in], present & in_held, design, names=names_in,
+                                       bootstrap=bootstrap, mode=mode, min_units=min_units, effect_size=effect_size, rng=rng)
+        rows = paired.pop("_rows")
+        result = decompose(values, rows, design, mode=mode, min_units=min_units, bootstrap=0, within_test=True,
+                           test_bootstrap=test_bootstrap, rng=rng, population=in_held, effect_bootstrap=400)
         test = result.get("within_unit_label_test") or {}
-        entry["held_out"] = {"rows": result["rows"], "units": result["units"], "unit_share": u_r,
-                             "unit_share_ci95": result.get("unit_total_ci95"), "label_share": p_r,
-                             "label_share_ci95": label_block.get("ci95"), "inputs_unit_share": u_inputs,
-                             "inputs_unit_share_ci95": [r.get("unit_total_ci95") for r in inputs if r.get("status") == "ESTIMATED"],
-                             "unit_share_adjusted": result["blocks"]["unit"].get("omega2"),
-                             "unit_share_marginal": result.get("unit_marginal"),
-                             "duration_share": (result["blocks"].get("duration") or {}).get("omega2"),
-                             "rank_unit_share": rank_u, "rank_label_share": rank_p,
-                             "gain": (min(u_inputs) - u_r) if u_inputs else None,
+        entry["paired"] = paired
+        entry["held_out"] = {"rows": paired.get("rows"), "units": paired.get("units"),
                              "within_unit_label_effect": test.get("effect"), "within_unit_label_ci95": test.get("effect_ci95"),
-                             "within_unit_label_p": test.get("p_value"), "label_coverage_biased": result.get("coverage_biased")}
-        p_values.append(test.get("p_value") if test.get("status") == "TESTED" else math.nan)
-        evaluated.append(entry)
-    # BH over the evaluated relations
-    finite = [i for i, p in enumerate(p_values) if p is not None and math.isfinite(p)]
-    passed = set()
-    if finite:
-        order = sorted(finite, key=lambda i: p_values[i])
-        m = len(order)
-        k_max = max((rank for rank, i in enumerate(order, 1) if p_values[i] <= 0.05 * rank / m), default=0)
-        passed = set(order[:k_max])
-    j = 0
-    for entry in evaluated:
-        if "status" in entry:
+                             "within_unit_label_p": test.get("p_value"), "within_unit_label_status": test.get("status"),
+                             "label_coverage": result.get("label_coverage"), "label_coverage_biased": result.get("coverage_biased"),
+                             "missing_labels": result.get("missing_labels")}
+        reasons = []
+        if paired.get("status") != "ESTIMATED":
+            reasons.append(f"paired bootstrap: {paired.get('reason')}")
+        if test.get("status") != "TESTED" or test.get("effect_ci95") is None:
+            reasons.append(f"within-unit label test: {test.get('status')} {test.get('reason') or ''}".strip())
+        if reasons:
+            entry.update(status="INSUFFICIENT_EVIDENCE", reason="; ".join(reasons))
+            evaluated.append(entry)
+            finals.append(math.nan)
             continue
+        raw, ranked = paired["raw"], paired["rank"]
+        native = item.get("path") == "NATIVE_STABILITY"
+        if native:
+            # natively stable: the relation's own unit share must be bounded below effect_size (raw and rank)
+            his = [(raw["relation_unit_share_ci95"] or [None, None])[1], (ranked["relation_unit_share_ci95"] or [None, None])[1]]
+            entry["native_bounded"] = all(h is not None and h < effect_size for h in his)
+            final_p = test["p_value"]
+        else:
+            final_p = max(raw["p_iut"], raw["phi_p_iut"], ranked["p_iut"], ranked["phi_p_iut"], test["p_value"])
+        entry["confirmation_p"] = final_p
+        finals.append(final_p)
+        evaluated.append(entry)
+    passed = bh(finals, alpha)
+    label_p = [e["held_out"]["within_unit_label_p"] if "paired" in e and e.get("status") != "INSUFFICIENT_EVIDENCE" else math.nan
+               for e in evaluated]
+    label_bh = bh(label_p, alpha)
+    for i, entry in enumerate(evaluated):
+        entry["confirmation_bh"] = passed[i]
+        if entry.get("status") == "INSUFFICIENT_EVIDENCE":
+            continue
+        raw, ranked = entry["paired"]["raw"], entry["paired"]["rank"]
         held = entry["held_out"]
-        unit_hi = (held["unit_share_ci95"] or [held["unit_share"]] * 2)[1]
-        inputs_lo = [ci[0] for ci in held["inputs_unit_share_ci95"] if ci]
-        label_lo = (held["within_unit_label_ci95"] or [0.0, 0.0])[0]
-        label_ok = j in passed and label_lo >= effect_size
-        if held["label_share"] < effect_size and not label_ok:
+        label_lo = held["within_unit_label_ci95"][0]
+        label_ok = label_bh[i] and label_lo >= effect_size
+        entry["within_unit_label_bh"] = label_bh[i]
+        raw_sig = raw["p_iut"] <= alpha
+        rank_sig = ranked["p_iut"] <= alpha
+        entry["reduction_type"] = reduction_type(entry["paired"], significant=raw_sig and rank_sig,
+                                                 phi_significant=raw["phi_p_iut"] <= alpha and ranked["phi_p_iut"] <= alpha,
+                                                 label_retained=label_ok, alpha=alpha)
+        entry["rank_agreement"] = {"raw_significant": raw_sig, "rank_significant": rank_sig,
+                                   "delta_raw": raw["delta"], "delta_rank": ranked["delta"],
+                                   "delta_difference": raw["delta"] - ranked["delta"],
+                                   "label_raw": raw["relation_label_share"], "label_rank": ranked["relation_label_share"]}
+        if raw["relation_label_share"] < effect_size and not label_ok:
             entry["status"] = "COLLAPSE_HELD_OUT"
-        elif label_ok and inputs_lo and unit_hi < min(inputs_lo):
+        elif entry.get("path") == "NATIVE_STABILITY":
+            entry["status"] = ("NATIVELY_STABLE_HELD_OUT" if passed[i] and label_ok and entry["native_bounded"]
+                               else "NATIVE_NOT_CONFIRMED")
+        elif passed[i] and label_ok and entry["reduction_type"] == "TRUE_UNIT_REMOVAL":
             entry["status"] = "REDUCES_UNIT_EFFECT_HELD_OUT"
-        elif label_ok and held["gain"] is not None and held["gain"] > 0:
+        elif raw_sig != rank_sig:
+            entry["status"] = "RAW_ONLY" if raw_sig else "RANK_ONLY"
+        elif entry["reduction_type"] in ("ARTIFICIAL_RESIDUAL_INFLATION", "JOINT_REMOVAL", "SCALE_ONLY"):
+            entry["status"] = entry["reduction_type"]
+        elif raw["delta"] > 0 and label_ok:
             entry["status"] = "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY"
         else:
             entry["status"] = "NOT_CONFIRMED"
-        entry["within_unit_label_bh"] = j in passed
-        j += 1
     summary = {"held_out_units": len(held_out), "selected": len(selected), "held_out_independence": independence,
-               "by_status_held_out": {s: sum(1 for x in evaluated if x["status"] == s) for s in sorted({x["status"] for x in evaluated})}}
+               "inference": "paired unit bootstrap + jackknife, IUT over inputs / raw / rank / phi / label, BH over relations",
+               "by_status_held_out": dict(Counter(x["status"] for x in evaluated).most_common()),
+               "marginal_rule_diagnostic": dict(Counter((x.get("paired") or {}).get("marginal_rule_diagnostic", {}).get("status", "NONE")
+                                                        for x in evaluated))}
     return {"summary": summary, "evaluated": evaluated}
 
 

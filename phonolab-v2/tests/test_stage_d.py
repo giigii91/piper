@@ -210,7 +210,7 @@ def test_known_cancellation_relations_are_recovered_on_held_out_units():
     assert scored[f"{F}:rank:tmax2-tmax1"]["status"] == "NO_REDUCTION"
     # the held-out estimate of the unit share of a cancelling relation is near zero, the phonetic share kept
     entry = next(e for e in out["evaluated"] if e["name"] == f"{F}:rank:log(f2/f1)")
-    assert entry["held_out"]["unit_share_ci95"][1] < 0.02 and entry["held_out"]["label_share"] > 0.8
+    assert entry["paired"]["raw"]["relation_unit_share_ci95"][1] < 0.02 and entry["paired"]["raw"]["relation_label_share"] > 0.8
 
 
 def test_power_relation_exponent_is_estimated_on_discovery_units():
