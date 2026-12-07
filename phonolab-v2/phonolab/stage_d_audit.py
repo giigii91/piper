@@ -73,7 +73,7 @@ def _check(rows, case, name, passed, **values):
     rows.append({"case": case, "check": name, "passed": bool(passed), **values})
 
 
-def run_audit(seeds: int = 5, bootstrap: int = 60, test_bootstrap: int = 199) -> dict:
+def run_audit(seeds: int = 5, bootstrap: int = 60, test_bootstrap: int = 199, calibration_sims: int = 200) -> dict:
     checks, errors = [], {}
     clock = time.time()
 
@@ -176,10 +176,12 @@ def run_audit(seeds: int = 5, bootstrap: int = 60, test_bootstrap: int = 199) ->
            len(shared) == 1 and abs(shared[0]["median_hz"] - common[ui == 0][0]) < 60,
            shared=[f["median_hz"] for f in shared])
     d2_checks(checks, errors, seeds=seeds, bootstrap=bootstrap, test_bootstrap=test_bootstrap)
+    calibration = d3_checks(checks, sims=calibration_sims)
     summary = {key: {"n": len(v), "mean_error": float(np.mean(v)), "mean_abs_error": float(np.mean(np.abs(v))),
                      "max_abs_error": float(np.max(np.abs(v)))} for key, v in sorted(errors.items())}
     failed = [c for c in checks if not c["passed"]]
     return {"seeds": seeds, "bootstrap": bootstrap, "test_bootstrap": test_bootstrap, "estimation_errors": summary,
+            "paired_bootstrap_calibration": calibration,
             "checks": checks, "checked": len(checks), "failed": len(failed), "failures": failed,
             "seconds": round(time.time() - clock, 1)}
 
@@ -311,4 +313,125 @@ def write_audit(output: str | Path, **kwargs) -> dict:
 
 
 __all__ = ["synthetic_design", "speaker_corpus", "ranked_corpus", "uncertainty_calibration", "d2_checks", "run_audit",
-           "write_audit"]
+           "write_audit", "d3_checks", "fixed_effect_design", "fixed_effect_field", "paired_rejections"]
+
+
+# ------------------------------------------------------------------------------------------------- D3
+
+def fixed_effect_design(rng, units=33, labels=10, per=24, unbalanced=False) -> Design:
+    """Units x random labels, per rows each (unbalanced: 6, 12 or 40 rows per unit)."""
+    rows = []
+    for u in range(units):
+        n = per if not unbalanced else int(rng.choice([6, 12, 40]))
+        rows += [(f"u{u}", f"l{rng.integers(labels)}", i) for i in range(n)]
+    n = len(rows)
+    unit = np.array([r[0] for r in rows])
+    return Design(unit, np.array([r[1] for r in rows]), rng.uniform(0.05, 0.2, n), np.array([r[2] for r in rows], float),
+                  ["x"] * n, ["x"] * n, ["c"] * n, unit, [str(i) for i in range(n)])
+
+
+def fixed_effect_field(rng, design, su, sl, se, ar=0.0, skew=False) -> np.ndarray:
+    """Random unit effects (sd ``su``), fixed phoneme effects (spread ``sl``), errors (AR(1) within the unit
+    with ``ar``, centred exponential with ``skew``)."""
+    units, labels = np.unique(design.unit), np.unique(design.label)
+    ue = dict(zip(units, rng.normal(0, su, len(units))))
+    le = dict(zip(labels, sl * np.linspace(-1.5, 1.5, len(labels))))
+    e = (rng.exponential(1, len(design.unit)) - 1) * se if skew else rng.normal(0, se, len(design.unit))
+    if ar:
+        for u in units:
+            idx = np.flatnonzero(design.unit == u)
+            for k in range(1, len(idx)):
+                e[idx[k]] = ar * e[idx[k - 1]] + math.sqrt(1 - ar ** 2) * e[idx[k]]
+    return np.array([ue[u] for u in design.unit]) + np.array([le[x] for x in design.label]) + e
+
+
+def paired_rejections(scenario: str, sims: int, bootstrap: int = 100, seed: int = 5000) -> dict:
+    """Rejection rate of the paired test (alpha 0.05) in one scenario: null (equal unit shares), ar, skew,
+    unbalanced, nearzero (both shares near 0) or real (the relation's unit effect 5 times smaller)."""
+    from .inference import paired_unit_bootstrap
+
+    count, valid = 0, 0
+    for s in range(sims):
+        rng = np.random.default_rng(seed + s)
+        d = fixed_effect_design(rng, unbalanced=scenario == "unbalanced")
+        kw = {"ar": 0.6 if scenario == "ar" else 0.0, "skew": scenario == "skew"}
+        if scenario == "real":
+            x, r = fixed_effect_field(rng, d, 1.0, 1.0, 1.0), fixed_effect_field(rng, d, 0.2, 1.0, 1.0)
+        elif scenario == "nearzero":
+            x, r = fixed_effect_field(rng, d, 0.15, 1.0, 1.0), fixed_effect_field(rng, d, 0.15, 1.0, 1.0)
+        else:
+            x, r = fixed_effect_field(rng, d, 1.0, 1.0, 1.0, **kw), fixed_effect_field(rng, d, 1.0, 1.0, 1.0, **kw)
+        out = paired_unit_bootstrap(r, [x], np.ones(len(x), bool), d, bootstrap=bootstrap, rng=rng, rank=False)
+        if out["status"] == "ESTIMATED":
+            valid += 1
+            count += out["raw"]["p_iut"] <= 0.05
+    return {"scenario": scenario, "sims": sims, "valid": valid, "rejections": count, "rate": count / max(valid, 1)}
+
+
+def d3_checks(checks: list, *, sims: int = 200) -> list[dict]:
+    """Calibration of the paired test, artificial reductions, lambda attenuation, contrasts, phase."""
+    from .contrasts import analyze_contrasts
+    from .inference import lambda_audit, paired_unit_bootstrap, reduction_type
+    from .phase_audit import phase_sensitivity
+
+    calibration = []
+    # binomial band: a calibrated 5% test exceeds 0.05 + 2 sd only with probability ~2.5%
+    band = 0.05 + 2 * math.sqrt(0.05 * 0.95 / sims)
+    for scenario in ("null", "ar", "skew", "unbalanced", "nearzero", "real"):
+        row = paired_rejections(scenario, sims)
+        calibration.append(row)
+        if scenario == "real":
+            _check(checks, "paired_bootstrap_power", "real reduction", row["rate"] >= 0.95, **row)
+        else:
+            _check(checks, "paired_bootstrap_level", scenario, row["rate"] <= band, band=band, **row)
+    rng = np.random.default_rng(11)
+    d = fixed_effect_design(rng, units=40)
+    units, labels = np.unique(d.unit), np.unique(d.label)
+    unit_effect = dict(zip(units, rng.normal(0, 1.0, len(units))))
+    label_effect = dict(zip(labels, np.linspace(-1.5, 1.5, len(labels))))
+    u = np.array([unit_effect[x] for x in d.unit])
+    lab = np.array([label_effect[x] for x in d.label])
+    e = rng.normal(0, 0.5, len(u))
+    x = u + lab + e
+    for name, r, expected in (("true_removal", lab + e, "TRUE_UNIT_REMOVAL"),
+                              ("noise_added", x + rng.normal(0, 2.5, len(x)), "ARTIFICIAL_RESIDUAL_INFLATION"),
+                              ("unit_and_label_removed", 0.05 * u + e, "JOINT_REMOVAL"), ("scale_change", 3 * x + 7, "SCALE_ONLY")):
+        out = paired_unit_bootstrap(r, [x], np.ones(len(x), bool), d, bootstrap=80, rng=rng)
+        raw, ranked = out["raw"], out["rank"]
+        kind = reduction_type(out, significant=raw["p_iut"] <= 0.05 and ranked["p_iut"] <= 0.05,
+                              phi_significant=raw["phi_p_iut"] <= 0.05 and ranked["phi_p_iut"] <= 0.05,
+                              label_retained=(raw["relation_label_share_ci95"] or [0, 0])[0] >= 0.06)
+        _check(checks, "artificial_reduction", name, kind == expected, found=kind, expected=expected)
+    units_n, reps = 60, 2
+    ui = np.repeat(np.arange(units_n), 5 * reps)
+    li = np.tile(np.repeat(np.arange(5), reps), units_n)
+    n = len(ui)
+    design = Design(np.array([f"u{v}" for v in ui]), np.array([f"l{v}" for v in li]), rng.uniform(0.05, 0.2, n), np.zeros(n),
+                    ["x"] * n, ["x"] * n, ["c"] * n, np.array([f"u{v}" for v in ui]), [str(i) for i in range(n)])
+    speaker = rng.normal(0, 0.08, units_n)[ui]
+    a = 500 * np.exp(speaker + 0.3 * li + rng.normal(0, 0.25, n))
+    b = 2500 * np.exp(speaker + 0.1 * li + rng.normal(0, 0.05, n))
+    audit = lambda_audit(a, b, np.ones(n, bool), design, reference=1000.0, bootstrap=200, rng=rng)
+    eiv = audit["ci95"]["errors_in_variables"]
+    _check(checks, "lambda_attenuation_recovered", "true lambda 1, noisy unit effects",
+           audit["point"]["ols"] < 0.8 and eiv is not None and eiv[0] < 1.0 < eiv[1],
+           ols=audit["point"]["ols"], eiv=audit["point"]["errors_in_variables"], eiv_ci=eiv)
+    rng = np.random.default_rng(0)
+    rows = [(v, lab_, r_) for v in range(30) for lab_ in "ABCD" for r_ in range(3)]
+    n = len(rows)
+    unit = np.array([f"u{v}" for v, _, _ in rows])
+    label = np.array([lab_ for _, lab_, _ in rows])
+    cdesign = Design(unit, label, rng.uniform(0.05, 0.2, n), np.zeros(n), ["x"] * n, ["x"] * n, ["c"] * n, unit,
+                     [str(i) for i in range(n)])
+    shift = rng.normal(0, 3, 30)[[v for v, _, _ in rows]]
+    cols = {"p1": (shift + np.array([{"A": 0, "B": 0, "C": 2, "D": 2}[v] for v in label]) + rng.normal(0, 0.5, n), np.ones(n, bool)),
+            "p2": (shift + np.array([{"A": 0, "B": 2, "C": 0, "D": 2}[v] for v in label]) + rng.normal(0, 0.5, n), np.ones(n, bool))}
+    out = analyze_contrasts(cols, ["p1", "p2"], cdesign, np.ones(n, bool))
+    _check(checks, "complementary_pair", "R1 AND R2 separate every pair, neither alone",
+           out["complementary"]["pairs_covered"] == 6 and out["complementary"]["best_single_property"] == 4,
+           cover=out["complementary"]["pairs_covered"])
+    phase = phase_sensitivity(resolutions=(0.032,))["properties"]
+    _check(checks, "relative_phase_polarity_sensitive", "rph flagged, never rewarded",
+           phase["rph_angle"]["recording_sensitive"] and not phase["phc"]["recording_sensitive"],
+           rph=phase["rph_angle"]["sensitive_to"], phc=phase["phc"]["sensitive_to"])
+    return calibration

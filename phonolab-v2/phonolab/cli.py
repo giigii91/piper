@@ -432,6 +432,8 @@ def parser():
     stage_d_audit.add_argument("--seeds", type=_positive, default=5)
     stage_d_audit.add_argument("--bootstrap", type=_positive, default=60)
     stage_d_audit.add_argument("--test-bootstrap", type=_positive, default=199)
+    stage_d_audit.add_argument("--calibration-sims", type=_positive, default=200,
+                               help="simulări pe scenariu pentru calibrarea testului pereche (nul, AR, asimetric, ...)")
 
     synthetic = commands.add_parser("synth", help="generează corpusul sintetic cu raport de amplitudine cunoscut")
     synthetic.add_argument("--output", type=Path, required=True)
@@ -865,7 +867,8 @@ def main(argv=None):
                     "rows": report["rows"], "files": sorted(paths)})
         elif args.command == "stage-d-audit":
             from .stage_d_audit import write_audit as write_stage_d_audit
-            result = write_stage_d_audit(args.output, seeds=args.seeds, bootstrap=args.bootstrap, test_bootstrap=args.test_bootstrap)
+            result = write_stage_d_audit(args.output, seeds=args.seeds, bootstrap=args.bootstrap, test_bootstrap=args.test_bootstrap,
+                                         calibration_sims=args.calibration_sims)
             _print({"output": str(args.output), "checked": result["checked"], "failed": result["failed"],
                     "estimation_errors": result["estimation_errors"]})
             if result["failed"]:

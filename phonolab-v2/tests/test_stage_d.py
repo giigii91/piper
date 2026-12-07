@@ -398,9 +398,12 @@ def test_stage_d_audit_command_passes(tmp_path):
     from phonolab.cli import main
 
     out = tmp_path / "audit.json"
-    assert main(["stage-d-audit", "--output", str(out), "--seeds", "1", "--bootstrap", "40", "--test-bootstrap", "99"]) == 0
+    assert main(["stage-d-audit", "--output", str(out), "--seeds", "1", "--bootstrap", "40", "--test-bootstrap", "99",
+                 "--calibration-sims", "20"]) == 0
     result = json.loads(out.read_text(encoding="utf-8"))
-    assert result["failed"] == 0 and result["checked"] >= 16 + 4 + 9 + 4  # D1 + D2 per seed + calibration grid + structural
+    # D1 + D2 per seed + calibration grid + structural + D3 (6 calibration scenarios, 4 reductions, lambda, cover, phase)
+    assert result["failed"] == 0 and result["checked"] >= 16 + 4 + 9 + 4 + 6 + 4 + 3
+    assert len(result["paired_bootstrap_calibration"]) == 6
     assert {"speaker_only:unit", "phoneme_only:label", "channel:recording_component", "power_relation:lambda"} <= set(result["estimation_errors"])
 
 
