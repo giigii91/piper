@@ -50,6 +50,7 @@ from .coverage import CoverageRule, coverage_tables, selection_summary
 from .harmonics import harmonic_analysis
 from .phase_audit import phase_sensitivity, recording_sensitive_properties
 from .uncertainty import inventory, perturbation_sensitivity
+from .resolution_study import analytic_limits, coverage_by_duration, empirical_coverage
 from .context import ContextCorpus, ContextError, ContextTable, _mono, pcm_identity
 from .dataset import read_audio
 from .decompose import EFFECT_SIZE, UNIT_LABEL, Design, classify, decompose
@@ -353,6 +354,7 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
     stats["sources"] = len(names_sorted)
     stats["events_revision"] = EVENTS_REVISION
     stats["features_revision"] = FEATURES_REVISION
+    stats["window"], stats["hop_s"] = config.window, config.hop_s
     return builder.finish(meta, dict(clusters), dict(stats))
 
 
@@ -1122,6 +1124,7 @@ PHASE_MODULES = {
     "harmonics": ("harmonics", "decompose"),
     "perturbation_sensitivity": ("uncertainty", "grammar", "events", "trajectory", "measurement", "tracking",
                                  "surfaces", "phase_audit"),
+    "resolution_study": ("resolution_study", "events", "trajectory", "measurement", "tracking"),
 }
 
 
@@ -1275,12 +1278,16 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
             bootstrap_budget: int | None = None, relation_budget: int | None = None, exploration: float | None = None,
             held_out_features: int | None = None, held_out_independence: str = HELD_OUT_INDEPENDENCE,
             checkpoint: str | Path | None = None, coverage_rule: "CoverageRule | None" = None,
-            harmonic_rounds: int = 20) -> dict:
+            harmonic_rounds: int = 20, synthetic_audits: bool = True) -> dict:
     """Every stage D analysis of the TRAIN event features (see the module docstring).
 
     Protocol: the units are split into discovery / held-out *first*; every selection (eligibility, budgets,
     priorities, coefficients, relations) uses the discovery units only; held-out results are reported apart
-    (with their independence status)."""
+    (with their independence status).
+
+    ``synthetic_audits`` runs the signal-level studies that do not depend on the corpus (phase sensitivity,
+    perturbation of the uncertainties, resolution limits); only unit tests of the orchestration turn them
+    off, and the report then says SKIPPED (no phase property is then known to be recording-sensitive)."""
     clock, phases = time.time(), {}
     bootstrap_budget = ANALYSIS_DEFAULTS["bootstrap_budget"] if bootstrap_budget is None else bootstrap_budget
     relation_budget = ANALYSIS_DEFAULTS["relation_budget"] if relation_budget is None else relation_budget
@@ -1388,8 +1395,12 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     phase("coverage", start)
     # requirement 30: phase properties that move with polarity / time origin are never rewarded
     start = time.time()
-    report["phase_sensitivity"] = cached("phase_sensitivity", phase_sensitivity)
-    sensitive = recording_sensitive_properties(report["phase_sensitivity"])
+    if synthetic_audits:
+        report["phase_sensitivity"] = cached("phase_sensitivity", phase_sensitivity)
+        sensitive = recording_sensitive_properties(report["phase_sensitivity"])
+    else:
+        report["synthetic_audits"] = "SKIPPED"
+        sensitive = set()
     report["recording_sensitive_properties"] = sorted(sensitive)
     phase("phase_sensitivity", start)
     # requirements 11 / 26: uncertainty status of every family and the calibration of the propagated SE
@@ -1398,8 +1409,19 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     report["uncertainty_inventory"] = inventory(
         eventset.names, aggregated_names=[n for n in (context_table.names if context_table is not None else [])
                                           if not is_evidence(n)])
-    report["perturbation_sensitivity"] = cached("perturbation_sensitivity", perturbation_sensitivity)
+    if synthetic_audits:
+        report["perturbation_sensitivity"] = cached("perturbation_sensitivity", perturbation_sensitivity)
     phase("uncertainty", start)
+    # requirement 8: analytic limits of every window / hop / type, the whole-chain check on gliding bursts and
+    # the coverage of the real components as a function of their clean span
+    start = time.time()
+    report["resolution_study"] = (cached("resolution_study", lambda: {"analytic": analytic_limits(),
+                                                                      "empirical": empirical_coverage()})
+                                  if synthetic_audits else {"analytic": None, "empirical": None})
+    report["resolution_study"]["coverage_by_duration"] = coverage_by_duration(
+        eventset, rows, in_disc, hop_s=float(eventset.stats.get("hop_s") or 0.001),
+        window=str(eventset.stats.get("window") or "blackman-harris"))
+    phase("resolution_study", start)
     # 3. decomposition on discovery: point estimates for every eligible feature
     start = time.time()
     columns = _columns(eventset, eligible, rows)
@@ -1614,7 +1636,7 @@ def write_report(report: dict, output: str | Path) -> dict:
     paths = {}
     big = ("events", "events_held_out", "aggregated", "unit_profiles", "recurrent", "labels", "cancellation", "presence",
            "evidence_only", "coverage_rates", "contrasts", "paths", "harmonics", "phase_sensitivity",
-           "uncertainty_inventory", "perturbation_sensitivity")
+           "uncertainty_inventory", "perturbation_sensitivity", "resolution_study")
     summary = {k: v for k, v in report.items() if not k.startswith("_") and k not in big}
     summary["evidence_only_features"] = len(report.get("evidence_only") or [])
     for key in ("events", "aggregated"):
@@ -1671,6 +1693,15 @@ def write_report(report: dict, output: str | Path) -> dict:
         inv = report["uncertainty_inventory"]
         summary["uncertainty_inventory"] = {"totals": inv["totals"],
                                             "families_without_propagated_se": inv["families_without_propagated_se"]}
+    if "resolution_study" in report:
+        rs = report["resolution_study"]
+        summary["resolution_study"] = {
+            "constants": (rs["analytic"] or {}).get("constants"),
+            "empirical": {k: v for k, v in (rs["empirical"] or {}).items() if k not in ("rows", "lost_in_joint_configuration")},
+            "coverage_by_duration": {k: {kk: v[kk] for kk in ("components", "median_span_ms", "slope_limit_ms",
+                                                              "physically_unmeasurable_slope_share", "slope_measured_share",
+                                                              "slope_measured_below_limit")}
+                                     for k, v in rs["coverage_by_duration"].items()}}
     if "perturbation_sensitivity" in report:
         ps = report["perturbation_sensitivity"]
         summary["perturbation_sensitivity"] = {part: {k: v for k, v in ps[part].items() if k != "per_family"}
@@ -1683,7 +1714,8 @@ def write_report(report: dict, output: str | Path) -> dict:
                                                "ledger": report["cancellation"].get("ledger"),
                                                "evaluated": report["cancellation"]["evaluated"]}
         files["lambda_audit.json"] = report["cancellation"].get("lambda_audit")
-    for key in ("contrasts", "paths", "harmonics", "phase_sensitivity", "uncertainty_inventory", "perturbation_sensitivity"):
+    for key in ("contrasts", "paths", "harmonics", "phase_sensitivity", "uncertainty_inventory", "perturbation_sensitivity",
+                "resolution_study"):
         if key in report:
             files[f"{key}.json"] = report[key]
     if "coverage_rates" in report:

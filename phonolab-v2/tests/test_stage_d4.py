@@ -622,3 +622,152 @@ def test_peak_time_and_undemonstrated_offset_carry_their_plateau_and_edge_bounds
     # bound reaches back to the interval start, never beyond what the edge allows
     first = comps[i, COMPONENT_FIELDS.index("first_s")]
     assert first - entry["first_frame_s"] <= d["ton_se"] <= first - entry["first_frame_s"] + entry["window_s"] / 2 + 1e-12
+
+
+def test_mixed_event_chains_require_the_same_middle_event():
+    from phonolab.grammar import evaluate, extend_chains, generate
+
+    stem = "isolated:res32:crank"
+    names = [f"{stem}1~2:o_on_max", f"{stem}2~3:o_max", f"{stem}2~3:o_on", f"{stem}3~4:o_max_on"]
+    chains = [r for r in generate(names) if r["op"] == "chain"]
+    got = {r["name"] for r in chains}
+    assert "isolated:res32:crank1<2<3:o_on_max+o_max" in got              # on(1) < max(2) < max(3)
+    assert not any("o_on_max+o_on" in n for n in got)                        # max(2) is not on(2)
+    longer = {r["name"] for r in extend_chains(chains, set(names))}
+    assert "isolated:res32:crank1<2<3<4:o_on_max+o_max+o_max_on" in longer   # ... < max(3) < on(4)
+    rel = next(r for r in chains if r["name"].endswith("o_on_max+o_max"))
+    cols = {rel["inputs"][0]: (np.array([1.0, 1.0, -1.0, 1.0]), np.ones(4, bool)),
+            rel["inputs"][1]: (np.array([1.0, -1.0, -1.0, 0.0]), np.ones(4, bool))}
+    values, _ = evaluate(rel, cols, np.ones(4))
+    assert values.tolist() == [1.0, 0.0, -1.0, 0.0]
+
+
+def test_analytic_limits_scale_with_the_window_and_bound_the_time_frequency_product():
+    from phonolab.resolution_study import analytic_limits, minimum_span
+
+    for k in (1, 2):
+        ratios = [minimum_span(k, W, 0.001, "blackman-harris", "frequency") / W for W in (0.016, 0.032, 0.064, 0.128)]
+        assert max(ratios) - min(ratios) < 0.1, ratios           # T_min = c_k W
+    assert minimum_span(2, 0.032, 0.001) > minimum_span(1, 0.032, 0.001) > minimum_span(0, 0.032, 0.001)
+    a = analytic_limits(windows_s=(0.016, 0.064), window_types=("hann", "blackman-harris"), hops=("1ms", "W/4"))
+    c = a["constants"]
+    # a wider main lobe (Blackman-Harris 4 bins vs Hann 2) needs a larger T x Delta f for the same quantity
+    assert c["blackman-harris"]["frequency:slope"]["impossible_below_T_df"] > c["hann"]["frequency:slope"]["impossible_below_T_df"]
+    assert {r["hop"] for r in a["table"]} == {"1ms", "W/4"}
+
+
+def test_no_slope_is_measured_below_its_physical_limit():
+    from phonolab.resolution_study import empirical_coverage
+
+    e = empirical_coverage(durations_s=(0.02, 0.08), windows_s=(0.004, 0.016, 0.064), window_types=("blackman-harris",),
+                           run_windows_s=(0.004, 0.016, 0.064))
+    assert e["measured"] >= 2
+    assert e["measured_when_predicted_impossible"] == 0
+    assert e["correct_among_measured"] == e["measured"]
+    assert e["run_configuration"]["compared"] > 0
+
+
+def test_coverage_by_duration_reports_the_physically_unmeasurable_share():
+    from phonolab.resolution_study import coverage_by_duration, minimum_span
+    from phonolab.stage_d import EventSet
+
+    rows, meta = [], []
+    limit = minimum_span(1, 0.032, 0.001, "blackman-harris", "frequency")
+    for i in range(40):
+        span = 0.005 if i % 2 else 0.2
+        row = {"internal:res32:crank1:ton": (PRESENT, 0.0), "internal:res32:crank1:toff": (PRESENT, span),
+               "internal:res32:crank1:f": (PRESENT, 500.0)}
+        if span >= limit:
+            row["internal:res32:crank1:fs"] = (PRESENT, 10.0)
+        rows.append(row)
+        meta.append({"label": "a", "segment_id": str(i)})
+    es = EventSet.from_rows(rows, meta)
+    out = coverage_by_duration(es, np.arange(40), np.ones(40, bool))["internal:res32"]
+    assert out["physically_unmeasurable_slope_share"] == 0.5 and out["slope_measured_below_limit"] == 0
+    assert out["slope_measured_share"] == 0.5
+
+
+def test_exclusivity_overlap_rival_class_measurability_and_rare_labels():
+    from phonolab.contrasts import exclusivity
+    from phonolab.stage_d_audit import synthetic_design
+
+    design, ui, li, _, rng = synthetic_design(units=24, labels=4, reps=4, seed=31)
+    # a rare fifth label said by 3 units only (kept and flagged)
+    rare = np.isin(ui, [0, 1, 2]) & (li == 3) & (np.arange(len(ui)) % 2 == 0)
+    design.label[rare] = "p9"
+    n = len(ui)
+    speaker = rng.normal(0, 20, 24)[ui]                       # large unit level: must not separate labels
+    p1 = speaker + np.where(design.label == "p0", 6.0, 0.0) + rng.normal(0, 0.3, n)           # p0 exclusive
+    p2 = speaker + np.select([design.label == "p0", design.label == "p1"], [3.0, 3.0], 0.0) + rng.normal(0, 0.3, n)
+    present3 = design.label != "p2"                                                         # unmeasurable for p2
+    cols = {"x:p1": (p1, np.ones(n, bool)), "x:p2": (p2, np.ones(n, bool)),
+            "x:p3": (speaker + rng.normal(0, 1, n), present3)}
+    out = exclusivity(cols, list(cols), design, np.ones(n, bool), bootstrap=100)
+    a = out["per_label"]["p0"]
+    assert a["best"][0]["feature"] == "x:p1" and a["best"][0]["potential"] > 0.95 and a["best"][0]["ovl"] < 0.1
+    assert a["best"][0]["auc_ci_excludes_half"]
+    p2_item = next(i for i in a["best"] if i["feature"] == "x:p2")
+    assert p2_item["rival"] == "p1" and p2_item["rival_ovl"] > 0.5          # p0 and p1 overlap on p2
+    gaps = out["per_label"]["p2"]["unmeasurable_here_measurable_elsewhere"]
+    assert gaps[0]["feature"] == "x:p3" and gaps[0]["measurable"] == 0.0 and gaps[0]["measurable_other"] == 1.0
+    assert "p9" in out["rare_labels"] and out["per_label"]["p9"]["rare"] and out["per_label"]["p9"]["properties"] > 0
+    # the unit level alone never separates: p3 carries only the speaker
+    p3 = [i for lab in ("p0", "p1", "p3") for i in out["per_label"][lab]["best"] if i["feature"] == "x:p3"]
+    assert all(i["potential"] < 0.3 for i in p3)
+
+
+def _confirmed_eventset(speakers=36, labels=5, reps=3, seed=41):
+    """Known identities: each confirmed speaker has two recordings. Frequencies carry a speaker scale (the
+    ratio f2 / f1 cancels it); a level carries a channel gain per recording and a label effect."""
+    from phonolab.stage_d import EventSet
+
+    rng = np.random.default_rng(seed)
+    rows = [(u, r, lab, k) for u in range(speakers) for r in range(2) for lab in range(labels) for k in range(reps)]
+    n = len(rows)
+    su = np.array([u for u, _, _, _ in rows])
+    sr = np.array([r for _, r, _, _ in rows])
+    sl = np.array([lab for _, _, lab, _ in rows])
+    scale = np.exp(rng.normal(0, 0.12, speakers))[su]
+    g1, g2 = rng.uniform(300, 800, labels)[sl], rng.uniform(1000, 2400, labels)[sl]
+    f1 = scale * g1 * np.exp(rng.normal(0, 0.01, n))
+    f2 = scale * g2 * np.exp(rng.normal(0, 0.01, n))
+    channel = rng.normal(0, 4, (speakers, 2))[su, sr]
+    level = channel + rng.normal(0, 3, labels)[sl] + rng.normal(0, 0.5, n)
+    names = ["internal:res16:crank1:f", "internal:res16:crank2:f", "internal:res16:crank1:L"]
+    values = np.column_stack([f1, f2, level])
+    states = np.full(values.shape, PRESENT, dtype=np.int8)
+    position = np.zeros(n)
+    for u in range(speakers):
+        for r in range(2):
+            idx = np.flatnonzero((su == u) & (sr == r))
+            position[idx] = rng.permutation(len(idx)) * 0.2
+    meta = [{"segment_id": f"seg{i}", "label": f"p{sl[i]}", "split": "train", "speaker_unit": f"spk{su[i]}",
+             "speaker_unit_kind": "confirmed", "source_client_id": f"spk{su[i]}", "source_record_id": f"spk{su[i]}r{sr[i]}",
+             "start": int(position[i] * 16000), "sample_rate": 16000, "duration_s": 0.1, "prev": "#", "next": "#",
+             "condition": ""} for i in range(n)]
+    return EventSet.from_dense(names, values, states, meta, {}, {})
+
+
+def test_confirmed_speaker_full_flow_on_known_identities(tmp_path):
+    """Requirement 12: the whole stage-D flow with confirmed identities -- speaker and recording (channel)
+    blocks separated, the speaker scale cancelled by a relation that holds on held-out speakers."""
+    from phonolab.stage_d import analyze, write_report
+
+    es = _confirmed_eventset()
+    report = analyze(es, unit_mode="confirmed_speaker", bootstrap=40, test_bootstrap=99, top=6, min_units=12,
+                     profiles=False, synthetic_audits=False)
+    assert report["status"] == "DONE"
+    assert report["evidence"]["evidence_level"] == "SPEAKER_ACROSS_RECORDINGS"
+    assert report["evidence"]["speakers_by_recording_count"] == {2: 36}
+    features = report["events"]["features"]
+    f1 = features["internal:res16:crank1:f"]
+    level = features["internal:res16:crank1:L"]
+    assert f1["blocks"]["unit"]["component_share"] > 0.1                  # the speaker scale
+    assert level["blocks"]["recording"]["component_share"] > 0.3          # the channel of each recording
+    assert level["blocks"]["unit"]["component_share"] < level["blocks"]["recording"]["component_share"]
+    held = report["cancellation"]["summary"]["by_status_held_out"]
+    assert held.get("REDUCES_UNIT_EFFECT_HELD_OUT", 0) >= 1
+    names = [s["name"] for s in report["cancellation"]["evaluated"] if s["status"] == "REDUCES_UNIT_EFFECT_HELD_OUT"]
+    assert "internal:res16:crank:log(f2/f1)" in names, names
+    assert report["synthetic_audits"] == "SKIPPED"
+    write_report(report, tmp_path / "out")

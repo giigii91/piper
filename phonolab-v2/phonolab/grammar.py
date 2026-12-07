@@ -44,7 +44,7 @@ from itertools import combinations
 
 import numpy as np
 
-from .events import parse_feature, feature_units
+from .events import ORDERS, parse_feature, feature_units
 
 #: unit -> (dimension exponents (s, dB), scale): "ratio" (positive, true zero), "interval" (arbitrary
 #: reference), "signed" (any sign, true zero), "order" (+1 / 0 / -1)
@@ -233,33 +233,58 @@ def generate(names: list[str]) -> list[dict]:
             if other and prop != "lr_s":
                 out.append(_rel(f"{mode}:{res}:{selector}{pair[0]}~{pair[1]}:{prop}*lr_s", "interaction", [name, other],
                                 "combination"))
-    # event successions of two events are the pair orders themselves; chains of three events here
+    # event successions of two events are the pair orders themselves; chains of three events here. Two orders
+    # chain when the event of the middle component is the same one (``o_on_max`` a~b: on(a) vs max(b), then
+    # ``o_max`` b~c: max(b) vs max(c) -> on(a) < max(b) < max(c)); mixed chains are named by their orders
+    by_stem = defaultdict(dict)
     for (mode, res, selector, prop), found in pairs.items():
-        if not prop.startswith("o_"):
-            continue
-        for (a, b), first in found.items():
-            for (b2, c), second in found.items():
-                if b2 == b and c > b:
-                    out.append(_rel(f"{mode}:{res}:{selector}{a}<{b}<{c}:{prop}", "chain", [first, second],
-                                    "event succession", events=3))
+        if prop in ORDER_EVENTS:
+            by_stem[(mode, res, selector)][prop] = found
+    for (mode, res, selector), props in by_stem.items():
+        for p1, found1 in props.items():
+            for p2, found2 in props.items():
+                if ORDER_EVENTS[p1][1] != ORDER_EVENTS[p2][0]:
+                    continue
+                for (a, b), first in found1.items():
+                    for (b2, c), second in found2.items():
+                        if b2 == b and c > b:
+                            out.append(_rel(_chain_name(mode, res, selector, [a, b, c], [p1, p2]), "chain",
+                                            [first, second], "event succession", events=3, orders=[p1, p2]))
     return [r for r in out if _typed(r)]
 
 
+#: order property -> (event of the first component, event of the second component)
+ORDER_EVENTS = {key: (ea, eb) for key, ea, eb in ORDERS}
+
+
+def _chain_name(mode, res, selector, indices, orders) -> str:
+    props = orders[0] if len(set(orders)) == 1 else "+".join(orders)
+    return f"{mode}:{res}:{selector}{'<'.join(map(str, indices))}:{props}"
+
+
 def extend_chains(relations: list[dict], names: set) -> list[dict]:
-    """Chains of k + 1 events from chosen chains of k events (progressive combination)."""
+    """Chains of k + 1 events from chosen chains of k events (progressive combination); the next order must
+    start with the event the chain ends with (mixed orders allowed, as in :func:`generate`)."""
     out = []
     for rel in relations:
         if rel["op"] != "chain":
             continue
-        last = parse_feature(rel["inputs"][-1])
-        a, b = last["pair"]
+        inputs = [parse_feature(name) for name in rel["inputs"]]
+        last = inputs[-1]
+        orders = rel.get("orders") or [item["property"] for item in inputs]
+        indices = [inputs[0]["pair"][0]] + [item["pair"][1] for item in inputs]
+        b = last["pair"][1]
         stem = rel["inputs"][-1].rsplit(":", 2)[0]
-        for c in range(b + 1, b + 64):
-            nxt = f"{stem}:{last['selector']}{b}~{c}:{last['property']}"
-            if nxt in names:
-                head = rel["name"].rsplit(":", 1)[0]
-                out.append(_rel(f"{head}<{c}:{last['property']}", "chain", rel["inputs"] + [nxt], "event succession",
-                                events=rel.get("events", len(rel["inputs"]) + 1) + 1))
+        end_event = ORDER_EVENTS.get(last["property"], (None, None))[1]
+        for prop, (start_event, _) in ORDER_EVENTS.items():
+            if start_event != end_event:
+                continue
+            for c in range(b + 1, b + 64):
+                nxt = f"{stem}:{last['selector']}{b}~{c}:{prop}"
+                if nxt in names:
+                    out.append(_rel(_chain_name(last["mode"], last["resolution"], last["selector"], indices + [c],
+                                                orders + [prop]), "chain", rel["inputs"] + [nxt], "event succession",
+                                    events=rel.get("events", len(rel["inputs"]) + 1) + 1, orders=orders + [prop]))
     return out
 
 

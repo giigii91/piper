@@ -1,4 +1,4 @@
-"""Etapa D3: contraste între foneme (unul-contra-restului, pe perechi), perechile cele mai grele, grupurile
+"""Etapele D3 / D4: contraste între foneme (unul-contra-restului, pe perechi), perechile cele mai grele, grupurile
 formate din date și cele trei căi de descoperire (cerințele 24 și 28).
 
 Contrast of labels ``a`` and ``b`` on one property, inside every unit that has both (the unit's own level
@@ -23,6 +23,11 @@ effect (class LABEL with intervals; gain > 0 is not required); CANCELLATION -- a
 of the unit share is significant (see :mod:`phonolab.cancellation`); COMPLEMENTARY -- properties whose
 *separated pairs* complete each other: R1 AND R2 separate pairs that neither separates alone (greedy cover
 of the pairs; no thresholds or predicates are optimised here).
+
+Exclusivity (requirement 13, D4; :func:`exclusivity`): beyond the mean contrast, the overlap of the
+distributions (AUC, OVL) of each label against the others on unit-centred values, the rival class (the most
+overlapping other label), the measurability of the property for the label and for the others, and unit
+bootstrap intervals of the best properties; rare labels are kept and flagged.
 """
 
 from __future__ import annotations
@@ -199,6 +204,7 @@ def analyze_contrasts(columns: dict, names: list[str], design, mask: np.ndarray,
                         "agreeing_fraction": float(c["agree"][a, b]),
                         "counterexample_units": len(bad), "counterexample_examples": bad[:5]})
     cover = complementary_cover(sep, len(pairs), sensitive=sensitive)
+    exclusive = exclusivity(columns, list(per), design, mask, min_units=min_units, top=top, sensitive=sensitive)
     for item in cover["steps"]:
         item["pairs_added_examples"] = [pairs[i] for i in item.pop("pairs_added_index")[:8]]
     return {"properties": len(per), "labels": labels, "pairs": len(pairs), "pairs_tested": int(tested.sum()),
@@ -210,8 +216,139 @@ def analyze_contrasts(columns: dict, names: list[str], design, mask: np.ndarray,
             "one_vs_rest": {lab: sorted(items, key=lambda x: -x["lower_abs"])[:top] for lab, items in sorted(by_label.items())},
             "labels_without_one_vs_rest_property": [lab for lab in labels if lab not in by_label],
             "counterexamples": counter[:top * 3],
-            "complementary": cover,
+            "complementary": cover, "exclusivity": exclusive,
             "separated_by_feature": {name: len(s) for name, s in sorted(sep.items(), key=lambda x: -len(x[1]))[:50]}}
+
+
+def _auc(a: np.ndarray, b: np.ndarray) -> float:
+    """P(A > B) + P(A = B) / 2 (Mann-Whitney, ties shared)."""
+    from scipy.stats import rankdata
+
+    if not len(a) or not len(b):
+        return math.nan
+    ranks = rankdata(np.concatenate([a, b]))
+    return float((ranks[: len(a)].sum() - len(a) * (len(a) + 1) / 2) / (len(a) * len(b)))
+
+
+def _histograms(z: np.ndarray, groups: np.ndarray, count: int) -> np.ndarray:
+    """Per group, the share of its values in each of ``bins`` equal-count bins of the pooled values (bins =
+    the square root of the smallest group size, between 5 and 20: the overlap estimator's resolution follows
+    the data it has)."""
+    sizes = np.bincount(groups, minlength=count)
+    smallest = int(sizes[sizes > 0].min()) if (sizes > 0).any() else 0
+    bins = int(min(20, max(5, round(math.sqrt(max(smallest, 1))))))
+    edges = np.unique(np.quantile(z, np.linspace(0, 1, bins + 1)))
+    which = np.clip(np.searchsorted(edges, z, side="right") - 1, 0, max(len(edges) - 2, 0))
+    H = np.zeros((count, max(len(edges) - 1, 1)))
+    np.add.at(H, (groups, which), 1.0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return H / H.sum(axis=1, keepdims=True)
+
+
+def exclusivity(columns: dict, names: list[str], design, mask: np.ndarray, *, min_units: int = 5, top: int = 10,
+                bootstrap: int = 200, seed: int = 0, sensitive: set | None = None) -> dict:
+    """Exclusivity of each property for each phoneme beyond the mean contrast (requirement 13).
+
+    Values are centred within units (the unit's mean of its label cell means is removed, then divided by the
+    pooled within-cell SD), so a speaker / recording level never separates labels. Per property and label:
+
+    * ``auc`` -- P(value of the label > value of the other labels) on the centred values; the separation
+      potential is ``2 |auc - 1/2|`` (0 = identical distributions, 1 = disjoint);
+    * ``ovl`` -- overlap coefficient of the two distributions (sum of the minima of their shares over
+      equal-count bins of the pooled values; 1 = identical, 0 = disjoint);
+    * the RIVAL class -- the other label whose distribution overlaps the label's most (pairwise OVL);
+    * ``measurable`` -- the share of the label's rows where the property was measured (UNMEASURABLE rows are
+      a property of the sound, reported, never imputed), against the other labels' share.
+
+    The ``top`` properties of each label by potential get a unit bootstrap interval of the AUC (units
+    resampled with replacement). Labels with fewer than ``min_units`` units are kept and flagged RARE (their
+    intervals are reported, never used to drop them). Recording-sensitive phase properties are flagged."""
+    rng = np.random.default_rng(seed)
+    unit, label = design.unit[mask], design.label[mask]
+    labels = sorted(set(label.tolist()))
+    units = sorted(set(unit.tolist()))
+    li = {lab: j for j, lab in enumerate(labels)}
+    ui = {u: i for i, u in enumerate(units)}
+    lab_idx = np.array([li[x] for x in label], dtype=np.int64)
+    unit_idx = np.array([ui[x] for x in unit], dtype=np.int64)
+    L = len(labels)
+    per_label = defaultdict(list)
+    measurability = defaultdict(list)
+    centred_of = {}
+    for name in names:
+        values, present = columns[name]
+        v, ok = values[mask], present[mask] & np.isfinite(values[mask])
+        if ok.sum() < 10:
+            continue
+        M, sd = cell_means(v, ok, unit, label, labels, units)
+        if not math.isfinite(sd) or sd <= 0:
+            continue
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            centre = np.nanmean(M, axis=1)
+        z = (v[ok] - centre[unit_idx[ok]]) / sd
+        g = lab_idx[ok]
+        good = np.isfinite(z)
+        z, g = z[good], g[good]
+        if len(z) < 10:
+            continue
+        H = _histograms(z, g, L)
+        overlap = np.minimum(H[:, None, :], H[None, :, :]).sum(axis=2)
+        counts = np.bincount(g, minlength=L)
+        rows_of = np.bincount(lab_idx, minlength=L)
+        measured_of = np.bincount(lab_idx[ok], minlength=L)
+        centred_of[name] = (z, g, unit_idx[ok][good])
+        for j in range(L):
+            own = measured_of[j] / rows_of[j] if rows_of[j] else math.nan
+            other_rows = rows_of.sum() - rows_of[j]
+            other = (measured_of.sum() - measured_of[j]) / other_rows if other_rows else math.nan
+            measurability[labels[j]].append((name, float(own), float(other)))
+            if counts[j] < 2 or counts.sum() - counts[j] < 2:
+                continue
+            a, b = z[g == j], z[g != j]
+            auc = _auc(a, b)
+            rest = np.where(np.arange(L) != j)[0]
+            pooled = _histograms(z, (g != j).astype(np.int64), 2)       # 0 = the label, 1 = the others
+            ovl = float(np.minimum(pooled[0], pooled[1]).sum())
+            seen = [k for k in rest if counts[k] >= 2]
+            rival = max(seen, key=lambda k: overlap[j, k]) if seen else None
+            per_label[labels[j]].append({
+                "feature": name, "auc": auc, "potential": abs(2 * auc - 1), "ovl": ovl,
+                "rival": labels[rival] if rival is not None else None,
+                "rival_ovl": float(overlap[j, rival]) if rival is not None else None,
+                "rows": int(counts[j]), "measurable": float(own), "measurable_other": float(other),
+                "recording_sensitive": bool(sensitive and _sensitive(name, sensitive))})
+    out = {}
+    label_units = {lab: len(set(unit[label == lab].tolist())) for lab in labels}
+    for lab in labels:
+        items = sorted(per_label.get(lab, []), key=lambda x: (-x["potential"], x["feature"]))
+        best = items[:top]
+        for item in best[:5]:
+            z, g, uu = centred_of[item["feature"]]
+            j = li[lab]
+            members = [np.flatnonzero(uu == u) for u in np.unique(uu)]
+            boot = []
+            for _ in range(bootstrap):
+                pick = np.concatenate([members[k] for k in rng.integers(0, len(members), len(members))])
+                a, b = z[pick][g[pick] == j], z[pick][g[pick] != j]
+                if len(a) and len(b):
+                    boot.append(_auc(a, b))
+            if len(boot) >= 20:
+                item["auc_ci95"] = [float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))]
+                item["auc_ci_excludes_half"] = bool(item["auc_ci95"][0] > 0.5 or item["auc_ci95"][1] < 0.5)
+        gaps = sorted(measurability.get(lab, []), key=lambda x: -(x[2] - x[1]))
+        rivals = Counter(item["rival"] for item in items[:50] if item["rival"])
+        out[lab] = {"units": label_units[lab], "rare": label_units[lab] < min_units, "properties": len(items),
+                    "max_potential": best[0]["potential"] if best else None, "best": best,
+                    "most_frequent_rival": rivals.most_common(1)[0][0] if rivals else None,
+                    "rivals_top50": dict(rivals.most_common(5)),
+                    "unmeasurable_here_measurable_elsewhere": [
+                        {"feature": n, "measurable": own, "measurable_other": other} for n, own, other in gaps[:top]
+                        if other - own > 0]}
+    return {"labels": labels, "rare_labels": [lab for lab in labels if label_units[lab] < min_units],
+            "min_units": min_units, "bootstrap": bootstrap, "per_label": out,
+            "rival_pairs": sorted({tuple(sorted((lab, v["most_frequent_rival"]))) for lab, v in out.items()
+                                   if v["most_frequent_rival"]})}
 
 
 def _sensitive(name: str, sensitive: set) -> bool:
