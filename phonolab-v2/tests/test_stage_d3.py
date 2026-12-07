@@ -380,3 +380,60 @@ def test_native_path_lists_identical_features_once_with_their_held_out_class():
     first = out["items"][0]
     assert first["identical_to"] == ["isolated:res64:crank7:f"] and first["held_out_class"] == "UNRESOLVED"
     assert out["held_out_classes"] == {"UNRESOLVED": 1, "NOT_RE_ESTIMATED": 1}
+
+
+def _blas_probe(names):
+    """Worker-side probe: the BLAS environment and the columns seen by a worker process."""
+    import os as _os
+
+    from phonolab import stage_d
+    return [(name, (_os.environ.get("OPENBLAS_NUM_THREADS"), _os.environ.get("OMP_NUM_THREADS"),
+                    float(np.nansum(stage_d._STATE["columns"][name][0])))) for name in names]
+
+
+@pytest.mark.parametrize("start", ["fork", "spawn"])
+def test_parallel_workers_use_one_blas_thread_and_give_identical_results(monkeypatch, start):
+    """N workers x N-thread BLAS oversubscribed the CPU (1 670 s instead of ~30 s on TRAIN). Every worker now runs
+    with one BLAS thread, under fork and under spawn (Windows), and the decomposition is unchanged."""
+    import multiprocessing
+    import os
+
+    from phonolab import stage_d
+
+    design = synthetic_design(units=14, labels=4, reps=3, seed=3)[0]
+    rng = np.random.default_rng(4)
+    n = len(design)
+    columns = {f"x{i}": (rng.normal(size=n) + (i % 3) * (design.label == design.label[0]), np.ones(n, bool))
+               for i in range(6)}
+    if start == "spawn":                             # no fork available: the Windows path
+        real = multiprocessing.get_context
+
+        def no_fork(method=None):
+            if method == "fork":
+                raise ValueError("fork unavailable")
+            return real(method)
+        monkeypatch.setattr(multiprocessing, "get_context", no_fork)
+    before = os.environ.get("OPENBLAS_NUM_THREADS")
+    probe = dict(stage_d._parallel(_blas_probe, [["x0", "x1"], ["x2", "x3"], ["x4", "x5"]], columns, design, {}, 2))
+    assert all(v[0] == "1" and v[1] == "1" for v in probe.values())
+    assert all(abs(probe[k][2] - float(np.nansum(columns[k][0]))) < 1e-9 for k in columns)
+    assert os.environ.get("OPENBLAS_NUM_THREADS") == before       # the parent environment is restored
+    kwargs = dict(unit_mode="source_recording", bootstrap=20, test_bootstrap=49, min_units=5, seed=0)
+    serial = stage_d.decompose_features(columns, design, sorted(columns), workers=1, **kwargs)
+    parallel = stage_d.decompose_features(columns, design, sorted(columns), workers=2, **kwargs)
+    for name in columns:
+        assert serial[name]["class"] == parallel[name]["class"]
+        assert serial[name]["unit_total"] == parallel[name]["unit_total"]
+        assert serial[name]["unit_total_ci95"] == parallel[name]["unit_total_ci95"]
+
+
+def test_stage_d_measures_memory_without_the_posix_resource_module(monkeypatch):
+    """`resource` does not exist on Windows: stage D must import and report memory without it."""
+    import sys
+
+    from phonolab import stage_d
+    monkeypatch.setitem(sys.modules, "resource", None)       # import resource -> ImportError
+    usage = stage_d._usage()
+    assert usage["children_max_rss_mb"] is None
+    assert usage["max_rss_mb"] is None or usage["max_rss_mb"] > 1.0
+    assert stage_d.limit_blas_threads(1) >= 0

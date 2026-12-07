@@ -31,7 +31,7 @@ import csv
 import hashlib
 import json
 import math
-import resource
+import os
 import time
 import zlib
 from collections import Counter, defaultdict
@@ -82,6 +82,18 @@ def _refuse(splits: Sequence[str]) -> None:
 
 
 def _usage() -> dict:
+    """Peak resident memory (MB) of this process and of its finished children. ``resource`` exists on POSIX only;
+    on Windows the peak working set of this process comes from psutil and the children are not measured (None)."""
+    try:
+        import resource
+    except ImportError:
+        try:
+            import psutil
+            info = psutil.Process().memory_info()
+            peak = getattr(info, "peak_wset", None) or info.rss
+            return {"max_rss_mb": peak / 2 ** 20, "children_max_rss_mb": None}
+        except Exception:
+            return {"max_rss_mb": None, "children_max_rss_mb": None}
     return {"max_rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
             "children_max_rss_mb": resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024}
 
@@ -433,19 +445,86 @@ def _decompose_chunk(names: list[str]) -> list[tuple[str, dict]]:
     return out
 
 
+_BLAS_THREAD_SYMBOLS = ("scipy_openblas_set_num_threads64_", "scipy_openblas_set_num_threads", "openblas_set_num_threads64_",
+                        "openblas_set_num_threads", "MKL_Set_Num_Threads", "mkl_set_num_threads")
+_BLAS_ENV = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
+
+
+def _blas_libraries() -> list[str]:
+    """Shared BLAS libraries bundled with numpy / scipy wheels (numpy.libs, scipy.libs, numpy/.libs)."""
+    import glob
+    import site
+
+    roots = set(site.getsitepackages() + [site.getusersitepackages()])
+    roots |= {os.path.dirname(os.path.dirname(np.__file__))}
+    found = []
+    for root in roots:
+        for folder in ("numpy.libs", "scipy.libs", os.path.join("numpy", ".libs"), os.path.join("scipy", ".libs")):
+            found += [p for p in glob.glob(os.path.join(root, folder, "*")) if "openblas" in os.path.basename(p).lower()
+                      or "mkl_rt" in os.path.basename(p).lower()]
+    return sorted(set(found))
+
+
+def limit_blas_threads(threads: int = 1) -> int:
+    """One BLAS thread per worker process. N processes each running an N-thread OpenBLAS pool oversubscribe the CPU:
+    on TRAIN the held-out decomposition of 89 aggregated descriptors took 1 670 s with 3-4 processes instead of ~30 s.
+    Returns how many BLAS libraries were limited (0 when none was found: then only the environment applies)."""
+    for name in _BLAS_ENV:
+        os.environ[name] = str(threads)
+    try:
+        from threadpoolctl import threadpool_limits  # optional
+        threadpool_limits(threads)
+        return 1
+    except Exception:
+        pass
+    import ctypes
+
+    limited = 0
+    for path in _blas_libraries():
+        try:
+            library = ctypes.CDLL(path)              # already loaded by numpy / scipy: the same handle
+        except OSError:
+            continue
+        for symbol in _BLAS_THREAD_SYMBOLS:
+            function = getattr(library, symbol, None)
+            if function is not None:
+                function(ctypes.c_int(threads))
+                limited += 1
+    return limited
+
+
+def _worker_init(columns, design, kwargs):
+    limit_blas_threads(1)
+    if columns is not None:
+        _init(columns, design, kwargs)
+
+
 def _parallel(function, chunks, columns, design, kwargs, workers):
-    """Chunks in worker processes; the (large) columns are inherited copy-on-write (fork), not pickled."""
+    """Chunks in worker processes; the (large) columns are inherited copy-on-write (fork), not pickled. Each worker
+    runs with one BLAS thread (:func:`limit_blas_threads`); with spawn, the environment set before the pool starts
+    reaches the children before they import numpy."""
     _init(columns, design, kwargs)
     if workers > 1 and len(chunks) > 1:
         import multiprocessing
 
+        saved = {name: os.environ.get(name) for name in _BLAS_ENV}
+        os.environ.update({name: "1" for name in _BLAS_ENV})
         try:
-            context = multiprocessing.get_context("fork")
-        except ValueError:                       # platforms without fork: pickled initialisation
-            with ProcessPoolExecutor(workers, initializer=_init, initargs=(columns, design, kwargs)) as pool:
+            try:
+                context = multiprocessing.get_context("fork")
+            except ValueError:                       # platforms without fork (Windows): spawn, pickled initialisation
+                with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn"),
+                                         initializer=_worker_init, initargs=(columns, design, kwargs)) as pool:
+                    return [item for part in pool.map(function, chunks) for item in part]
+            with ProcessPoolExecutor(workers, mp_context=context, initializer=_worker_init,
+                                     initargs=(None, None, None)) as pool:
                 return [item for part in pool.map(function, chunks) for item in part]
-        with ProcessPoolExecutor(workers, mp_context=context) as pool:
-            return [item for part in pool.map(function, chunks) for item in part]
+        finally:
+            for name, value in saved.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
     return [item for chunk in chunks for item in function(chunk)]
 
 
