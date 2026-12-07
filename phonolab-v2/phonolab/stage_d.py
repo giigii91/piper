@@ -52,13 +52,14 @@ from .phase_audit import phase_sensitivity, recording_sensitive_properties
 from .context import ContextCorpus, ContextError, ContextTable, _mono, pcm_identity
 from .dataset import read_audio
 from .decompose import EFFECT_SIZE, UNIT_LABEL, Design, classify, decompose
-from .events import EventCache, events_key, measure_events, parse_feature, segment_features
+from .events import (EVENTS_REVISION, FEATURES_REVISION, EventCache, events_key, measure_events, parse_feature,
+                     segment_features)
 from .grammar import NOT_GENERATED, extend_chains, generate, se_name
 from .measurement import MeasureConfig, analyze as analyze_signal
 from .profiles import ProfileStore, recurrent_frequencies
 from .surfaces import ABSENT, MODES, PRESENT, UNMEASURABLE
 
-STAGE_D_REVISION = "D3"
+STAGE_D_REVISION = "D4"
 #: share of TRAIN rows with a PRESENT value below which a property is LOW_COVERAGE (never "shared"/"stable")
 MIN_COVERAGE = 0.5
 EVIDENCE_TOKENS = ("coverage", "alive", "excluded", "unresolved", "padding", "reliab", "eligible", "_se", "_count")
@@ -349,6 +350,8 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
             meta.append(item)
     store.close()
     stats["sources"] = len(names_sorted)
+    stats["events_revision"] = EVENTS_REVISION
+    stats["features_revision"] = FEATURES_REVISION
     return builder.finish(meta, dict(clusters), dict(stats))
 
 
@@ -845,11 +848,51 @@ def _priority(relation: dict, effects: dict, label_share: dict) -> float:
     return best
 
 
+def relation_schedule(relations: list[dict], *, block: int, family_floor: float, exploration: float,
+                      seed: int) -> tuple[list[dict], int]:
+    """Deterministic order in which the relations are evaluated (requirement 33). The prioritised list is cut
+    into blocks of ``block`` relations; in each block every family first keeps a floor of its best remaining
+    relations, the global priority fills the rest of the exploitation share, and a share ``exploration`` is
+    drawn at random from all lower priorities (so no region stays unexplored). A relation budget B evaluates
+    the first B relations of this order: a larger budget continues the same order (the ledger keeps what was
+    already evaluated), it never re-draws the first blocks."""
+    families = sorted({r["family"] for r in relations})
+    floor = max(1, int(block * family_floor / max(len(families), 1))) if families else 0
+    rng = np.random.default_rng([seed, 7])
+    remaining, order = list(relations), []
+    while remaining:
+        size = min(block, len(remaining))
+        exploit = int(round(size * (1 - exploration)))
+        taken, per_family, chosen = set(), Counter(), []
+        for r in remaining:
+            if per_family[r["family"]] < floor and len(chosen) < exploit:
+                chosen.append(r)
+                taken.add(r["name"])
+                per_family[r["family"]] += 1
+        for r in remaining:
+            if len(chosen) >= exploit:
+                break
+            if r["name"] not in taken:
+                chosen.append(r)
+                taken.add(r["name"])
+        rest = [r for r in remaining if r["name"] not in taken]
+        k = min(len(rest), size - len(chosen))
+        picked = sorted(rng.choice(len(rest), k, replace=False)) if k else []
+        drawn = {rest[i]["name"] for i in picked}
+        for i in picked:
+            rest[i]["explored"] = True
+        order += chosen + [rest[i] for i in picked]
+        remaining = [r for r in rest if r["name"] not in drawn]
+    return order, floor
+
+
 def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: str, top: int, bootstrap: int,
                  test_bootstrap: int, min_units: int, workers: int, seed: int = 0, discovery: set | None = None,
                  held_out: set | None = None, budget: int = 6000, exploration: float = 0.1,
                  label_share: dict | None = None, independence: str = "INDEPENDENT", progress: Callable | None = None,
-                 family_floor: float = 0.3, sensitive: set | None = None, lambda_bootstrap: int = 200) -> dict:
+                 family_floor: float = 0.3, sensitive: set | None = None, lambda_bootstrap: int = 200,
+                 ledger: "RelationLedger | None" = None, schedule_block: int | None = None,
+                 chain_budget: int = 2000) -> dict:
     """Cancellation search (see :mod:`phonolab.cancellation`): typed relations (:mod:`phonolab.grammar`),
     prioritised on discovery units, at most ``budget`` evaluated (a share ``exploration`` drawn at random from
     the lower priorities so no region stays unexplored), event chains extended progressively, affinely
@@ -867,42 +910,69 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
     for r in relations:
         r["priority"] = _priority(r, effects, label_share)
     relations.sort(key=lambda r: (-r["priority"], r["name"]))
-    exploit = int(round(budget * (1 - exploration)))
-    # every family keeps a floor of its own best relations (a family is never dropped because its first
-    # combinations were poor; requirement 33), the rest of the budget follows the global priority
-    families = sorted(generated)
-    floor = max(1, int(budget * family_floor / max(len(families), 1))) if families else 0
-    taken, per_family = set(), Counter()
-    chosen = []
-    for r in relations:
-        if per_family[r["family"]] < floor and len(chosen) < exploit:
-            chosen.append(r)
-            taken.add(r["name"])
-            per_family[r["family"]] += 1
-    for r in relations:
-        if len(chosen) >= exploit:
-            break
-        if r["name"] not in taken:
-            chosen.append(r)
-            taken.add(r["name"])
-    rest = [r for r in relations if r["name"] not in taken]
-    rng = np.random.default_rng([seed, 7])
-    explore = [rest[i] for i in sorted(rng.choice(len(rest), min(len(rest), budget - exploit), replace=False))] if rest else []
-    for r in explore:
-        r["explored"] = True
-    chosen = chosen + explore
+    block = schedule_block or budget
+    order, floor = relation_schedule(relations, block=block, family_floor=family_floor, exploration=exploration,
+                                     seed=seed)
     kwargs = {"discovery": discovery, "mode": unit_mode, "min_units": min_units}
-    scored = [item for _, item in _parallel(_discover_chunk, _chunks(chosen, 32), columns, design, kwargs, workers)]
+    done = ledger.evaluated() if ledger is not None else {}
+    resumed = 0
+    # cursor: every relation of this search already in the ledger, then the next ones of the schedule until the
+    # budget is reached (a larger budget continues; nothing is evaluated twice)
+    known = {r["name"] for r in order if r["name"] in done}
+    chosen, fresh = [], 0
+    for r in order:
+        if r["name"] in known:
+            chosen.append(r)
+        elif len(known) + fresh < budget:
+            chosen.append(r)
+            fresh += 1
+    chosen_names = {r["name"] for r in chosen}
+
+    def evaluate_all(batch: list[dict]) -> list[dict]:
+        """Discovery scores of ``batch``: from the ledger when already evaluated, else computed in chunks
+        that are committed to the ledger as they finish (resume from inside the search)."""
+        nonlocal resumed
+        out, todo = {}, []
+        for r in batch:
+            if r["name"] in done:
+                out[r["name"]] = done[r["name"]]
+                resumed += 1
+            else:
+                todo.append(r)
+        step = max(32 * max(workers, 1), 256)
+        for k in range(0, len(todo), step):
+            part = [item for _, item in _parallel(_discover_chunk, _chunks(todo[k:k + step], 32), columns, design, kwargs, workers)]
+            if ledger is not None:
+                ledger.add(part)
+            for item in part:
+                done[item["name"]] = item
+                out[item["name"]] = item
+        return [out[r["name"]] for r in batch]
+
+    scored = evaluate_all(chosen)
+    explore = [r for r in chosen if r.get("explored")]
+    rest = [r for r in order if r["name"] not in chosen_names]
     if progress:
-        progress("cancellation_round1", {"relations": len(chosen)})
-    # progressive event chains: extend the most distinctive chains by one event
-    chains = sorted((s for s in scored if s["op"] == "chain" and s.get("label_share") is not None),
-                    key=lambda s: (-s["label_share"], s["name"]))[:50]
-    extended = [r for r in extend_chains(chains, set(columns)) if r["name"] not in {s["name"] for s in scored}]
-    for r in extended:
-        r["priority"] = None
-    if extended:
-        scored += [item for _, item in _parallel(_discover_chunk, _chunks(extended, 32), columns, design, kwargs, workers)]
+        progress("cancellation_round1", {"relations": len(chosen), "resumed": resumed})
+    # progressive event chains: extend the most distinctive chains by one event, round after round, until no
+    # chain can be extended or the chain budget is spent (no fixed chain length)
+    extended_total = []
+    seen_names = {s["name"] for s in scored}
+    rounds = 0
+    while len(extended_total) < chain_budget:
+        chains = sorted((s for s in scored if s["op"] == "chain" and s.get("label_share") is not None),
+                        key=lambda s: (-s["label_share"], s["name"]))[:50]
+        extended = [r for r in extend_chains(chains, set(columns)) if r["name"] not in seen_names]
+        extended = extended[:chain_budget - len(extended_total)]
+        if not extended:
+            break
+        for r in extended:
+            r["priority"] = None
+        rounds += 1
+        new_items = evaluate_all(extended)
+        scored += new_items
+        extended_total += extended
+        seen_names.update(r["name"] for r in extended)
     # equivalent expressions (affinely identical discovery values): keep the first in priority order
     seen = {}
     for item in scored:
@@ -970,14 +1040,15 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
     confirmed["summary"].update({
         "relations_generated": len(relations), "relations_evaluated": len(scored), "inputs": len(names),
         "discovery_units": len(discovery), "budget": budget, "exploration_share": exploration,
-        "explored_at_random": len(explore), "chains_extended": len(extended),
+        "explored_at_random": len(explore), "chains_extended": len(extended_total), "chain_rounds": rounds,
+        "cursor": len(chosen), "schedule_block": block, "resumed_from_ledger": resumed,
+        "ledger_evaluated_total": None if ledger is None else ledger.count(),
         "by_status_discovery": dict(Counter(item["status"] for item in scored).most_common()),
         "by_family_discovery": {k: dict(v) for k, v in sorted(by_family.items())},
         "rows_refused_by_reason": dict(reasons), "extremes_by_kind": dict(extremes)})
     not_evaluated = defaultdict(list)
     for r in rest:
-        if not r.get("explored"):
-            not_evaluated[r["family"]].append(r["priority"])
+        not_evaluated[r["family"]].append(r["priority"])
     confirmed["ledger"] = {"generated_by_family": dict(generated), "evaluated_by_family": dict(evaluated),
                            "not_evaluated_by_family": {f: len(not_evaluated.get(f, [])) for f in generated},
                            "not_evaluated_max_priority_by_family": {f: (max(v) if v else None) for f, v in not_evaluated.items()},
@@ -994,41 +1065,123 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
                                                       "control": "held-out decisions are BH-corrected over the selected relations; "
                                                                  "discovery ranks are never p-values"},
                            "not_generated_families": NOT_GENERATED,
-                           "note": "not evaluated = below the budget's priority line and not drawn by the exploration; "
-                                   "deprioritised is not proven useless"}
+                           "resume": {"cursor": len(chosen), "remaining": len(rest), "schedule_block": block,
+                                      "rule": "a larger relation budget continues the same deterministic schedule; "
+                                              "relations already in the ledger are never evaluated again"},
+                           "note": "not evaluated = after the budget's cursor in the schedule (below the priority line "
+                                   "and not drawn by the exploration of the evaluated blocks); deprioritised is not "
+                                   "proven useless"}
     confirmed["discovery"] = scored
     return confirmed
 
 
 # ------------------------------------------------------------------------------------------------- analysis
 
-def eventset_digest(eventset: "EventSet") -> str:
-    """Identity of an event set (names, entries, values, metadata) for the analysis checkpoint key."""
-    import hashlib
+def _digest_json(h, value) -> None:
+    h.update(json.dumps(value, sort_keys=True, default=str).encode())
 
+
+def eventset_digest(eventset: "EventSet") -> str:
+    """Identity of an event set for the analysis checkpoint key: feature names, every stored entry (values and
+    states), every metadata field of every segment (label, speaker / recording identity and kinds, duration,
+    position, phonetic context, conditions, acoustic event keys), the peak clusters and the revision of the
+    features derived from the stored events. Anything that changes a statistic changes the digest."""
     h = hashlib.sha256()
-    h.update(json.dumps(eventset.names).encode())
+    _digest_json(h, eventset.names)
     for array in (eventset.rows, eventset.cols, eventset.values, eventset.states):
         h.update(np.ascontiguousarray(array).tobytes())
-    h.update(json.dumps([item.get("segment_id") for item in eventset.meta]).encode())
+    _digest_json(h, eventset.meta)
+    for key in sorted(eventset.clusters, key=str):
+        _digest_json(h, [str(key), [{k: (np.asarray(v).tolist() if isinstance(v, np.ndarray) else v) for k, v in item.items()}
+                                    for item in eventset.clusters[key]]])
+    _digest_json(h, {k: v for k, v in (eventset.stats or {}).items() if k in ("features_revision", "events_revision")})
+    return h.hexdigest()
+
+
+def context_digest(table: "ContextTable | None") -> str | None:
+    """Identity of the aggregated (stage C) table: names, values, states and the metadata of every segment."""
+    if table is None:
+        return None
+    h = hashlib.sha256()
+    _digest_json(h, list(table.names))
+    for array in (table.values, table.states):
+        h.update(np.ascontiguousarray(array).tobytes())
+    _digest_json(h, table.meta)
+    return h.hexdigest()
+
+
+#: modules whose code determines each checkpointed phase (their sources are fingerprinted with this module)
+PHASE_MODULES = {
+    "coverage_rates": ("coverage",),
+    "phase_sensitivity": ("phase_audit", "events", "trajectory", "measurement", "tracking", "surfaces"),
+    "point": ("decompose", "inference"), "deep": ("decompose", "inference"), "held": ("decompose", "inference"),
+    "aggregated": ("decompose", "inference"), "aggregated_held": ("decompose", "inference"),
+    "cancellation": ("cancellation", "grammar", "decompose", "inference", "events"),
+    "contrasts": ("contrasts", "decompose", "inference"),
+    "harmonics": ("harmonics", "decompose"),
+}
+
+
+def code_fingerprint(modules: Sequence[str]) -> str:
+    """SHA-256 of the source code of ``modules`` (``phonolab.<name>``) and of this module: a result computed
+    by another revision of the algorithm is never reused."""
+    import importlib
+
+    h = hashlib.sha256()
+    for name in sorted(set(modules)) + ["stage_d"]:
+        module = importlib.import_module(f"phonolab.{name}")
+        h.update(name.encode())
+        h.update(Path(module.__file__).read_bytes())
     return h.hexdigest()
 
 
 class Checkpoint:
-    """Phase results of one analysis (requirement 33): stored per phase under a key made of the revision,
-    the event set digest and every parameter, so a RESUME never reuses a result computed differently.
+    """Phase results of one analysis (requirement 16 / 33), kept apart from the measurement cache.
+
+    * key = SHA-256 of the *material*: the revision, the event set digest (values, labels, every metadata
+      field, clusters, feature revision), the aggregated table digest and every parameter of the analysis;
+    * each phase file also carries the fingerprint of the code of the modules that compute it
+      (:data:`PHASE_MODULES`): changing an algorithm invalidates exactly the phases that depend on it;
+    * a manifest (JSON) records the material and the phases; it is verified on every load -- a directory
+      whose manifest does not match is INCOMPATIBLE and refused (never silently reused);
+    * the directory must not be (or contain) a measurement cache (``events.sqlite``).
+
     ``directory=None`` disables it. Files are written atomically (temporary name, then rename)."""
 
     def __init__(self, directory, material: dict):
-        import hashlib
-
         self.directory = None if directory is None else Path(directory)
-        self.key = hashlib.sha256(json.dumps(material, sort_keys=True, default=str).encode()).hexdigest()[:20]
+        self.material = json.loads(json.dumps(material, sort_keys=True, default=str))
+        self.key = hashlib.sha256(json.dumps(self.material, sort_keys=True).encode()).hexdigest()[:20]
+        self._code: dict = {}
         if self.directory is not None:
+            if self.directory.suffix == ".sqlite" or (self.directory / "events.sqlite").exists():
+                raise StageDError(f"{self.directory} holds a measurement cache: the analysis checkpoint must be kept "
+                                  "apart from the measurement cache")
             self.directory.mkdir(parents=True, exist_ok=True)
+            manifest = self._manifest_path()
+            if manifest.exists():
+                stored = json.loads(manifest.read_text(encoding="utf-8"))
+                if stored.get("material") != self.material:
+                    raise StageDError(f"INCOMPATIBLE checkpoint {manifest}: its material differs from this analysis")
+            else:
+                self._write_manifest({"material": self.material, "phases": {}})
+
+    def _manifest_path(self) -> Path:
+        return self.directory / f"{self.key}-manifest.json"
+
+    def _write_manifest(self, manifest: dict) -> None:
+        tmp = self._manifest_path().with_suffix(".tmp")
+        tmp.write_text(json.dumps(manifest, sort_keys=True, indent=1), encoding="utf-8")
+        os.replace(tmp, self._manifest_path())
+
+    def code(self, name: str) -> str:
+        base = name.split("-", 1)[0]
+        if base not in self._code:
+            self._code[base] = code_fingerprint(PHASE_MODULES.get(base, ()))
+        return self._code[base]
 
     def _path(self, name: str) -> Path:
-        return self.directory / f"{self.key}-{name}.pkl"
+        return self.directory / f"{self.key}-{name}-{self.code(name)[:12]}.pkl"
 
     def load(self, name: str):
         import pickle
@@ -1036,18 +1189,66 @@ class Checkpoint:
         if self.directory is None or not self._path(name).exists():
             return None
         with open(self._path(name), "rb") as handle:
-            return pickle.load(handle)
+            stored = pickle.load(handle)
+        if not isinstance(stored, dict) or stored.get("code") != self.code(name) or stored.get("key") != self.key:
+            raise StageDError(f"INCOMPATIBLE checkpoint phase {self._path(name)}")
+        return stored["value"]
 
     def save(self, name: str, value) -> None:
-        import os
         import pickle
 
         if self.directory is None:
             return
         tmp = self._path(name).with_suffix(".tmp")
         with open(tmp, "wb") as handle:
-            pickle.dump(value, handle, protocol=pickle.HIGHEST_PROTOCOL)
+            pickle.dump({"key": self.key, "code": self.code(name), "value": value}, handle,
+                        protocol=pickle.HIGHEST_PROTOCOL)
         os.replace(tmp, self._path(name))
+        manifest = json.loads(self._manifest_path().read_text(encoding="utf-8"))
+        manifest["phases"][name] = {"code": self.code(name), "file": self._path(name).name, "saved": time.time()}
+        self._write_manifest(manifest)
+
+    def ledger(self, name: str = "relations") -> "RelationLedger | None":
+        """Persistent ledger of the evaluated relations of this analysis (same data, parameters and code)."""
+        if self.directory is None:
+            return None
+        return RelationLedger(self.directory / f"{self.key}-{name}.sqlite", self.code("cancellation"))
+
+
+class RelationLedger:
+    """Evaluated relations of the cancellation search (requirement 33), one SQLite row per relation, committed
+    in chunks while the search runs: an interrupted search resumes from inside, and a larger relation budget
+    continues with the next relations of the same deterministic schedule without evaluating any again."""
+
+    def __init__(self, path: str | Path, code: str):
+        import sqlite3
+
+        self.path = Path(path)
+        self.code = code
+        self.connection = sqlite3.connect(self.path)
+        self.connection.execute("CREATE TABLE IF NOT EXISTS relations (code TEXT, name TEXT, item BLOB, "
+                                "PRIMARY KEY (code, name))")
+
+    def evaluated(self) -> dict:
+        import pickle
+
+        rows = self.connection.execute("SELECT name, item FROM relations WHERE code = ?", (self.code,)).fetchall()
+        return {name: pickle.loads(zlib.decompress(blob)) for name, blob in rows}
+
+    def add(self, items: list[dict]) -> None:
+        import pickle
+
+        with self.connection:
+            self.connection.executemany(
+                "INSERT OR REPLACE INTO relations VALUES (?, ?, ?)",
+                [(self.code, item["name"], zlib.compress(pickle.dumps(item, protocol=pickle.HIGHEST_PROTOCOL)))
+                 for item in items])
+
+    def count(self) -> int:
+        return int(self.connection.execute("SELECT COUNT(*) FROM relations WHERE code = ?", (self.code,)).fetchone()[0])
+
+    def close(self) -> None:
+        self.connection.close()
 
 
 ANALYSIS_DEFAULTS = {"bootstrap_budget": 1500, "relation_budget": 6000, "exploration": 0.1, "held_out_features": 200}
@@ -1088,12 +1289,14 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
         if progress:
             progress(name, phases[name])
 
+    # the relation budget is not part of the key: it is the cursor of the relation ledger (a larger budget
+    # continues the same search; every other phase is reused)
     store = Checkpoint(checkpoint, {"revision": STAGE_D_REVISION, "events": eventset_digest(eventset),
-                                    "context": None if context_table is None else len(context_table.names),
+                                    "context": context_digest(context_table),
                                     "unit_mode": unit_mode, "bootstrap": bootstrap, "test_bootstrap": test_bootstrap,
                                     "top": top, "min_units": min_units, "seed": seed, "bootstrap_budget": bootstrap_budget,
-                                    "relation_budget": relation_budget, "exploration": exploration,
-                                    "held_out_features": held_out_features, "harmonic_rounds": harmonic_rounds,
+                                    "exploration": exploration, "held_out_features": held_out_features,
+                                    "harmonic_rounds": harmonic_rounds,
                                     "coverage_rule": (coverage_rule or CoverageRule()).__dict__})
 
     def cached(name, compute):
@@ -1113,7 +1316,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
               "effect_size": EFFECT_SIZE, "min_coverage_per_label": MIN_COVERAGE, "min_units": min_units,
               "bootstrap": bootstrap, "test_bootstrap": test_bootstrap, "bootstrap_budget": bootstrap_budget,
               "relation_budget": relation_budget, "exploration": exploration,
-              "checkpoint": None if checkpoint is None else str(checkpoint)}
+              "checkpoint": None if checkpoint is None else str(checkpoint), "checkpoint_key": store.key,
+              "features_revision": (eventset.stats or {}).get("features_revision")}
     if design is None:
         report["status"] = evidence["status"]
         return report
@@ -1288,11 +1492,30 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
         extra = [n for n in sorted(se_needed) if n in position and n not in columns]
         columns.update(_columns(eventset, extra, rows))
         shares = {n: _label_share(point[n]) for n in eligible if point[n].get("status") == "ESTIMATED"}
-        report["cancellation"] = cached("cancellation", lambda: cancellation(
-            columns, design, eligible, unit_mode=unit_mode, top=top, bootstrap=bootstrap, test_bootstrap=test_bootstrap,
-            min_units=min_units, workers=workers, seed=seed, discovery=discovery, held_out=held_out,
-            budget=relation_budget, exploration=exploration, label_share=shares, independence=held_out_independence,
-            progress=progress, sensitive=sensitive))
+        # requirement 6: the stage C surface descriptors enter the relation grammar too (their own
+        # combinations, the same descriptor across resolutions, component vs global); eligibility as for the
+        # event features (PRESENT in >= min_units discovery units); their uncertainty is UNDETERMINED
+        cancel_names = list(eligible)
+        agg_results_all = ((report.get("aggregated") or {}).get("features") or {})
+        for n, (values, present) in agg_columns.items():
+            if len(set(design.unit[present & in_disc].tolist())) >= min_units:
+                prefixed = f"aggregated:{n}"
+                columns[prefixed] = (values, present)
+                cancel_names.append(prefixed)
+                if (agg_results_all.get(n) or {}).get("status") == "ESTIMATED":
+                    shares[prefixed] = _label_share(agg_results_all[n])
+        report["ledger_aggregated_in_grammar"] = len(cancel_names) - len(eligible)
+        relation_ledger = store.ledger()
+        try:
+            report["cancellation"] = cached(f"cancellation-b{relation_budget}", lambda: cancellation(
+                columns, design, cancel_names, unit_mode=unit_mode, top=top, bootstrap=bootstrap,
+                test_bootstrap=test_bootstrap, min_units=min_units, workers=workers, seed=seed, discovery=discovery,
+                held_out=held_out, budget=relation_budget, exploration=exploration, label_share=shares,
+                independence=held_out_independence, progress=progress, sensitive=sensitive, ledger=relation_ledger,
+                schedule_block=ANALYSIS_DEFAULTS["relation_budget"]))
+        finally:
+            if relation_ledger is not None:
+                relation_ledger.close()
         phase("cancellation", start)
     # requirements 24, 28: contrasts between phonemes (discovery), complementary cover, the three paths
     start = time.time()

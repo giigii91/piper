@@ -49,17 +49,30 @@ from .events import parse_feature, feature_units
 #: unit -> (dimension exponents (s, dB), scale): "ratio" (positive, true zero), "interval" (arbitrary
 #: reference), "signed" (any sign, true zero), "order" (+1 / 0 / -1)
 UNITS = {"Hz": ((-1, 0), "ratio"), "s": ((1, 0), "ratio"), "dB": ((0, 1), "interval"), "Hz/s": ((-2, 0), "signed"),
-         "Hz/s^2": ((-3, 0), "signed"), "dB/s": ((-1, 1), "signed"), "dB/s^2": ((-2, 1), "signed"),
+         "Hz/s^2": ((-3, 0), "signed"), "Hz/s^3": ((-4, 0), "signed"), "dB/s": ((-1, 1), "signed"),
+         "dB/s^2": ((-2, 1), "signed"), "dB/s^3": ((-3, 1), "signed"),
          "1": ((0, 0), "signed"), "1/s": ((-1, 0), "signed"), "1/s^2": ((-2, 0), "signed"), "order": ((0, 0), "order"),
-         "count": ((0, 0), "ratio")}
+         "count": ((0, 0), "ratio"),
+         # stage C aggregated descriptors (units of their names; kHz = 1000 / s, an octave is dimensionless)
+         "ms": ((1, 0), "ratio"), "1/ms": ((-1, 0), "signed"), "Hz/ms": ((-2, 0), "signed"),
+         "dB/oct": ((0, 1), "signed"), "dB/kHz": ((1, 1), "signed"), "dB/kHz^2": ((2, 1), "signed"),
+         "dB/(s kHz)": ((0, 1), "signed")}
 #: properties whose values are positive physical magnitudes (logarithm allowed)
-POSITIVE = {"f", "fa", "fm", "fe", "region_centroid_hz", "region_bandwidth_hz"}
+POSITIVE = {"f", "fa", "fm", "fe", "region_centroid_hz", "region_bandwidth_hz", "centroid_hz", "spread_hz"}
 #: per-component property -> (standard error property, factor) for the propagation of uncertainty
 SE_OF = {"f": ("f_se", 1.0), "L": ("L_se", 1.0), "fs": ("fs_se", 1.0), "fc": ("fc_se", 1.0), "Ls": ("Ls_se", 1.0),
-         "Lc": ("Lc_se", 1.0), "ton": ("t_se", 1.0), "toff": ("t_se", 1.0), "tmax": ("t_se", 1.0),
+         "Lc": ("Lc_se", 1.0), "f3": ("f3_se", 1.0), "L3": ("L3_se", 1.0),
+         "ton": ("t_se", 1.0), "toff": ("t_se", 1.0), "tmax": ("t_se", 1.0),
+         # located extremes: the bound of their plateau; inflections / turns: one window = 2 x the half window
+         "tfmax": ("tfmax_se", 1.0), "tfmin": ("tfmin_se", 1.0), "tLmax": ("tLmax_se", 1.0), "tLmin": ("tLmin_se", 1.0),
+         "tfinf": ("t_se", 2.0), "tLinf": ("t_se", 2.0), "tfturn": ("t_se", 2.0), "tLturn": ("t_se", 2.0),
          # a third of the independent windows: sqrt(3) x the standard error of the whole median
          "fa": ("f_se", math.sqrt(3)), "fm": ("f_se", math.sqrt(3)), "fe": ("f_se", math.sqrt(3)),
          "La": ("L_se", math.sqrt(3)), "Lm": ("L_se", math.sqrt(3)), "Le": ("L_se", math.sqrt(3))}
+#: properties of pairs / triplets / correspondences / bands / segments with their own standard-error feature
+#: (``{property}_se``)
+SE_OWN = {"pair": {"lr", "lr_s", "lr_c", "dL", "dL_s", "dL_c", "df", "df_s", "rsr"}, "triplet": {"sr"},
+          "cross": {"lf", "dL", "dfs"}, "segment": {"region_centroid_hz"}}
 #: explicit references of the logarithms of dimensional magnitudes (``log(x / ref)``, requirement 25)
 REFERENCE = {"Hz": 1000.0, "s": 1.0, "count": 1.0}
 #: robust |z| beyond which a value is listed by the extreme audit (diagnostic only: nothing is removed)
@@ -68,6 +81,7 @@ OPERATORS = ("diff", "logratio", "reldiff", "ratio", "power", "lin", "distratio"
              "interaction")
 #: families described in docs/ARHITECTURA-INVARIANTI.md that this grammar does not generate yet (stage)
 NOT_GENERATED = {"conditions / inequalities / AND-OR with fitted thresholds": "F",
+                 "deep compositions and AND / OR optimisation of relations": "F-G",
                  "spectral-surface operators (gradients, edges, split / merge)": "E",
                  "automatically discovered spectral intervals": "E",
                  "integrals / accumulated energy over sub-intervals": "E",
@@ -80,12 +94,19 @@ def scale_of(name: str) -> tuple[str, str]:
 
 
 def se_name(name: str) -> tuple[str | None, float]:
-    """Name of the standard-error feature of ``name`` and its factor (None: not propagated)."""
+    """Name of the standard-error feature of ``name`` and its factor (None: not propagated -- the uncertainty
+    of the relation is then UNDETERMINED, never assumed zero)."""
     info = parse_feature(name)
-    if info["kind"] != "component" or info["property"] not in SE_OF:
-        return None, 1.0
-    prop, factor = SE_OF[info["property"]]
-    return name.rsplit(":", 1)[0] + ":" + prop, factor
+    prop = info["property"]
+    stem = name.rsplit(":", 1)[0]
+    if info["kind"] == "component" and prop in SE_OF:
+        se, factor = SE_OF[prop]
+        return f"{stem}:{se}", factor
+    if info["kind"] == "band" and prop.endswith("_db"):
+        return f"{name}_se", 1.0
+    if prop in SE_OWN.get(info["kind"], ()):
+        return f"{stem}:{prop}_se", 1.0
+    return None, 1.0
 
 
 # ----------------------------------------------------------------------------------------- generation
@@ -102,8 +123,11 @@ def generate(names: list[str]) -> list[dict]:
     groups: dict = defaultdict(lambda: defaultdict(dict))
     single: dict = defaultdict(dict)
     pairs: dict = defaultdict(dict)
+    aggregated: dict = defaultdict(dict)
     for item in parsed:
-        if item["kind"] == "component":
+        if item["kind"] == "aggregated":
+            aggregated[(item["mode"], item["resolution"])][item["property"]] = item["name"]
+        elif item["kind"] == "component":
             groups[(item["mode"], item["resolution"], item["selector"])][item["property"]][item["rank"]] = item["name"]
         elif item["kind"] in ("band", "segment"):
             single[(item["mode"], item["resolution"])][item["property"]] = item["name"]
@@ -134,7 +158,7 @@ def generate(names: list[str]) -> list[dict]:
                 out.append(_rel(f"{base}:{prop}{b}/f{b}-{prop}{a}/f{a}", "relrate", [p[a], f[a], p[b], f[b]], family))
             for k in sorted(set(p) & set(f)):
                 out.append(_rel(f"{base}:{prop}{k}/f{k}", "ratio", [f[k], p[k]], family))
-        for prop in ("tmax", "ton", "toff"):
+        for prop in ("tmax", "ton", "toff", "tLmax", "tLmin", "tfmax", "tfmin"):
             p = props.get(prop, {})
             for a, b in combinations(sorted(p), 2):
                 out += [_rel(f"{base}:{prop}{b}-{prop}{a}", "diff", [p[a], p[b]], "temporal"),
@@ -147,13 +171,54 @@ def generate(names: list[str]) -> list[dict]:
         for k in sorted(set(props.get("tmax", {})) & set(props.get("toff", {}))):
             out.append(_rel(f"{base}:(toff{k}-tmax{k})/duration", "per_duration", [props["tmax"][k], props["toff"][k]],
                             "trajectory"))
+        # located events relative to the onset of the same component (relative time)
+        for prop in ("tLmax", "tfmax", "tLmin", "tfmin"):
+            for k in sorted(set(props.get(prop, {})) & set(props.get("ton", {}))):
+                out.append(_rel(f"{base}:({prop}{k}-ton{k})/duration", "per_duration", [props["ton"][k], props[prop][k]],
+                                "trajectory"))
         # component against the global energy of the interval (local vs global)
         energy = single.get((mode, res), {}).get("energy_db")
         if energy:
             for k in sorted(props.get("L", {})):
                 out.append(_rel(f"{base}:L{k}-energy", "diff", [energy, props["L"][k]], "component vs global"))
+        # individual component against the group of components of the same interval
+        median = single.get((mode, res), {}).get("Lmed")
+        if median:
+            for k in sorted(props.get("L", {})):
+                out.append(_rel(f"{base}:L{k}-Lmed", "diff", [median, props["L"][k]], "component vs group"))
+        # component frequency against the spectral centroid of the same interval and resolution (stage C)
+        centroid = aggregated.get((f"aggregated:{mode}", res), {}).get("centroid_hz")
+        if centroid:
+            for k in sorted(f):
+                out.append(_rel(f"{base}:log(f{k}/centroid)", "logratio", [centroid, f[k]], "component vs global"))
+    # the same interval quantity at adjacent resolutions (window lengths in increasing order)
+    for kind_items, family in ((single, "across resolutions"), (aggregated, "aggregated across resolutions")):
+        by_mode: dict = defaultdict(dict)
+        for (mode, res), props in kind_items.items():
+            if res.startswith("res"):
+                by_mode[mode][float(res[3:])] = props
+        for mode, per_res in by_mode.items():
+            ordered = sorted(per_res)
+            for a_res, b_res in zip(ordered[:-1], ordered[1:]):
+                for prop in sorted(set(per_res[a_res]) & set(per_res[b_res])):
+                    if prop.startswith("band") and not prop.endswith("rel_db"):
+                        continue
+                    a, b = per_res[a_res][prop], per_res[b_res][prop]
+                    out.append(_rel(f"{mode}:res{a_res:g}~res{b_res:g}:{prop}", "diff", [a, b], family))
+    # stage C aggregated descriptors of one interval and resolution: dimensional pairs of the same unit
+    for (mode, res), props in aggregated.items():
+        by_unit: dict = defaultdict(list)
+        for prop, name in props.items():
+            unit = feature_units(name)
+            if unit not in ("1", "count", "?"):
+                by_unit[unit].append((prop, name))
+        for unit, members in by_unit.items():
+            for (pa, a), (pb, b) in combinations(sorted(members), 2):
+                out.append(_rel(f"{mode}:{res}:{pb}-{pa}", "diff", [a, b], "aggregated within resolution"))
+                if pa in POSITIVE and pb in POSITIVE:
+                    out.append(_rel(f"{mode}:{res}:log({pb}/{pa})", "logratio", [a, b], "aggregated within resolution"))
     for (mode, res), props in single.items():
-        bands = sorted((int(p[4:].split("_")[0]), n) for p, n in props.items() if p.startswith("band"))
+        bands = sorted((int(p[4:].split("_")[0]), n) for p, n in props.items() if p.startswith("band") and p.endswith("_db"))
         for (j, a), (l, b) in combinations(bands, 2):        # every band pair: near and far
             out.append(_rel(f"{mode}:{res}:band{l}-band{j}", "diff", [a, b], "band energy ratio"))
     # interactions of dimensionless dynamic relations of the same pair (combination of properties)
@@ -365,7 +430,7 @@ def stability(values: np.ndarray, present: np.ndarray, extra: dict, rows: np.nda
         out["status"] = "UNMEASURABLE" if (total <= 0 or noise >= total) else "MEASURABLE"
     else:
         out["reliability"] = None
-        out["status"] = "MEASURABLE_UNCERTAINTY_NOT_PROPAGATED"
+        out["status"] = "UNCERTAINTY_UNDETERMINED"
     return out
 
 

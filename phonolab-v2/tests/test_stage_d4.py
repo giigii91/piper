@@ -304,3 +304,136 @@ def test_component_table_slopes_are_the_gls_values():
     i = int(np.argmax([len(p) for p in parts]))
     assert components[i, CF["frequency_slope_hz_per_s"]] == dynamics[i]["fs"]
     assert components[i, CF["frequency_slope_hz_per_s"]] == pytest.approx(500, rel=0.05)
+
+
+# ----------------------------------------------------------------------------- checkpoint, ledger, RESUME
+
+def _ledger_columns(seed=9, components=6):
+    from test_stage_d3 import synthetic_design
+
+    design, ui, li, _, rng = synthetic_design(units=40, labels=5, seed=seed)
+    n = len(ui)
+    present = np.ones(n, bool)
+    F = "internal:res16"
+    columns = {}
+    for k in range(1, components + 1):
+        columns[f"{F}:crank{k}:f"] = (300 * k + 30 * rng.normal(size=40)[ui] + 40 * li + rng.normal(0, 5, n), present)
+        columns[f"{F}:crank{k}:L"] = (rng.normal(0, 5, 40)[ui] + 3 * li + rng.normal(0, 1, n), present)
+    return columns, design
+
+
+def test_checkpoint_refuses_the_measurement_cache_and_incompatible_manifests(tmp_path):
+    from phonolab.stage_d import Checkpoint, StageDError
+
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "cache" / "events.sqlite").write_bytes(b"")
+    with pytest.raises(StageDError):
+        Checkpoint(tmp_path / "cache", {"x": 1})
+    store = Checkpoint(tmp_path / "ck", {"x": 1})
+    store.save("point", {"v": 1})
+    assert Checkpoint(tmp_path / "ck", {"x": 1}).load("point") == {"v": 1}
+    manifest = tmp_path / "ck" / f"{store.key}-manifest.json"
+    import json
+
+    data = json.loads(manifest.read_text())
+    data["material"] = {"x": 2}
+    manifest.write_text(json.dumps(data))
+    with pytest.raises(StageDError):
+        Checkpoint(tmp_path / "ck", {"x": 1})
+
+
+def test_a_phase_computed_by_another_algorithm_revision_is_not_reused(tmp_path, monkeypatch):
+    from phonolab import stage_d
+
+    store = stage_d.Checkpoint(tmp_path, {"x": 1})
+    store.save("cancellation-b10", {"v": 1})
+    store.save("point", {"v": 2})
+    real = stage_d.code_fingerprint
+    monkeypatch.setattr(stage_d, "code_fingerprint",
+                        lambda modules: real(modules) if "cancellation" not in modules else "changed")
+    again = stage_d.Checkpoint(tmp_path, {"x": 1})
+    assert again.load("point") == {"v": 2}               # its modules did not change
+    assert again.load("cancellation-b10") is None        # the search code changed: recomputed
+
+
+def test_digests_cover_labels_metadata_and_aggregated_values():
+    from phonolab.stage_d import context_digest, eventset_digest
+    from test_stage_d import _eventset
+
+    eventset = _eventset(units=14)
+    base = eventset_digest(eventset)
+    for field, value in (("label", "zz"), ("speaker_unit", "other"), ("duration_s", 9.0), ("position", "final")):
+        meta = [dict(m) for m in eventset.meta]
+        meta[0][field] = value
+        changed = type(eventset)(eventset.names, eventset.rows, eventset.cols, eventset.values, eventset.states, meta,
+                                 eventset.clusters, eventset.stats)
+        assert eventset_digest(changed) != base, field
+    revised = type(eventset)(eventset.names, eventset.rows, eventset.cols, eventset.values, eventset.states, eventset.meta,
+                             eventset.clusters, {**eventset.stats, "features_revision": "other"})
+    assert eventset_digest(revised) != base
+
+    class Table:
+        names = ["a", "b"]
+        values = np.zeros((3, 2))
+        states = np.ones((3, 2), dtype=np.int8)
+        meta = [{"segment_id": "s1"}, {"segment_id": "s2"}, {"segment_id": "s3"}]
+
+    first = context_digest(Table)
+    Table.values = np.ones((3, 2))
+    assert context_digest(Table) != first
+
+
+def test_relation_ledger_continues_a_larger_budget_without_repeating(tmp_path):
+    from phonolab.cancellation import split_units
+    from phonolab.stage_d import RelationLedger, cancellation
+
+    columns, design = _ledger_columns()
+    discovery, held = split_units(design.unit)
+    kw = dict(unit_mode="source_recording", top=4, bootstrap=20, test_bootstrap=49, min_units=12, workers=1,
+              discovery=discovery, held_out=held, exploration=0.1, schedule_block=40)
+    ledger = RelationLedger(tmp_path / "rel.sqlite", "code")
+    first = cancellation(columns, design, list(columns), budget=40, ledger=ledger, **kw)
+    assert first["summary"]["resumed_from_ledger"] == 0 and ledger.count() >= 40
+    count_after_first = ledger.count()
+    second = cancellation(columns, design, list(columns), budget=80, ledger=ledger, **kw)
+    summary = second["summary"]
+    assert summary["resumed_from_ledger"] >= 40               # nothing evaluated twice
+    assert ledger.count() > count_after_first
+    names_first = {s["name"] for s in first["discovery"]}
+    assert names_first <= {s["name"] for s in second["discovery"]}
+    # identical budget: everything comes from the ledger and the results are identical
+    third = cancellation(columns, design, list(columns), budget=80, ledger=ledger, **kw)
+    assert third["summary"]["resumed_from_ledger"] == len(third["discovery"])
+    assert [s["name"] for s in third["discovery"]] == [s["name"] for s in second["discovery"]]
+    ledger.close()
+
+
+def test_an_interrupted_search_resumes_from_inside(tmp_path, monkeypatch):
+    from phonolab import stage_d
+    from phonolab.cancellation import split_units
+
+    columns, design = _ledger_columns(seed=4, components=12)
+    discovery, held = split_units(design.unit)
+    kw = dict(unit_mode="source_recording", top=4, bootstrap=20, test_bootstrap=49, min_units=12, workers=1,
+              discovery=discovery, held_out=held, exploration=0.1, budget=600, schedule_block=600)
+    reference = stage_d.cancellation(columns, design, list(columns), **kw)
+    ledger = stage_d.RelationLedger(tmp_path / "rel.sqlite", "code")
+    real, calls = stage_d._discover_chunk, {"n": 0}
+
+    def failing(chunk):
+        calls["n"] += 1
+        if calls["n"] > 9:                                    # after the first committed part (8 chunks of 32)
+            raise RuntimeError("interrupted")
+        return real(chunk)
+
+    monkeypatch.setattr(stage_d, "_discover_chunk", failing)
+    with pytest.raises(RuntimeError):
+        stage_d.cancellation(columns, design, list(columns), ledger=ledger, **kw)
+    committed = ledger.count()
+    assert 0 < committed < len(reference["discovery"])
+    monkeypatch.setattr(stage_d, "_discover_chunk", real)
+    resumed = stage_d.cancellation(columns, design, list(columns), ledger=ledger, **kw)
+    assert resumed["summary"]["resumed_from_ledger"] == committed
+    assert [s["name"] for s in resumed["discovery"]] == [s["name"] for s in reference["discovery"]]
+    assert [s["status"] for s in resumed["discovery"]] == [s["status"] for s in reference["discovery"]]
+    ledger.close()
