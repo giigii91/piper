@@ -59,4 +59,52 @@ Legendă:
 
 ## Starea finală (D4)
 
-Completată după implementare, teste și rularea pe TRAIN; vezi secțiunile de mai jos.
+Verificată în cod după implementare, după suita completă (541 trecute, 3 omise, 0 eșecuri), după `stage-d-audit`
+(115 / 115) și după rularea pe TRAIN (`docs/rezultate-2.1/etapa-D4/`, 1 412 s; RESUME 54 s). Testele numite sunt în
+`tests/test_stage_d4.py`, dacă nu se indică altfel. Cifrele TRAIN sunt exploratorii (`UNVERIFIED`; unitatea
+este înregistrarea; unitățile reținute sunt compromise de D1).
+
+| # | Cerința | Starea D4 | Ce s-a făcut în D4 (fișiere) | Teste / verificare | Limite rămase |
+|---|---|---|---|---|---|
+| 1 | Fără limita de 4 componente | **INTEGRAL** | reverificat: niciun rang maxim (`events.py`, `grammar.py`) | `test_stage_d3` (ranguri > 4); TRAIN: `crank` până la 13+ | — |
+| 2 | Traiectorii complete | **INTEGRAL** | GLS cu covarianța ferestrelor suprapuse, `n_eff ≥ p`, alegerea gradului (χ² / Hausman), f′ f″ f‴ cu SE; extreme / inflexiuni localizate cu limită de timp; intervale crescătoare / descrescătoare / stabile cu durată și ordine; întreruperi; fază φ(t), întârziere de grup, salturi (`trajectory.py`, `events.py`) | `test_noise_correlation_*`, `test_gls_slope_standard_errors_*`, `test_effective_information_*`, `test_frequency_glide_*`, `test_interruptions_*`, `test_group_delay_*`, `test_phase_jump_*` | pe TRAIN componentele durează 6–9 ms: pantele sunt fizic nemăsurabile la 70–95 % din componente la 16–64 ms (raportat, nu ascuns) |
+| 3 | Relații dinamice | **INTEGRAL** | Δf(t), raport instantaneu, raportul pantelor, decalaj, apropiere / îndepărtare, minimul distanței și momentul lui, co-evoluție, stabilitate pe treimi, triplete; SE propagate, corelații cu n_eff Bartlett (`trajectory.py`) | `test_approach_and_separation_*`, `test_co_rising_*`, `test_relations_of_three_*`, `test_bartlett_*`, `test_same_aggregates_different_evolution_*` | `lr_s`, `dL_s`, `lr_c` au 0 trăsături eligibile pe TRAIN (n_eff) |
+| 4 | Succesiuni de evenimente | **INTEGRAL** | ordini tri-stare cu limite conservatoare de margine și cenzură; ordini mixte, extreme de frecvență, minime de nivel; lanțuri mixte extinse iterativ până la epuizare (`events.py`, `grammar.py`, `stage_d.py`) | `test_event_order_is_tri_state_*`, `test_onsets_censored_*`, `test_mixed_event_chains_*`, `test_peak_time_and_undemonstrated_offset_*` | pe TRAIN 805 ordini de apariție decidabile (D3: 436 852 de valori, 85 % „0” amestecat); lanțurile mixte sunt CONSTANT, deci nu se extind |
+| 5 | Fără `band_span = 3` | **INTEGRAL** | reverificat | `test_stage_d3` | intervale spectrale descoperite automat: etapa E |
+| 6 | Suprafața spectrală | **INTEGRAL** | descriptorii agregați în gramatică (în aceeași rezoluție și între rezoluții), în exclusivitate și în căi (`grammar.py`, `stage_d.py`, `contrasts.py`) | `test_aggregated_descriptors_enter_the_grammar_*`; TRAIN: 513 + 473 de relații generate, 2 native confirmate pe reținute | relațiile agregatelor sunt UNCERTAINTY_UNDETERMINED (descriptorii C nu au SE) |
+| 7 | Corespondența între rezoluții | **INTEGRAL** | scor din frecvență, energie, pantă și incertitudine; fiabilitate; grupuri unu-la-mai-multe cu energie conservată și centru de frecvență; contoare de cazuri ambigue (`events.py`, `cross:*`) | `test_many_to_one_correspondence_*`, `test_one_to_one_correspondence_*` | `cross:dfs` 0 eligibile pe TRAIN (pante) |
+| 8 | Toate rezoluțiile | **INTEGRAL** | studiul rezoluțiilor: 4 ferestre × 12 lungimi (2–240 ms) × 4 hop-uri. Imposibilitatea fizică T·Δf < c·b este demonstrată analitic și verificată empiric (0 măsurători unde e imposibil). Acoperirea pe durată se calculează pe TRAIN. Regula „≥ 4 ferestre independente” este înlocuită de n_eff din covarianța ferestrelor (`resolution_study.py`, `trajectory.py`) | `test_analytic_limits_*`, `test_no_slope_is_measured_below_*`, `test_coverage_by_duration_*` (inclusiv regresia de virgulă mobilă) | rularea folosește 4–64 ms; la 128–240 ms segmentele interne lipsesc aproape mereu |
+| 9 | Faza și informația complexă | **INTEGRAL** | întârzierea de grup (și la apariție / dispariție, abaterea ei), salturi de fază, variație, coerență fază–amplitudine (`events.py`, `trajectory.py`) | `test_group_delay_*`, `test_phase_jump_*`; audit `phase_*` | `phv`, `phj`, `tphj`, `apc` sunt RECORDING_SENSITIVE (marcate, nerecompensate) |
+| 10 | Gramatica | **INTEGRAL** | componentă–grup, între rezoluții, agregați, derivate relative, lanțuri mixte, SE pentru `tmax` / `ton` / `toff` (`grammar.py`) | `test_mixed_event_chains_*`, `test_aggregated_descriptors_enter_the_grammar_*`, familiile noi parsate (163, 0 unități necunoscute) | — |
+| 11 | Stabilitatea numerică | **INTEGRAL** | inventarul pe familie (6 stări, `SE_NAMED_MISSING` = 0 pe TRAIN); perturbare χ² fără epsilon; corecții conservatoare (`uncertainty.py`, `trajectory.py`, `events.py`) | `test_uncertainty_inventory_*`, `test_verdict_*`, `test_propagated_standard_errors_are_never_anti_conservative_*`; audit `uncertainty_not_anti_conservative` | 112 familii fără SE propagată (agregații C, forme, contoare, coerențe) → relațiile lor sunt UNCERTAINTY_UNDETERMINED |
+| 12 | Separarea vorbitor / fonem | **INTEGRAL** (sintetic) | descompunerea pe toate familiile noi; fluxul complet `confirmed_speaker` (descompunere, anulare, reținute) pe identități sintetice cunoscute | `test_confirmed_speaker_full_flow_*` | pe corpus nu există identități confirmate: `RECORDING_CONFOUNDED` |
+| 13 | Exclusivitatea pe fonem | **INTEGRAL** | AUC și OVL pe valori centrate pe unitate, potențial, clasa rivală, IC bootstrap, nemăsurabilitate specifică, clase rare (`contrasts.py`) | `test_exclusivity_*`; TRAIN: 26 de foneme, 21 de perechi rivale reciproce | lista „nemăsurabil aici, măsurabil în altă parte” este limitată la 10 pe fonem |
+| 14 | Sunete non-vocale | **ETAPA H / I** | — | — | cere negative reale și CEGIS |
+| 15 | Protocolul | **INTEGRAL** | reverificat | `test_stage_d2` | — |
+| 16 | Căutare adaptivă / RESUME | **INTEGRAL** | amprenta acoperă etichetele, metadatele, valorile agregate și revizia codului pe fază; manifest verificat; registru SQLite cu cursor; reluare din interiorul căutării; un buget mai mare continuă fără reevaluare (`stage_d.py`) | `test_checkpoint_refuses_*`, `test_a_phase_computed_by_another_algorithm_*`, `test_digests_cover_*`, `test_relation_ledger_continues_*`, `test_an_interrupted_search_resumes_*`; TRAIN: RESUME 54 s, 25 / 26 fișiere identice octet cu octet; o corecție de cod recalculează numai faza ei | — |
+| 17 | Păstrarea informației originale | **INTEGRAL** | reverificat: `verify` Float32 / Float64 recuperează PCM exact | `verify` (SNR 301 / 312 dB în Float64) | — |
+| 18 | Motorul final | **ETAPA J** | — | — | — |
+| 19 | Teste sintetice | **INTEGRAL** | 42 de teste D4 (familii noi, flux complet, checkpoint incompatibil, ledger, perturbare, fază, rezoluții, exclusivitate) | suita completă 541 trecute | GPU / Windows nerulate aici |
+| 20 | Documentul | **INTEGRAL** | `ETAPA-D.md` §14, acest registru, `AUDIT.md`, `LIMITARI.md`, `README.md` | — | — |
+| 21 | Bootstrap pereche | **INTEGRAL** | reverificat: `cancellation.confirm` → `inference.paired_unit_bootstrap`, IUT, BH | audit: calibrare 4,0–5,5 % sub nul | — |
+| 22 | Fără CI înlocuit | **INTEGRAL** | reverificat | `test_stage_d3` | — |
+| 23 | Reduceri artificiale | **INTEGRAL** | reverificat; pe TRAIN apar 2 ARTIFICIAL_RESIDUAL_INFLATION și 1 JOINT_REMOVAL | audit `artificial_reduction` (4 cazuri) | — |
+| 24 | Trei căi | **INTEGRAL** | reverificat; agregații intră acum în căi | `test_stage_d3` | — |
+| 25 | λ | **INTEGRAL** | reverificat | audit `lambda_attenuation_recovered` | — |
+| 26 | Stabilitate cu erori dependente | **INTEGRAL** | covarianța ferestrelor suprapuse (GLS, n_eff); inventarul; perturbarea (vezi 11) | vezi 2 și 11 | — |
+| 27 | Acoperirea | **INTEGRAL** | familiile noi incluse; acoperirea pe durată (cerința 8) | `test_stage_d3`, `test_coverage_by_duration_*` | — |
+| 28 | Contraste | **INTEGRAL** | suprapunerea distribuțiilor (vezi 13) | `test_exclusivity_*` | g–m, g–n, l–ɨ, m–n rămân neseparate |
+| 29 | Identitatea fizică / armonice | **INTEGRAL** | amplitudinile seriei, apariția / dispariția periodicității, recurența aperiodică cu BH, intonația, co-evoluția din raportul instantaneu (`harmonics.py`) | `test_harmonic_series_*`, `test_appearance_of_periodicity_*`, `test_co_evolution_*` | intonația este nemăsurabilă la 81–100 % din segmentele armonice; testul de periodicitate tratează segmentele ca independente în unitate (exploratoriu) |
+| 30 | Auditul fazei | **INTEGRAL** | 12 proprietăți × 17 transformări × 4 semnale × 2 rezoluții; câștig, canal, zgomot pe 3 niveluri, amplitudine slabă, suprapunere, schimbarea rezoluției; reproductibilitatea în toleranță (`phase_audit.py`) | `test_phase_audit_*` (4); audit `phase_gain_invariant`, `phase_origin_invariant`, `phase_all_properties_audited`, `phase_resolution_reported` | — |
+| 31 | Protocolul strict | **INTEGRAL** | reverificat | — | — |
+| 32 | Verificarea pe ranguri | **INTEGRAL** | reverificat | `test_outlier_driven_*` | — |
+| 33 | Căutare progresivă | **INTEGRAL** | registrul persistent, cursorul, lanțurile iterative (vezi 16) | vezi 16 | — |
+| 34 | Ordinea | **INTEGRAL** | implementare → teste → audit → TRAIN → documentare → livrare | — | — |
+
+**Rezumat:**
+* 31 de cerințe sunt INTEGRAL;
+* 12 este INTEGRAL numai pe identități sintetice, pentru că corpusul nu are identități confirmate;
+* 14 (H / I) și 18 (J) aparțin justificat etapelor ulterioare;
+* **nicio cerință a etapei D nu mai este PARȚIAL**.
+
+Limitarea etapei C, documentată și nemodificată: `UNRESOLVED` ia dovezi și din ferestrele lungi. Corecția ar schimba etapa C și cere aprobare explicită.

@@ -128,6 +128,29 @@ Revizia D3 (cerințele 21–34; numai TRAIN, `UNVERIFIED`):
   - raportul 2/1 apare la 0 cenți;
 - faza: unghiul `rph` este sensibil la înregistrare, iar `phc` este stabil.
 
+Revizia D4 (finalizarea cerințelor parțiale; numai TRAIN, `UNVERIFIED`; starea pe cerință în [STADIU-CERINTE-34](docs/STADIU-CERINTE-34.md)):
+- traiectorii complete cu GLS pe covarianța ferestrelor suprapuse (`n_eff ≥ p`) și relații dinamice;
+- ordini tri-stare cu limite de margine și lanțuri mixte;
+- corespondență fizică între rezoluții, cu scor și grupuri;
+- întârzierea de grup și auditul fazei pe 17 transformări;
+- inventarul incertitudinii și studiul de perturbare (0 SE subestimate);
+- limita fizică a rezoluției (T·Δf < c·b), demonstrată și verificată;
+- exclusivitatea pe fonem (AUC, OVL, rival);
+- armonice complete;
+- checkpoint cu revizii de cod pe fază și registrul relațiilor cu cursor.
+
+Pe corpus:
+- 78 498 de trăsături, 101 familii eligibile;
+- 0 relații de anulare confirmate;
+- 2 relații native noi confirmate pe unitățile reținute compromise;
+- pantele sunt fizic nemăsurabile pentru 70–95 % din componente la 16–64 ms;
+- ordinile de apariție sunt aproape toate nedecidabile.
+
+```powershell
+python -m phonolab stage-d-audit --output runs\audit-etapa-d4.json --seeds 5 --calibration-sims 200
+python -m phonolab stage-d --dataset D:\date\dataset_foneme --event-cache runs\evenimente-d4 --events runs\evenimente-train-d4.npz --context-table runs\context-c6.npz --output runs\etapa-d4 --unit-mode source_recording --workers 4 --checkpoint runs\etapa-d4-checkpoint
+```
+
 ```powershell
 python -m phonolab stage-d-audit --output runs\audit-etapa-d3.json --seeds 5 --calibration-sims 200
 python -m phonolab stage-d --dataset D:\date\dataset_foneme --event-cache runs\evenimente-d1 --events runs\evenimente-train-d1.npz --context-table runs\context-c6.npz --output runs\etapa-d --workers 4

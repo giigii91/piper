@@ -1,5 +1,31 @@
 # Audit Phonolab 2
 
+## Etapa D, revizia D4 (finalizarea cerințelor parțiale)
+
+- **Defecte găsite și remediate, cu teste de regresie:**
+  - **SE anti-conservatoare.** Studiul de perturbare a găsit SE sub dispersia reală pentru `tmax`, panta medie a perechilor (`df`, `lr`, `sr`) și `toff`. Corecții: limita platoului pentru `tmax`, `std / √n_eff` pentru media seriilor în mișcare și limita de margine pentru marginile nedemonstrate. După corecție: 0 SE subestimate pe 808 trăsături și 1 209 relații.
+  - **Auditul fazei.** `phv` se mișca la schimbarea câștigului pentru că zgomotul era aproape de podeaua absolută. Vibrato-ul de test depindea de deplasare. Ambele sunt corectate; niciun câștig nu mișcă faza.
+  - **Pantă „sub limita fizică” pe TRAIN** (3 componente): era un reziduu de virgulă mobilă, `0,076 − 0,052 < 0,024`, la o durată egală cu limita. Duratele sunt acum pe grila cadrelor; 0 pante sub limită.
+  - **Studiul empiric al acoperirii.** Fereastra de 240 ms marca `UNRESOLVED` componentele scurte în configurația comună. Ferestrele se măsoară acum separat, iar interacțiunea este raportată. Limitarea etapei C rămâne, nemodificată.
+- **Auditul D4:** `stage-d-audit --seeds 5 --calibration-sims 200` trece **115 / 115** verificări. Cele 5 noi acoperă:
+  - invarianța fazei la câștig;
+  - invarianța la originea timpului pentru `rph`, coerență și întârzierea de grup;
+  - auditul tuturor proprietăților de fază;
+  - dependența de rezoluție;
+  - SE niciodată anti-conservatoare (1 034 de comparații).
+
+  Bootstrap-ul pereche respinge 4,0–5,5 % sub nul și 100 % cu efect real.
+- **Reconstrucție:** `verify` recuperează PCM exact în Float32 și Float64; SNR în Float64: 301 dB (FFT) și 312 dB (STFT).
+- **Corpus (TRAIN, `UNVERIFIED`):**
+  - 0 relații de anulare confirmate;
+  - 2 relații native confirmate pe unitățile reținute compromise (exploratorii);
+  - 284 / 288 de perechi de foneme separate, ca în D3;
+  - nicio pantă măsurată sub limita fizică;
+  - RESUME: 25 / 26 de fișiere identice octet cu octet.
+- **Neverificat aici:** GPU și Windows (etapa D nu atinge codul CUDA); `confirmed_speaker` pe identități reale.
+
+[Etapa D](ETAPA-D.md) (§14) · [Stadiul celor 34 de cerințe](STADIU-CERINTE-34.md)
+
 ## Etapa D, revizia D3 (cerințele 21–34)
 
 - **Defecte găsite pe TRAIN și remediate, cu teste de regresie:**

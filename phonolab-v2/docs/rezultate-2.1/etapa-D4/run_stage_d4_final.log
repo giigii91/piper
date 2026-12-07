@@ -1,0 +1,17 @@
+loaded (3170, 78498) 5461598 1.1
+coverage {'seconds': 4.23, 'max_rss_mb': 652.4609375, 'children_max_rss_mb': 0.0} 6
+phase_sensitivity {'seconds': 0.01, 'max_rss_mb': 653.8359375, 'children_max_rss_mb': 0.0} 6
+uncertainty {'seconds': 0.61, 'max_rss_mb': 654.0859375, 'children_max_rss_mb': 0.0} 7
+resolution_study {'seconds': 153.87, 'max_rss_mb': 1073.5234375, 'children_max_rss_mb': 0.0} 160
+decompose_events_point {'seconds': 0.83, 'max_rss_mb': 1153.13671875, 'children_max_rss_mb': 0.0} 161
+decompose_events_discovery {'seconds': 0.1, 'max_rss_mb': 1163.13671875, 'children_max_rss_mb': 0.0} 161
+decompose_events_held_out {'seconds': 0.0, 'max_rss_mb': 1163.88671875, 'children_max_rss_mb': 0.0} 161
+decompose_aggregated {'seconds': 0.1, 'max_rss_mb': 1191.76171875, 'children_max_rss_mb': 0.0} 161
+unit_profiles {'seconds': 17.77, 'max_rss_mb': 1214.890625, 'children_max_rss_mb': 0.0} 183
+recurrent_frequencies {'seconds': 2.57, 'max_rss_mb': 1215.140625, 'children_max_rss_mb': 0.0} 186
+label_deviations {'seconds': 15.72, 'max_rss_mb': 1225.890625, 'children_max_rss_mb': 0.0} 202
+presence_exclusivity {'seconds': 1.4, 'max_rss_mb': 1225.890625, 'children_max_rss_mb': 0.0} 203
+cancellation {'seconds': 0.37, 'max_rss_mb': 1327.765625, 'children_max_rss_mb': 0.0} 204
+contrasts_and_paths {'seconds': 0.0, 'max_rss_mb': 1328.765625, 'children_max_rss_mb': 0.0} 204
+harmonics {'seconds': 0.04, 'max_rss_mb': 1340.015625, 'children_max_rss_mb': 0.0} 204
+done DONE 202.46 ['cancellation_discovery.csv', 'cancellation_held_out.json', 'contrasts.json', 'coverage_family_unit.csv', 'coverage_feature_label.csv', 'coverage_feature_label_states.csv', 'coverage_rates.json', 'coverage_unit_kind.json', 'coverage_unit_label.csv', 'features_aggregated.csv', 'features_aggregated_held_out.csv', 'features_events.csv', 'features_events_held_out.csv', 'harmonics.json', 'labels.json', 'lambda_audit.json', 'modes.json', 'paths.json', 'perturbation_sensitivity.json', 'phase_sensitivity.json', 'presence.json', 'recurrent.json', 'resolution_study.json', 'summary.json', 'uncertainty_inventory.json', 'unit_profiles.json']

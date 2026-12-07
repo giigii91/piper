@@ -779,3 +779,25 @@ def test_confirmed_speaker_full_flow_on_known_identities(tmp_path):
     assert "internal:res16:crank:log(f2/f1)" in names, names
     assert report["synthetic_audits"] == "SKIPPED"
     write_report(report, tmp_path / "out")
+
+
+def test_aggregated_descriptors_enter_the_grammar_within_and_across_resolutions_without_a_zero_se():
+    """Requirements 6 / 10: the stage C surface descriptors are relation inputs (same resolution, adjacent
+    resolutions, component vs centroid); they have no standard error, so their relations are never
+    propagated (UNCERTAINTY_UNDETERMINED), never given a zero SE."""
+    from phonolab.grammar import evaluate, generate
+
+    names = [f"aggregated:internal:res{r}:{p}" for r in (16, 32) for p in ("centroid_hz", "spread_hz", "energy_slope_db_per_s")]
+    names += ["internal:res32:crank1:f", "internal:res32:crank1:f_se"]
+    relations = {r["name"]: r for r in generate(names)}
+    families = {r["family"] for r in relations.values()}
+    assert {"aggregated within resolution", "aggregated across resolutions", "component vs global"} <= families
+    across = relations["aggregated:internal:res16~res32:energy_slope_db_per_s"]
+    assert across["inputs"] == ["aggregated:internal:res16:energy_slope_db_per_s",
+                                "aggregated:internal:res32:energy_slope_db_per_s"]
+    assert "aggregated:internal:res32:spread_hz-centroid_hz" in relations
+    rng = np.random.default_rng(3)
+    columns = {n: (rng.uniform(100, 2000, 30), np.ones(30, bool)) for n in names}
+    values, present, extra = evaluate(across, columns, np.full(30, 0.1), with_uncertainty=True)
+    assert present.all() and np.allclose(values, columns[across["inputs"][1]][0] - columns[across["inputs"][0]][0])
+    assert not extra["propagated"]

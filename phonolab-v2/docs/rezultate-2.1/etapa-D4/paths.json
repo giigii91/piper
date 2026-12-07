@@ -1,0 +1,4056 @@
+{
+ "NATIVE_STABILITY": {
+  "count": 102,
+  "duplicates_removed": 12,
+  "held_out_classes": {
+   "LABEL": 80,
+   "UNRESOLVED": 20,
+   "DURATION_OR_CONTEXT": 2
+  },
+  "labels_covered_distribution": {
+   "2": 3,
+   "3": 3,
+   "4": 1,
+   "8": 4,
+   "10+": 91
+  },
+  "coverage_biased": 30,
+  "items": [
+   {
+    "feature": "internal:res64:crank7:f",
+    "unit_total": 0.02442790847516743,
+    "unit_total_ci95": [
+     0.006962487983923241,
+     0.04727275119712597
+    ],
+    "unit_ci95": [
+     0.003919446235571444,
+     0.04357666768882655
+    ],
+    "label": 0.24876155144030473,
+    "within_label_ci95": [
+     0.5198049833815166,
+     0.691929962854385
+    ],
+    "labels_covered": 2,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.013772606368276616,
+     0.06439033358092515
+    ],
+    "held_out_within_label_ci95": [
+     0.594193812825973,
+     0.7722348011947222
+    ],
+    "identical_to": [
+     "isolated:res64:crank7:f"
+    ],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "internal:res64:crank7:fa",
+    "unit_total": 0.024401833551926076,
+    "unit_total_ci95": [
+     0.006832725959850241,
+     0.052092205306089996
+    ],
+    "unit_ci95": [
+     0.001847738818299253,
+     0.050944856172514104
+    ],
+    "label": 0.24874719707545587,
+    "within_label_ci95": [
+     0.5171609228227751,
+     0.6835150174883573
+    ],
+    "labels_covered": 2,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.013912031788153676,
+     0.06702690081377553
+    ],
+    "held_out_within_label_ci95": [
+     0.593265092038737,
+     0.7651880615602034
+    ],
+    "identical_to": [
+     "isolated:res64:crank7:fa"
+    ],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "internal:res64:crank7:fe",
+    "unit_total": 0.024568299449079827,
+    "unit_total_ci95": [
+     0.008461278798226949,
+     0.05017971759189648
+    ],
+    "unit_ci95": [
+     0.006562998282256002,
+     0.04575720756352995
+    ],
+    "label": 0.24815414529218127,
+    "within_label_ci95": [
+     0.5095786403088903,
+     0.6784813537200944
+    ],
+    "labels_covered": 2,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.010469027614608802,
+     0.05887337243415463
+    ],
+    "held_out_within_label_ci95": [
+     0.6052605707064845,
+     0.7645992361533539
+    ],
+    "identical_to": [
+     "isolated:res64:crank7:fe"
+    ],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "isolated:res64:crank6:fe",
+    "unit_total": 0.04686369332715951,
+    "unit_total_ci95": [
+     0.021264937392923365,
+     0.07197470069558799
+    ],
+    "unit_ci95": [
+     0.013778808402416843,
+     0.058997555200245265
+    ],
+    "label": 0.24546625130369312,
+    "within_label_ci95": [
+     0.5041149916590277,
+     0.6615273794726932
+    ],
+    "labels_covered": 3,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.026835863904155745,
+     0.08737444353433108
+    ],
+    "held_out_within_label_ci95": [
+     0.5491378632920294,
+     0.7784709773507857
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "internal:res64:crank6:f",
+    "unit_total": 0.04607863567435961,
+    "unit_total_ci95": [
+     0.022408475057254327,
+     0.07265700575540174
+    ],
+    "unit_ci95": [
+     0.013487905233222063,
+     0.057635050507513434
+    ],
+    "label": 0.24502832953326675,
+    "within_label_ci95": [
+     0.49674366861966207,
+     0.6701584376852673
+    ],
+    "labels_covered": 3,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.02368744817413207,
+     0.09009707867419553
+    ],
+    "held_out_within_label_ci95": [
+     0.5689094206889874,
+     0.7581661607551285
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "internal:res64:crank6:fa",
+    "unit_total": 0.04595548746481767,
+    "unit_total_ci95": [
+     0.017815196150801762,
+     0.06631315781652287
+    ],
+    "unit_ci95": [
+     0.015314654565535712,
+     0.059740487577199575
+    ],
+    "label": 0.24410771210830104,
+    "within_label_ci95": [
+     0.4933777482512607,
+     0.6662146706443003
+    ],
+    "labels_covered": 3,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.021776609050699624,
+     0.09849647136433551
+    ],
+    "held_out_within_label_ci95": [
+     0.5575296994680613,
+     0.7876562873927377
+    ],
+    "identical_to": [
+     "isolated:res64:crank6:fa"
+    ],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res64:energy_displacement_hz_per_ms",
+    "unit_total": 0.027671761482738394,
+    "unit_total_ci95": [
+     0.012239827201626328,
+     0.044704689466418084
+    ],
+    "unit_ci95": [
+     0.008355188042548794,
+     0.04062384976212303
+    ],
+    "label": 0.24295947232524248,
+    "within_label_ci95": [
+     0.4111450526286401,
+     0.5279421306249975
+    ],
+    "labels_covered": 12,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.00917763692511602,
+     0.056529987686989545
+    ],
+    "held_out_within_label_ci95": [
+     0.3623651967174897,
+     0.5028031596848705
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res32:energy_displacement_hz_per_ms",
+    "unit_total": 0.04195803478340905,
+    "unit_total_ci95": [
+     0.026440732506910116,
+     0.055719205703611684
+    ],
+    "unit_ci95": [
+     0.023994970623492474,
+     0.054079846126449255
+    ],
+    "label": 0.23151113027516443,
+    "within_label_ci95": [
+     0.31810970849145165,
+     0.40084568629709094
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.010225937820495468,
+     0.04866081119218034
+    ],
+    "held_out_within_label_ci95": [
+     0.3517230633287965,
+     0.47545260842914405
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res64:centroid_slope_hz_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.00025259134982917174
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.22321307146745437,
+    "within_label_ci95": [
+     0.37336159727775486,
+     0.4561224762549216
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.004789758375692286
+    ],
+    "held_out_within_label_ci95": [
+     0.3633386751934941,
+     0.47777003992043016
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res64:centroid_drift_hz_per_ms",
+    "unit_total": 0.008532902573250721,
+    "unit_total_ci95": [
+     0.0,
+     0.027254426073056594
+    ],
+    "unit_ci95": [
+     0.0,
+     0.027254426073056594
+    ],
+    "label": 0.21793826699619773,
+    "within_label_ci95": [
+     0.37244335737763373,
+     0.4812157590728259
+    ],
+    "labels_covered": 12,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.04231052305123812
+    ],
+    "held_out_within_label_ci95": [
+     0.3025664249091747,
+     0.46801998566155456
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "internal:res64:crank3:fa",
+    "unit_total": 0.0327998407289028,
+    "unit_total_ci95": [
+     0.009614894013860622,
+     0.05731847592949849
+    ],
+    "unit_ci95": [
+     0.007460120987748724,
+     0.05562031410944825
+    ],
+    "label": 0.21746712300435309,
+    "within_label_ci95": [
+     0.3187066011518885,
+     0.49543801653615527
+    ],
+    "labels_covered": 8,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.018372714982552458,
+     0.08785125667145993
+    ],
+    "held_out_within_label_ci95": [
+     0.29458244951274265,
+     0.5750267953918378
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "internal:res64:crank4:fe",
+    "unit_total": 0.03196807873175483,
+    "unit_total_ci95": [
+     0.0076171781927720315,
+     0.05201652177042322
+    ],
+    "unit_ci95": [
+     0.005791995811777811,
+     0.0506941549221403
+    ],
+    "label": 0.21745999029624294,
+    "within_label_ci95": [
+     0.3577211962047685,
+     0.5317688559218035
+    ],
+    "labels_covered": 8,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.02422155802504299,
+     0.10831764821304582
+    ],
+    "held_out_within_label_ci95": [
+     0.37964694457688497,
+     0.6193002396196284
+    ],
+    "identical_to": [
+     "isolated:res64:crank4:fe"
+    ],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "internal:res64:crank4:fa",
+    "unit_total": 0.03253058155279463,
+    "unit_total_ci95": [
+     0.010830427815291218,
+     0.05979019206096639
+    ],
+    "unit_ci95": [
+     0.008507353957107163,
+     0.05274246063417197
+    ],
+    "label": 0.21729965073586058,
+    "within_label_ci95": [
+     0.3687636008351068,
+     0.5289341728842414
+    ],
+    "labels_covered": 8,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.02542334213247784,
+     0.10458999026299577
+    ],
+    "held_out_within_label_ci95": [
+     0.387098783949787,
+     0.6274335411383198
+    ],
+    "identical_to": [
+     "isolated:res64:crank4:fa"
+    ],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "internal:res64:crank4:f",
+    "unit_total": 0.032205170423401173,
+    "unit_total_ci95": [
+     0.009360296688698332,
+     0.06289006771830001
+    ],
+    "unit_ci95": [
+     0.007296362679678438,
+     0.05659615493687732
+    ],
+    "label": 0.21704111048924637,
+    "within_label_ci95": [
+     0.3618014406723251,
+     0.5443444721374071
+    ],
+    "labels_covered": 8,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.03103627814368386,
+     0.1135767469572945
+    ],
+    "held_out_within_label_ci95": [
+     0.3934604126355454,
+     0.6215868445404038
+    ],
+    "identical_to": [
+     "isolated:res64:crank4:f"
+    ],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res64:centroid_slope_hz_per_s",
+    "unit_total": 0.010839270055047676,
+    "unit_total_ci95": [
+     6.228954053493039e-05,
+     0.03223163830197246
+    ],
+    "unit_ci95": [
+     0.0,
+     0.03223163830197246
+    ],
+    "label": 0.21328245606639123,
+    "within_label_ci95": [
+     0.3459398602188206,
+     0.47020632761083775
+    ],
+    "labels_covered": 12,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0019222897709221126,
+     0.037287030708267596
+    ],
+    "held_out_within_label_ci95": [
+     0.2742383497764894,
+     0.4529492265149307
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res64:centroid_slope_hz_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.20811370354919298,
+    "within_label_ci95": [
+     0.35797928983220956,
+     0.43288135785261034
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0028779776495711502
+    ],
+    "held_out_within_label_ci95": [
+     0.3494795373595884,
+     0.45497241429775265
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "context:res64:crank6:fe",
+    "unit_total": 0.05722898594886547,
+    "unit_total_ci95": [
+     0.03577304161949153,
+     0.0748242113466506
+    ],
+    "unit_ci95": [
+     0.020762203010558093,
+     0.0542401901961371
+    ],
+    "label": 0.20664307001573298,
+    "within_label_ci95": [
+     0.3089153235371526,
+     0.4119418580256107
+    ],
+    "labels_covered": 23,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.01153350064035846,
+     0.06541024384360251
+    ],
+    "held_out_within_label_ci95": [
+     0.3790749869970283,
+     0.4959193079987237
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "context:res64:crank6:f",
+    "unit_total": 0.057534177521269464,
+    "unit_total_ci95": [
+     0.027505484214795786,
+     0.07810211846545827
+    ],
+    "unit_ci95": [
+     0.02093373892144629,
+     0.05673734273104088
+    ],
+    "label": 0.20612825094327528,
+    "within_label_ci95": [
+     0.3181907516041021,
+     0.4216293086047135
+    ],
+    "labels_covered": 23,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.019526825454152977,
+     0.06240135963207448
+    ],
+    "held_out_within_label_ci95": [
+     0.3807564677028022,
+     0.5038722574252383
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "internal:res64:crank3:fm",
+    "unit_total": 0.024720430256745664,
+    "unit_total_ci95": [
+     0.0006059400294821256,
+     0.06311428923126311
+    ],
+    "unit_ci95": [
+     0.0,
+     0.05887706800709391
+    ],
+    "label": 0.2060173962862482,
+    "within_label_ci95": [
+     0.32298410390442595,
+     0.5236805012526062
+    ],
+    "labels_covered": 4,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.017867205131128695,
+     0.14203609986767285
+    ],
+    "held_out_within_label_ci95": [
+     0.26395114718407064,
+     0.5766840433540589
+    ],
+    "identical_to": [
+     "isolated:res64:crank3:fm"
+    ],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res32:centroid_slope_hz_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.19567947793022222,
+    "within_label_ci95": [
+     0.35819911343538063,
+     0.43377533024843457
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0009756013234979713
+    ],
+    "held_out_within_label_ci95": [
+     0.3478906732217166,
+     0.4635422190725479
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res32:centroid_slope_hz_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.1937951574956619,
+    "within_label_ci95": [
+     0.35530703531851504,
+     0.433670222564396
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0023114156608881283
+    ],
+    "held_out_within_label_ci95": [
+     0.35082734827543344,
+     0.4570102100370519
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res32:centroid_slope_hz_per_s",
+    "unit_total": 0.003468295580083859,
+    "unit_total_ci95": [
+     0.0,
+     0.012455506722276792
+    ],
+    "unit_ci95": [
+     0.0,
+     0.011731063323732391
+    ],
+    "label": 0.18879160697212202,
+    "within_label_ci95": [
+     0.2908229457549444,
+     0.3915506773333549
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.01079851687723849
+    ],
+    "held_out_within_label_ci95": [
+     0.3107948297188969,
+     0.44306336065817287
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res64:centroid_drift_hz_per_ms",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.18804967386643284,
+    "within_label_ci95": [
+     0.34381852712462724,
+     0.41270226677689625
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.00018872443693256606
+    ],
+    "held_out_within_label_ci95": [
+     0.3319000234863201,
+     0.4314393695132391
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res16:centroid_slope_hz_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0031880071138001274
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0007511695381578104
+    ],
+    "label": 0.1875543092066224,
+    "within_label_ci95": [
+     0.31005675252336257,
+     0.3987863588601917
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.01028185755064737
+    ],
+    "held_out_within_label_ci95": [
+     0.3332779299054866,
+     0.46372806655050464
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res4:centroid_slope_hz_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.18755039234497134,
+    "within_label_ci95": [
+     0.35222059325904576,
+     0.4291368733808468
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.001071663190067279
+    ],
+    "held_out_within_label_ci95": [
+     0.3613994932021785,
+     0.47230247361524264
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res8:centroid_slope_hz_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.1871157297328993,
+    "within_label_ci95": [
+     0.3378142610611,
+     0.41659288809333855
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0024018329341377836
+    ],
+    "held_out_within_label_ci95": [
+     0.3435115813378706,
+     0.4802393192335997
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res16:centroid_slope_hz_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     5.832284711028166e-05
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.18679362722583145,
+    "within_label_ci95": [
+     0.35130373100022155,
+     0.4318069445943524
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "held_out_within_label_ci95": [
+     0.35271007366832097,
+     0.4667239825284699
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res16:centroid_slope_hz_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.18650139341376853,
+    "within_label_ci95": [
+     0.3573139580537434,
+     0.43078830266607704
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "held_out_within_label_ci95": [
+     0.36315577290839657,
+     0.46665055577010717
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res32:centroid_drift_hz_per_ms",
+    "unit_total": 0.0011275171377451276,
+    "unit_total_ci95": [
+     0.0,
+     0.008133499220254166
+    ],
+    "unit_ci95": [
+     0.0,
+     0.007477796873399181
+    ],
+    "label": 0.18371885902715723,
+    "within_label_ci95": [
+     0.28857359903415736,
+     0.37652155294018613
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.010699212420327658
+    ],
+    "held_out_within_label_ci95": [
+     0.31018265077952334,
+     0.4403119227287247
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res8:centroid_slope_hz_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.18362081478624978,
+    "within_label_ci95": [
+     0.3554952910579222,
+     0.4330573342457072
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0005076246821182339
+    ],
+    "held_out_within_label_ci95": [
+     0.37191022753446557,
+     0.47027806210663403
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res4:centroid_slope_hz_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.18360177225791843,
+    "within_label_ci95": [
+     0.36235393358925455,
+     0.43563044960377995
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "held_out_within_label_ci95": [
+     0.3696237011994882,
+     0.475164151031067
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res8:centroid_slope_hz_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.1835944931214263,
+    "within_label_ci95": [
+     0.3543292249844969,
+     0.4306446976389086
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "held_out_within_label_ci95": [
+     0.35862431809006934,
+     0.4739865189874391
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res4:centroid_slope_hz_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.1820921782929346,
+    "within_label_ci95": [
+     0.35525602774995985,
+     0.43039623404591487
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.00015174063731754271
+    ],
+    "held_out_within_label_ci95": [
+     0.36847328665874246,
+     0.4739110082762568
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "context:res64:crank5:f",
+    "unit_total": 0.044882441391631674,
+    "unit_total_ci95": [
+     0.027468217966870854,
+     0.06309867266360741
+    ],
+    "unit_ci95": [
+     0.020948226329082456,
+     0.04689424312737371
+    ],
+    "label": 0.17723515835396048,
+    "within_label_ci95": [
+     0.27673020027341244,
+     0.3680748936181348
+    ],
+    "labels_covered": 25,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.023428069728223925,
+     0.07566283229308322
+    ],
+    "held_out_within_label_ci95": [
+     0.3248287993412742,
+     0.4435013409004895
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "context:res64:crank5:fa",
+    "unit_total": 0.04499265127741081,
+    "unit_total_ci95": [
+     0.026668876163209034,
+     0.06114800402319754
+    ],
+    "unit_ci95": [
+     0.01883798600402853,
+     0.04798829956526476
+    ],
+    "label": 0.17722401946888408,
+    "within_label_ci95": [
+     0.2656888889770966,
+     0.37977642389837174
+    ],
+    "labels_covered": 25,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.026892020032798464,
+     0.07800430079813563
+    ],
+    "held_out_within_label_ci95": [
+     0.31929562598573547,
+     0.438769147031912
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "context:res64:crank5:fe",
+    "unit_total": 0.0449667573608979,
+    "unit_total_ci95": [
+     0.027388517912166996,
+     0.06760791190184656
+    ],
+    "unit_ci95": [
+     0.01955588141745566,
+     0.049917370158501624
+    ],
+    "label": 0.17657799209393807,
+    "within_label_ci95": [
+     0.2714944619596747,
+     0.36984893515257905
+    ],
+    "labels_covered": 25,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.022967354429757943,
+     0.06953867175856848
+    ],
+    "held_out_within_label_ci95": [
+     0.3247818512613105,
+     0.44141800351013627
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "context:res64:crank5:fm",
+    "unit_total": 0.03904815006858206,
+    "unit_total_ci95": [
+     0.014044946716070154,
+     0.05705225507734122
+    ],
+    "unit_ci95": [
+     0.010731415126000315,
+     0.048873958493153735
+    ],
+    "label": 0.17580874171450572,
+    "within_label_ci95": [
+     0.28643148916417344,
+     0.3935286427734996
+    ],
+    "labels_covered": 17,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.021053066148498875,
+     0.09379958639631489
+    ],
+    "held_out_within_label_ci95": [
+     0.2944361424893622,
+     0.4673479694228488
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res16:centroid_drift_hz_per_ms",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.1668336739899196,
+    "within_label_ci95": [
+     0.2985386402350771,
+     0.3742665088594092
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0004750419574293445
+    ],
+    "held_out_within_label_ci95": [
+     0.31941693320303693,
+     0.41373037424656006
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res32:centroid_drift_hz_per_ms",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.1593828721675643,
+    "within_label_ci95": [
+     0.3271078478534055,
+     0.39439405005432193
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.00011788685532614317
+    ],
+    "held_out_within_label_ci95": [
+     0.3229124577052184,
+     0.4118848922941131
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res8:centroid_drift_hz_per_ms",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0007627058623014291
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.15830537101827497,
+    "within_label_ci95": [
+     0.3129076522611511,
+     0.3775660045407843
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "held_out_within_label_ci95": [
+     0.2901480908837643,
+     0.40041358205251976
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res64:centroid_drift_hz_per_ms",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.15100308480070107,
+    "within_label_ci95": [
+     0.2952187481184603,
+     0.3647380346705924
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0021680053402435636
+    ],
+    "held_out_within_label_ci95": [
+     0.30059800439804113,
+     0.39020190148093215
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res32:centroid_drift_hz_per_ms",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.1493188222587992,
+    "within_label_ci95": [
+     0.31611585140682,
+     0.37735657932377975
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "held_out_within_label_ci95": [
+     0.31385634366708787,
+     0.4028929916927639
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res4:centroid_drift_hz_per_ms",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.1447389950103344,
+    "within_label_ci95": [
+     0.2913816195968485,
+     0.3606557362781568
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     7.30005063313968e-06
+    ],
+    "held_out_within_label_ci95": [
+     0.2899390262386601,
+     0.3866628428257352
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res16:centroid_drift_hz_per_ms",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.14418429719571108,
+    "within_label_ci95": [
+     0.3078868996828416,
+     0.3746533952659966
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "held_out_within_label_ci95": [
+     0.3141375844136647,
+     0.39921587587724233
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res16:centroid_drift_hz_per_ms",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.14118689021427738,
+    "within_label_ci95": [
+     0.3037698629269614,
+     0.37240005537753595
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "held_out_within_label_ci95": [
+     0.31105382911248075,
+     0.40160453764391124
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res8:centroid_drift_hz_per_ms",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.13524443151989454,
+    "within_label_ci95": [
+     0.30274460123283803,
+     0.36622682011904695
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "held_out_within_label_ci95": [
+     0.3055442933369409,
+     0.38317056041214653
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res8:centroid_drift_hz_per_ms",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.13130128792687906,
+    "within_label_ci95": [
+     0.29331324822182653,
+     0.3592506742850227
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "held_out_within_label_ci95": [
+     0.30012218743758445,
+     0.3935373720208205
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res64:energy_curvature_db_per_s2",
+    "unit_total": 0.016078625393959312,
+    "unit_total_ci95": [
+     0.009168169488748129,
+     0.02662410500803469
+    ],
+    "unit_ci95": [
+     0.008858947082579303,
+     0.02662410500803469
+    ],
+    "label": 0.1306602102314779,
+    "within_label_ci95": [
+     0.36411280188677947,
+     0.4533364924316016
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0024545667630633205,
+     0.031164581846763864
+    ],
+    "held_out_within_label_ci95": [
+     0.368365827028832,
+     0.4729961563594129
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res4:centroid_drift_hz_per_ms",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.12819986864543886,
+    "within_label_ci95": [
+     0.29825094130676233,
+     0.3646892524423019
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0018270644340599288
+    ],
+    "held_out_within_label_ci95": [
+     0.2893741723987102,
+     0.39443809688120374
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res4:centroid_drift_hz_per_ms",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0
+    ],
+    "label": 0.12456324513115125,
+    "within_label_ci95": [
+     0.29051721166331956,
+     0.35833920709941447
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0026089862104592054
+    ],
+    "held_out_within_label_ci95": [
+     0.28663127775062497,
+     0.3772578360694238
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:x32-64:centroid_change_hz",
+    "unit_total": 0.028570893408867797,
+    "unit_total_ci95": [
+     0.0,
+     0.05964129361358593
+    ],
+    "unit_ci95": [
+     0.0,
+     0.05964129361358593
+    ],
+    "label": 0.11948937580312428,
+    "within_label_ci95": [
+     0.12875706155549183,
+     0.2555551528096057
+    ],
+    "labels_covered": 12,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.037732824375077384
+    ],
+    "held_out_within_label_ci95": [
+     0.03541509754629719,
+     0.25876580963975093
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res32:energy_curvature_db_per_s2",
+    "unit_total": 0.01800838482111468,
+    "unit_total_ci95": [
+     0.007673932630405612,
+     0.029168599391765814
+    ],
+    "unit_ci95": [
+     0.006862682983450362,
+     0.028591542854284262
+    ],
+    "label": 0.10057014926558477,
+    "within_label_ci95": [
+     0.2785315297910796,
+     0.3652953719232923
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.02268203222217582
+    ],
+    "held_out_within_label_ci95": [
+     0.284331792895136,
+     0.388334243111344
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res64:kurtosis",
+    "unit_total": 0.029259102322623288,
+    "unit_total_ci95": [
+     0.01097070462566875,
+     0.06006569513021616
+    ],
+    "unit_ci95": [
+     0.01062169501801359,
+     0.05417487038383154
+    ],
+    "label": 0.09129550094605775,
+    "within_label_ci95": [
+     0.07088265427712334,
+     0.24372868083918725
+    ],
+    "labels_covered": 12,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.002216332974533288,
+     0.04373536813378105
+    ],
+    "held_out_within_label_ci95": [
+     0.15111866009753538,
+     0.39742445809877924
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res4:energy_slope_db_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0032436047434444676
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0032436047434444676
+    ],
+    "label": 0.08772725497433653,
+    "within_label_ci95": [
+     0.19831955423489275,
+     0.27367177571112045
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.009232663579958406
+    ],
+    "held_out_within_label_ci95": [
+     0.20440821188219313,
+     0.2923207284058166
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res8:energy_slope_db_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.004528382727926228
+    ],
+    "unit_ci95": [
+     0.0,
+     0.004528382727926228
+    ],
+    "label": 0.08759550988425363,
+    "within_label_ci95": [
+     0.1676051158872478,
+     0.23952063832265832
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.017407584133870037
+    ],
+    "held_out_within_label_ci95": [
+     0.18379159849096338,
+     0.27262408487494916
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res8:energy_slope_db_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.003427099643727407
+    ],
+    "unit_ci95": [
+     0.0,
+     0.003427099643727407
+    ],
+    "label": 0.08719064582296795,
+    "within_label_ci95": [
+     0.20362167730306915,
+     0.27203710462987873
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.010453242112822505
+    ],
+    "held_out_within_label_ci95": [
+     0.20567245167214238,
+     0.29305056926474105
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res4:energy_slope_db_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0031703746794018196
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0031703746794018196
+    ],
+    "label": 0.08660126658108366,
+    "within_label_ci95": [
+     0.20002992870853617,
+     0.26828421123439056
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.010274019732353827
+    ],
+    "held_out_within_label_ci95": [
+     0.2017850867693187,
+     0.2882002637999059
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res8:energy_slope_db_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.002809110657319286
+    ],
+    "unit_ci95": [
+     0.0,
+     0.002809110657319286
+    ],
+    "label": 0.08637539605481136,
+    "within_label_ci95": [
+     0.20103483697279784,
+     0.27060205564298934
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.010380505731998134
+    ],
+    "held_out_within_label_ci95": [
+     0.20945691897070098,
+     0.2914937226602197
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res4:energy_slope_db_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0064438564894853945
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0064438564894853945
+    ],
+    "label": 0.08588817825524037,
+    "within_label_ci95": [
+     0.17572593769542702,
+     0.24269659683353403
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0140043251641199
+    ],
+    "held_out_within_label_ci95": [
+     0.19277355259216777,
+     0.2738200284140677
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res16:energy_slope_db_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.002889190343518278
+    ],
+    "unit_ci95": [
+     0.0,
+     0.002889190343518278
+    ],
+    "label": 0.0853270479023406,
+    "within_label_ci95": [
+     0.19945476967627257,
+     0.26760957135842317
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.010583608826505284
+    ],
+    "held_out_within_label_ci95": [
+     0.2081502682519033,
+     0.2901044256931952
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res16:energy_slope_db_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.006553062470856987
+    ],
+    "unit_ci95": [
+     0.0,
+     0.006553062470856987
+    ],
+    "label": 0.08525394975943064,
+    "within_label_ci95": [
+     0.14353665454066855,
+     0.21204861465199049
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.01760828762419296
+    ],
+    "held_out_within_label_ci95": [
+     0.16150183126959466,
+     0.2459052853689452
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res16:energy_curvature_db_per_s2",
+    "unit_total": 0.014843220690021353,
+    "unit_total_ci95": [
+     0.005016898968320406,
+     0.0291657921019868
+    ],
+    "unit_ci95": [
+     0.004012013557531367,
+     0.02744755028061454
+    ],
+    "label": 0.08514858384779993,
+    "within_label_ci95": [
+     0.24389253239605194,
+     0.3287039768543616
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.01957173686306721
+    ],
+    "held_out_within_label_ci95": [
+     0.24429438590849828,
+     0.33867184704835107
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res16:energy_slope_db_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.002560402346650492
+    ],
+    "unit_ci95": [
+     0.0,
+     0.002560402346650492
+    ],
+    "label": 0.08495895571588503,
+    "within_label_ci95": [
+     0.19739639186670366,
+     0.27183062822387
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.009957051067635038
+    ],
+    "held_out_within_label_ci95": [
+     0.19815760139951896,
+     0.28560184026161567
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res32:energy_slope_db_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.00293342532280844
+    ],
+    "unit_ci95": [
+     0.0,
+     0.00293342532280844
+    ],
+    "label": 0.08196910062554026,
+    "within_label_ci95": [
+     0.19020597221625435,
+     0.2586428066124689
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.010221218890674606
+    ],
+    "held_out_within_label_ci95": [
+     0.19003078280033928,
+     0.2815497503335068
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res32:energy_slope_db_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.0036246640295303223
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0036246640295303223
+    ],
+    "label": 0.08020555295313551,
+    "within_label_ci95": [
+     0.18763785388013535,
+     0.2667644665959329
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.00736508247074182
+    ],
+    "held_out_within_label_ci95": [
+     0.18751890216892395,
+     0.2702545984038365
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res32:energy_slope_db_per_s",
+    "unit_total": 0.0022484785329874766,
+    "unit_total_ci95": [
+     0.0,
+     0.012630157902904057
+    ],
+    "unit_ci95": [
+     0.0,
+     0.012630157902904057
+    ],
+    "label": 0.0797953097107192,
+    "within_label_ci95": [
+     0.1060653781973858,
+     0.17480263165462648
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.028961139127724755
+    ],
+    "held_out_within_label_ci95": [
+     0.1258366828285291,
+     0.21109223861820248
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:x32-64:energy_change_db",
+    "unit_total": 0.04035822525970575,
+    "unit_total_ci95": [
+     0.021053900401591413,
+     0.06902357804651428
+    ],
+    "unit_ci95": [
+     0.01969952667266108,
+     0.05532260686896193
+    ],
+    "label": 0.07963282371796743,
+    "within_label_ci95": [
+     0.07948614923797281,
+     0.19139036137724927
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.028970972686879905,
+     0.06105224730007431
+    ],
+    "held_out_within_label_ci95": [
+     0.0789388843212348,
+     0.2288356078562932
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res64:spectral_gradient_db_per_khz",
+    "unit_total": 0.06996679725062839,
+    "unit_total_ci95": [
+     0.03143554574408806,
+     0.10724603927108631
+    ],
+    "unit_ci95": [
+     0.014887004391748952,
+     0.05933733529706017
+    ],
+    "label": 0.07932186093928478,
+    "within_label_ci95": [
+     0.17948165870424626,
+     0.2778033419559385
+    ],
+    "labels_covered": 12,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.028779877635112677,
+     0.12000904268773471
+    ],
+    "held_out_within_label_ci95": [
+     0.156604345935273,
+     0.2582944390908062
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res8:energy_curvature_db_per_s2",
+    "unit_total": 0.01202665328413126,
+    "unit_total_ci95": [
+     0.00523350877199587,
+     0.024101331804924013
+    ],
+    "unit_ci95": [
+     0.0035209355554929878,
+     0.022566819966952104
+    ],
+    "label": 0.07930198351206467,
+    "within_label_ci95": [
+     0.2210060100972214,
+     0.3133894568940673
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.01675390136370453
+    ],
+    "held_out_within_label_ci95": [
+     0.21940102909514483,
+     0.31900196856090746
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res64:energy_curvature_db_per_s2",
+    "unit_total": 0.03604718111857257,
+    "unit_total_ci95": [
+     0.022510611529489875,
+     0.048449949300632796
+    ],
+    "unit_ci95": [
+     0.016311359745649408,
+     0.04013795540623264
+    ],
+    "label": 0.0787650396303736,
+    "within_label_ci95": [
+     0.27247707051591846,
+     0.36456413584184655
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.00015372652239911518,
+     0.02728378666125977
+    ],
+    "held_out_within_label_ci95": [
+     0.2630044638767158,
+     0.37362235719816667
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res32:energy_curvature_db_per_s2",
+    "unit_total": 0.025796838302010967,
+    "unit_total_ci95": [
+     0.013107316288884773,
+     0.041153398195923625
+    ],
+    "unit_ci95": [
+     0.01173445975046929,
+     0.0352970782628581
+    ],
+    "label": 0.07805695477366595,
+    "within_label_ci95": [
+     0.24172087615815732,
+     0.33592413362638585
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.021253576756362733
+    ],
+    "held_out_within_label_ci95": [
+     0.24385568465749566,
+     0.35219325490972037
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res4:energy_curvature_db_per_s2",
+    "unit_total": 0.010745212542142977,
+    "unit_total_ci95": [
+     0.0032671245416346292,
+     0.02050489951193473
+    ],
+    "unit_ci95": [
+     0.0019375891194151295,
+     0.018102326854095296
+    ],
+    "label": 0.0762252927973814,
+    "within_label_ci95": [
+     0.21417677479420844,
+     0.3042954531249817
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0161552737033329
+    ],
+    "held_out_within_label_ci95": [
+     0.2190994264175487,
+     0.3217200539103414
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res64:energy_slope_db_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.00538726562238286
+    ],
+    "unit_ci95": [
+     0.0,
+     0.00538726562238286
+    ],
+    "label": 0.07578329901913754,
+    "within_label_ci95": [
+     0.15997329046159597,
+     0.2313495931316023
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.009654996750048554
+    ],
+    "held_out_within_label_ci95": [
+     0.1585243704860015,
+     0.24905784916377502
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res16:energy_curvature_db_per_s2",
+    "unit_total": 0.01684391113665674,
+    "unit_total_ci95": [
+     0.008107333315419693,
+     0.030991477896625683
+    ],
+    "unit_ci95": [
+     0.007296737405222744,
+     0.026255281982732054
+    ],
+    "label": 0.07560753160506697,
+    "within_label_ci95": [
+     0.22267748069899984,
+     0.31110834518597613
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.020944681751192736
+    ],
+    "held_out_within_label_ci95": [
+     0.22610356866595224,
+     0.32902596935861295
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res64:track_ratio",
+    "unit_total": 0.009691504566105312,
+    "unit_total_ci95": [
+     0.0,
+     0.02190095973024772
+    ],
+    "unit_ci95": [
+     0.0,
+     0.020437358538514614
+    ],
+    "label": 0.07434839327877722,
+    "within_label_ci95": [
+     0.08543805508125266,
+     0.18416499728874416
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.031981947515196216
+    ],
+    "held_out_within_label_ci95": [
+     0.028373044475823048,
+     0.1354665485278601
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res4:surface_mixed_db_per_s_khz",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.007744802433649161
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0046945777168338285
+    ],
+    "label": 0.07421773981240183,
+    "within_label_ci95": [
+     0.17185311454544638,
+     0.23250080398662326
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0001537455712342808,
+     0.012599278823980918
+    ],
+    "held_out_within_label_ci95": [
+     0.16380184862375485,
+     0.2568529022967233
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res8:energy_curvature_db_per_s2",
+    "unit_total": 0.013894435468530114,
+    "unit_total_ci95": [
+     0.006972623715055845,
+     0.024404749156189346
+    ],
+    "unit_ci95": [
+     0.00575173152069423,
+     0.022540755907636385
+    ],
+    "label": 0.07348812137673064,
+    "within_label_ci95": [
+     0.2134122087272185,
+     0.2981555606086319
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.019299890220278764
+    ],
+    "held_out_within_label_ci95": [
+     0.21250785565589345,
+     0.31151201282491336
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res4:surface_mixed_db_per_s_khz",
+    "unit_total": 0.021077323742297253,
+    "unit_total_ci95": [
+     0.005594051787130961,
+     0.03576490919156648
+    ],
+    "unit_ci95": [
+     0.004715715195428613,
+     0.03168466202630058
+    ],
+    "label": 0.07342833288207032,
+    "within_label_ci95": [
+     0.13797911194189585,
+     0.20019486870347564
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.013448206208671619,
+     0.056683641768908825
+    ],
+    "held_out_within_label_ci95": [
+     0.0998123165666579,
+     0.23180615482465716
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res4:energy_curvature_db_per_s2",
+    "unit_total": 0.01058815684890887,
+    "unit_total_ci95": [
+     0.0036306990943603653,
+     0.02052202804163888
+    ],
+    "unit_ci95": [
+     0.0031655733764478573,
+     0.02052202804163888
+    ],
+    "label": 0.07128307928140144,
+    "within_label_ci95": [
+     0.20084463003683367,
+     0.2851481978176962
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.015839339630533814
+    ],
+    "held_out_within_label_ci95": [
+     0.1931727529657822,
+     0.2914696772022081
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res4:energy_curvature_db_per_s2",
+    "unit_total": 0.012638977750792159,
+    "unit_total_ci95": [
+     0.004261037814919907,
+     0.021823689965594435
+    ],
+    "unit_ci95": [
+     0.0026317400906360104,
+     0.02150091203149036
+    ],
+    "label": 0.071226578801628,
+    "within_label_ci95": [
+     0.20572019446199763,
+     0.2903084276797016
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0002776421964614549,
+     0.01815883511160286
+    ],
+    "held_out_within_label_ci95": [
+     0.215077497366015,
+     0.31232700551590975
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:x16-32:energy_slope_change_db_per_s",
+    "unit_total": 0.011641245486311005,
+    "unit_total_ci95": [
+     0.0,
+     0.024916065430965095
+    ],
+    "unit_ci95": [
+     0.0,
+     0.02443832038358934
+    ],
+    "label": 0.07058903881323653,
+    "within_label_ci95": [
+     0.1347901315198265,
+     0.20603621800441088
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.023998222051190957
+    ],
+    "held_out_within_label_ci95": [
+     0.13722966391681868,
+     0.2237253048537503
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res4:surface_mixed_db_per_s_khz",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.011400377524732271
+    ],
+    "unit_ci95": [
+     0.0,
+     0.010068020438192554
+    ],
+    "label": 0.06887744590658762,
+    "within_label_ci95": [
+     0.16831353492334364,
+     0.22981753426894933
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.020271772307668096
+    ],
+    "held_out_within_label_ci95": [
+     0.11647881714655486,
+     0.25035848712180214
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res32:region_energy_fraction",
+    "unit_total": 0.036093356740355596,
+    "unit_total_ci95": [
+     0.02154534166891688,
+     0.04931318783284873
+    ],
+    "unit_ci95": [
+     0.019577255476390637,
+     0.04806387862457155
+    ],
+    "label": 0.06503616273737135,
+    "within_label_ci95": [
+     0.08944607126763947,
+     0.17366632692628087
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0004579549199608624,
+     0.030479921027550434
+    ],
+    "held_out_within_label_ci95": [
+     0.0668583925508351,
+     0.1633564355304916
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res8:energy_curvature_db_per_s2",
+    "unit_total": 0.014348175623469822,
+    "unit_total_ci95": [
+     0.006425147450800111,
+     0.024477813012846638
+    ],
+    "unit_ci95": [
+     0.005794287628131994,
+     0.024477813012846638
+    ],
+    "label": 0.06472191780220508,
+    "within_label_ci95": [
+     0.17475586466843093,
+     0.2539986655359715
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.015533444716526752
+    ],
+    "held_out_within_label_ci95": [
+     0.16521991763883007,
+     0.26374284076681365
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res64:energy_slope_db_per_s",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.002846787466654739
+    ],
+    "unit_ci95": [
+     0.0,
+     0.002846787466654739
+    ],
+    "label": 0.06300597724171997,
+    "within_label_ci95": [
+     0.155982408820535,
+     0.22780729821383758
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.005693803112937944
+    ],
+    "held_out_within_label_ci95": [
+     0.14838790567422833,
+     0.2311234265779366
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res32:region_energy_fraction",
+    "unit_total": 0.04117114924510636,
+    "unit_total_ci95": [
+     0.026340423914009405,
+     0.06208202689220336
+    ],
+    "unit_ci95": [
+     0.025015819868201034,
+     0.05913011719488011
+    ],
+    "label": 0.060937509095489735,
+    "within_label_ci95": [
+     0.08444235682690192,
+     0.15091765044203675
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.0019783555252787877,
+     0.03972293750796359
+    ],
+    "held_out_within_label_ci95": [
+     0.07336855203155511,
+     0.17429610036759005
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:res32:track_ratio",
+    "unit_total": 0.0,
+    "unit_total_ci95": [
+     0.0,
+     0.003864626763078225
+    ],
+    "unit_ci95": [
+     0.0,
+     0.0016832815874105922
+    ],
+    "label": 0.05814683702326849,
+    "within_label_ci95": [
+     0.0746467030353159,
+     0.1525922410122764
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.031227308803280996
+    ],
+    "held_out_within_label_ci95": [
+     0.03493582698815955,
+     0.1305129115602952
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:x32-64:peak_absence_confirmed",
+    "unit_total": 0.03368578251753277,
+    "unit_total_ci95": [
+     0.012959273020477552,
+     0.05192960293096557
+    ],
+    "unit_ci95": [
+     0.010114923296180607,
+     0.05136343309177758
+    ],
+    "label": 0.05806130148896893,
+    "within_label_ci95": [
+     0.08943720191815346,
+     0.2133709572771288
+    ],
+    "labels_covered": 12,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.011772451036336642,
+     0.09412245685759169
+    ],
+    "held_out_within_label_ci95": [
+     0.022333856758827146,
+     0.14040233161087887
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res32:region_energy_fraction",
+    "unit_total": 0.0399606455609744,
+    "unit_total_ci95": [
+     0.026219900076310185,
+     0.056613130911352005
+    ],
+    "unit_ci95": [
+     0.02327370391987742,
+     0.052517860430725934
+    ],
+    "label": 0.057341649836145876,
+    "within_label_ci95": [
+     0.07773859840201652,
+     0.14448113746963648
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.000492913113837104,
+     0.04548121772594215
+    ],
+    "held_out_within_label_ci95": [
+     0.06172677320304723,
+     0.16965953730953398
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:x32-64:energy_change_db",
+    "unit_total": 0.01332172356804095,
+    "unit_total_ci95": [
+     0.0022071844629134654,
+     0.030883213642681984
+    ],
+    "unit_ci95": [
+     0.0,
+     0.028284397923442315
+    ],
+    "label": 0.05506246450107799,
+    "within_label_ci95": [
+     0.07145509288296231,
+     0.16485837666142367
+    ],
+    "labels_covered": 12,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.024370908743249844
+    ],
+    "held_out_within_label_ci95": [
+     0.031546867089441474,
+     0.1423165619507336
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res64:energy_curvature_db_per_s2",
+    "unit_total": 0.02626493819765927,
+    "unit_total_ci95": [
+     0.0007907693601751051,
+     0.04604402284241488
+    ],
+    "unit_ci95": [
+     0.0,
+     0.042132571792091206
+    ],
+    "label": 0.05197119241624382,
+    "within_label_ci95": [
+     0.10739590778441914,
+     0.22590282092453684
+    ],
+    "labels_covered": 12,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0395216545869845
+    ],
+    "held_out_within_label_ci95": [
+     0.07044897618277611,
+     0.20419126492432538
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:isolated:x32-64:peak_absence_confirmed",
+    "unit_total": 0.024190316324662148,
+    "unit_total_ci95": [
+     0.013889388714527749,
+     0.03756823572209665
+    ],
+    "unit_ci95": [
+     0.011377297804612233,
+     0.0359665257039238
+    ],
+    "label": 0.04847374154860544,
+    "within_label_ci95": [
+     0.08041795310852605,
+     0.1430791652338189
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.006464792113541188,
+     0.050486442270277494
+    ],
+    "held_out_within_label_ci95": [
+     0.062206599977637125,
+     0.1667791606178957
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res64:interruption_duration_ms",
+    "unit_total": 0.06299609504549843,
+    "unit_total_ci95": [
+     0.027148848066988637,
+     0.11042548824035076
+    ],
+    "unit_ci95": [
+     0.020370272852182243,
+     0.05373544860258653
+    ],
+    "label": 0.047449043763624396,
+    "within_label_ci95": [
+     0.12135716703209733,
+     0.19174146560872182
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.04234161514263666,
+     0.12581879387567804
+    ],
+    "held_out_within_label_ci95": [
+     0.13399662686102118,
+     0.20125294770314517
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res8:surface_mixed_db_per_s_khz",
+    "unit_total": 0.0017670154891690137,
+    "unit_total_ci95": [
+     0.0,
+     0.01145175527005275
+    ],
+    "unit_ci95": [
+     0.0,
+     0.007629681535649394
+    ],
+    "label": 0.03976113855111436,
+    "within_label_ci95": [
+     0.0899624763776909,
+     0.13696693030027415
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.016636983555505736
+    ],
+    "held_out_within_label_ci95": [
+     0.07348615176937737,
+     0.18512116466563044
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res8:surface_mixed_db_per_s_khz",
+    "unit_total": 0.002846127427542327,
+    "unit_total_ci95": [
+     0.0,
+     0.01356109704306383
+    ],
+    "unit_ci95": [
+     0.0,
+     0.009987227709617581
+    ],
+    "label": 0.039331740347428146,
+    "within_label_ci95": [
+     0.07898834825120386,
+     0.1290830761634327
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.019162494711304934
+    ],
+    "held_out_within_label_ci95": [
+     0.10434386164610407,
+     0.2050081218454595
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:context:res64:clean_track_duration_ms",
+    "unit_total": 0.06503657956247963,
+    "unit_total_ci95": [
+     0.029554042457885458,
+     0.09489148440297904
+    ],
+    "unit_ci95": [
+     0.02119533269423603,
+     0.03813956176383671
+    ],
+    "label": 0.0378057262280038,
+    "within_label_ci95": [
+     0.19877864717048516,
+     0.2926066348056989
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0355538643183197,
+     0.13519515150458009
+    ],
+    "held_out_within_label_ci95": [
+     0.2056913439758651,
+     0.2995805290073755
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res16:energy_curvature_db_per_s2",
+    "unit_total": 0.008988119667654308,
+    "unit_total_ci95": [
+     0.0,
+     0.025759341533816142
+    ],
+    "unit_ci95": [
+     0.0,
+     0.025759341533816142
+    ],
+    "label": 0.03418076415980745,
+    "within_label_ci95": [
+     0.09005888102589757,
+     0.16587444578454635
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.011511350675711053
+    ],
+    "held_out_within_label_ci95": [
+     0.09161555088392397,
+     0.1870483883140383
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res32:energy_curvature_db_per_s2",
+    "unit_total": 0.008336047853358381,
+    "unit_total_ci95": [
+     0.0003001321654380657,
+     0.017288071975999696
+    ],
+    "unit_ci95": [
+     0.0,
+     0.017135674475175902
+    ],
+    "label": 0.03185309097499394,
+    "within_label_ci95": [
+     0.06598817679524036,
+     0.13734692936612652
+    ],
+    "labels_covered": 26,
+    "coverage_biased": false,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.0,
+     0.0169442200184446
+    ],
+    "held_out_within_label_ci95": [
+     0.0623529595489396,
+     0.13039045886513026
+    ],
+    "identical_to": [],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res64:clean_track_points",
+    "unit_total": 0.05220847002321457,
+    "unit_total_ci95": [
+     0.01629458429542658,
+     0.09296171032349274
+    ],
+    "unit_ci95": [
+     0.014907582817757467,
+     0.04620606617333272
+    ],
+    "label": 0.030613214702306935,
+    "within_label_ci95": [
+     0.12834935638714315,
+     0.22646275642851738
+    ],
+    "labels_covered": 12,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "LABEL",
+    "held_out_unit_total_ci95": [
+     0.030667859405380502,
+     0.11422322865380198
+    ],
+    "held_out_within_label_ci95": [
+     0.16691261059800186,
+     0.29753677381089577
+    ],
+    "identical_to": [
+     "aggregated:isolated:res64:clean_track_points"
+    ],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res64:track_interruptions",
+    "unit_total": 0.039329155461079277,
+    "unit_total_ci95": [
+     0.013318228798882047,
+     0.08440450676571026
+    ],
+    "unit_ci95": [
+     0.006271534500649327,
+     0.03690205481177656
+    ],
+    "label": 0.015799213847081935,
+    "within_label_ci95": [
+     0.07917132250482845,
+     0.15484634637885078
+    ],
+    "labels_covered": 12,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "DURATION_OR_CONTEXT",
+    "held_out_unit_total_ci95": [
+     0.023766901674351245,
+     0.1211763967276199
+    ],
+    "held_out_within_label_ci95": [
+     0.0923850331234057,
+     0.1953737471554642
+    ],
+    "identical_to": [
+     "aggregated:isolated:res64:track_interruptions"
+    ],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res64:interruption_duration_ms",
+    "unit_total": 0.019312020389814475,
+    "unit_total_ci95": [
+     0.005269021483584056,
+     0.056547981104730534
+    ],
+    "unit_ci95": [
+     0.0013016827696542307,
+     0.017209834691809606
+    ],
+    "label": 0.014305798237663711,
+    "within_label_ci95": [
+     0.0645968072146474,
+     0.15053389847501947
+    ],
+    "labels_covered": 12,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "UNRESOLVED",
+    "held_out_unit_total_ci95": [
+     0.008673595749978481,
+     0.08996099955763062
+    ],
+    "held_out_within_label_ci95": [
+     0.061202735543505464,
+     0.15819715745388707
+    ],
+    "identical_to": [
+     "aggregated:isolated:res64:interruption_duration_ms"
+    ],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   },
+   {
+    "feature": "aggregated:internal:res64:clean_track_duration_ms",
+    "unit_total": 0.0405114335011907,
+    "unit_total_ci95": [
+     0.006817676181518508,
+     0.08014492457739236
+    ],
+    "unit_ci95": [
+     0.0034942511176610565,
+     0.012093175516480687
+    ],
+    "label": 0.0063017489208503355,
+    "within_label_ci95": [
+     0.08350615488262664,
+     0.1683639999700799
+    ],
+    "labels_covered": 12,
+    "coverage_biased": true,
+    "recording_sensitive": false,
+    "held_out_class": "DURATION_OR_CONTEXT",
+    "held_out_unit_total_ci95": [
+     0.009336909426571007,
+     0.08532917847995719
+    ],
+    "held_out_within_label_ci95": [
+     0.07263395293363409,
+     0.18298259256178445
+    ],
+    "identical_to": [
+     "aggregated:isolated:res64:clean_track_duration_ms"
+    ],
+    "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH); held-out re-estimation (exploratory)"
+   }
+  ]
+ },
+ "CANCELLATION": {
+  "count": 40,
+  "items": [
+   {
+    "relation": "internal:res64:band15-band12",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.0206722046227156,
+    "delta_ci95": [
+     -0.0798658938765191,
+     0.1212103031219503
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:internal:res64:band5_rel_db-band4_rel_db",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.01800262695451972,
+    "delta_ci95": [
+     -0.06044166722498104,
+     0.09644692113402048
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:isolated:res32~res64:centroid_hz",
+    "path": "CANCELLATION",
+    "status": "ARTIFICIAL_RESIDUAL_INFLATION",
+    "reduction_type": "ARTIFICIAL_RESIDUAL_INFLATION",
+    "lambda": null,
+    "delta": 0.04141729471529292,
+    "delta_ci95": [
+     -0.005183826766561123,
+     0.08801841619714697
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "internal:res64:band14-band12",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.04610215450369527,
+    "delta_ci95": [
+     -0.0584625647064677,
+     0.15066687371385823
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:internal:res32:band5_rel_db-band4_rel_db",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.025656394877440716,
+    "delta_ci95": [
+     -0.04763595989231727,
+     0.0989487496471987
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "context:res64:crank:L16-energy",
+    "path": "CANCELLATION",
+    "status": "RANK_ONLY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.1175707382394604,
+    "delta_ci95": [
+     2.7109043935047428e-05,
+     0.23511436743498576
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "isolated:res32:crank:L6-energy",
+    "path": "CANCELLATION",
+    "status": "NOT_CONFIRMED",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": -0.041572133491688076,
+    "delta_ci95": [
+     -0.13834665284872621,
+     0.05520238586535005
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "internal:res64:band15-band13",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.03369617000083509,
+    "delta_ci95": [
+     -0.09746696752128244,
+     0.16485930752295264
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "internal:res64:band14-band13",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.08784222525427518,
+    "delta_ci95": [
+     -0.0429124841331259,
+     0.21859693464167626
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:isolated:res32:band5_rel_db-band4_rel_db",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.06796542245012199,
+    "delta_ci95": [
+     -0.033581696107606904,
+     0.1695125410078509
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "context:res64:crank:L17-energy",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.055576870898508435,
+    "delta_ci95": [
+     -0.11731543303074748,
+     0.22846917482776435
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:isolated:res16:band5_rel_db-band4_rel_db",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.0756784957040693,
+    "delta_ci95": [
+     -0.023186712991264735,
+     0.17454370439940334
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:isolated:res16~res32:centroid_hz",
+    "path": "CANCELLATION",
+    "status": "JOINT_REMOVAL",
+    "reduction_type": "JOINT_REMOVAL",
+    "lambda": null,
+    "delta": 0.053248525180804085,
+    "delta_ci95": [
+     0.006730868865326978,
+     0.09976618149628119
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:isolated:res64:band5_rel_db-band4_rel_db",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.06432531920108152,
+    "delta_ci95": [
+     -0.036036418084041816,
+     0.16468705648620485
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:internal:res16:band5_rel_db-band4_rel_db",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.040486310109905846,
+    "delta_ci95": [
+     -0.03221791567437718,
+     0.11319053589418887
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "isolated:res64:crank:L7-energy",
+    "path": "CANCELLATION",
+    "status": "RANK_ONLY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.06566394150996202,
+    "delta_ci95": [
+     -0.019121543872155228,
+     0.15044942689207927
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "isolated:res64:crank:L13-energy",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.035276449479112765,
+    "delta_ci95": [
+     -0.11304734554223783,
+     0.18360024450046336
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "internal:res32:band14-band12",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.05838775485534024,
+    "delta_ci95": [
+     -0.06679549863348823,
+     0.18357100834416873
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:internal:res16~res32:centroid_hz",
+    "path": "CANCELLATION",
+    "status": "ARTIFICIAL_RESIDUAL_INFLATION",
+    "reduction_type": "ARTIFICIAL_RESIDUAL_INFLATION",
+    "lambda": null,
+    "delta": 0.04192480343599058,
+    "delta_ci95": [
+     0.0006171660207134541,
+     0.08323244085126771
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "context:res64:crank:L11-energy",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "TRUE_UNIT_REMOVAL",
+    "lambda": null,
+    "delta": 0.14140847163080597,
+    "delta_ci95": [
+     0.01970323047670687,
+     0.2631137127849051
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "context:res64:crank:L11-lambda L5",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": 0.7453055299124876,
+    "delta": 0.03500542263230762,
+    "delta_ci95": [
+     -0.04879295665929689,
+     0.11880380192391213
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:isolated:res8:band5_rel_db-band4_rel_db",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.019002134361846362,
+    "delta_ci95": [
+     -0.050092952008566366,
+     0.08809722073225909
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:isolated:res8~res16:energy_displacement_hz_per_ms",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.010867990274429425,
+    "delta_ci95": [
+     -0.009893473342990636,
+     0.031629453891849485
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "context:res64:crank:L11-L5",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "TRUE_UNIT_REMOVAL",
+    "lambda": null,
+    "delta": 0.06577208526245487,
+    "delta_ci95": [
+     -0.008889755753925074,
+     0.14043392627883483
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:isolated:res16~res32:region_bandwidth_hz",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "UNDECIDED",
+    "lambda": null,
+    "delta": 0.06887467408846158,
+    "delta_ci95": [
+     0.005747880874428277,
+     0.1320014673024949
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:context:res8~res16:energy_displacement_hz_per_ms",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.011245531916270687,
+    "delta_ci95": [
+     -0.009407880102781457,
+     0.03189894393532283
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "isolated:res64:crank:(f11-f9)/(f9-f3)",
+    "path": "CANCELLATION",
+    "status": "COLLAPSE_HELD_OUT",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": -0.06500150384181337,
+    "delta_ci95": [
+     -0.2903875371295825,
+     0.16038452944595577
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "isolated:res64:crank:L10-energy",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.09392855941777402,
+    "delta_ci95": [
+     -0.030570011739148154,
+     0.2184271305746962
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:context:res16~res32:region_bandwidth_hz",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.054157568688750754,
+    "delta_ci95": [
+     -0.011843596814862592,
+     0.1201587341923641
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:context:res32:band5_rel_db-band4_rel_db",
+    "path": "CANCELLATION",
+    "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.059640677219559624,
+    "delta_ci95": [
+     -0.03706063403249693,
+     0.15634198847161618
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "context:res64:crank:log(f19/f10)",
+    "path": "NATIVE_STABILITY",
+    "status": "NATIVE_NOT_CONFIRMED",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": 0.0,
+    "delta_ci95": [
+     -0.10741579145327242,
+     0.10741579145327242
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "context:res64:crank:log f10-lambda log f2",
+    "path": "NATIVE_STABILITY",
+    "status": "NATIVE_NOT_CONFIRMED",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": 0.29333624936493913,
+    "delta": -0.007900758399641338,
+    "delta_ci95": [
+     -0.08983802087618128,
+     0.0740365040768986
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:context:res32~res64:energy_slope_db_per_s",
+    "path": "NATIVE_STABILITY",
+    "status": "NATIVELY_STABLE_HELD_OUT",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": -0.008893440483741336,
+    "delta_ci95": [
+     -0.026459142289219313,
+     0.008672261321736643
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "internal:res64:crank:f11-lambda f10",
+    "path": "NATIVE_STABILITY",
+    "status": "COLLAPSE_HELD_OUT",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": 1.0491609986931787,
+    "delta": -0.10884663338164983,
+    "delta_ci95": [
+     -0.3861493081565857,
+     0.16845604139328602
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "internal:res64:crank:f15-lambda f4",
+    "path": "NATIVE_STABILITY",
+    "status": "NATIVE_NOT_CONFIRMED",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": 0.2973045704273614,
+    "delta": -0.008294869152579019,
+    "delta_ci95": [
+     -0.062104170239504486,
+     0.04551443193434644
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "context:res64:crank:(f20-f10)/(f10-f9)",
+    "path": "NATIVE_STABILITY",
+    "status": "COLLAPSE_HELD_OUT",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": -0.04904121861166572,
+    "delta_ci95": [
+     -0.2655208921665982,
+     0.16743845494326673
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "aggregated:isolated:res32~res64:energy_slope_db_per_s",
+    "path": "NATIVE_STABILITY",
+    "status": "NATIVELY_STABLE_HELD_OUT",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": -0.008277277953700061,
+    "delta_ci95": [
+     -0.02249176635537878,
+     0.005937210447978654
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "context:res64:crank:f12-lambda f11",
+    "path": "NATIVE_STABILITY",
+    "status": "NATIVE_NOT_CONFIRMED",
+    "reduction_type": "JOINT_REMOVAL",
+    "lambda": 1.1101015874598523,
+    "delta": 0.033520248082488636,
+    "delta_ci95": [
+     -0.0006333630558086126,
+     0.06767385922078589
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "context:res64:crank:(f15-f7)/(f7-f3)",
+    "path": "NATIVE_STABILITY",
+    "status": "COLLAPSE_HELD_OUT",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": null,
+    "delta": -0.0009683657577180756,
+    "delta_ci95": [
+     -0.05246323070012818,
+     0.05052649918469203
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   },
+   {
+    "relation": "isolated:res64:crank:log f9-lambda log f4",
+    "path": "NATIVE_STABILITY",
+    "status": "NATIVE_NOT_CONFIRMED",
+    "reduction_type": "NO_SIGNIFICANT_REDUCTION",
+    "lambda": 0.3063279771773617,
+    "delta": -0.02446248749413136,
+    "delta_ci95": [
+     -0.08296306123497615,
+     0.034038086246713437
+    ],
+    "provenance": "discovery relation, held-out paired re-estimation"
+   }
+  ]
+ },
+ "COMPLEMENTARY": {
+  "count": 12,
+  "cover": {
+   "steps": [
+    {
+     "feature": "aggregated:internal:res8:spectral_slope_db_per_octave",
+     "pairs_alone": 174,
+     "pairs_added": 174,
+     "pairs_added_examples": [
+      [
+       "a",
+       "d"
+      ],
+      [
+       "a",
+       "dʒ"
+      ],
+      [
+       "a",
+       "f"
+      ],
+      [
+       "a",
+       "i"
+      ],
+      [
+       "a",
+       "k"
+      ],
+      [
+       "a",
+       "p"
+      ],
+      [
+       "a",
+       "r"
+      ],
+      [
+       "a",
+       "s"
+      ]
+     ]
+    },
+    {
+     "feature": "aggregated:internal:res16:band4_rel_db",
+     "pairs_alone": 91,
+     "pairs_added": 41,
+     "pairs_added_examples": [
+      [
+       "a",
+       "b"
+      ],
+      [
+       "a",
+       "e"
+      ],
+      [
+       "a",
+       "g"
+      ],
+      [
+       "a",
+       "l"
+      ],
+      [
+       "a",
+       "m"
+      ],
+      [
+       "a",
+       "n"
+      ],
+      [
+       "a",
+       "o"
+      ],
+      [
+       "a",
+       "u"
+      ]
+     ]
+    },
+    {
+     "feature": "internal:res16:energy_db",
+     "pairs_alone": 144,
+     "pairs_added": 23,
+     "pairs_added_examples": [
+      [
+       "b",
+       "ɨ"
+      ],
+      [
+       "d",
+       "p"
+      ],
+      [
+       "d",
+       "u"
+      ],
+      [
+       "d",
+       "ɨ"
+      ],
+      [
+       "e",
+       "r"
+      ],
+      [
+       "e",
+       "v"
+      ],
+      [
+       "f",
+       "ʃ"
+      ],
+      [
+       "g",
+       "l"
+      ]
+     ]
+    },
+    {
+     "feature": "isolated:res32:band15_db",
+     "pairs_alone": 85,
+     "pairs_added": 14,
+     "pairs_added_examples": [
+      [
+       "d",
+       "i"
+      ],
+      [
+       "e",
+       "l"
+      ],
+      [
+       "e",
+       "m"
+      ],
+      [
+       "e",
+       "o"
+      ],
+      [
+       "e",
+       "u"
+      ],
+      [
+       "e",
+       "ɨ"
+      ],
+      [
+       "f",
+       "z"
+      ],
+      [
+       "i",
+       "z"
+      ]
+     ]
+    },
+    {
+     "feature": "aggregated:isolated:res64:energy_curvature_db_per_s2",
+     "pairs_alone": 107,
+     "pairs_added": 7,
+     "pairs_added_examples": [
+      [
+       "b",
+       "u"
+      ],
+      [
+       "l",
+       "ə"
+      ],
+      [
+       "m",
+       "o"
+      ],
+      [
+       "m",
+       "u"
+      ],
+      [
+       "m",
+       "ə"
+      ],
+      [
+       "m",
+       "ɨ"
+      ],
+      [
+       "s",
+       "tʃ"
+      ]
+     ]
+    },
+    {
+     "feature": "aggregated:internal:res16:band6_rel_db",
+     "pairs_alone": 166,
+     "pairs_added": 5,
+     "pairs_added_examples": [
+      [
+       "d",
+       "ʒ"
+      ],
+      [
+       "dʒ",
+       "i"
+      ],
+      [
+       "f",
+       "p"
+      ],
+      [
+       "l",
+       "r"
+      ],
+      [
+       "t",
+       "ʒ"
+      ]
+     ]
+    },
+    {
+     "feature": "internal:res64:band16_db",
+     "pairs_alone": 94,
+     "pairs_added": 4,
+     "pairs_added_examples": [
+      [
+       "f",
+       "t"
+      ],
+      [
+       "l",
+       "m"
+      ],
+      [
+       "o",
+       "ɨ"
+      ],
+      [
+       "ts",
+       "tʃ"
+      ]
+     ]
+    },
+    {
+     "feature": "isolated:res64:band13_db",
+     "pairs_alone": 73,
+     "pairs_added": 2,
+     "pairs_added_examples": [
+      [
+       "e",
+       "ə"
+      ],
+      [
+       "u",
+       "ɨ"
+      ]
+     ]
+    },
+    {
+     "feature": "aggregated:isolated:res64:spectral_gradient_db_per_khz",
+     "pairs_alone": 79,
+     "pairs_added": 2,
+     "pairs_added_examples": [
+      [
+       "g",
+       "i"
+      ],
+      [
+       "ə",
+       "ɨ"
+      ]
+     ]
+    },
+    {
+     "feature": "aggregated:internal:res64:energy_db",
+     "pairs_alone": 126,
+     "pairs_added": 2,
+     "pairs_added_examples": [
+      [
+       "p",
+       "t"
+      ],
+      [
+       "tʃ",
+       "ʃ"
+      ]
+     ]
+    },
+    {
+     "feature": "aggregated:context:res64:centroid_drift_hz_per_ms",
+     "pairs_alone": 94,
+     "pairs_added": 2,
+     "pairs_added_examples": [
+      [
+       "i",
+       "ʒ"
+      ],
+      [
+       "ts",
+       "z"
+      ]
+     ]
+    },
+    {
+     "feature": "isolated:res64:lrank1:Lm",
+     "pairs_alone": 44,
+     "pairs_added": 1,
+     "pairs_added_examples": [
+      [
+       "l",
+       "v"
+      ]
+     ]
+    }
+   ],
+   "pairs_covered": 277,
+   "pairs_total": 325,
+   "best_single_property": 174,
+   "complementary_gain": 103
+  }
+ },
+ "note": "none of these is an accepted invariant: discovery / compromised held-out evidence only"
+}

@@ -82,9 +82,16 @@
   - (D3) puterea sitei armonice este limitată când eroarea standard a frecvenței este ~3 Hz. Doar ordinele 2, 3 și 5 pot fi decise, iar corelația lui g cu poziția se bazează pe 3–16 unități;
   - (D3) cerința 29 este parțială: co-evoluția este raportată numai pe perechile cu `fco`;
   - (D3) cerința 30 este parțială: întârzierea de grup nu este trăsătură, iar relațiile complexe sunt amânate pentru etapa E;
+  - (D4) ordinile de apariție sunt aproape toate nedecidabile pe vorbire. Componentele pornesc la marginea segmentului (cenzurate) sau au marginea nedemonstrată, iar limita conservatoare de margine o extinde până la primul punct curat. Pe TRAIN rămân 805 ordini de apariție decidabile; în D3, 85 % din valori erau un „0” care amesteca nedecidabilul cu simultanul. Ordinile mixte apariție / dispariție sunt aproape deterministe, iar lanțurile lor sunt CONSTANT și nu se extind;
+  - (D4) pantele, curburile, intonația și relațiile dintre derivate sunt fizic nemăsurabile pentru 70–95 % din componente la 16–64 ms (durata mediană este 6–9 ms; T·Δf < c·b). Sunt raportate ca nemăsurabile, nu estimate;
+  - (D4) limitarea etapei C, nemodificată: `tracking.mark_unresolved` ia dovezi și din ferestrele lungi. Benzile laterale FM ale unei glisări rapide la 128 / 240 ms marchează `UNRESOLVED` punctele ferestrelor scurte. La 4–64 ms efectul este moderat (duratele scad, de exemplu 142 vs 156 ms la 4 ms). Corecția ar schimba etapa C și cere aprobare;
+  - (D4) `phv`, `phj`, `tphj` și `apc` depind de grila cadrelor (deplasarea originii), de canal și de zgomotul de 30 dB. Sunt RECORDING_SENSITIVE și nu sunt recompensate;
+  - (D4) 112 familii nu au SE propagată (descriptorii C, formele, contoarele, coerențele). Relațiile lor sunt UNCERTAINTY_UNDETERMINED, iar SE-urile propagate sunt conservatoare (raportul median dispersie / SE este 0,15–0,9);
+  - (D4) cele 2 relații native confirmate pe unitățile reținute (diferența pantei energiei între 32 și 64 ms) sunt exploratorii: unitățile reținute sunt compromise, iar unitatea este înregistrarea;
+  - (D4) testul de apariție a periodicității pe treimi tratează segmentele ca independente în unitate (exploratoriu). Co-evoluția din raportul instantaneu are numai 9–10 perechi măsurabile;
   - etapele E–J nu au fost începute; etapa 7 CUDA rămâne suspendată.
 
-  [Etapa D](ETAPA-D.md)
+  [Etapa D](ETAPA-D.md) (§14) · [Stadiul celor 34 de cerințe](STADIU-CERINTE-34.md)
 
 - Remedierea integrală a etapei C (C2):
   - unitatea de vorbitor este înregistrarea sursă; efectele fixe de înregistrare absorb vorbitorul, canalul și sesiunea împreună;
