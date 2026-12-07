@@ -1,4 +1,4 @@
-"""Etapa D3: identitatea fizică a componentelor și a frecvențelor recurente (cerința 29).
+"""Etapele D3 / D4: identitatea fizică a componentelor și a frecvențelor recurente (cerința 29).
 
 Nothing here assumes periodicity or normalises by an f0: harmonic structure is *tested* against a null,
 per segment, and its absence (whisper, voiceless consonants, noise) is a result, not a failure.
@@ -28,8 +28,23 @@ per segment, and its absence (whisper, voiceless consonants, noise) is a result,
   it is the sieve's ``g`` itself or one of its multiples, and how its frequency co-varies with ``g``
   across segments (intonation dependence); ``g`` within-unit variation and its rank correlation with the
   position of the segment in the recording.
-* **Co-evolution.** The co-modulation (``fco``) of component pairs whose mean ratio is near an integer vs.
-  far from one.
+* **Co-evolution** (D4: not only ``fco``). For component pairs whose mean ratio is near an integer vs. far
+  from one: the co-modulation ``fco``, the stationarity of the *instantaneous* log-ratio (its GLS slope
+  ``lr_s`` within twice its SE), the ratio of the two slopes ``rsr`` (1 for a fixed ratio) and the shares of
+  co-directional / opposite frequency steps on independent windows (``fcof`` / ``fopp``).
+* **Amplitude relations of the series** (D4): the tilt of the level over ``log2`` of the harmonic order (dB
+  per octave, WLS with chi-square inflation), the level of each order relative to the strongest and the share
+  of segments without a component at ``g`` (missing fundamental).
+* **Appearance / disappearance of periodicity** (D4): the sieve on the components active in each third of
+  the segment, against the null of the same component count; changes between decided thirds compared with
+  their chance level.
+* **Recurrent aperiodic components** (D4): components the sieve does not explain, in 1/6-octave bands; a
+  label recurs in a band when its segments carry them more often than the same speaker's segments of other
+  labels (paired sign test over units, BH).
+* **Intonation** (D4): the relative slope (cents/s) of the lowest explained component inside harmonic
+  segments, RISING / FALLING only beyond twice its SE; unmeasurable slopes are counted as such.
+* **Sounds without periodicity**: labels without harmonic evidence and, per label, the share of segments the
+  sieve cannot decide (fewer than three components) -- a result, not a failure.
 
 Identity is never assigned by ``crank`` index: every quantity uses the measured frequencies.
 """
@@ -51,21 +66,29 @@ INFORMATIVE = 0.5
 ALPHA = 0.05
 
 
-def component_matrix(eventset, mode: str, resolution: str, rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """(segments x components) frequencies and their standard errors (NaN where absent), every ``crank``."""
+def component_matrix(eventset, mode: str, resolution: str, rows: np.ndarray, suffix: str = "f"
+                     ) -> tuple[np.ndarray, np.ndarray]:
+    """(segments x components) values of ``suffix`` (default the frequencies) and their standard errors
+    (``suffix_se``; NaN where absent), every ``crank`` -- the columns are aligned with the frequency matrix."""
     pattern = re.compile(rf"^{mode}:{resolution}:crank(\d+):f$")
     ranks = sorted(int(m.group(1)) for name in eventset.names for m in [pattern.match(name)] if m)
     F = np.full((len(rows), len(ranks)), np.nan)
     S = np.full((len(rows), len(ranks)), np.nan)
     for j, k in enumerate(ranks):
-        v, s = eventset.column(f"{mode}:{resolution}:crank{k}:f")
-        ok = s[rows] == 1
-        F[:, j] = np.where(ok, v[rows], np.nan)
-        name = f"{mode}:{resolution}:crank{k}:f_se"
+        name = f"{mode}:{resolution}:crank{k}:{suffix}"
+        if name in eventset._position:
+            v, s = eventset.column(name)
+            F[:, j] = np.where(s[rows] == 1, v[rows], np.nan)
+        name = f"{mode}:{resolution}:crank{k}:{suffix}_se"
         if name in eventset._position:
             ve, se_ = eventset.column(name)
             S[:, j] = np.where(se_[rows] == 1, ve[rows], np.nan)
     return F, S
+
+
+def _null_p(null: np.ndarray, score: float) -> float:
+    """Upper-tail p-value of a sieve score against the sorted null scores of the same component count."""
+    return float((len(null) - np.searchsorted(null, score - 1e-12, side="left") + 1) / (len(null) + 1))
 
 
 def _ratios(F: np.ndarray) -> np.ndarray:
@@ -119,18 +142,22 @@ def _tail(p: np.ndarray, hits: int) -> float:
     return float(dist[hits:].sum())
 
 
-def sieve_score(f: np.ndarray, se: np.ndarray) -> tuple[float, float, int, float]:
-    """(h, g, decided, score) of one segment (module docstring). For each candidate ``g`` the decided
+def sieve_members(f: np.ndarray, se: np.ndarray) -> tuple[float, float, int, float, np.ndarray]:
+    """(h, g, decided, score, order) of one segment (module docstring). For each candidate ``g`` the decided
     components and their chance-hit probabilities ``p_k = 2 tol_k / g``; ``score = -log10`` of the
     probability of at least the observed hits by chance (Poisson-binomial tail). The candidate with the
-    largest score is kept. NaN when no candidate decides at least two components."""
+    largest score is kept. ``order`` (aligned with ``f``): harmonic number ``m`` of an explained component,
+    0 = decided but not explained, -1 = undecided (window not informative, no uncertainty or absent). NaN
+    when no candidate decides at least two components."""
+    order_out = np.full(len(f), -1, dtype=int)
     ok = np.isfinite(f) & (f > 0) & np.isfinite(se)
+    index = np.flatnonzero(ok)
     f, se = f[ok], se[ok]
     if len(f) < 3:
-        return math.nan, math.nan, 0, math.nan
+        return math.nan, math.nan, 0, math.nan, order_out
     order = np.argsort(f)
-    f, se = f[order], se[order]
-    best = (math.nan, math.nan, 0, -1.0)
+    f, se, index = f[order], se[order], index[order]
+    best = (math.nan, math.nan, 0, -1.0, None)
     for n in range(1, 5):
         g, sg = f[0] / n, se[0] / n
         m = np.round(f[1:] / g)
@@ -140,11 +167,23 @@ def sieve_score(f: np.ndarray, se: np.ndarray) -> tuple[float, float, int, float
         d = int(decided.sum())
         if d < 2:
             continue
-        hit = (np.abs(f[1:] - m * g) <= tol)[decided]
+        hits = np.abs(f[1:] - m * g) <= tol
+        hit = hits[decided]
         score = -math.log10(max(_tail(chance[decided], int(hit.sum())), 1e-300))
         if score > best[3]:
-            best = (float(np.mean(hit)), g, d, score)
-    return best if best[3] >= 0 else (math.nan, math.nan, 0, math.nan)
+            members = np.full(len(f), -1, dtype=int)
+            members[0] = n                                   # the lowest component defines g = f_low / n
+            members[1:] = np.where(decided, np.where(hits, m, 0), -1)
+            best = (float(np.mean(hit)), g, d, score, members)
+    if best[3] < 0:
+        return math.nan, math.nan, 0, math.nan, order_out
+    order_out[index] = best[4]
+    return best[0], best[1], best[2], best[3], order_out
+
+
+def sieve_score(f: np.ndarray, se: np.ndarray) -> tuple[float, float, int, float]:
+    """(h, g, decided, score) of one segment (:func:`sieve_members`)."""
+    return sieve_members(f, se)[:4]
 
 
 def sieve(f: np.ndarray, se: np.ndarray) -> tuple[float, float, int]:
@@ -207,14 +246,15 @@ def harmonic_analysis(eventset, rows: np.ndarray, design, mask: np.ndarray, *, m
             pval = np.full(len(F), np.nan)
             harmonic = np.zeros(len(F), dtype=bool)
             nulls = {k: np.sort(np.asarray(v)) for k, v in null_h.items() if len(v) >= 20}
+            members = np.full(F.shape, -1, dtype=int)
             for i in range(len(F)):
                 k = int(np.isfinite(F[i]).sum())
                 if k >= 3 and k in nulls:
-                    hv, gv, _, sv = sieve_score(F[i], S[i])
+                    hv, gv, _, sv, mem = sieve_members(F[i], S[i])
                     if math.isfinite(sv):
                         h[i], g[i] = hv, gv
-                        v = nulls[k]
-                        pval[i] = (len(v) - np.searchsorted(v, sv - 1e-12, side="left") + 1) / (len(v) + 1)
+                        members[i] = mem
+                        pval[i] = _null_p(nulls[k], sv)
                         harmonic[i] = pval[i] < ALPHA
             tested = np.isfinite(pval)
             nm = np.asarray([x for x in null_means if math.isfinite(x)])
@@ -292,23 +332,269 @@ def harmonic_analysis(eventset, rows: np.ndarray, design, mask: np.ndarray, *, m
                 "g_within_unit_spread_cents_median": float(np.median(spread)) if spread else None,
                 "g_position_spearman_median": float(np.median(rho)) if rho else None, "units_with_g": len(spread),
                 "bands": band_out}
+            values = {sfx: component_matrix(eventset, mode, res, rows, sfx)[0][mask]
+                      for sfx in ("L", "L_se", "ton", "toff", "fs", "fs_se")}
+            out[f"{mode}:{res}"].update({
+                "series_amplitudes": series_amplitudes(values["L"], values["L_se"], members, harmonic, label),
+                "periodicity_subintervals": periodicity_subintervals(F, S, values["ton"], values["toff"], nulls, label),
+                "aperiodic_recurrence": aperiodic_recurrence(F, members, tested, harmonic, unit, label),
+                "intonation": intonation(F, values["fs"], values["fs_se"], members, harmonic, label),
+                "undecidable": {lab: {"segments": int((label == lab).sum()),
+                                      "fewer_than_3_components": float(np.mean(counts[label == lab] < 3)),
+                                      "not_decided": float(np.mean(~tested[label == lab]))}
+                                for lab in sorted(set(label.tolist()))}})
     if pair_features:
         out["co_evolution"] = co_evolution(pair_features)
     return out
 
 
+SUBINTERVALS = 3
+APERIODIC_BINS_PER_OCTAVE = 6
+APERIODIC_BASE_HZ = 62.5
+SERIES_ORDERS = 8
+
+
+def _median(x) -> float | None:
+    x = np.asarray([v for v in x if v is not None and math.isfinite(v)], dtype=float)
+    return float(np.median(x)) if len(x) else None
+
+
+def series_amplitudes(L: np.ndarray, L_se: np.ndarray, members: np.ndarray, harmonic: np.ndarray,
+                      label: np.ndarray) -> dict:
+    """Amplitude relations of the harmonic series of each HARMONIC segment: the weighted least-squares slope of
+    the level over ``log2(m)`` (dB per octave of harmonic order, standard error inflated by the reduced
+    chi-square, at least three explained components with two distinct orders) and the level of each order
+    ``m`` relative to the strongest explained component; ``missing_fundamental`` = the lowest component is
+    ``n g`` with ``n > 1`` (no component at ``g``). Per label: medians, shares of significant tilts."""
+    per_label = defaultdict(lambda: {"slopes": [], "neg": 0, "pos": 0, "fitted": 0, "profile": defaultdict(list),
+                                     "missing": 0, "harmonic": 0})
+    for i in np.flatnonzero(harmonic):
+        cell = per_label[label[i]]
+        cell["harmonic"] += 1
+        explained = np.flatnonzero((members[i] >= 1) & np.isfinite(L[i]))
+        if len(explained) and members[i][explained].min() > 1:
+            cell["missing"] += 1
+        if len(explained) < 2:
+            continue
+        m = members[i][explained].astype(float)
+        level = L[i][explained]
+        for mm, lv in zip(m, level - level.max()):
+            if mm <= SERIES_ORDERS:
+                cell["profile"][int(mm)].append(float(lv))
+        se = L_se[i][explained]
+        if len(explained) < 3 or len(set(m.tolist())) < 2 or not np.all(np.isfinite(se) & (se > 0)):
+            continue
+        X = np.column_stack([np.ones(len(m)), np.log2(m)])
+        W = 1 / se ** 2
+        A = X.T @ (X * W[:, None])
+        try:
+            cov = np.linalg.inv(A)
+        except np.linalg.LinAlgError:
+            continue
+        beta = cov @ (X.T @ (W * level))
+        resid = level - X @ beta
+        df = len(m) - 2
+        chi = float(np.sum(W * resid ** 2) / df) if df > 0 else 1.0
+        slope, slope_se = float(beta[1]), float(math.sqrt(cov[1, 1] * max(1.0, chi)))
+        cell["fitted"] += 1
+        cell["slopes"].append(slope)
+        if abs(slope) > 2 * slope_se:
+            cell["neg" if slope < 0 else "pos"] += 1
+    out = {}
+    for lab, cell in sorted(per_label.items()):
+        n = cell["fitted"]
+        out[lab] = {"harmonic_segments": cell["harmonic"], "segments_fitted": n,
+                    "tilt_db_per_octave_median": _median(cell["slopes"]),
+                    "share_falling": cell["neg"] / n if n else None, "share_rising": cell["pos"] / n if n else None,
+                    "missing_fundamental_share": cell["missing"] / cell["harmonic"] if cell["harmonic"] else None,
+                    "relative_level_db_by_order": {m: {"n": len(v), "median": float(np.median(v))}
+                                                   for m, v in sorted(cell["profile"].items())}}
+    return out
+
+
+def periodicity_subintervals(F: np.ndarray, S: np.ndarray, ton: np.ndarray, toff: np.ndarray, nulls: dict,
+                             label: np.ndarray) -> dict:
+    """Appearance / disappearance of periodicity inside a segment: the span of its components is cut into
+    ``SUBINTERVALS`` equal parts; each part is HARMONIC / NOT (sieve on the components active in it against
+    the null of the same component count) or undecided (fewer than three components, no null). A change
+    between consecutive decided parts is an appearance (not -> harmonic) or a disappearance. Under the null
+    each decided part is HARMONIC with probability ``ALPHA``; the chance of at least one change among ``d``
+    independent decided parts, ``1 - ALPHA^d - (1 - ALPHA)^d``, is reported as the reference level."""
+    per_label = defaultdict(lambda: {"analysed": 0, "appear": 0, "disappear": 0, "all_h": 0, "all_n": 0, "chance": []})
+    for i in range(len(F)):
+        ok = np.isfinite(F[i]) & np.isfinite(ton[i]) & np.isfinite(toff[i])
+        if ok.sum() < 3:
+            continue
+        a, b = float(np.min(ton[i][ok])), float(np.max(toff[i][ok]))
+        if not b > a:
+            continue
+        edges = np.linspace(a, b, SUBINTERVALS + 1)
+        states = []
+        for q in range(SUBINTERVALS):
+            active = ok & (ton[i] <= edges[q + 1]) & (toff[i] >= edges[q])
+            k = int(active.sum())
+            if k < 3 or k not in nulls:
+                continue
+            _, _, _, score, _ = sieve_members(np.where(active, F[i], np.nan), np.where(active, S[i], np.nan))
+            if math.isfinite(score):
+                states.append(_null_p(nulls[k], score) < ALPHA)
+        if len(states) < 2:
+            continue
+        cell = per_label[label[i]]
+        cell["analysed"] += 1
+        d = len(states)
+        cell["chance"].append(1 - ALPHA ** d - (1 - ALPHA) ** d)
+        steps = list(zip(states[:-1], states[1:]))
+        cell["appear"] += any((not x) and y for x, y in steps)
+        cell["disappear"] += any(x and not y for x, y in steps)
+        cell["all_h"] += all(states)
+        cell["all_n"] += not any(states)
+    out = {}
+    for lab, cell in sorted(per_label.items()):
+        n = cell["analysed"]
+        out[lab] = {"segments_analysed": n, "subintervals": SUBINTERVALS,
+                    "share_appearance": cell["appear"] / n, "share_disappearance": cell["disappear"] / n,
+                    "share_always_harmonic": cell["all_h"] / n, "share_never_harmonic": cell["all_n"] / n,
+                    "chance_of_a_change": float(np.mean(cell["chance"])),
+                    "change_binomial_p": float(binomtest(int(min(n, cell["appear"] + cell["disappear"])), n,
+                                                         min(1.0, float(np.mean(cell["chance"]))),
+                                                         alternative="greater").pvalue)}
+    return out
+
+
+def _bh(p: np.ndarray) -> np.ndarray:
+    q = np.full(len(p), np.nan)
+    if not len(p):
+        return q
+    order = np.argsort(p)
+    ranked = p[order] * len(p) / np.arange(1, len(p) + 1)
+    q[order] = np.minimum.accumulate(ranked[::-1])[::-1].clip(max=1.0)
+    return q
+
+
+def aperiodic_recurrence(F: np.ndarray, members: np.ndarray, tested: np.ndarray, harmonic: np.ndarray,
+                         unit: np.ndarray, label: np.ndarray, *, min_units: int = 5, top: int = 30) -> dict:
+    """Recurrent APERIODIC components: components of decided segments that the sieve does not explain
+    (every component of a non-harmonic segment, the unexplained ones of a harmonic segment), in
+    1/``APERIODIC_BINS_PER_OCTAVE``-octave bands. For a label and a band, each unit gives the share of its
+    segments of that label with such a component in the band (x) and the same share over its segments of the
+    other labels (y); recurrence is a paired one-sided sign test of x > y over the units (the speaker is held
+    fixed), BH over every (label, band); at least ``min_units`` informative units."""
+    aperiodic = np.isfinite(F) & tested[:, None] & (~harmonic[:, None] | (members == 0))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        band = np.floor(APERIODIC_BINS_PER_OCTAVE * np.log2(F / APERIODIC_BASE_HZ))
+    bands = sorted({int(b) for b in band[aperiodic] if np.isfinite(b) and b >= 0})
+    has = np.zeros((len(F), len(bands)), dtype=bool)
+    for j, b in enumerate(bands):
+        has[:, j] = np.any(aperiodic & (band == b), axis=1)
+    tests = []
+    labels = sorted(set(label[tested].tolist()))
+    units = np.unique(unit[tested])
+    for lab in labels:
+        for j, b in enumerate(bands):
+            pos = neg = 0
+            xs, ys = [], []
+            for u in units:
+                own = tested & (unit == u) & (label == lab)
+                rest = tested & (unit == u) & (label != lab)
+                if not own.any() or not rest.any():
+                    continue
+                x, y = float(has[own, j].mean()), float(has[rest, j].mean())
+                xs.append(x)
+                ys.append(y)
+                pos += x > y
+                neg += x < y
+            if pos + neg >= min_units:
+                lo = APERIODIC_BASE_HZ * 2 ** (b / APERIODIC_BINS_PER_OCTAVE)
+                tests.append({"label": lab, "band_hz": [round(lo, 1), round(lo * 2 ** (1 / APERIODIC_BINS_PER_OCTAVE), 1)],
+                              "units": len(xs), "positive": pos, "negative": neg,
+                              "share_own_median": float(np.median(xs)), "share_other_median": float(np.median(ys)),
+                              "p": float(binomtest(pos, pos + neg, 0.5, alternative="greater").pvalue)})
+    q = _bh(np.asarray([t["p"] for t in tests]))
+    for t, qv in zip(tests, q):
+        t["q_bh"] = float(qv)
+    recurrent = sorted((t for t in tests if t["q_bh"] <= ALPHA), key=lambda t: (t["p"], t["label"]))
+    per_label = defaultdict(int)
+    for t in recurrent:
+        per_label[t["label"]] += 1
+    return {"tests": len(tests), "recurrent": len(recurrent), "recurrent_bands_per_label": dict(sorted(per_label.items())),
+            "labels_with_recurrent_aperiodic": sorted(per_label), "top": recurrent[:top],
+            "aperiodic_components": int(aperiodic.sum()), "bands_per_octave": APERIODIC_BINS_PER_OCTAVE}
+
+
+def intonation(F: np.ndarray, fs: np.ndarray, fs_se: np.ndarray, members: np.ndarray, harmonic: np.ndarray,
+               label: np.ndarray) -> dict:
+    """Intonation inside HARMONIC segments: the relative frequency slope of the lowest explained component
+    (``1200 / ln 2 * f' / f``, cents per second, GLS slope with the overlap covariance); RISING / FALLING
+    when beyond twice its standard error, otherwise not demonstrated; an unmeasurable slope (``n_eff`` too
+    small) is counted as such, never as flat."""
+    per_label = defaultdict(lambda: {"harmonic": 0, "measured": 0, "rise": 0, "fall": 0, "cents": []})
+    k = 1200 / math.log(2)
+    for i in np.flatnonzero(harmonic):
+        cell = per_label[label[i]]
+        cell["harmonic"] += 1
+        explained = np.flatnonzero(members[i] >= 1)
+        if not len(explained):
+            continue
+        j = explained[np.argmin(members[i][explained])]
+        if not (np.isfinite(fs[i, j]) and np.isfinite(fs_se[i, j]) and F[i, j] > 0):
+            continue
+        cell["measured"] += 1
+        r, se = fs[i, j] / F[i, j], fs_se[i, j] / F[i, j]
+        cell["cents"].append(k * r)
+        if abs(r) > 2 * se:
+            cell["rise" if r > 0 else "fall"] += 1
+    out = {}
+    for lab, cell in sorted(per_label.items()):
+        n = cell["measured"]
+        out[lab] = {"harmonic_segments": cell["harmonic"], "slope_measurable": n,
+                    "slope_unmeasurable_share": 1 - n / cell["harmonic"] if cell["harmonic"] else None,
+                    "cents_per_s_median": _median(cell["cents"]),
+                    "share_rising": cell["rise"] / n if n else None, "share_falling": cell["fall"] / n if n else None}
+    return out
+
+
 def co_evolution(pairs: dict) -> dict:
-    """``pairs[name] = (lr values, fco values)`` (component pairs): median co-modulation for mean ratios
-    within 50 cents of an integer vs. more than 150 cents from every integer."""
-    near, far = [], []
-    for lr, fco in pairs.values():
-        ok = np.isfinite(lr) & np.isfinite(fco)
-        ratio = np.exp(np.abs(lr[ok]))
+    """Co-evolution of component pairs whose mean ratio lies within 50 cents of an integer vs. more than 150
+    cents from every integer. ``pairs[name]`` is ``(lr, fco)`` or a dict with ``lr`` and any of ``fco``
+    (co-modulation), ``lr_s`` / ``lr_s_se`` (slope of the instantaneous log-ratio: a harmonic pair keeps it
+    stationary while both frequencies move), ``fcof`` / ``fopp`` (shares of co-directional / opposite
+    frequency steps on independent windows), ``rsr`` / ``rsr_se`` (ratio of the two slopes: 1 for a fixed
+    ratio). Each statistic is reported with the number of pairs where it was measurable."""
+    groups = {"near_integer": defaultdict(list), "far_from_integer": defaultdict(list)}
+    for item in pairs.values():
+        item = {"lr": item[0], "fco": item[1]} if isinstance(item, tuple) else item
+        lr = np.asarray(item["lr"], dtype=float)
+        ok = np.isfinite(lr)
+        ratio = np.exp(np.abs(lr))
         cents = np.abs(1200 * np.log2(ratio / np.maximum(np.round(ratio), 1)))
-        near.extend(fco[ok][cents <= 50].tolist())
-        far.extend(fco[ok][cents >= 150].tolist())
-    return {"near_integer": {"n": len(near), "fco_median": float(np.median(near)) if near else None},
-            "far_from_integer": {"n": len(far), "fco_median": float(np.median(far)) if far else None}}
+        for group, sel in (("near_integer", ok & (cents <= 50)), ("far_from_integer", ok & (cents >= 150))):
+            cell = groups[group]
+            cell["n"].append(int(sel.sum()))
+            for key in ("fco", "fcof", "fopp"):
+                if key in item:
+                    v = np.asarray(item[key], dtype=float)[sel]
+                    cell[key].extend(v[np.isfinite(v)].tolist())
+            if "lr_s" in item and "lr_s_se" in item:
+                v, e = np.asarray(item["lr_s"], dtype=float)[sel], np.asarray(item["lr_s_se"], dtype=float)[sel]
+                m = np.isfinite(v) & np.isfinite(e)
+                cell["lr_s_stationary"].extend((np.abs(v[m]) <= 2 * e[m]).tolist())
+            if "rsr" in item and "rsr_se" in item:
+                v, e = np.asarray(item["rsr"], dtype=float)[sel], np.asarray(item["rsr_se"], dtype=float)[sel]
+                m = np.isfinite(v) & np.isfinite(e)
+                cell["rsr"].extend(v[m].tolist())
+                cell["rsr_one"].extend((np.abs(v[m] - 1) <= 2 * e[m]).tolist())
+    out = {}
+    for group, cell in groups.items():
+        row = {"n": int(sum(cell["n"])), "fco_median": _median(cell["fco"]), "fco_n": len(cell["fco"])}
+        for key in ("fcof", "fopp", "rsr"):
+            row[f"{key}_median"], row[f"{key}_n"] = _median(cell[key]), len(cell[key])
+        for key in ("lr_s_stationary", "rsr_one"):
+            row[f"{key}_share"] = float(np.mean(cell[key])) if cell[key] else None
+            row[f"{key}_n"] = len(cell[key])
+        out[group] = row
+    return out
 
 
-__all__ = ["sieve_score", "harmonic_analysis", "sieve", "component_matrix", "co_evolution", "DEFAULT_BANDS"]
+__all__ = ["sieve_score", "sieve_members", "harmonic_analysis", "sieve", "component_matrix", "co_evolution",
+           "series_amplitudes", "periodicity_subintervals", "aperiodic_recurrence", "intonation", "DEFAULT_BANDS"]

@@ -547,7 +547,8 @@ def _events_of(row: np.ndarray, dynamics: dict, window_s: float, edges: tuple | 
     early = edges is not None and first <= edges[0] + hop_s / 2
     late = edges is not None and last >= edges[1] - hop_s / 2
     get = dynamics.get
-    return {"on": (first, half, "early" if early else None), "off": (last, half, "late" if late else None),
+    return {"on": (first, get("ton_se", half), "early" if early else None),
+            "off": (last, get("toff_se", half), "late" if late else None),
             "max": (get("tLmax", math.nan), get("tLmax_se", math.nan), None),
             "fmax": (get("tfmax", math.nan), get("tfmax_se", math.nan), None),
             "fmin": (get("tfmin", math.nan), get("tfmin_se", math.nan), None),
@@ -762,10 +763,30 @@ def entry_dynamics(entry: dict) -> tuple[np.ndarray, list[np.ndarray], list[dict
     window = str(entry.get("window") or "blackman-harris")
     dynamics = [component_dynamics(part, lobe_hz=float(entry["lobe_hz"]), hop_s=hop_s, window_s=window_s, window=window)
                 for part in parts]
+    edges = ((float(entry["first_frame_s"]), float(entry["last_frame_s"]))
+             if entry.get("first_frame_s") is not None and entry.get("last_frame_s") is not None else None)
     for i, d in enumerate(dynamics):
         for field, key in _TABLE_DYNAMICS:
             components[i, CF[field]] = d[key]
+        d["ton_se"], d["toff_se"] = _edge_bounds(components[i], d, window_s, hop_s, edges)
     return components, parts, dynamics
+
+
+def _edge_bounds(row: np.ndarray, dynamics: dict, window_s: float, hop_s: float, edges: tuple | None) -> tuple[float, float]:
+    """Time bounds of the onset and offset of a component. An onset (offset) is located to within half a
+    window only when it is *demonstrated*: the level rises after it (falls before it) beyond its uncertainty
+    on independent windows, or it is censored by the interval edge. Otherwise the component may have been
+    present but not clean (interference, a detection dropout) up to the edge, and the bound reaches the edge
+    (D4 perturbation study: an interfered partial lost its last 85 ms in one of twelve noise realisations)."""
+    half = window_s / 2
+    first, last = float(row[CF["first_s"]]), float(row[CF["last_s"]])
+    if edges is None:
+        return half, half
+    early = first <= edges[0] + hop_s / 2
+    late = last >= edges[1] - hop_s / 2
+    on = half if early or dynamics.get("Ldir1") == 1 else max(first - edges[0], 0.0) + half
+    off = half if late or dynamics.get("LdirN") == -1 else max(edges[1] - last, 0.0) + half
+    return on, off
 
 
 def segment_features(events: dict) -> dict[str, tuple[int, float]]:

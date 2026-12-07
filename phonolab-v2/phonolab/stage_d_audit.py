@@ -430,8 +430,28 @@ def d3_checks(checks: list, *, sims: int = 200) -> list[dict]:
     _check(checks, "complementary_pair", "R1 AND R2 separate every pair, neither alone",
            out["complementary"]["pairs_covered"] == 6 and out["complementary"]["best_single_property"] == 4,
            cover=out["complementary"]["pairs_covered"])
-    phase = phase_sensitivity(resolutions=(0.032,))["properties"]
+    phase = phase_sensitivity(resolutions=(0.032, 0.064))["properties"]
     _check(checks, "relative_phase_polarity_sensitive", "rph flagged, never rewarded",
            phase["rph_angle"]["recording_sensitive"] and not phase["phc"]["recording_sensitive"],
            rph=phase["rph_angle"]["sensitive_to"], phc=phase["phc"]["sensitive_to"])
+    gain = [p for p, v in phase.items() if {"gain0.5", "gain2"} & set(v["sensitive_to"])]
+    _check(checks, "phase_gain_invariant", "no phase property moved by the gain (4 signals, 2 resolutions)",
+           not gain, moved=gain)
+    shift = [p for p in ("rph_angle", "rph_R", "phc", "gd", "gd_on", "gd_off", "gd_sd")
+             if {"shift37", "shift211"} & set(phase[p]["sensitive_to"])]
+    _check(checks, "phase_origin_invariant", "relative phase, coherence, group delay: time origin invariant",
+           not shift, moved=shift)
+    measured = [p for p, v in phase.items() if not v["measured_in_audit"]]
+    _check(checks, "phase_all_properties_audited", "every phase property measured on the audit signals",
+           not measured, unmeasured=measured)
+    _check(checks, "phase_resolution_reported", "resolution dependence reported per property",
+           all(v["resolution_dependent"] is not None for p, v in phase.items() if v["features"] and p != "phx"),
+           dependence={p: v["resolution_dependent"] for p, v in phase.items()})
+    from .uncertainty import perturbation_sensitivity
+
+    pert = perturbation_sensitivity(signals=("vibrato", "steady"), realizations=10, relations=300, seed=1)
+    _check(checks, "uncertainty_not_anti_conservative", "no SE below the spread of 10 noise realisations (chi2 0.001)",
+           pert["features"].get("underestimated", 0) == 0 and pert["relations"].get("underestimated", 0) == 0,
+           features=pert["features"].get("underestimated", 0), relations=pert["relations"].get("underestimated", 0),
+           compared=pert["features"]["compared"] + pert["relations"]["compared"])
     return calibration

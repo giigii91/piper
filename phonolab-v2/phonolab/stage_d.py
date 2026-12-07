@@ -49,6 +49,7 @@ from .contrasts import analyze_contrasts, paths
 from .coverage import CoverageRule, coverage_tables, selection_summary
 from .harmonics import harmonic_analysis
 from .phase_audit import phase_sensitivity, recording_sensitive_properties
+from .uncertainty import inventory, perturbation_sensitivity
 from .context import ContextCorpus, ContextError, ContextTable, _mono, pcm_identity
 from .dataset import read_audio
 from .decompose import EFFECT_SIZE, UNIT_LABEL, Design, classify, decompose
@@ -1119,6 +1120,8 @@ PHASE_MODULES = {
     "cancellation": ("cancellation", "grammar", "decompose", "inference", "events"),
     "contrasts": ("contrasts", "decompose", "inference"),
     "harmonics": ("harmonics", "decompose"),
+    "perturbation_sensitivity": ("uncertainty", "grammar", "events", "trajectory", "measurement", "tracking",
+                                 "surfaces", "phase_audit"),
 }
 
 
@@ -1389,6 +1392,14 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     sensitive = recording_sensitive_properties(report["phase_sensitivity"])
     report["recording_sensitive_properties"] = sorted(sensitive)
     phase("phase_sensitivity", start)
+    # requirements 11 / 26: uncertainty status of every family and the calibration of the propagated SE
+    # against independent noise realisations (synthetic signals through the whole chain)
+    start = time.time()
+    report["uncertainty_inventory"] = inventory(
+        eventset.names, aggregated_names=[n for n in (context_table.names if context_table is not None else [])
+                                          if not is_evidence(n)])
+    report["perturbation_sensitivity"] = cached("perturbation_sensitivity", perturbation_sensitivity)
+    phase("uncertainty", start)
     # 3. decomposition on discovery: point estimates for every eligible feature
     start = time.time()
     columns = _columns(eventset, eligible, rows)
@@ -1540,12 +1551,15 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     pair_cols = {}
     for name in eventset.names:
         if name.startswith("internal:res64:crank") and name.endswith(":lr"):
-            other = name[:-2] + "fco"
-            if other in position:
-                lr, _ = eventset.column(name)
-                fco, s_fco = eventset.column(other)
-                ok = (s_fco[rows] == PRESENT) & in_disc
-                pair_cols[name] = (np.where(ok, lr[rows], np.nan), np.where(ok, fco[rows], np.nan))
+            lr, s_lr = eventset.column(name)
+            item = {"lr": np.where((s_lr[rows] == PRESENT) & in_disc, lr[rows], np.nan)}
+            for suffix in ("fco", "lr_s", "lr_s_se", "fcof", "fopp", "rsr", "rsr_se"):
+                other = name[:-2] + suffix
+                if other in position:
+                    v, st = eventset.column(other)
+                    item[suffix] = np.where((st[rows] == PRESENT) & in_disc, v[rows], np.nan)
+            if len(item) > 1:
+                pair_cols[name] = item
     report["harmonics"] = cached("harmonics", lambda: harmonic_analysis(
         eventset, rows, design, in_disc, modes=("internal", "context"), null_rounds=harmonic_rounds, seed=seed,
         pair_features=pair_cols))
@@ -1599,7 +1613,8 @@ def write_report(report: dict, output: str | Path) -> dict:
     output.mkdir(parents=True, exist_ok=True)
     paths = {}
     big = ("events", "events_held_out", "aggregated", "unit_profiles", "recurrent", "labels", "cancellation", "presence",
-           "evidence_only", "coverage_rates", "contrasts", "paths", "harmonics", "phase_sensitivity")
+           "evidence_only", "coverage_rates", "contrasts", "paths", "harmonics", "phase_sensitivity",
+           "uncertainty_inventory", "perturbation_sensitivity")
     summary = {k: v for k, v in report.items() if not k.startswith("_") and k not in big}
     summary["evidence_only_features"] = len(report.get("evidence_only") or [])
     for key in ("events", "aggregated"):
@@ -1652,6 +1667,14 @@ def write_report(report: dict, output: str | Path) -> dict:
                                 for k, v in report["harmonics"].items() if isinstance(v, dict) and "status" in v}
     if "phase_sensitivity" in report:
         summary["phase_sensitivity"] = {p: v["sensitive_to"] for p, v in report["phase_sensitivity"]["properties"].items()}
+    if "uncertainty_inventory" in report:
+        inv = report["uncertainty_inventory"]
+        summary["uncertainty_inventory"] = {"totals": inv["totals"],
+                                            "families_without_propagated_se": inv["families_without_propagated_se"]}
+    if "perturbation_sensitivity" in report:
+        ps = report["perturbation_sensitivity"]
+        summary["perturbation_sensitivity"] = {part: {k: v for k, v in ps[part].items() if k != "per_family"}
+                                               for part in ("features", "relations")}
     files = {"summary.json": summary, "unit_profiles.json": report.get("unit_profiles"), "recurrent.json": report.get("recurrent"),
              "labels.json": report.get("labels"), "modes.json": report.get("modes"), "presence.json": report.get("presence"),
              "coverage_unit_kind.json": (coverage or {}).get("entries_per_segment_by_unit_and_kind")}
@@ -1660,7 +1683,7 @@ def write_report(report: dict, output: str | Path) -> dict:
                                                "ledger": report["cancellation"].get("ledger"),
                                                "evaluated": report["cancellation"]["evaluated"]}
         files["lambda_audit.json"] = report["cancellation"].get("lambda_audit")
-    for key in ("contrasts", "paths", "harmonics", "phase_sensitivity"):
+    for key in ("contrasts", "paths", "harmonics", "phase_sensitivity", "uncertainty_inventory", "perturbation_sensitivity"):
         if key in report:
             files[f"{key}.json"] = report[key]
     if "coverage_rates" in report:

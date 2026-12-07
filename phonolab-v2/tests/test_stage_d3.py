@@ -273,7 +273,7 @@ def test_harmonic_structure_is_found_without_imposing_periodicity():
 def test_phase_properties_moved_by_polarity_are_recording_sensitive():
     from phonolab.phase_audit import phase_sensitivity, recording_sensitive_properties
 
-    result = phase_sensitivity(resolutions=(0.032,))
+    result = phase_sensitivity(resolutions=(0.032,), signals=("vibrato", "steady"))
     props = result["properties"]
     assert "polarity" in props["rph_angle"]["sensitive_to"] and props["rph_angle"]["recording_sensitive"]
     assert not props["phc"]["recording_sensitive"]

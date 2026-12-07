@@ -1,0 +1,243 @@
+"""Etapa D4: inventarul incertitudinii pe familie și sensibilitatea la perturbări (cerințele 11 și 26).
+
+**Inventory** (:func:`inventory`). Every feature of the event set (and every aggregated descriptor) gets
+one uncertainty status, from the same rules the grammar uses (:func:`phonolab.grammar.se_name`):
+
+* ``PROPAGATED`` -- its standard-error feature exists; relations built on it carry a propagated SE (delta
+  method, worst case ``|rho| = 1`` for inputs measured on the same component);
+* ``SE_NAMED_MISSING`` -- the rule names an SE feature that the event set does not contain (no row could
+  measure it): relations on it are UNCERTAINTY_UNDETERMINED;
+* ``BOUNDED`` -- tri-state event orders: the sign is emitted only beyond the conservative time bounds of
+  both events (censoring respected), so the value carries no SE but is never asserted inside its bound;
+* ``DISCRETE`` -- counts of events that were each gated by their own uncertainty (twice the combined SE);
+  the count itself is exact given the gate;
+* ``IS_UNCERTAINTY`` -- the feature is itself a standard error / time bound;
+* ``UNDETERMINED`` -- continuous values without a propagated SE (aggregated surface descriptors of stage C,
+  shares, correlations): the grammar marks their relations UNCERTAINTY_UNDETERMINED and never treats the
+  missing SE as zero.
+
+**Perturbation sensitivity** (:func:`perturbation_sensitivity`). Synthetic voiced-like signals are measured
+through the whole chain on ``realizations`` independent white-noise realisations at a fixed SNR. Per
+feature, the empirical variance across realisations is compared with the predicted one (mean of the squared
+SE): ``(n - 1) s^2 / se^2`` against the chi-square quantiles ``0.001`` / ``0.999`` with ``n - 1`` degrees of
+freedom -- UNDERESTIMATED (the SE claims more precision than the measurement has), OVERESTIMATED
+(conservative) or CONSISTENT. Under a correct SE each flag has probability 0.001 per feature. The same is
+done for a sample of grammar relations (their propagated SE vs their spread) and, for the UNDETERMINED
+families, the empirical spread itself is reported (it is the only available measure of their stability). A
+(mode, resolution) whose number of components changes between realisations is not compared (indices would
+point to different physical components) and is reported as unstable. No epsilon is used anywhere: a zero
+predicted SE with a non-zero spread is UNDERESTIMATED, a zero spread with a zero SE is CONSISTENT.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections import Counter, defaultdict
+
+import numpy as np
+from scipy.stats import chi2
+
+from .events import feature_units, measure_events, parse_feature, segment_features
+from .grammar import evaluate, generate, se_name
+from .measurement import MeasureConfig
+
+ALPHA = 0.001
+STATUSES = ("PROPAGATED", "SE_NAMED_MISSING", "BOUNDED", "DISCRETE", "IS_UNCERTAINTY", "UNDETERMINED")
+_CRANK = re.compile(r"^(?P<stem>[^:]+:res\d+):crank(?P<k>\d+):f$")
+
+
+def family(name: str) -> str:
+    info = parse_feature(name)
+    if info["kind"] == "band":
+        return "band"
+    return f"{info['kind']}:{info['property']}"
+
+
+def status_of(name: str, names: set) -> str:
+    """Uncertainty status of one feature (module docstring)."""
+    info = parse_feature(name)
+    prop = info["property"] or ""
+    if prop.endswith("_se"):
+        return "IS_UNCERTAINTY"
+    se, _ = se_name(name)
+    if se is not None:
+        return "PROPAGATED" if se in names else "SE_NAMED_MISSING"
+    if prop.startswith("o_"):
+        return "BOUNDED"
+    if feature_units(name) in ("count", "order"):
+        return "DISCRETE"
+    return "UNDETERMINED"
+
+
+def inventory(names, aggregated_names=()) -> dict:
+    """Per family: the number of features in each uncertainty status, and the families without any
+    propagated SE (module docstring)."""
+    pool = set(names)
+    per_family = defaultdict(Counter)
+    for name in names:
+        per_family[family(name)][status_of(name, pool)] += 1
+    for name in aggregated_names:
+        per_family[family(f"aggregated:{name}")]["UNDETERMINED"] += 1
+    families = {f: {s: c[s] for s in STATUSES if c[s]} for f, c in sorted(per_family.items())}
+    totals = Counter()
+    for c in per_family.values():
+        totals.update(c)
+    without = sorted(f for f, c in per_family.items() if c["UNDETERMINED"] + c["SE_NAMED_MISSING"] > 0
+                     and c["PROPAGATED"] == 0)
+    return {"families": families, "totals": {s: totals[s] for s in STATUSES},
+            "families_without_propagated_se": without,
+            "undetermined_families": sorted(f for f, c in per_family.items() if c["UNDETERMINED"] > 0)}
+
+
+def _signal(kind: str, sr: int, seconds: float) -> np.ndarray:
+    from .phase_audit import _source
+
+    return _source(kind, sr, seconds)
+
+
+def _stable_rows(rows: list[dict]) -> tuple[list[int], dict]:
+    """Per (mode, resolution) the realisations whose number of components equals the most frequent one."""
+    counts = defaultdict(list)
+    for r, row in enumerate(rows):
+        seen = defaultdict(int)
+        for name in row:
+            m = _CRANK.match(name)
+            if m:
+                seen[m["stem"]] = max(seen[m["stem"]], int(m["k"]))
+        for stem, k in seen.items():
+            counts[stem].append((r, k))
+    keep = {}
+    for stem, items in counts.items():
+        modal = Counter(k for _, k in items).most_common(1)[0][0]
+        keep[stem] = {r for r, k in items if k == modal}
+    return list(range(len(rows))), keep
+
+
+def _verdict(n: int, sd: float, se: float) -> str:
+    if se == 0:
+        return "CONSISTENT" if sd == 0 else "UNDERESTIMATED"
+    stat = (n - 1) * sd ** 2 / se ** 2
+    if stat > chi2.ppf(1 - ALPHA, n - 1):
+        return "UNDERESTIMATED"
+    if stat < chi2.ppf(ALPHA, n - 1):
+        return "OVERESTIMATED"
+    return "CONSISTENT"
+
+
+def _summarise(items: list[dict]) -> dict:
+    out = {}
+    by = defaultdict(list)
+    for it in items:
+        by[it["family"]].append(it)
+    for fam, rows in sorted(by.items()):
+        ratios = [r["ratio"] for r in rows if r.get("ratio") is not None and math.isfinite(r["ratio"])]
+        verdicts = Counter(r["verdict"] for r in rows if r.get("verdict"))
+        n = sum(verdicts.values())
+        cell = {"features": len(rows)}
+        if n:
+            cell.update({"compared": n, "ratio_median": float(np.median(ratios)) if ratios else None,
+                         "ratio_p90": float(np.percentile(ratios, 90)) if ratios else None,
+                         **{f"share_{v.lower()}": verdicts[v] / n for v in ("CONSISTENT", "UNDERESTIMATED", "OVERESTIMATED")}})
+        spreads = [r["sd"] for r in rows if r.get("verdict") is None]
+        if spreads:
+            cell["undetermined_sd_median"] = float(np.median(spreads))
+            agree = [r["modal_share"] for r in rows if r.get("modal_share") is not None]
+            if agree:
+                cell["discrete_modal_share_median"] = float(np.median(agree))
+        out[fam] = cell
+    return out
+
+
+def perturbation_sensitivity(sr: int = 16000, seconds: float = 0.3, resolutions=(0.016, 0.032), realizations: int = 12,
+                             snr_db: float = 30.0, seed: int = 0, signals=("vibrato", "steady", "glide"),
+                             relations: int = 1500, mode: str = "isolated", details: bool = False) -> dict:
+    """Predicted SE vs empirical spread under independent noise realisations (module docstring)."""
+    from .surfaces import measure_interval
+
+    rng = np.random.default_rng(seed)
+    config = MeasureConfig(resolutions_s=tuple(resolutions))
+    features, relation_items, unstable = [], [], []
+    for kind in signals:
+        clean = _signal(kind, sr, seconds)
+        sd_noise = np.std(clean) * 10 ** (-snr_db / 20)
+        rows, aggregated = [], []
+        for _ in range(realizations):
+            x = clean + rng.normal(0, sd_noise, len(clean))
+            rows.append(segment_features(measure_events(x, sr, 0, len(x), mode, config)))
+            measured = measure_interval(x, sr, 0, len(x), mode, config)
+            aggregated.append({n: (int(s), float(v)) for n, v, s in zip(measured.names, measured.values, measured.states)})
+        _, keep = _stable_rows(rows)
+        names = sorted(set().union(*rows))
+        pool = set(names)
+        columns = {}
+        for name in names:
+            stem = ":".join(name.split(":")[:2])
+            take = keep.get(stem)
+            if take is not None and len(take) < realizations - 2:
+                unstable.append(f"{kind}/{stem}")
+                continue
+            values = np.full(realizations, np.nan)
+            present = np.zeros(realizations, dtype=bool)
+            for r, row in enumerate(rows):
+                if (take is None or r in take) and name in row and row[name][0] == 1:
+                    values[r], present[r] = row[name][1], True
+            columns[name] = (values, present)
+        for name, (values, present) in columns.items():
+            n = int(present.sum())
+            if n < realizations - 2:
+                continue
+            status = status_of(name, pool)
+            if status == "IS_UNCERTAINTY":
+                continue
+            v = values[present]
+            sd = float(np.std(v, ddof=1))
+            item = {"family": family(name), "status": status, "sd": sd, "name": f"{kind}/{name}", "n": n}
+            se_feature, factor = se_name(name)
+            if status == "PROPAGATED" and se_feature in columns:
+                se_v, se_p = columns[se_feature]
+                both = present & se_p
+                if both.sum() >= realizations - 2:
+                    se = float(np.sqrt(np.mean((se_v[both] * factor) ** 2)))
+                    item.update({"se": se, "ratio": sd / se if se > 0 else (0.0 if sd == 0 else math.inf),
+                                 "verdict": _verdict(int(both.sum()), float(np.std(values[both], ddof=1)), se)})
+            if status in ("DISCRETE", "BOUNDED"):
+                item["modal_share"] = Counter(v.tolist()).most_common(1)[0][1] / n
+            features.append(item)
+        for name in sorted(set().union(*aggregated)):
+            vals = [row[name][1] for row in aggregated if name in row and row[name][0] == 1]
+            if len(vals) >= realizations - 2:
+                features.append({"family": family(f"aggregated:{name}"), "status": "UNDETERMINED",
+                                 "sd": float(np.std(vals, ddof=1))})
+        # grammar relations on the stable features: propagated SE vs spread
+        generated = generate([n for n in columns if status_of(n, pool) != "IS_UNCERTAINTY"])
+        if len(generated) > relations:
+            generated = [generated[i] for i in sorted(rng.choice(len(generated), relations, replace=False))]
+        duration = np.full(realizations, seconds)
+        for relation in generated:
+            if not all(i in columns for i in relation["inputs"]):
+                continue
+            values, present, extra = evaluate(relation, columns, duration, with_uncertainty=True)
+            n = int(present.sum())
+            if n < realizations - 2:
+                continue
+            sd = float(np.std(values[present], ddof=1))
+            item = {"family": f"relation:{relation['family']}", "status": "PROPAGATED" if extra["propagated"] else "UNDETERMINED",
+                    "sd": sd}
+            if extra["propagated"]:
+                se = float(np.sqrt(np.nanmean(extra["se"][present] ** 2)))
+                item.update({"se": se, "ratio": sd / se if se > 0 else (0.0 if sd == 0 else math.inf),
+                             "verdict": _verdict(n, sd, se), "dependent_inputs": bool(extra["dependent_inputs"])})
+            relation_items.append(item)
+    verdicts = Counter(i["verdict"] for i in features if i.get("verdict"))
+    rel_verdicts = Counter(i["verdict"] for i in relation_items if i.get("verdict"))
+    return {"signals": list(signals), "realizations": realizations, "snr_db": snr_db, "alpha": ALPHA,
+            "resolutions_s": list(resolutions), "mode": mode, "unstable_component_sets": sorted(set(unstable)),
+            "features": {"compared": sum(verdicts.values()), **{k.lower(): v for k, v in verdicts.items()},
+                         "per_family": _summarise(features)},
+            "relations": {"evaluated": len(relation_items), "compared": sum(rel_verdicts.values()),
+                          **{k.lower(): v for k, v in rel_verdicts.items()}, "per_family": _summarise(relation_items)},
+            **({"items": features + relation_items} if details else {})}
+
+
+__all__ = ["inventory", "status_of", "perturbation_sensitivity", "STATUSES", "family"]

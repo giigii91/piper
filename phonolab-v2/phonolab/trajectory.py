@@ -14,14 +14,24 @@ so their measurement errors are correlated. For white noise the correlation is k
 
 Both were checked against the real measurement chain (``stage-d-audit`` / ``test_stage_d4``: empirical
 0.951 / 0.430 vs model 0.953 / 0.460 for the level at 1 / 4 ms with a 16 ms window, 0.869 / -0.238 vs
-0.868 / -0.243 for the frequency). :func:`gls` fits polynomials by generalised least squares with
-``Sigma = D R D`` (``D`` = per-point standard errors, ``R`` = that correlation) on points a quarter of a
-window apart (closer frames add almost no information and make ``R`` ill-conditioned). The information
-actually present is the effective number of independent observations ``n_eff = 1' R^-1 1``; a derivative
-of order ``k`` needs ``n_eff >= k + 2`` (``k + 1`` coefficients and one degree of freedom for the scale),
-otherwise it is UNMEASURABLE -- overlapping windows are never counted as independent observations. The
-covariance is inflated by the reduced chi-square of the whitened residuals when it exceeds 1 (a trajectory
-that moves irregularly is less certain than its SNR says).
+0.868 / -0.243 for the frequency). On real trajectories the reassigned-frequency error also carries a
+share of the plain window autocorrelation (span / interference terms); the frequency model is therefore the
+mixture ``R = (1 - RHO_F) R_w' + RHO_F R_w`` with ``RHO_F = 0.10``, the smallest grid value for which every
+adequate same-span configuration of the calibration gives an empirical / predicted SE ratio <= 1 / 1.06.
+
+:func:`gls_fits` fits polynomials by generalised least squares with ``Sigma = D R D`` (``D`` = per-point
+standard errors, ``R`` = that correlation) on points a quarter of a window apart (closer frames add almost no
+information and make ``R`` ill-conditioned). The information actually present is the effective number of
+independent observations ``n_eff = 1' R^-1 1``; a fit with ``p`` coefficients needs ``n_eff >= p`` and at
+least ``p + 2`` points, otherwise it does not exist -- overlapping windows are never counted as independent
+observations. The covariance is inflated by the reduced chi-square of the whitened residuals when it exceeds 1.
+
+**Degree selection** (:func:`derivatives`): the derivative of order ``k`` is taken from the lowest degree
+``m`` in ``k .. k + EXTRA_DEGREES`` whose polynomial is adequate (reduced chi-square below the
+``1 - ADEQUACY_ALPHA`` quantile) or, failing that, whose derivative is stable against degree ``m + 2``
+(Hausman: ``|d_{m+2} - d_m| <= 2 sqrt|var_{m+2} - var_m|``). When no degree qualifies, or the comparison
+degree cannot be fitted, the derivative is UNMEASURABLE (NaN). On real speech most components last 5-10 ms,
+so at 32-64 ms windows ``n_eff ~ 1``: their slopes are physically unmeasurable and are reported as such.
 
 **Correlation of two autocorrelated series** (:func:`bartlett`): the effective sample size of Bartlett
 (1946), ``n / (1 + 2 sum_k rho_x(k) rho_y(k))``, from the sample autocorrelations of both detrended series;
@@ -249,9 +259,16 @@ def derivatives(times, values, sd, frames, *, hop_s: float, window_s: float, win
 
 
 def mean_se(values, sd, frames, *, hop_s: float, window_s: float, window: str = "blackman-harris",
-            kind: str = "level") -> tuple[float, float]:
+            kind: str = "level", spread: bool = False) -> tuple[float, float]:
     """Plain mean of every point and its exact standard error under the overlap covariance,
-    ``sqrt(s' R s) / n`` (consecutive frames are not independent)."""
+    ``sqrt(s' R s) / n`` (consecutive frames are not independent).
+
+    ``spread``: the mean of a *moving* series also depends on which frames are measured (the clean points
+    change with the noise), an uncertainty the noise model does not contain; the standard error is then at
+    least the spread of the series over the number of independent windows, ``sd(values) / sqrt(n_eff)``
+    (``n_eff = 1' R^-1 1`` on points a quarter of a window apart) -- the conservative bound found necessary by
+    the perturbation study (:mod:`phonolab.uncertainty`: the noise-only SE of a vibrato pair difference was
+    up to 9 times too small)."""
     values, sd, frames = (np.asarray(x, dtype=float) for x in (values, sd, frames))
     if not len(values) or hop_s <= 0 or window_s <= 0:
         return math.nan, math.nan
@@ -259,7 +276,17 @@ def mean_se(values, sd, frames, *, hop_s: float, window_s: float, window: str = 
     R = noise_correlation(lag, window_s, window, kind="level")
     if kind == "frequency":
         R = (1 - RHO_F) * noise_correlation(lag, window_s, window, kind="frequency") + RHO_F * R
-    return float(np.mean(values)), float(math.sqrt(max(float(sd @ R @ sd), 0.0)) / len(values))
+    se = math.sqrt(max(float(sd @ R @ sd), 0.0)) / len(values)
+    if spread and len(values) >= 2:
+        picked = stride_points(frames, max(1, int(round(GLS_STRIDE * window_s / hop_s))))
+        lp = (frames[picked][:, None] - frames[picked][None, :]) * hop_s
+        try:
+            n_eff = float(np.sum(np.linalg.solve(noise_correlation(lp, window_s, window, kind="level"),
+                                                 np.ones(len(picked)))))
+        except np.linalg.LinAlgError:
+            n_eff = 1.0
+        se = max(se, float(np.std(values, ddof=1)) / math.sqrt(max(n_eff, 1.0)))
+    return float(np.mean(values)), float(se)
 
 
 def bartlett(x: np.ndarray, y: np.ndarray, times: np.ndarray | None = None) -> tuple[float, float]:
@@ -444,7 +471,8 @@ DYNAMIC_FEATURES = {
     "fdir1": "order", "fdirN": "order", "fup": "s", "fdown": "s", "fstable": "s", "fsub": "count",
     "Lnmax": "count", "Lnmin": "count", "Lninf": "count", "tLmax": "s", "tLmin": "s", "tLinf": "s", "tLturn": "s",
     "Ldir1": "order", "LdirN": "order", "Lup": "s", "Ldown": "s", "Lstable": "s", "Lsub": "count",
-    "tfmax_se": "s", "tfmin_se": "s", "tLmax_se": "s", "tLmin_se": "s",
+    "tfmax_se": "s", "tfmin_se": "s", "tLmax_se": "s", "tLmin_se": "s", "tmax_se": "s",
+    "ton_se": "s", "toff_se": "s",
     "gaps": "count", "gapmax": "s", "cover": "1",
     "phv": "1", "phj": "count", "tphj": "s", "apc": "1", "gd": "s", "gd_on": "s", "gd_off": "s", "gd_sd": "s",
 }
@@ -480,6 +508,11 @@ def component_dynamics(points: np.ndarray, *, lobe_hz: float, hop_s: float, wind
         for key, pattern in _SHAPE_KEYS.items():
             name = pattern.format(q=q) if "{q}" in pattern else f"{q}{pattern}"
             out[name] = shape[key]
+    # time of the level maximum of the table (``tmax``): located only to within the plateau of points not
+    # distinguishable from the maximum, plus the half window of the measurement
+    i = int(np.argmax(level))
+    near = level >= level[i] - 2 * np.hypot(sd_l, sd_l[i])
+    out["tmax_se"] = float(np.max(np.abs(times[near] - times[i]))) + window_s / 2
     out.update(interruptions(frames, times, hop_s))
     out.update(phase_properties(frames, times, f, phase, level, sd_l, group_delay, hop_s=hop_s, window_s=window_s,
                                 sd_frequency=sd_f))
@@ -529,7 +562,7 @@ def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float,
     step = max(1, int(round(window_s / hop_s)))
     picked = stride_points(frames, step)
     for name, (values, sd, kind) in series.items():
-        mean, se = mean_se(values, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind)
+        mean, se = mean_se(values, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind, spread=True)
         if name == "df":
             out["df"] = mean
         out[f"{name}_se"] = se

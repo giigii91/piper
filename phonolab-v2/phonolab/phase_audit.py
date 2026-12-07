@@ -1,25 +1,44 @@
-"""Etapa D3: sensibilitatea proprietăților de fază la transformări care nu schimbă fonemul (cerința 30).
+"""Etapele D3 / D4: sensibilitatea proprietăților de fază la transformări care nu schimbă fonemul (cerința 30).
 
 A phase property can identify the *recording* instead of the sound: the polarity of the microphone chain,
-the position of the segment in the file (absolute phase), an echo or the room. Each phase property of
-:mod:`phonolab.events` is measured on a synthetic voiced-like signal (a vibrato harmonic complex with an
-inharmonic partial) and on transformed copies:
+the position of the segment in the file (absolute phase), the gain, the channel, an echo or the room. Every
+phase property of :mod:`phonolab.events` / :mod:`phonolab.trajectory` (``PHASE_PROPERTIES``: coherence
+``phc``, cross-coherence ``phx``, relative phase ``rph`` (angle of ``rph_c`` / ``rph_s``) and its coupling
+``rph_R``, phase-residual variance ``phv``, phase jumps ``phj`` and their time ``tphj``, amplitude-phase
+coupling ``apc``, group delay ``gd`` / ``gd_on`` / ``gd_off`` / ``gd_sd``) is measured on several synthetic
+signals (``SIGNALS``: a vibrato harmonic complex, a steady one, a glide and one with a phase reset of the
+excitation) and on transformed copies (``TRANSFORMS``):
 
-``shift`` (time origin moved by 37 and 211 samples), ``polarity`` (sign inverted), ``gain`` (x 0.5, x 2),
-``echo`` (+ 0.4 x the signal delayed by 5 ms), ``reverb`` (exponentially decaying noise impulse response,
-60 ms), ``noise`` (white, 20 dB SNR), ``weak`` (one partial at -40 dB, near-zero amplitude).
+* recording (``RECORDING_TRANSFORMS``): time origin moved by 37 / 211 samples (absolute phase), polarity
+  inverted, gain x 0.5 / x 2;
+* channel: microphone (80 Hz high-pass, 4 kHz low-pass, first order), telephone band (300-3400 Hz), echo
+  (+ 0.4 x the signal 5 ms later), reverberation (60 ms decaying noise impulse response);
+* noise: white noise at 30, 20 and 10 dB SNR;
+* conditions of the sound: one partial at -40 dB (near-zero amplitude), an extra partial 25 Hz above the
+  second harmonic (overlapping, unresolved components);
+* ``resolution``: the same property of the same physical component at the next resolution.
 
-An angle (relative phase from its cos / sin pair) is SENSITIVE to a transform when it moves by more than
-``ANGLE_TOL`` (pi / 8, an eighth of a half turn); a magnitude-type property (coherence, coupling, R) when it
-moves by more than ``MAG_TOL`` of its [0, 1] range. These are diagnostic tolerances of the flag, not
-discovery thresholds. Properties sensitive to ``shift`` or ``polarity`` are RECORDING_SENSITIVE: they are
-still measured and decomposed, but never rewarded (excluded from selection priorities, from the
-complementary cover and flagged in every report).
+Components are matched by frequency (nearest one-to-one within ``1 / window`` Hz), not by their index, so a
+component appearing or disappearing does not shift the comparison. Every signal carries a -45 dB noise floor
+(> 20 dB above the absolute floor of the measurement chain, -100 dBFS, under every gain: a floor closer to it
+makes the signal-to-floor ratio, hence every noise-referred property, depend on the gain)
+and ``REPLICATES`` independent noise realisations of the base give the reproducibility of each feature: a
+transform moves a property only when the change exceeds both the diagnostic tolerance of its kind and the
+largest change between independent realisations (a change no larger than the measurement's own spread is not
+a sensitivity). Tolerances (diagnostic, not discovery thresholds): angles ``ANGLE_TOL`` (pi / 8); [0, 1]
+magnitudes ``MAG_TOL``; correlations twice that ([-1, 1]); the variance ratio a factor of 2; counts any
+change; times a sixteenth of the window (a quarter of the GLS point spacing).
+
+Properties moved by a recording transform are RECORDING_SENSITIVE: still measured and decomposed, but never
+rewarded (excluded from selection priorities and from the complementary cover, and flagged in every report).
+Sensitivity to the channel / room, the noise level at which a property is first moved, the conditions under
+which it is lost and its resolution dependence are reported, not excluded (they are conditions of validity).
 """
 
 from __future__ import annotations
 
 import math
+import re
 from collections import defaultdict
 
 import numpy as np
@@ -29,81 +48,249 @@ from .measurement import MeasureConfig
 
 ANGLE_TOL = math.pi / 8
 MAG_TOL = 0.1
-PHASE_PROPERTIES = ("phc", "phx", "rph_c", "rph_s", "rph_R")
-RECORDING_TRANSFORMS = ("shift37", "shift211", "polarity")
+#: tolerance of a time property as a fraction of the analysis window
+TIME_TOL = 1.0 / 16
+#: tolerance of the phase-residual variance ratio (factor)
+RATIO_TOL = 2.0
+PHASE_PROPERTIES = ("phc", "phx", "rph_angle", "rph_R", "phv", "phj", "tphj", "apc", "gd", "gd_on", "gd_off", "gd_sd")
+_KIND = {"phc": "magnitude", "phx": "magnitude", "rph_R": "magnitude", "rph_angle": "angle", "apc": "correlation",
+         "phv": "ratio", "phj": "count", "tphj": "time", "gd": "time", "gd_on": "time", "gd_off": "time",
+         "gd_sd": "time"}
+SIGNALS = ("vibrato", "steady", "glide", "reset")
+RECORDING_TRANSFORMS = ("shift37", "shift211", "polarity", "gain0.5", "gain2")
+CHANNEL_TRANSFORMS = ("microphone", "telephone", "echo", "reverb")
+NOISE_TRANSFORMS = ("noise30dB", "noise20dB", "noise10dB")
+CONDITION_TRANSFORMS = ("weak", "overlap")
+TRANSFORMS = RECORDING_TRANSFORMS + CHANNEL_TRANSFORMS + NOISE_TRANSFORMS + CONDITION_TRANSFORMS + ("resolution",)
+REPLICATES = 2
+FLOOR_DB = 45.0
+#: amplitude scale of the synthetic signals (peak ~ -1 dBFS): the noise floor stays > 20 dB above the absolute
+#: floor of the measurement chain (-100 dBFS) under every gain of the audit
+LEVEL = 3.0
+_NAME = re.compile(r"^(?P<mode>[^:]+):res(?P<res>\d+):crank(?P<sel>[\d~]+):(?P<prop>\w+)$")
 
 
-def _signal(sr: int, seconds: float, shift: int = 0, weak: bool = False) -> np.ndarray:
-    t = (np.arange(int(seconds * sr)) + shift) / sr
-    phase = 2 * np.pi * np.cumsum(150 * (1 + 0.03 * np.sin(2 * np.pi * 4 * t))) / sr
-    amps = (0.1, 0.06, 0.04, 0.001 if weak else 0.03)
+def _source(kind: str, sr: int, seconds: float, *, shift: int = 0, weak: bool = False,
+            overlap: bool = False) -> np.ndarray:
+    """Clean synthetic signal. ``shift`` moves the time origin of the generator (absolute phase), never the
+    position of the sound in the segment; ``weak`` puts the weakest partial at -40 dB; ``overlap`` adds a partial
+    25 Hz above the second harmonic."""
+    n = int(seconds * sr)
+    t = np.arange(n) / sr
+    t0 = shift / sr
+    if kind == "vibrato":
+        f0 = 150 * (1 + 0.03 * np.sin(2 * np.pi * 4 * t))
+        amps = (0.1, 0.06, 0.04, 0.03)
+    elif kind == "steady":
+        f0 = np.full(n, 220.0)
+        amps = (0.1, 0.07, 0.05, 0.035, 0.025)
+    elif kind == "glide":
+        f0 = 120 + 50 * t / seconds
+        amps = (0.1, 0.06, 0.04, 0.03)
+    elif kind == "reset":
+        f0 = np.full(n, 180.0)
+        amps = (0.1, 0.06, 0.04, 0.03)
+    else:
+        raise ValueError(kind)
+    phase = 2 * np.pi * (np.cumsum(f0) / sr + f0[0] * t0)
+    if kind == "reset":
+        phase = phase + np.where(t >= seconds / 2, math.pi / 2, 0.0)   # excitation restarts half-way
+    amps = list(amps)
+    if weak:
+        amps[-1] = amps[0] * 10 ** (-40 / 20)
     x = sum(a * np.cos((h + 1) * phase + 0.7 * h) for h, a in enumerate(amps))
-    return x + 0.02 * np.cos(2 * np.pi * 1370 * t + 0.3)
+    if overlap:
+        x = x + 0.5 * amps[1] * np.cos(2 * phase + 2 * np.pi * 25 * (t + t0) + 1.1)
+    return LEVEL * (x + 0.02 * np.cos(2 * np.pi * 1370 * (t + t0) + 0.3))
 
 
-def _transforms(sr: int, seconds: float, rng) -> dict:
-    base = _signal(sr, seconds)
+def _noise(x: np.ndarray, snr_db: float, rng) -> np.ndarray:
+    return rng.normal(0, np.std(x) * 10 ** (-snr_db / 20), len(x))
+
+
+def _transforms(kind: str, sr: int, seconds: float, rng) -> dict:
+    from scipy.signal import butter, lfilter
+
+    clean = _source(kind, sr, seconds)
+    n = len(clean)
+    floor = _noise(clean, FLOOR_DB, rng)
+    base = clean + floor
+    out = {"base": base}
+    for r in range(REPLICATES):
+        out[f"replicate{r}"] = clean + _noise(clean, FLOOR_DB, rng)
+    for shift in (37, 211):
+        out[f"shift{shift}"] = _source(kind, sr, seconds, shift=shift) + floor
+    out["polarity"] = -base
+    out["gain0.5"], out["gain2"] = 0.5 * base, 2 * base
+    b, a = butter(1, 80, "highpass", fs=sr)
+    d, c = butter(1, 4000, "lowpass", fs=sr)
+    out["microphone"] = lfilter(d, c, lfilter(b, a, base))
+    b, a = butter(2, (300, 3400), "bandpass", fs=sr)
+    out["telephone"] = lfilter(b, a, base)
     delay = int(0.005 * sr)
     echo = base.copy()
     echo[delay:] += 0.4 * base[:-delay]
-    ir = rng.normal(0, 1, int(0.06 * sr)) * np.exp(-np.arange(int(0.06 * sr)) / (0.015 * sr))
+    out["echo"] = echo
+    m = int(0.06 * sr)
+    ir = rng.normal(0, 1, m) * np.exp(-np.arange(m) / (0.015 * sr))
     ir[0] = 4.0
-    reverb = np.convolve(base, ir / np.sqrt(np.sum(ir ** 2)))[: len(base)]
-    noise = base + rng.normal(0, np.std(base) / 10, len(base))
-    return {"base": base, "shift37": _signal(sr, seconds, 37), "shift211": _signal(sr, seconds, 211), "polarity": -base,
-            "gain0.5": 0.5 * base, "gain2": 2 * base, "echo": echo, "reverb": reverb, "noise20dB": noise,
-            "weak": _signal(sr, seconds, weak=True)}
-
-
-def _angles(features: dict) -> dict:
-    out = {}
-    for name, (state, value) in features.items():
-        if state != 1:
-            continue
-        prop = name.rsplit(":", 1)[-1]
-        if prop == "rph_c":
-            stem = name[: -len("rph_c")]
-            s = features.get(stem + "rph_s")
-            if s and s[0] == 1:
-                out[stem + "rph_angle"] = ("angle", math.atan2(s[1], value))
-        elif prop in ("phc", "phx", "rph_R"):
-            out[name] = ("magnitude", value)
+    out["reverb"] = np.convolve(base, ir / np.sqrt(np.sum(ir ** 2)))[:n]
+    for snr in (30, 20, 10):
+        out[f"noise{snr}dB"] = clean + _noise(clean, snr, rng)
+    out["weak"] = _source(kind, sr, seconds, weak=True) + floor
+    out["overlap"] = _source(kind, sr, seconds, overlap=True) + floor
     return out
 
 
-def phase_sensitivity(sr: int = 16000, seconds: float = 0.35, resolutions=(0.032, 0.064), seed: int = 0) -> dict:
-    """Per phase property: the largest change under each transform and its flags (module docstring)."""
+def _components(features: dict) -> dict:
+    """``{(mode, res): {crank index: frequency}}`` of the measured components."""
+    out = defaultdict(dict)
+    for name, (state, value) in features.items():
+        m = _NAME.match(name)
+        if m and state == 1 and m["prop"] == "f" and "~" not in m["sel"]:
+            out[(m["mode"], int(m["res"]))][int(m["sel"])] = value
+    return out
+
+
+def _phase_values(features: dict) -> dict:
+    """``{(mode, res, selector tuple, property): value}`` of the phase properties (``rph_angle`` from its pair)."""
+    out = {}
+    for name, (state, value) in features.items():
+        m = _NAME.match(name)
+        if not m or state != 1:
+            continue
+        key = (m["mode"], int(m["res"]), tuple(int(s) for s in m["sel"].split("~")))
+        prop = m["prop"]
+        if prop == "rph_c":
+            s = features.get(name[: -len("rph_c")] + "rph_s")
+            if s and s[0] == 1:
+                out[key + ("rph_angle",)] = math.atan2(s[1], value)
+        elif prop in _KIND:
+            out[key + (prop,)] = value
+    return out
+
+
+def _match(base: dict, other: dict, tolerance_hz: float) -> dict:
+    """One-to-one nearest-frequency matching ``{base index: other index}`` within ``tolerance_hz``."""
+    pairs = sorted((abs(fa - fb), i, j) for i, fa in base.items() for j, fb in other.items()
+                   if abs(fa - fb) <= tolerance_hz)
+    used_i, used_j, out = set(), set(), {}
+    for _, i, j in pairs:
+        if i not in used_i and j not in used_j:
+            out[i] = j
+            used_i.add(i)
+            used_j.add(j)
+    return out
+
+
+def _change(kind: str, v0: float, v: float) -> float:
+    if kind == "angle":
+        return abs((v - v0 + math.pi) % (2 * math.pi) - math.pi)
+    if kind == "ratio":
+        if v0 > 0 and v > 0:
+            return abs(math.log(v / v0))
+        return 0.0 if v == v0 else math.inf
+    return abs(v - v0)
+
+
+def _tolerance(kind: str, window_s: float) -> float:
+    return {"angle": ANGLE_TOL, "magnitude": MAG_TOL, "correlation": 2 * MAG_TOL, "ratio": math.log(RATIO_TOL),
+            "count": 0.5, "time": TIME_TOL * window_s}[kind]
+
+
+def _compare(base: tuple, other: tuple, *, same_resolution: bool = True) -> dict:
+    """``{(mode, res, selector, property): change or None (lost)}`` of the base features under ``other``."""
+    values0, comps0 = base
+    values1, comps1 = other
+    maps = {}
+    for (mode, res), freqs in comps0.items():
+        target = (mode, res) if same_resolution else (mode, _next_resolution(res, comps1, mode))
+        if target[1] is None or target not in comps1:
+            continue
+        maps[(mode, res)] = (target[1], _match(freqs, comps1[target], 1000.0 / max(res, target[1])))
+    out = {}
+    for key, v0 in values0.items():
+        mode, res, sel, prop = key
+        if (mode, res) not in maps:
+            continue
+        res1, mapping = maps[(mode, res)]
+        if not all(s in mapping for s in sel):
+            out[key] = None
+            continue
+        mapped = tuple(mapping[s] for s in sel)
+        if len(mapped) == 2 and mapped[0] > mapped[1]:
+            out[key] = None                       # order of the pair reversed: not the same relation
+            continue
+        v = values1.get((mode, res1, mapped, prop))
+        out[key] = None if v is None else _change(_KIND[prop], v0, v)
+    return out
+
+
+def _next_resolution(res: int, comps: dict, mode: str):
+    higher = sorted(r for (m, r) in comps if m == mode and r > res)
+    return higher[0] if higher else None
+
+
+def phase_sensitivity(sr: int = 16000, seconds: float = 0.35, resolutions=(0.032, 0.064), seed: int = 0,
+                      signals=SIGNALS) -> dict:
+    """Per phase property: how often each transform moves it beyond the tolerance and the measurement's own
+    reproducibility, how often it is lost, and the derived flags (module docstring)."""
     rng = np.random.default_rng(seed)
     config = MeasureConfig(resolutions_s=tuple(resolutions))
-    measured = {}
-    for name, x in _transforms(sr, seconds, rng).items():
-        measured[name] = _angles(segment_features(measure_events(x, sr, 0, len(x), "isolated", config)))
-    base = measured.pop("base")
-    changes = defaultdict(dict)
-    for transform, values in measured.items():
-        for feature, (kind, v0) in base.items():
-            if feature not in values:
-                changes[feature][transform] = None              # no longer measurable
-                continue
-            v = values[feature][1]
-            d = abs((v - v0 + math.pi) % (2 * math.pi) - math.pi) if kind == "angle" else abs(v - v0)
-            changes[feature][transform] = d
-    per_property = defaultdict(lambda: defaultdict(list))
-    for feature, by_t in changes.items():
-        prop = feature.rsplit(":", 1)[-1]
-        kind = base[feature][0]
-        tol = ANGLE_TOL if kind == "angle" else MAG_TOL
-        for transform, d in by_t.items():
-            per_property[prop][transform].append(None if d is None else d > tol)
+    per_property = defaultdict(lambda: defaultdict(lambda: {"measured": 0, "sensitive": 0, "lost": 0}))
+    details = {}
+    base_counts = defaultdict(int)
+    for kind in signals:
+        measured = {}
+        for name, x in _transforms(kind, sr, seconds, rng).items():
+            features = segment_features(measure_events(x, sr, 0, len(x), "isolated", config))
+            measured[name] = (_phase_values(features), _components(features))
+        base = measured.pop("base")
+        replicates = [measured.pop(f"replicate{r}") for r in range(REPLICATES)]
+        spread = defaultdict(float)
+        for rep in replicates:
+            for key, d in _compare(base, rep).items():
+                spread[key] = max(spread[key], math.inf if d is None else d)
+        comparisons = {t: _compare(base, measured[t]) for t in TRANSFORMS if t in measured}
+        if len(resolutions) > 1:
+            comparisons["resolution"] = _compare(base, base, same_resolution=False)
+        for key in base[0]:
+            base_counts[key[3]] += 1
+        for transform, changes in comparisons.items():
+            for key, d in changes.items():
+                mode, res, sel, prop = key
+                cell = per_property[prop][transform]
+                if d is None:
+                    cell["lost"] += 1
+                    continue
+                cell["measured"] += 1
+                limit = _tolerance(_KIND[prop], res / 1000.0)
+                if transform != "resolution":
+                    limit = max(limit, spread.get(key, 0.0))
+                if d > limit:
+                    cell["sensitive"] += 1
+                details[f"{kind}/{mode}:res{res}:crank{'~'.join(map(str, sel))}:{prop}/{transform}"] = (d, limit)
     summary = {}
-    for prop, by_t in per_property.items():
-        flags = {t: {"measured": sum(1 for v in vals if v is not None), "sensitive": sum(1 for v in vals if v),
-                     "lost": sum(1 for v in vals if v is None)} for t, vals in by_t.items()}
-        sensitive_to = sorted(t for t, f in flags.items() if f["sensitive"] > 0)
-        summary[prop] = {"features": len(next(iter(by_t.values()))), "by_transform": flags, "sensitive_to": sensitive_to,
-                         "recording_sensitive": any(t in RECORDING_TRANSFORMS for t in sensitive_to)}
-    return {"angle_tolerance_rad": ANGLE_TOL, "magnitude_tolerance": MAG_TOL, "properties": summary,
-            "features": {f: {t: d for t, d in by_t.items()} for f, by_t in sorted(changes.items())}}
+    for prop in PHASE_PROPERTIES:
+        by_t = {t: dict(v) for t, v in per_property.get(prop, {}).items()}
+        sensitive_to = sorted(t for t, f in by_t.items() if f["sensitive"] > 0 and t != "resolution")
+        noise_first = next((t for t in NOISE_TRANSFORMS if by_t.get(t, {}).get("sensitive", 0) > 0), None)
+        res = by_t.get("resolution", {})
+        summary[prop] = {
+            "kind": _KIND[prop], "features": base_counts.get(prop, 0), "by_transform": by_t,
+            "sensitive_to": sensitive_to,
+            "invariant_to": sorted(t for t, f in by_t.items() if f["measured"] > 0 and f["sensitive"] == 0
+                                   and t != "resolution"),
+            "recording_sensitive": any(t in RECORDING_TRANSFORMS for t in sensitive_to),
+            "channel_sensitive": sorted(t for t in sensitive_to if t in CHANNEL_TRANSFORMS),
+            "first_moved_by_noise": noise_first,
+            "lost_under": sorted(t for t, f in by_t.items() if f["lost"] > 0),
+            "resolution_dependent": (res.get("sensitive", 0) / res["measured"]) if res.get("measured") else None,
+            "measured_in_audit": base_counts.get(prop, 0) > 0,
+        }
+    return {"angle_tolerance_rad": ANGLE_TOL, "magnitude_tolerance": MAG_TOL, "time_tolerance_windows": TIME_TOL,
+            "ratio_tolerance": RATIO_TOL, "replicates": REPLICATES, "noise_floor_db": FLOOR_DB,
+            "signals": list(signals), "transforms": list(TRANSFORMS), "properties": summary, "features": details}
 
 
 def recording_sensitive_properties(result: dict) -> set:
@@ -115,4 +302,5 @@ def recording_sensitive_properties(result: dict) -> set:
     return out
 
 
-__all__ = ["phase_sensitivity", "recording_sensitive_properties", "PHASE_PROPERTIES", "ANGLE_TOL", "MAG_TOL"]
+__all__ = ["phase_sensitivity", "recording_sensitive_properties", "PHASE_PROPERTIES", "ANGLE_TOL", "MAG_TOL",
+           "TRANSFORMS", "SIGNALS", "RECORDING_TRANSFORMS"]

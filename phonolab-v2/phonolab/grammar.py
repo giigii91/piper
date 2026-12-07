@@ -62,7 +62,10 @@ POSITIVE = {"f", "fa", "fm", "fe", "region_centroid_hz", "region_bandwidth_hz", 
 #: per-component property -> (standard error property, factor) for the propagation of uncertainty
 SE_OF = {"f": ("f_se", 1.0), "L": ("L_se", 1.0), "fs": ("fs_se", 1.0), "fc": ("fc_se", 1.0), "Ls": ("Ls_se", 1.0),
          "Lc": ("Lc_se", 1.0), "f3": ("f3_se", 1.0), "L3": ("L3_se", 1.0),
-         "ton": ("t_se", 1.0), "toff": ("t_se", 1.0), "tmax": ("t_se", 1.0),
+         # onsets / offsets: half a window when demonstrated (level rise / fall, or censored), else up to the edge
+         "ton": ("ton_se", 1.0), "toff": ("toff_se", 1.0),
+         # time of the level maximum: the plateau of points not distinguishable from it (D4 perturbation study)
+         "tmax": ("tmax_se", 1.0),
          # located extremes: the bound of their plateau; inflections / turns: one window = 2 x the half window
          "tfmax": ("tfmax_se", 1.0), "tfmin": ("tfmin_se", 1.0), "tLmax": ("tLmax_se", 1.0), "tLmin": ("tLmin_se", 1.0),
          "tfinf": ("t_se", 2.0), "tLinf": ("t_se", 2.0), "tfturn": ("t_se", 2.0), "tLturn": ("t_se", 2.0),

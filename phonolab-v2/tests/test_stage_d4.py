@@ -437,3 +437,188 @@ def test_an_interrupted_search_resumes_from_inside(tmp_path, monkeypatch):
     assert [s["name"] for s in resumed["discovery"]] == [s["name"] for s in reference["discovery"]]
     assert [s["status"] for s in resumed["discovery"]] == [s["status"] for s in reference["discovery"]]
     ledger.close()
+
+
+@pytest.fixture(scope="module")
+def phase_audit():
+    from phonolab.phase_audit import phase_sensitivity
+
+    return phase_sensitivity(resolutions=(0.032, 0.064), signals=("steady", "reset"))
+
+
+def test_phase_audit_covers_every_phase_property_and_transform(phase_audit):
+    from phonolab.phase_audit import PHASE_PROPERTIES, TRANSFORMS
+
+    props = phase_audit["properties"]
+    assert set(props) == set(PHASE_PROPERTIES)
+    for name in ("phc", "rph_angle", "rph_R", "phv", "phj", "apc", "gd", "gd_sd"):
+        assert props[name]["features"] > 0, name
+        assert set(props[name]["by_transform"]) == set(TRANSFORMS), name
+        assert props[name]["resolution_dependent"] is not None, name
+
+
+def test_phase_audit_gain_never_moves_a_phase_property(phase_audit):
+    for name, item in phase_audit["properties"].items():
+        assert not {"gain0.5", "gain2"} & set(item["sensitive_to"]), name
+
+
+def test_relative_phase_depends_on_polarity_not_on_the_time_origin(phase_audit):
+    from phonolab.phase_audit import recording_sensitive_properties
+
+    props = phase_audit["properties"]
+    assert "polarity" in props["rph_angle"]["sensitive_to"] and props["rph_angle"]["recording_sensitive"]
+    assert not {"shift37", "shift211"} & set(props["rph_angle"]["sensitive_to"])
+    for name in ("phc", "gd", "gd_on", "gd_off"):
+        assert not props[name]["recording_sensitive"], name
+    assert {"rph_c", "rph_s"} <= recording_sensitive_properties(phase_audit)
+
+
+def test_phase_audit_tolerance_includes_the_measurement_spread():
+    from phonolab.phase_audit import _change, _tolerance
+
+    assert _change("angle", 3.1, -3.1) < 0.1                        # wrapped
+    assert _change("ratio", 1.0, 4.0) > _tolerance("ratio", 0.032)  # a factor of 4 is a change
+    assert _tolerance("time", 0.032) == pytest.approx(0.002)
+
+
+def _harmonic_series_field(seed=21):
+    """Three labels, every unit says each one: p0 harmonic throughout (series tilt -6 dB/octave, rising
+    intonation of 300 cents/s); p1 periodicity APPEARS after the first third (three unrelated components then a
+    harmonic series); p2 aperiodic, always with a component near 3 kHz (recurrent aperiodic band)."""
+    from phonolab.harmonics import harmonic_analysis
+    from phonolab.stage_d import EventSet
+    from phonolab.stage_d_audit import synthetic_design
+
+    rng = np.random.default_rng(seed)
+    design, ui, li, _, _ = synthetic_design(units=30, labels=3, reps=6, seed=seed)
+    n = len(ui)
+    rows, meta = [], []
+    cents = 300 / 1200 * math.log(2)
+    for i in range(n):
+        comps = []                                        # (f, L, ton, toff, fs)
+        if li[i] == 0:
+            g = rng.uniform(100, 160)
+            for m in (1, 2, 3, 4, 6):
+                comps.append((g * m, 60 - 6 * math.log2(m) + rng.normal(0, 0.3), 0.0, 0.3, g * m * cents))
+        elif li[i] == 1:
+            for f in rng.uniform(150, 2000, 3):
+                comps.append((f, 50.0, 0.0, 0.09, math.nan))
+            g = rng.uniform(100, 160)
+            for m in (1, 2, 3, 4, 5):
+                comps.append((g * m, 55 - 3 * math.log2(m), 0.12, 0.3, math.nan))
+        else:
+            comps = [(rng.uniform(2900, 3050), 45.0, 0.0, 0.3, math.nan)]
+            comps += [(f, 45.0, 0.0, 0.3, math.nan) for f in rng.uniform(150, 2000, 2)]
+        row = {}
+        for k, (f, L, a, b, fs) in enumerate(sorted(comps), 1):
+            p = f"internal:res64:crank{k}:"
+            row.update({p + "f": (PRESENT, float(f)), p + "f_se": (PRESENT, 0.5), p + "L": (PRESENT, float(L)),
+                        p + "L_se": (PRESENT, 0.5), p + "ton": (PRESENT, a), p + "toff": (PRESENT, b)})
+            if math.isfinite(fs):
+                row[p + "fs"], row[p + "fs_se"] = (PRESENT, float(fs)), (PRESENT, 0.05 * abs(fs))
+        rows.append(row)
+        meta.append({"label": design.label[i], "segment_id": str(i)})
+    es = EventSet.from_rows(rows, meta)
+    return harmonic_analysis(es, np.arange(n), design, np.ones(n, bool), modes=("internal",), resolutions=["res64"],
+                             null_rounds=10)["internal:res64"]
+
+
+def test_harmonic_series_amplitudes_and_intonation_are_measured():
+    r = _harmonic_series_field()
+    series = r["series_amplitudes"]["p0"]
+    assert series["segments_fitted"] > 0.9 * series["harmonic_segments"]
+    assert abs(series["tilt_db_per_octave_median"] + 6) < 0.5 and series["share_falling"] > 0.9
+    assert series["missing_fundamental_share"] < 0.1
+    assert series["relative_level_db_by_order"][2]["median"] == pytest.approx(-6, abs=0.6)
+    ton = r["intonation"]["p0"]
+    assert ton["share_rising"] > 0.9 and abs(ton["cents_per_s_median"] - 300) < 1
+    assert r["intonation"]["p1"]["slope_unmeasurable_share"] == 1.0     # no slope given: unmeasurable, not flat
+
+
+def test_appearance_of_periodicity_and_recurrent_aperiodic_band():
+    r = _harmonic_series_field()
+    sub = r["periodicity_subintervals"]
+    assert sub["p1"]["share_appearance"] > 0.8 and sub["p1"]["change_binomial_p"] < 1e-6
+    assert sub["p0"]["share_always_harmonic"] > 0.8 and sub["p0"]["share_disappearance"] < 0.1
+    ap = r["aperiodic_recurrence"]
+    assert "p2" in ap["labels_with_recurrent_aperiodic"]
+    best = [t for t in ap["top"] if t["label"] == "p2"][0]
+    assert 2800 <= best["band_hz"][0] <= 3050 and best["positive"] >= 25
+    assert "p0" not in ap["labels_with_recurrent_aperiodic"]
+    assert "p2" in r["labels_without_harmonic_evidence"]
+    assert r["undecidable"]["p2"]["fewer_than_3_components"] == 0.0
+
+
+def test_co_evolution_uses_the_instantaneous_ratio():
+    from phonolab.harmonics import co_evolution
+
+    n = 200
+    rng = np.random.default_rng(3)
+    near = {"lr": np.full(n, math.log(2.0)), "lr_s": rng.normal(0, 0.1, n), "lr_s_se": np.full(n, 0.1),
+            "rsr": rng.normal(1, 0.02, n), "rsr_se": np.full(n, 0.02), "fcof": np.full(n, 0.9), "fopp": np.zeros(n)}
+    far = {"lr": np.full(n, math.log(1.41)), "lr_s": rng.normal(2, 0.1, n), "lr_s_se": np.full(n, 0.1),
+           "rsr": rng.normal(0.3, 0.02, n), "rsr_se": np.full(n, 0.02), "fcof": np.full(n, 0.4), "fopp": np.full(n, 0.3)}
+    out = co_evolution({"a:lr": near, "b:lr": far})
+    assert out["near_integer"]["lr_s_stationary_share"] > 0.9 and out["far_from_integer"]["lr_s_stationary_share"] < 0.05
+    assert out["near_integer"]["rsr_one_share"] > 0.9 and out["far_from_integer"]["rsr_one_share"] == 0.0
+    assert out["near_integer"]["fcof_median"] == 0.9 and out["near_integer"]["fco_n"] == 0
+    legacy = co_evolution({"x": (np.full(5, math.log(3.0)), np.full(5, 0.8))})
+    assert legacy["near_integer"]["fco_median"] == 0.8
+
+
+def test_uncertainty_inventory_classifies_every_family():
+    from phonolab.uncertainty import inventory, status_of
+
+    names = ["isolated:res32:crank1:f", "isolated:res32:crank1:f_se", "isolated:res32:crank1:tmax",
+             "isolated:res32:crank1~2:o_on", "isolated:res32:crank1:fnmax", "isolated:res32:crank1~2:fcor",
+             "isolated:res32:crank1~2:lr", "isolated:res32:crank1~2:lr_se", "isolated:res32:crank1:fs"]
+    pool = set(names)
+    assert status_of("isolated:res32:crank1:f", pool) == "PROPAGATED"
+    assert status_of("isolated:res32:crank1:f_se", pool) == "IS_UNCERTAINTY"
+    assert status_of("isolated:res32:crank1:tmax", pool) == "SE_NAMED_MISSING"      # tmax_se not in the set
+    assert status_of("isolated:res32:crank1~2:o_on", pool) == "BOUNDED"
+    assert status_of("isolated:res32:crank1:fnmax", pool) == "DISCRETE"
+    assert status_of("isolated:res32:crank1~2:fcor", pool) == "UNDETERMINED"
+    inv = inventory(names, aggregated_names=["internal:res16:centroid_hz"])
+    assert "pair:fcor" in inv["families_without_propagated_se"]
+    assert "aggregated:centroid_hz" in inv["undetermined_families"]
+    assert inv["families"]["pair:lr"] == {"PROPAGATED": 1}
+
+
+def test_verdict_of_a_predicted_standard_error():
+    from phonolab.uncertainty import _verdict
+
+    assert _verdict(12, 1.0, 1.0) == "CONSISTENT"
+    assert _verdict(12, 3.0, 1.0) == "UNDERESTIMATED"
+    assert _verdict(12, 0.1, 1.0) == "OVERESTIMATED"
+    assert _verdict(12, 0.0, 0.0) == "CONSISTENT" and _verdict(12, 0.1, 0.0) == "UNDERESTIMATED"   # no epsilon
+
+
+def test_propagated_standard_errors_are_never_anti_conservative_under_noise():
+    """The whole chain on independent noise realisations: no feature and no grammar relation whose spread
+    exceeds its predicted SE (chi-square at 0.001). Before D4 the peak time (plateau), the pair means of a
+    vibrato (frame selection) and an interfered partial's offset (dropout) were up to 12 x too precise."""
+    from phonolab.uncertainty import perturbation_sensitivity
+
+    r = perturbation_sensitivity(signals=("vibrato", "steady"), resolutions=(0.016, 0.032), realizations=10,
+                                 relations=300, seed=1)
+    assert r["features"]["compared"] > 300 and r["relations"]["compared"] > 100
+    assert r["features"].get("underestimated", 0) == 0, r["features"]
+    assert r["relations"].get("underestimated", 0) == 0, r["relations"]
+
+
+def test_peak_time_and_undemonstrated_offset_carry_their_plateau_and_edge_bounds():
+    t = np.arange(int(0.3 * SR)) / SR
+    x = _tone(np.full(len(t), 700.0), np.where(t < 0.18, 0.3, 0.0), t)       # flat, ends abruptly at 180 ms
+    ev = _events(x, resolutions=(0.016,))
+    entry = ev["resolutions"][0]
+    comps, _, dyn = entry_dynamics(entry)
+    i = int(np.argmin(np.abs(comps[:, COMPONENT_FIELDS.index("frequency_hz")] - 700)))
+    d = dyn[i]
+    assert d["tmax_se"] > 0.05                                   # flat top: located only to its plateau
+    # the level does not fall before the end (abrupt stop): the offset is not demonstrated
+    assert d["toff_se"] >= 0.1
+    # the tone starts with the interval: its first clean point comes later (zero-padded first frames) and the
+    # bound reaches back to the interval start, never beyond what the edge allows
+    first = comps[i, COMPONENT_FIELDS.index("first_s")]
+    assert first - entry["first_frame_s"] <= d["ton_se"] <= first - entry["first_frame_s"] + entry["window_s"] / 2 + 1e-12
