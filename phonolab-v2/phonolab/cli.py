@@ -416,6 +416,12 @@ def parser():
     stage_d.add_argument("--no-profiles", action="store_true")
     stage_d.add_argument("--seed", type=int, default=0)
 
+    stage_d_audit = commands.add_parser("stage-d-audit", help="etapa D: auditul matematic pe efecte sintetice cunoscute")
+    stage_d_audit.add_argument("--output", type=Path, required=True)
+    stage_d_audit.add_argument("--seeds", type=_positive, default=5)
+    stage_d_audit.add_argument("--bootstrap", type=_positive, default=60)
+    stage_d_audit.add_argument("--test-bootstrap", type=_positive, default=199)
+
     synthetic = commands.add_parser("synth", help="generează corpusul sintetic cu raport de amplitudine cunoscut")
     synthetic.add_argument("--output", type=Path, required=True)
     synthetic.add_argument("--speakers", type=_positive, default=9)
@@ -840,6 +846,13 @@ def main(argv=None):
             paths = write_stage_d(report, args.output)
             _print({"output": str(args.output), "status": report["status"], "evidence": report["evidence"],
                     "rows": report["rows"], "files": sorted(paths)})
+        elif args.command == "stage-d-audit":
+            from .stage_d_audit import write_audit as write_stage_d_audit
+            result = write_stage_d_audit(args.output, seeds=args.seeds, bootstrap=args.bootstrap, test_bootstrap=args.test_bootstrap)
+            _print({"output": str(args.output), "checked": result["checked"], "failed": result["failed"],
+                    "estimation_errors": result["estimation_errors"]})
+            if result["failed"]:
+                command.exit(1, "phonolab: stage-d-audit: some checks failed\n")
         elif args.command == "synth":
             labels = None
             if args.labels:

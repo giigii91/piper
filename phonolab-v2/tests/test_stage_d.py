@@ -389,3 +389,13 @@ def test_signal_level_events_recover_speaker_scaled_components():
             ratios.append(b[1] / a[1])
     # the ratio of the two speaker-scaled components is the same for every "speaker"
     assert np.ptp(ratios) < 0.03
+
+
+def test_stage_d_audit_command_passes(tmp_path):
+    from phonolab.cli import main
+
+    out = tmp_path / "audit.json"
+    assert main(["stage-d-audit", "--output", str(out), "--seeds", "1", "--bootstrap", "40", "--test-bootstrap", "99"]) == 0
+    result = json.loads(out.read_text(encoding="utf-8"))
+    assert result["failed"] == 0 and result["checked"] >= 16
+    assert {"speaker_only:unit", "phoneme_only:label", "channel:recording_component", "power_relation:lambda"} <= set(result["estimation_errors"])
