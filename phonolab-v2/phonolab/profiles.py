@@ -125,17 +125,23 @@ class ProfileStore:
     def __init__(self):
         self.cells: dict = defaultdict(RobustProfile)          # (unit, label, feature)
         self.seen: set = set()
+        self._index: dict = defaultdict(set)                    # (unit, feature) -> labels
+
+    def _cell(self, unit: str, label: str, feature: str) -> RobustProfile:
+        self._index[(unit, feature)].add(label)
+        return self.cells[(unit, label, feature)]
 
     def add(self, unit: str, label: str, segment_id: str, features: dict, errors: dict | None = None) -> None:
         if (unit, segment_id) in self.seen:
             raise ValueError(f"segment {segment_id} of {unit} already added")
         self.seen.add((unit, segment_id))
         for name, (state, value) in features.items():
-            self.cells[(unit, label, name)].update(state, value, segment_id, (errors or {}).get(name, math.nan))
+            self._cell(unit, label, name).update(state, value, segment_id, (errors or {}).get(name, math.nan))
 
     def merge(self, other: "ProfileStore") -> "ProfileStore":
         out = ProfileStore()
         for key in set(self.cells) | set(other.cells):
+            out._index[(key[0], key[2])].add(key[1])
             out.cells[key] = self.cells.get(key, RobustProfile()).merge(other.cells.get(key, RobustProfile()))
         if self.seen & other.seen:
             raise ValueError("the two stores share segments")
@@ -150,9 +156,8 @@ class ProfileStore:
 
     def unit_profile(self, unit: str, feature: str) -> RobustProfile:
         out = RobustProfile()
-        for (u, _, name), profile in self.cells.items():
-            if u == unit and name == feature:
-                out = out.merge(profile)
+        for label in sorted(self._index.get((unit, feature), ())):
+            out = out.merge(self.cells[(unit, label, feature)])
         return out
 
     def label_profile(self, label: str, feature: str) -> RobustProfile:
@@ -176,10 +181,15 @@ class ProfileStore:
         """Within one unit: per-label medians and occurrences, the spread of label medians against the
         within-label spread (descriptive: segments of one unit are not independent)."""
         rows = {}
-        for (u, label, name), profile in self.cells.items():
-            if u == unit and name == feature:
-                s = profile.summary()
-                rows[label] = {k: s.get(k) for k in ("n", "median", "mad", "occurrence", "coverage", "observations")}
+        for label in sorted(self._index.get((unit, feature), ())):
+            profile = self.cells[(unit, label, feature)]
+            present, absent = profile.states.get(PRESENT, 0), profile.states.get(ABSENT, 0)
+            x = np.asarray(profile.values, dtype=float)
+            row = {"observations": profile.observations, "occurrence": present / (present + absent) if present + absent else None,
+                   "coverage": (present + absent) / profile.observations if profile.observations else None, "n": int(len(x))}
+            if len(x):
+                row.update(median=float(np.median(x)), mad=1.4826 * float(np.median(np.abs(x - np.median(x)))))
+            rows[label] = row
         valid = {label: row for label, row in rows.items() if (row.get("n") or 0) >= min_label_n}
         out = {"labels": rows, "labels_with_values": len(valid)}
         if len(valid) >= 2:
@@ -206,6 +216,7 @@ class ProfileStore:
             data = json.load(handle)
         out = cls()
         for key, profile in data["cells"]:
+            out._index[(key[0], key[2])].add(key[1])
             out.cells[tuple(key)] = RobustProfile.from_json(profile)
         out.seen = {tuple(item) for item in data["seen"]}
         return out

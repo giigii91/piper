@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import hashlib
 import math
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 
 import numpy as np
@@ -89,24 +89,70 @@ def _dummies(values: np.ndarray, min_count: int = 1) -> np.ndarray:
     return out[:, 1:]                         # reference level dropped
 
 
-def _demean(matrix: np.ndarray, groups: np.ndarray) -> np.ndarray:
+_INVERSE: dict = {}
+
+
+def _inverse(groups: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    key = id(groups)
+    hit = _INVERSE.get(key)
+    if hit is not None and hit[0] is groups:
+        return hit[1], hit[2]
     _, inverse = np.unique(groups, return_inverse=True)
-    sums = np.zeros((inverse.max() + 1, matrix.shape[1]))
+    sizes = np.bincount(inverse).astype(float)
+    if len(_INVERSE) > 64:
+        _INVERSE.clear()
+    _INVERSE[key] = (groups, inverse, sizes)
+    return inverse, sizes
+
+
+def _demean(matrix: np.ndarray, groups: np.ndarray) -> np.ndarray:
+    inverse, sizes = _inverse(groups)
+    if matrix.shape[1] == 1:
+        means = np.bincount(inverse, weights=matrix[:, 0]) / sizes
+        return matrix - means[inverse][:, None]
+    sums = np.zeros((len(sizes), matrix.shape[1]))
     np.add.at(sums, inverse, matrix)
-    sizes = np.bincount(inverse).astype(float)[:, None]
-    return matrix - (sums / sizes)[inverse]
+    return matrix - (sums / sizes[:, None])[inverse]
+
+
+def _orthonormal(matrix: np.ndarray, relative: float) -> np.ndarray:
+    gram = matrix.T @ matrix
+    w, v = np.linalg.eigh(gram)
+    good = w > relative * max(float(w[-1]), 0.0)
+    return matrix @ (v[:, good] / np.sqrt(w[good]))
 
 
 def _basis(matrix: np.ndarray) -> np.ndarray:
+    """Orthonormal basis of the column space (rank revealed on the normalised Gram matrix, then a second
+    Gram pass that restores orthonormality to rounding precision -- CholeskyQR2-like)."""
     if matrix.shape[1] == 0:
         return np.zeros((matrix.shape[0], 0))
-    u, s, _ = np.linalg.svd(matrix, full_matrices=False)
-    tol = max(matrix.shape) * np.finfo(float).eps * (s[0] if len(s) else 0.0)
-    return u[:, s > max(tol, 1e-10 * (s[0] if len(s) else 0.0))]
+    norms = np.sqrt(np.sum(matrix ** 2, axis=0))
+    keep = norms > 1e-12 * max(float(norms.max()), 1e-300)
+    if not keep.any():
+        return np.zeros((matrix.shape[0], 0))
+    q = _orthonormal(matrix[:, keep] / norms[keep], 1e-10)
+    return _orthonormal(q, 1e-6) if q.shape[1] else q
+
+
+class _Models(dict):
+    """Model bases built on first use (a bootstrap replicate needs only a few of them)."""
+
+    def __init__(self, builders: dict):
+        super().__init__()
+        self.builders = builders
+
+    def __contains__(self, key) -> bool:
+        return key in self.builders
+
+    def __missing__(self, key):
+        value = self.builders[key]()
+        self[key] = value
+        return value
 
 
 class Projector:
-    """Orthonormal bases of every model of one design (one row set)."""
+    """Orthonormal bases of every model of one design (one row set), built lazily."""
 
     def __init__(self, design: Design, *, nested: bool, context_min: int = 5):
         self.design, self.nested = design, nested
@@ -121,35 +167,47 @@ class Projector:
         self.free = {"unit": len(set(design.unit)) - 1, "recording": len(set(design.recording)) - len(set(design.unit)),
                      **{name: block.shape[1] for name, block in blocks.items() if name != "recording"}}
         self.n = n
-        self.models: dict = {}
 
         def stack(names):
             parts = [blocks[name] for name in names if name in blocks and blocks[name].shape[1]]
             return np.concatenate(parts, axis=1) if parts else np.zeros((n, 0))
 
+        def absorbed(groups, names):
+            return lambda: ("absorb", groups, _basis(_demean(stack(names), groups)))
+
+        def plain(names):
+            return lambda: ("plain", None, _basis(np.concatenate([np.ones((n, 1)), stack(names)], axis=1)))
+
         others = [name for name in blocks if name != "recording"]
         absorb = design.recording if nested else design.unit
         # main model: absorb the finest unit level (recording when nested, which spans the speaker)
-        self.models["main"] = ("absorb", absorb, _basis(_demean(stack(others), absorb)))
+        builders = {"main": absorbed(absorb, others)}
         for name in others:
-            rest = [other for other in others if other != name]
-            self.models[f"main-{name}"] = ("absorb", absorb, _basis(_demean(stack(rest), absorb)))
+            builders[f"main-{name}"] = absorbed(absorb, [other for other in others if other != name])
         if nested:
             # without the recording block: absorb the speaker; without both: intercept only
-            self.models["main-recording"] = ("absorb", design.unit, _basis(_demean(stack(others), design.unit)))
-            self.models["main-recording-unit"] = ("plain", None, _basis(np.concatenate([np.ones((n, 1)), stack(others)], axis=1)))
+            builders["main-recording"] = absorbed(design.unit, others)
+            builders["main-recording-unit"] = plain(others)
         else:
-            self.models["main-unit"] = ("plain", None, _basis(np.concatenate([np.ones((n, 1)), stack(others)], axis=1)))
+            builders["main-unit"] = plain(others)
         cells = np.char.add(np.char.add(absorb, "\x1f"), design.label)      # nested inside the main model
-        self.models["cells"] = ("absorb", cells, _basis(_demean(stack([o for o in others if o != "label"]), cells)))
-        self.models["unit_only"] = ("absorb", design.unit, np.zeros((n, 0)))
-        self.models["unit_label"] = ("absorb", design.unit, _basis(_demean(blocks["label"], design.unit)))
-        self.group_count = {key: len(set(groups.tolist())) if kind == "absorb" else 0
-                            for key, (kind, groups, _) in self.models.items()}
+        builders["cells"] = absorbed(cells, [o for o in others if o != "label"])
+        builders["unit_only"] = lambda: ("absorb", design.unit, np.zeros((n, 0)))
+        builders["unit_label"] = absorbed(design.unit, ["label"])
+        builders["label_only"] = plain(["label"])
+        self.models = _Models(builders)
+        self._groups = {"absorb": absorb, "cells": cells, "unit": design.unit}
+        self._group_count: dict = {}
+
+    def group_count(self, groups) -> int:
+        key = id(groups)
+        if key not in self._group_count:
+            self._group_count[key] = len(set(groups.tolist()))
+        return self._group_count[key]
 
     def rank(self, model: str) -> int:
         kind, groups, basis = self.models[model]
-        return (self.group_count[model] if kind == "absorb" else 0) + basis.shape[1]
+        return (self.group_count(groups) if kind == "absorb" else 0) + basis.shape[1]
 
     def rss(self, model: str, y: np.ndarray) -> np.ndarray:
         """Residual sum of squares of ``y`` (n,) or (n, m) under ``model``."""
@@ -162,8 +220,9 @@ class Projector:
         return np.maximum(out, 0.0) if y.ndim > 1 else max(float(out[0]), 0.0)
 
 
-def _shares(projector: Projector, y: np.ndarray) -> dict:
-    """Unique SS, rank increase, omega^2 of every block for one property vector."""
+def _shares(projector: Projector, y: np.ndarray, only: tuple | None = None) -> dict:
+    """Unique SS, rank increase, omega^2 of every block for one property vector (``only``: these blocks,
+    no interaction -- the bootstrap replicates)."""
     n = projector.n
     total = float(np.sum((y - y.mean()) ** 2))
     rss_main = projector.rss("main", y)
@@ -178,6 +237,8 @@ def _shares(projector: Projector, y: np.ndarray) -> dict:
     blocks = {}
     nested = projector.nested
     for name in BLOCKS:
+        if only is not None and name not in only:
+            continue
         if name == "unit":
             if nested:
                 rss_without = projector.rss("main-recording-unit", y)
@@ -211,29 +272,76 @@ def _shares(projector: Projector, y: np.ndarray) -> dict:
             state = "NON_IDENTIFIABLE"                  # a single level: nothing varies
         blocks[name] = {"df": int(df), "free_levels": int(free), "identifiable": state, "ss": float(max(ss, 0.0)),
                         "omega2": float(max(ss - df * error, 0.0) / (total + mse)) if df > 0 else None}
-    # interaction from replicated cells
-    rss_cells = projector.rss("cells", y)
-    df_int = projector.rank("cells") - rank_main
-    if df_int > 0 and n - projector.rank("cells") >= 2:
-        mse_cells = rss_cells / (n - projector.rank("cells"))
-        ss_int = max(rss_main - rss_cells, 0.0)
-        blocks["interaction"] = {"df": int(df_int), "identifiable": "IDENTIFIABLE", "ss": ss_int,
-                                 "omega2": float(max(ss_int - df_int * mse_cells, 0.0) / (total + mse_cells))}
-    else:
-        blocks["interaction"] = {"df": max(int(df_int), 0), "identifiable": "NON_IDENTIFIABLE", "omega2": None,
-                                 "reason": "no replicated unit x label cell beyond the main model"}
+    if nested and "unit" in blocks and "recording" in blocks:
+        _components(projector, blocks, mse, total)
+    # interaction from replicated cells (skipped in bootstrap replicates)
+    if only is None:
+        rss_cells = projector.rss("cells", y)
+        df_int = projector.rank("cells") - rank_main
+        if df_int > 0 and n - projector.rank("cells") >= 2:
+            mse_cells = rss_cells / (n - projector.rank("cells"))
+            ss_int = max(rss_main - rss_cells, 0.0)
+            blocks["interaction"] = {"df": int(df_int), "identifiable": "IDENTIFIABLE", "ss": ss_int,
+                                     "omega2": float(max(ss_int - df_int * mse_cells, 0.0) / (total + mse_cells))}
+        else:
+            blocks["interaction"] = {"df": max(int(df_int), 0), "identifiable": "NON_IDENTIFIABLE", "omega2": None,
+                                     "reason": "no replicated unit x label cell beyond the main model"}
     # label share without duration / position / context / condition
     rss_u, rss_ul = projector.rss("unit_only", y), projector.rss("unit_label", y)
     df_l = projector.rank("unit_label") - projector.rank("unit_only")
     if df_l > 0 and n - projector.rank("unit_label") >= 2:
         mse_ul = rss_ul / (n - projector.rank("unit_label"))
         out["label_marginal"] = float(max(rss_u - rss_ul - df_l * mse_ul, 0.0) / (total + mse_ul))
+        # unit share after the label only: includes unit effects mediated by duration / position / context
+        # (a speaking-rate factor reaches time measurements through the duration); speaker + recording together
+        df_u = projector.rank("unit_label") - projector.rank("label_only")
+        if df_u > 0:
+            out["unit_marginal"] = float(max(projector.rss("label_only", y) - rss_ul - df_u * mse_ul, 0.0) / (total + mse_ul))
     within = projector.rss("unit_only", y)
     out["within_unit_ss_fraction"] = within / total
+    # target of the cancellation search: the larger of the adjusted and the marginal unit share
+    out["unit_total"] = max(blocks.get("unit", {}).get("omega2") or 0.0, out.get("unit_marginal") or 0.0)
     out["blocks"] = blocks
     out["mse"] = mse
     out["status"] = "ESTIMATED"
     return out
+
+
+def _components(projector: Projector, blocks: dict, mse: float, total: float) -> None:
+    """Variance components of the nested random speaker / recording levels (ANOVA estimators with the
+    unbalanced coefficients of Searle, Casella & McCulloch 1992, ch. 3-4), as shares of the total variance.
+
+    With few recordings per speaker the fixed-effect omega^2 of the recording block only sees the
+    *within-speaker* part of the channel variance; ``component_share`` estimates the whole recording-level
+    variance and the speaker-level variance beyond it."""
+    design = projector.design
+    n = projector.n
+    rec_sizes = Counter(design.recording.tolist())
+    by_speaker = defaultdict(list)
+    for recording, size in rec_sizes.items():
+        speaker = design.unit[np.flatnonzero(design.recording == recording)[0]]
+        by_speaker[speaker].append(size)
+    speakers, recordings = len(by_speaker), len(rec_sizes)
+    n_s = {s: sum(sizes) for s, sizes in by_speaker.items()}
+    within = sum(sum(x * x for x in sizes) / n_s[s] for s, sizes in by_speaker.items())
+    all_rec = sum(x * x for x in rec_sizes.values()) / n
+    df_rec, df_spk = recordings - speakers, speakers - 1
+    rec, spk = blocks["recording"], blocks["unit"]
+    var_total = total / max(n - 1, 1)
+    sigma_rec = 0.0
+    if df_rec > 0 and rec["df"] > 0:
+        k_rec = (n - within) / df_rec
+        sigma_rec = max((rec["ss"] / rec["df"] - mse) / k_rec, 0.0) if k_rec > 0 else 0.0
+        rec["component_share"] = float(sigma_rec / var_total) if var_total > 0 else None
+    else:
+        rec["component_share"] = None
+    if df_spk > 0 and spk["df"] > 0:
+        k_spk = (n - sum(v * v for v in n_s.values()) / n) / df_spk
+        k_rec_in_spk = (within - all_rec) / df_spk
+        sigma_spk = max((spk["ss"] / spk["df"] - mse - k_rec_in_spk * sigma_rec) / k_spk, 0.0) if k_spk > 0 else 0.0
+        spk["component_share"] = float(sigma_spk / var_total) if var_total > 0 else None
+    else:
+        spk["component_share"] = None
 
 
 def _cached_projector(cache: dict | None, design: Design, rows: np.ndarray, nested: bool, context_min: int) -> Projector:
@@ -281,7 +389,7 @@ def decompose(y: np.ndarray, present: np.ndarray, design: Design, *, mode: str =
     if bootstrap:
         units = np.unique(sub.unit)
         index = {u: np.flatnonzero(sub.unit == u) for u in units}
-        draws = {"unit": [], "label": [], "recording": []}
+        draws = {"unit": [], "label": [], "recording": [], "unit_marginal": [], "unit_total": []}
         for _ in range(bootstrap):
             chosen = rng.choice(units, len(units), replace=True)
             take = np.concatenate([index[u] for u in chosen])
@@ -290,7 +398,8 @@ def decompose(y: np.ndarray, present: np.ndarray, design: Design, *, mode: str =
             boot.unit = relabel
             boot.recording = np.char.add(np.char.add(boot.recording, "#"), relabel) if nested else relabel
             try:
-                shares = _shares(Projector(boot, nested=nested, context_min=context_min), yy[take])
+                shares = _shares(Projector(boot, nested=nested, context_min=context_min), yy[take],
+                                 only=("unit", "label", "recording"))
             except np.linalg.LinAlgError:
                 continue
             if shares.get("status") != "ESTIMATED":
@@ -299,6 +408,13 @@ def decompose(y: np.ndarray, present: np.ndarray, design: Design, *, mode: str =
                 block = shares["blocks"].get(name)
                 if block and block.get("omega2") is not None:
                     draws[name].append(block["omega2"])
+            for name in ("unit_marginal", "unit_total"):
+                if shares.get(name) is not None:
+                    draws[name].append(shares[name])
+        for name in ("unit_marginal", "unit_total"):
+            values = draws.pop(name)
+            if name in result and len(values) >= max(20, bootstrap // 2):
+                result[f"{name}_ci95"] = [float(np.percentile(values, 2.5)), float(np.percentile(values, 97.5))]
         for name, values in draws.items():
             if name in result["blocks"] and len(values) >= max(20, bootstrap // 2):
                 result["blocks"][name]["ci95"] = [float(np.percentile(values, 2.5)), float(np.percentile(values, 97.5))]

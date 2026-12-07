@@ -396,6 +396,26 @@ def parser():
     context_explore.add_argument("--max-sources", type=_positive, default=8)
     context_explore.add_argument("--workers", type=_positive, default=1)
 
+    stage_d = commands.add_parser("stage-d", help="etapa D: proprietăți comune unității vs schimbări sistematice între foneme (TRAIN)")
+    stage_d.add_argument("--dataset", type=Path, help="corpusul (segments_info.csv + _work/corpus); necesar dacă --events lipsește")
+    stage_d.add_argument("--event-cache", type=Path, help="cache RESUME al evenimentelor (events.sqlite)")
+    stage_d.add_argument("--events", type=Path, required=True,
+                         help="tabelul evenimentelor (.npz): citit dacă există, altfel calculat din --dataset și salvat")
+    stage_d.add_argument("--context-table", type=Path, help="tabelul C (.npz) pentru descriptorii agregați (aceleași segmente TRAIN)")
+    stage_d.add_argument("--output", type=Path, required=True, help="directorul rezultatelor")
+    stage_d.add_argument("--unit-mode", choices=("source_recording", "confirmed_speaker"), default="source_recording")
+    stage_d.add_argument("--config", type=_mapping, default={}, help="câmpuri MeasureConfig (JSON)")
+    stage_d.add_argument("--mode", action="append", choices=("internal", "context", "isolated"), help="moduri (implicit toate trei)")
+    stage_d.add_argument("--workers", type=_positive, default=1)
+    stage_d.add_argument("--max-sources", type=_positive)
+    stage_d.add_argument("--bootstrap", type=int, default=100, help="replici bootstrap pe unități pentru IC ale ponderilor")
+    stage_d.add_argument("--test-bootstrap", type=_positive, default=199, help="replici wild cluster bootstrap ale testului intra-unitate")
+    stage_d.add_argument("--top", type=_positive, default=40, help="relații selectate pe unitățile de descoperire")
+    stage_d.add_argument("--min-units", type=_positive, default=12)
+    stage_d.add_argument("--no-cancellation", action="store_true")
+    stage_d.add_argument("--no-profiles", action="store_true")
+    stage_d.add_argument("--seed", type=int, default=0)
+
     synthetic = commands.add_parser("synth", help="generează corpusul sintetic cu raport de amplitudine cunoscut")
     synthetic.add_argument("--output", type=Path, required=True)
     synthetic.add_argument("--speakers", type=_positive, default=9)
@@ -796,6 +816,30 @@ def main(argv=None):
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json_text(rows), encoding="utf-8")
             _print({"output": str(args.output), "rows": len(rows)})
+        elif args.command == "stage-d":
+            from .context import ContextTable, load_context
+            from .measurement import MeasureConfig
+            from .stage_d import EventSet, analyze as analyze_stage_d, collect_events, write_report as write_stage_d
+            if args.events.exists():
+                eventset = EventSet.load(args.events)
+            else:
+                if not args.dataset or not args.event_cache:
+                    raise ValueError("--dataset and --event-cache are needed to compute the events")
+                eventset = collect_events(load_context(args.dataset), args.event_cache, config=MeasureConfig.from_dict(args.config),
+                                          modes=tuple(args.mode or ("internal", "context", "isolated")), workers=args.workers,
+                                          max_sources=args.max_sources,
+                                          progress=lambda done, total: print(f"{done}/{total}", file=sys.stderr))
+                args.events.parent.mkdir(parents=True, exist_ok=True)
+                eventset.save(args.events)
+            table = ContextTable.load(args.context_table) if args.context_table else None
+            report = analyze_stage_d(eventset, context_table=table, unit_mode=args.unit_mode, bootstrap=args.bootstrap,
+                                     test_bootstrap=args.test_bootstrap, top=args.top, min_units=args.min_units,
+                                     workers=args.workers, seed=args.seed, cancel=not args.no_cancellation,
+                                     profiles=not args.no_profiles,
+                                     progress=lambda name, info: print(f"{name}: {info}", file=sys.stderr))
+            paths = write_stage_d(report, args.output)
+            _print({"output": str(args.output), "status": report["status"], "evidence": report["evidence"],
+                    "rows": report["rows"], "files": sorted(paths)})
         elif args.command == "synth":
             labels = None
             if args.labels:

@@ -14,7 +14,9 @@ Hz + s), inside one mode / resolution / selector unless stated:
 * bands: ``band_l - band_j`` for nearby bands;
 * resolutions: the same component property at two adjacent resolutions (``log`` ratio / difference).
 
-Scoring (scale-free shares of :mod:`phonolab.decompose`): ``U`` = unit share, ``P`` = label share.
+Scoring (scale-free shares of :mod:`phonolab.decompose`): ``U`` = unit share (``unit_total``: the larger of
+the share adjusted for duration / position / context and the share after the label only, so that a unit
+effect mediated by the duration -- a speaking-rate factor -- still counts), ``P`` = label share.
 ``gain = min(U_inputs) - U_relation``, ``retention = P_relation / max(P_inputs)``. A relation whose label
 share falls under ``effect_size`` is a **collapse** (a constant-like formula that removes the phonetic
 differences together with the unit), never a result.
@@ -23,6 +25,11 @@ Protocol against selection bias: the TRAIN units are split once, deterministical
 *discovery* and *held-out* units. Relations are generated, fitted (lambda) and ranked on discovery only;
 the selected ones are re-estimated on held-out units with bootstrap intervals over units and the
 within-unit label test of C3 (Benjamini-Hochberg over the evaluated relations). VALIDATION is never used.
+Discovery scores compare a relation with its inputs on each input's own rows (cached); the held-out
+comparison uses exactly the relation's rows for the inputs too. ``REDUCES_UNIT_EFFECT_HELD_OUT`` requires
+the upper 95% bound of the relation's unit share to lie below the lower bound of every input's (separate
+bootstraps: a conservative non-overlap rule), the within-unit label test to pass BH and its lower bound to
+reach ``effect_size``. Every status is exploratory (UNVERIFIED corpus): it is not an accepted invariant.
 """
 
 from __future__ import annotations
@@ -176,53 +183,80 @@ def fit_lambda(columns: dict, relation: dict, design: Design, mask: np.ndarray |
 def _shares(result: dict) -> tuple[float, float]:
     if result.get("status") != "ESTIMATED":
         return math.nan, math.nan
-    blocks = result["blocks"]
-    return (blocks.get("unit", {}).get("omega2") or 0.0), (blocks.get("label", {}).get("omega2") or 0.0)
+    return result["unit_total"], (result["blocks"].get("label", {}).get("omega2") or 0.0)
 
 
-def search(columns: dict, design: Design, relations: list[dict], *, discovery: set, held_out: set,
-           mode: str = "source_recording", top: int = 40, effect_size: float = EFFECT_SIZE, bootstrap: int = 200,
-           test_bootstrap: int = 999, min_units: int = 12, rng: np.random.Generator | None = None,
-           progress=None) -> dict:
-    """Discovery ranking and held-out evaluation (see the module docstring)."""
-    rng = rng or np.random.default_rng(0)
+def discover(columns: dict, design: Design, relations: list[dict], *, discovery: set, mode: str = "source_recording",
+             effect_size: float = EFFECT_SIZE, min_units: int = 12, progress=None) -> list[dict]:
+    """Point scores of every relation on the discovery units only (no interval: ranking, not inference)."""
     in_disc = np.isin(design.unit, list(discovery))
-    in_held = np.isin(design.unit, list(held_out))
     cache: dict = {}
     base_scores: dict = {}
 
-    def base(name, mask):
-        key = (name, mask is in_disc)
-        if key not in base_scores:
+    def base(name):
+        if name not in base_scores:
             values, present = columns[name]
-            base_scores[key] = _shares(decompose(values, present & mask, design, mode=mode, min_units=min_units, cache=cache))
-        return base_scores[key]
+            base_scores[name] = _shares(decompose(values, present & in_disc, design, mode=mode, min_units=min_units, cache=cache))
+        return base_scores[name]
 
     scored = []
     for index, relation in enumerate(relations):
         lam = fit_lambda(columns, relation, design, in_disc) if relation["op"] == "power" else None
         values, present = evaluate(relation, columns, design.duration, lam)
-        if np.nanstd(np.where(present & in_disc, values, np.nan)) == 0:
-            scored.append({**relation, "lambda": lam, "status": "CONSTANT"})
+        chosen = values[present & in_disc]
+        if len(chosen) and np.ptp(chosen) <= 1e-12 * max(1.0, float(np.max(np.abs(chosen)))):
+            scored.append({**relation, "lambda": lam, "status": "CONSTANT", "rows": int(len(chosen))})
             continue
         u_r, p_r = _shares(decompose(values, present & in_disc, design, mode=mode, min_units=min_units, cache=cache))
-        inputs = [base(name, in_disc) for name in relation["inputs"] if not name.endswith(":f") or relation["op"] != "relrate"]
+        # the denominators of a relative rate are context, not inputs whose unit effect is to be cancelled
+        inputs = [base(name) for i, name in enumerate(relation["inputs"]) if relation["op"] != "relrate" or i % 2 == 0]
         u_in = [u for u, _ in inputs if math.isfinite(u)]
         p_in = [p for _, p in inputs if math.isfinite(p)]
         if not math.isfinite(u_r) or not u_in:
-            scored.append({**relation, "lambda": lam, "status": "INSUFFICIENT"})
+            scored.append({**relation, "lambda": lam, "status": "INSUFFICIENT", "rows": int(len(chosen))})
             continue
         gain = min(u_in) - u_r
         retention = p_r / max(p_in) if p_in and max(p_in) > 0 else math.nan
         status = "COLLAPSE" if p_r < effect_size else "CANDIDATE" if gain > 0 else "NO_REDUCTION"
         scored.append({**relation, "lambda": lam, "unit_share": u_r, "label_share": p_r, "inputs_unit_share": u_in,
                        "inputs_label_share": p_in, "gain": gain, "retention": retention, "status": status,
-                       "rows": int((present & in_disc).sum())})
+                       "rows": int(len(chosen))})
         if progress and index % 200 == 0:
             progress(index, len(relations))
-    candidates = sorted([s for s in scored if s["status"] == "CANDIDATE"], key=lambda s: -(s["label_share"] - s["unit_share"]))
-    # distinct by value pattern: keep the best of relations with identical names except op variants
-    selected = candidates[:top]
+    return scored
+
+
+def select(scored: list[dict], top: int) -> list[dict]:
+    """Best candidates by label share minus unit share (discovery scores only)."""
+    candidates = [s for s in scored if s["status"] == "CANDIDATE"]
+    return sorted(candidates, key=lambda s: (-(s["label_share"] - s["unit_share"]), s["name"]))[:top]
+
+
+def search(columns: dict, design: Design, relations: list[dict], *, discovery: set, held_out: set,
+           mode: str = "source_recording", top: int = 40, effect_size: float = EFFECT_SIZE, bootstrap: int = 200,
+           test_bootstrap: int = 999, min_units: int = 12, rng: np.random.Generator | None = None,
+           progress=None, scored: list[dict] | None = None) -> dict:
+    """Discovery ranking (or the given ``scored``) and held-out confirmation (see the module docstring)."""
+    if scored is None:
+        scored = discover(columns, design, relations, discovery=discovery, mode=mode, effect_size=effect_size,
+                          min_units=min_units, progress=progress)
+    selected = select(scored, top)
+    out = confirm(columns, design, selected, held_out=held_out, mode=mode, effect_size=effect_size, bootstrap=bootstrap,
+                  test_bootstrap=test_bootstrap, min_units=min_units, rng=rng)
+    out["summary"].update({"relations": len(relations), "discovery_units": len(discovery),
+                           "by_status_discovery": {s: sum(1 for x in scored if x["status"] == s)
+                                                   for s in sorted({x["status"] for x in scored})}})
+    out["discovery"] = scored
+    return out
+
+
+def confirm(columns: dict, design: Design, selected: list[dict], *, held_out: set, mode: str = "source_recording",
+            effect_size: float = EFFECT_SIZE, bootstrap: int = 200, test_bootstrap: int = 999, min_units: int = 12,
+            rng: np.random.Generator | None = None) -> dict:
+    """Re-estimation of the selected relations on the held-out units (intervals, within-unit test, BH)."""
+    rng = rng or np.random.default_rng(0)
+    in_held = np.isin(design.unit, list(held_out))
+    cache: dict = {}
     evaluated = []
     p_values = []
     for item in selected:
@@ -237,17 +271,23 @@ def search(columns: dict, design: Design, relations: list[dict], *, discovery: s
             evaluated.append(entry)
             continue
         inputs = []
-        for name in item["inputs"]:
-            r_in = decompose(columns[name][0], columns[name][1] & in_held, design, mode=mode, min_units=min_units,
+        for i, name in enumerate(item["inputs"]):
+            if item["op"] == "relrate" and i % 2:
+                continue
+            # the inputs on exactly the relation's held-out rows (paired comparison)
+            r_in = decompose(columns[name][0], present & in_held, design, mode=mode, min_units=min_units,
                              bootstrap=bootstrap, rng=rng, cache=cache)
             inputs.append(r_in)
-        unit_block, label_block = result["blocks"]["unit"], result["blocks"]["label"]
-        u_inputs = [r["blocks"]["unit"]["omega2"] or 0.0 for r in inputs if r.get("status") == "ESTIMATED"]
+        label_block = result["blocks"]["label"]
+        u_inputs = [r["unit_total"] for r in inputs if r.get("status") == "ESTIMATED"]
         test = result.get("within_unit_label_test") or {}
         entry["held_out"] = {"rows": result["rows"], "units": result["units"], "unit_share": u_r,
-                             "unit_share_ci95": unit_block.get("ci95"), "label_share": p_r,
+                             "unit_share_ci95": result.get("unit_total_ci95"), "label_share": p_r,
                              "label_share_ci95": label_block.get("ci95"), "inputs_unit_share": u_inputs,
-                             "inputs_unit_share_ci95": [r["blocks"]["unit"].get("ci95") for r in inputs if r.get("status") == "ESTIMATED"],
+                             "inputs_unit_share_ci95": [r.get("unit_total_ci95") for r in inputs if r.get("status") == "ESTIMATED"],
+                             "unit_share_adjusted": result["blocks"]["unit"].get("omega2"),
+                             "unit_share_marginal": result.get("unit_marginal"),
+                             "duration_share": (result["blocks"].get("duration") or {}).get("omega2"),
                              "gain": (min(u_inputs) - u_r) if u_inputs else None,
                              "within_unit_label_effect": test.get("effect"), "within_unit_label_ci95": test.get("effect_ci95"),
                              "within_unit_label_p": test.get("p_value"), "label_coverage_biased": result.get("coverage_biased")}
@@ -280,11 +320,9 @@ def search(columns: dict, design: Design, relations: list[dict], *, discovery: s
             entry["status"] = "NOT_CONFIRMED"
         entry["within_unit_label_bh"] = j in passed
         j += 1
-    summary = {"relations": len(relations), "discovery_units": len(discovery), "held_out_units": len(held_out),
-               "by_status_discovery": {s: sum(1 for x in scored if x["status"] == s) for s in sorted({x["status"] for x in scored})},
-               "selected": len(selected),
+    summary = {"held_out_units": len(held_out), "selected": len(selected),
                "by_status_held_out": {s: sum(1 for x in evaluated if x["status"] == s) for s in sorted({x["status"] for x in evaluated})}}
-    return {"summary": summary, "evaluated": evaluated, "discovery": scored}
+    return {"summary": summary, "evaluated": evaluated}
 
 
-__all__ = ["split_units", "generate", "evaluate", "fit_lambda", "search"]
+__all__ = ["split_units", "generate", "evaluate", "fit_lambda", "discover", "select", "confirm", "search"]
