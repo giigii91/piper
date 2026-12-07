@@ -60,6 +60,7 @@ import io
 import json
 import math
 import sqlite3
+from collections import Counter
 from itertools import combinations
 from pathlib import Path
 from typing import Mapping
@@ -69,8 +70,13 @@ import numpy as np
 from .measurement import LOBE_HALF_WIDTH, MEASUREMENT_REVISION, MeasureConfig
 from .surfaces import (MODES, PRESENT, UNMEASURABLE, energy_spectrum, floor_energy, frame_centres,
                        select_frames, unresolved_coverage)
+from .trajectory import (DYNAMIC_FEATURES, PAIR_DYNAMIC_FEATURES, TRAJECTORY_REVISION, _design,
+                         bartlett, component_dynamics, pair_dynamics)
 
-EVENTS_REVISION = "D2"
+EVENTS_REVISION = "D4"
+#: revision of the features derived from the stored events (:func:`segment_features`): part of the identity of
+#: an event set (analysis checkpoint), not of the measurement cache (no STFT is recomputed when it changes)
+FEATURES_REVISION = f"{EVENTS_REVISION}+{TRAJECTORY_REVISION}"
 #: clean points inside the interval for a trajectory to count as a component
 MIN_COMPONENT_POINTS = 3
 #: independent windows (one window apart) needed for correlations / lags between trajectories
@@ -92,7 +98,7 @@ COMPONENT_FIELDS = ("frequency_hz", "frequency_se_hz", "level_db", "level_se_db"
                     "level_rise_fraction", "level_fall_fraction", "level_turns", "span_fraction", "phase_coherence",
                     "crossings", "band_dominance_db", "independent_windows", "time_se_s")
 CF = {name: i for i, name in enumerate(COMPONENT_FIELDS)}
-TRAJECTORY_FIELDS = ("component", "frame", "time_s", "frequency_hz", "level_db", "phase_rad", "snr_db")
+TRAJECTORY_FIELDS = ("component", "frame", "time_s", "frequency_hz", "level_db", "phase_rad", "snr_db", "group_delay_s")
 CLUSTER_FIELDS = ("frequency_hz", "clean_frames", "flagged_frames", "level_db")
 #: per component property -> (feature suffix, unit). Suffixes ending in ``_se`` / names with ``count`` are
 #: evidence (uncertainties, counts): kept for the propagation of uncertainty, never decomposed.
@@ -110,14 +116,34 @@ COMPONENT_FEATURES = {
     "level_turns": ("Lturn", "count"), "span_fraction": ("span", "1"), "phase_coherence": ("phc", "1"),
     "crossings": ("cross_count", "count"), "band_dominance_db": ("Lb", "dB"), "time_se_s": ("t_se", "s"),
 }
+#: per-component trajectory features added in revision D4 (GLS derivatives with the overlap covariance,
+#: located shape events, interruptions, phase / group delay; :func:`phonolab.trajectory.component_dynamics`).
+#: ``fs`` / ``fc`` / ``Ls`` / ``Lc`` and their standard errors are replaced by the GLS values.
+for _suffix, _unit in DYNAMIC_FEATURES.items():
+    if _suffix not in {s for s, _ in COMPONENT_FEATURES.values()}:
+        COMPONENT_FEATURES[f"dynamic:{_suffix}"] = (_suffix, _unit)
+#: event orders of two components: (suffix, event of a, event of b); +1 = a before b, -1 = b before a, both
+#: demonstrated beyond the time bounds of the two events; 0 = simultaneous within one window (demonstrated:
+#: same frame, neither event censored by the interval edge); not emitted = not decidable (UNMEASURABLE)
+ORDERS = (("o_on", "on", "on"), ("o_max", "max", "max"), ("o_off", "off", "off"), ("o_fmax", "fmax", "fmax"),
+          ("o_fmin", "fmin", "fmin"), ("o_Lmin", "Lmin", "Lmin"), ("o_turn", "turn", "turn"),
+          ("o_on_max", "on", "max"), ("o_max_on", "max", "on"), ("o_off_on", "off", "on"), ("o_on_off", "on", "off"))
 #: dynamic pair relation suffix -> unit
 PAIR_FEATURES = {"lr": "1", "lr_s": "1/s", "lr_c": "1/s^2", "dL": "dB", "dL_s": "dB/s", "fco": "1", "Lco": "1",
-                 "Llag": "s", "phx": "1", "rph_c": "1", "rph_s": "1", "rph_R": "1", "o_on": "order", "o_max": "order",
-                 "o_off": "order"}
-#: cross-resolution suffix -> unit
-CROSS_FEATURES = {"lf": "1", "dL": "dB", "dfs": "Hz/s"}
-SELECTORS = ("rank", "crank", "lrank")
-PAIR_SELECTORS = ("rank", "crank")
+                 "Llag": "s", "phx": "1", "rph_c": "1", "rph_s": "1", "rph_R": "1",
+                 **PAIR_DYNAMIC_FEATURES, **{name: "order" for name, _, _ in ORDERS}}
+#: relations of three components (consecutive in frequency order): spacing ratio log(f_c/f_b) / log(f_b/f_a)
+TRIPLET_FEATURES = {"sr": "1", "sr_se": "1", "sr_s": "1/s"}
+#: relations of the whole set of components of one segment and resolution
+GROUP_FEATURES = {"fspan": "1", "Lmed": "dB", "gcm": "1", "gcm_n_count": "count"}
+#: cross-resolution suffix -> unit (one-to-one matches by crank at the longer window; groups by the
+#: component at the shorter window, ``brank``)
+CROSS_FEATURES = {"lf": "1", "lf_se": "1", "dL": "dB", "dL_se": "dB", "dfs": "Hz/s", "dfs_se": "Hz/s",
+                  "match_reliab": "1", "glf": "1", "gdL": "dB", "gn_count": "count", "slf": "1", "sn_count": "count"}
+SELECTORS = ("rank", "crank", "lrank", "brank")
+PAIR_SELECTORS = ("rank", "crank", "lrank")
+#: pairs among the strongest certain components (lrank); every pair is already present through crank
+LRANK_PAIRS = 4
 
 
 # ----------------------------------------------------------------------------------------- helpers
@@ -219,6 +245,9 @@ def _components(tracks, frames, checked, start_s, frame_times, *, lobe_hz: float
         amp = np.asarray(arrays["amplitude"], dtype=float)[mask]
         phase = np.asarray(arrays["phase"], dtype=float)[mask]
         snr = np.asarray(arrays["snr_db"], dtype=float)[mask]
+        # group delay -d phi / d omega of the point = its reassigned time minus the window centre
+        group_delay = (np.asarray(arrays["time"], dtype=float)[mask] - np.asarray(arrays["frame_time"], dtype=float)[mask]
+                       if "time" in arrays and "frame_time" in arrays else np.full(int(mask.sum()), np.nan))
         level = 20 * np.log10(np.maximum(amp, 1e-300))
         times = frame_times[fr] - start_s
         n = len(f)
@@ -260,7 +289,7 @@ def _components(tracks, frames, checked, start_s, frame_times, *, lobe_hz: float
                      float(np.ptp(times) / duration_s) if duration_s > 0 else math.nan, coherence,
                      0.0, dominance, float(n_eff), window_s / 2])
         paths.append(np.column_stack([np.full(n, len(rows) - 1, dtype=float), fr.astype(float), times, f, level, phase,
-                                      snr]))
+                                      snr, group_delay]))
     if not rows:
         return np.zeros((0, len(COMPONENT_FIELDS))), np.zeros((0, len(TRAJECTORY_FIELDS))), unclean
     table = np.asarray(rows, dtype=float)
@@ -327,16 +356,23 @@ def _clusters(peaks, frames, lobe_hz) -> np.ndarray:
     return np.asarray(rows, dtype=float)
 
 
-def _bands(resolution, frames, alive) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Band levels relative to the interval energy (dB), their states, and the absolute band energies (dB
-    of mean-square units, the units of a sinusoid's ``A^2/2``; NaN where unmeasurable)."""
+def _bands(resolution, frames, alive) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Band levels relative to the interval energy (dB), their states, the absolute band energies (dB of
+    mean-square units, the units of a sinusoid's ``A^2/2``; NaN where unmeasurable) and the standard errors of
+    the relative levels: the frame-to-frame scatter of the band share over the independent windows of the
+    interval (consecutive frames overlap and are not counted as independent), by the delta method."""
     values = np.full(len(BAND_EDGES) - 1, np.nan)
     absolute = np.full(len(BAND_EDGES) - 1, np.nan)
+    se = np.full(len(BAND_EDGES) - 1, np.nan)
     states = np.full(len(BAND_EDGES) - 1, UNMEASURABLE, dtype=np.int8)
     if not alive.any():
-        return values, states, absolute
-    energy = energy_spectrum(resolution, frames[alive]).mean(axis=0)
+        return values, states, absolute, se
+    per_frame = energy_spectrum(resolution, frames[alive])
+    energy = per_frame.mean(axis=0)
     total = float(energy.sum())
+    frame_total = per_frame.sum(axis=1)
+    step = max(1, int(round(resolution.spec.size / resolution.spec.hop)))
+    independent = max(1, len(_independent(np.asarray(frames)[alive], step)))
     lobe = LOBE_HALF_WIDTH[resolution.spec.window] * resolution.bin_hz
     floor = floor_energy(resolution) / max(len(resolution.frequencies), 1)
     for j, (low, high) in enumerate(zip(BAND_EDGES[:-1], BAND_EDGES[1:])):
@@ -347,7 +383,10 @@ def _bands(resolution, frames, alive) -> tuple[np.ndarray, np.ndarray, np.ndarra
         if e > floor * band.sum() and total > 0:
             values[j], states[j] = 10 * math.log10(e / total), PRESENT
             absolute[j] = 10 * math.log10(e)
-    return values, states, absolute
+            if independent >= 2:
+                share = per_frame[:, band].sum(axis=1) / e - frame_total / total
+                se[j] = float(10 / math.log(10) * np.std(share, ddof=1) / math.sqrt(independent))
+    return values, states, absolute, se
 
 
 def _empty_entry(entry: dict) -> dict:
@@ -355,7 +394,8 @@ def _empty_entry(entry: dict) -> dict:
                  trajectories=np.zeros((0, len(TRAJECTORY_FIELDS))),
                  clusters=np.zeros((0, len(CLUSTER_FIELDS))), bands=np.full(len(BAND_EDGES) - 1, np.nan),
                  band_states=np.full(len(BAND_EDGES) - 1, UNMEASURABLE, dtype=np.int8),
-                 flagged_fraction=math.nan, transients=np.zeros(0), regions=np.zeros((0, 3)), energy_db=math.nan)
+                 band_se=np.full(len(BAND_EDGES) - 1, np.nan),
+                 flagged_fraction=math.nan, transients=np.zeros(0), regions=np.zeros((0, 4)), energy_db=math.nan)
     return entry
 
 
@@ -370,7 +410,11 @@ def segment_events(analysis, description, start_s: float, end_s: float, mode: st
         label = f"{resolution.spec.size * 1000 / resolution.sample_rate:g}"
         entry = {"label": label, "frames": int(len(frames)), "lobe_hz": LOBE_HALF_WIDTH[resolution.spec.window] * resolution.bin_hz,
                  "hop_s": resolution.spec.hop / resolution.sample_rate,
-                 "window_s": resolution.spec.size / resolution.sample_rate}
+                 "window_s": resolution.spec.size / resolution.sample_rate, "window": resolution.spec.window}
+        if len(frames):
+            centres = frame_centres(resolution)
+            entry["first_frame_s"] = float(centres[frames[0]] - start_s)
+            entry["last_frame_s"] = float(centres[frames[-1]] - start_s)
         if not len(frames):
             out["resolutions"].append(_empty_entry(entry))
             continue
@@ -379,7 +423,7 @@ def segment_events(analysis, description, start_s: float, end_s: float, mode: st
         checked = unresolved_coverage(analysis, index, frames)
         result = description["resolutions"][index]
         frame_times = frame_centres(resolution)
-        bands, band_states, band_abs = _bands(resolution, frames, alive)
+        bands, band_states, band_abs, band_se = _bands(resolution, frames, alive)
         step = max(1, int(round(resolution.spec.size / resolution.spec.hop)))
         components, trajectories, unclean = _components(
             result["tracks"], frames, checked, start_s, frame_times, lobe_hz=entry["lobe_hz"], step=step,
@@ -394,13 +438,18 @@ def segment_events(analysis, description, start_s: float, end_s: float, mode: st
             times = np.asarray(item["trajectory"]["time_s"])
             inside = (times >= start_s) & (times < end_s)
             if inside.any():
-                regions.append((float(np.median(np.asarray(item["trajectory"]["centroid_hz"])[inside])), item["bandwidth_hz"],
-                                float(np.median(np.asarray(item["trajectory"]["energy_db"])[inside]))))
+                centroid = np.asarray(item["trajectory"]["centroid_hz"])[inside]
+                # standard error of the median centroid: its scatter over the independent windows (NaN with < 2)
+                n_ind = len(centroid) * resolution.spec.hop / resolution.spec.size
+                centroid_se = (float(np.std(centroid, ddof=1) / math.sqrt(n_ind) * math.sqrt(math.pi / 2))
+                               if n_ind >= 2 and len(centroid) >= 2 else math.nan)
+                regions.append((float(np.median(centroid)), item["bandwidth_hz"],
+                                float(np.median(np.asarray(item["trajectory"]["energy_db"])[inside])), centroid_se))
         entry.update(alive_fraction=float(alive.mean()), components=components, trajectories=trajectories,
-                     clusters=clusters, bands=bands, band_states=band_states,
+                     clusters=clusters, bands=bands, band_states=band_states, band_se=band_se,
                      flagged_fraction=flagged / max(int(chosen.sum()), 1) if chosen.any() else 0.0,
                      complete=bool(alive.all() and flagged == 0 and unclean == 0),
-                     transients=np.asarray(hits, dtype=float), regions=np.asarray(regions, dtype=float).reshape(-1, 3),
+                     transients=np.asarray(hits, dtype=float), regions=np.asarray(regions, dtype=float).reshape(-1, 4),
                      energy_db=float(10 * math.log10(max(float(energy[alive].mean()) if alive.any() else 0.0, 1e-300))))
         out["resolutions"].append(entry)
     return out
@@ -429,13 +478,18 @@ def measure_events(samples: np.ndarray, sample_rate: int, start: int, stop: int,
 
 def parse_feature(name: str) -> dict:
     """Structure of a feature name of :func:`segment_features` (mode, resolution or resolution pair,
-    selector, rank / rank pair, property)."""
+    selector, rank / rank pair / rank triplet, property); ``aggregated:`` names are the stage C descriptors
+    of :class:`phonolab.context.ContextTable` (kind ``aggregated``)."""
+    if name.startswith("aggregated:"):
+        info = parse_feature(name[len("aggregated:"):])
+        info.update(name=name, kind="aggregated", mode="aggregated:" + info["mode"])
+        return info
     parts = name.split(":")
-    out = {"name": name, "mode": parts[0], "resolution": parts[1], "selector": None, "rank": None, "pair": None,
-           "property": parts[-1], "kind": "segment"}
-    if parts[1].startswith("x"):
+    out = {"name": name, "mode": parts[0], "resolution": parts[1] if len(parts) > 1 else "", "selector": None,
+           "rank": None, "pair": None, "triplet": None, "property": parts[-1], "kind": "segment"}
+    if out["resolution"].startswith("x"):
         out["kind"] = "cross"
-        out["resolutions"] = tuple(parts[1][1:].split("~"))
+        out["resolutions"] = tuple(out["resolution"][1:].replace("-", "~").split("~"))
     if len(parts) == 4:
         head = parts[2]
         selector = head.rstrip("0123456789~")
@@ -444,7 +498,9 @@ def parse_feature(name: str) -> dict:
                 selector = candidate
         rest = head[len(selector):]
         out["selector"] = selector
-        if "~" in rest:
+        if rest.count("~") == 2:
+            out.update(triplet=tuple(int(x) for x in rest.split("~")), kind="triplet")
+        elif "~" in rest:
             a, b = rest.split("~")
             out.update(pair=(int(a), int(b)), kind="pair")
         else:
@@ -466,48 +522,86 @@ def _corr(x: np.ndarray, y: np.ndarray) -> float:
     return float(np.corrcoef(x, y)[0, 1])
 
 
-def _order(a: float, b: float, resolution_s: float) -> float:
-    if not (np.isfinite(a) and np.isfinite(b)):
+def _order3(ta: float, ba: float, ca: str | None, tb: float, bb: float, cb: str | None, margin: float) -> float:
+    """Order of two event times with bounds ``ba`` / ``bb`` (the true time lies within ``t +- b``) and the
+    censoring of each (``"early"``: an onset at the first frame of the interval, the true time may be earlier;
+    ``"late"``: an offset at the last frame). +1 / -1 only when demonstrated beyond both bounds and not undone
+    by a censoring; 0 only when the two times are equal within ``margin`` once the bounds are added (and
+    neither is censored); NaN otherwise (not decidable: UNMEASURABLE, never mixed with simultaneity)."""
+    if not all(math.isfinite(x) for x in (ta, ba, tb, bb)):
         return math.nan
-    d = b - a
-    return 0.0 if abs(d) <= resolution_s else (1.0 if d > 0 else -1.0)
+    d, bound = tb - ta, ba + bb
+    if d > bound and ca != "late" and cb != "early":
+        return 1.0
+    if d < -bound and ca != "early" and cb != "late":
+        return -1.0
+    if ca is None and cb is None and abs(d) + bound <= margin:
+        return 0.0
+    return math.nan
+
+
+def _events_of(row: np.ndarray, dynamics: dict, window_s: float, edges: tuple | None, hop_s: float) -> dict:
+    """Event times of one component with their bounds and censoring (see :func:`_order3`)."""
+    half = window_s / 2
+    first, last = row[CF["first_s"]], row[CF["last_s"]]
+    early = edges is not None and first <= edges[0] + hop_s / 2
+    late = edges is not None and last >= edges[1] - hop_s / 2
+    get = dynamics.get
+    return {"on": (first, half, "early" if early else None), "off": (last, half, "late" if late else None),
+            "max": (get("tLmax", math.nan), get("tLmax_se", math.nan), None),
+            "fmax": (get("tfmax", math.nan), get("tfmax_se", math.nan), None),
+            "fmin": (get("tfmin", math.nan), get("tfmin_se", math.nan), None),
+            "Lmin": (get("tLmin", math.nan), get("tLmin_se", math.nan), None),
+            "turn": (get("tfturn", math.nan), window_s, None)}
 
 
 def pair_relations(pa: np.ndarray, pb: np.ndarray, ca: np.ndarray, cb: np.ndarray, *, hop_s: float,
-                   window_s: float, lobe_hz: float) -> dict[str, float]:
-    """Dynamic relations of two components (trajectories ``pa``, ``pb``; table rows ``ca``, ``cb``) on their
-    common frames; see the module docstring. NaN = not measurable with these points."""
+                   window_s: float, lobe_hz: float, window: str = "blackman-harris", da: dict | None = None,
+                   db: dict | None = None, edges: tuple | None = None) -> dict[str, float]:
+    """Dynamic relations of two components (trajectories ``pa``, ``pb``; table rows ``ca``, ``cb``;
+    trajectory features ``da``, ``db`` of :func:`phonolab.trajectory.component_dynamics`) on their common
+    frames; see the module docstring. ``edges`` = times of the first / last frame of the interval (for the
+    censoring of onsets / offsets). NaN = not measurable with these points."""
     out = {name: math.nan for name in PAIR_FEATURES}
-    for key, field in (("o_on", "first_s"), ("o_max", "peak_time_s"), ("o_off", "last_s")):
-        out[key] = _order(ca[CF[field]], cb[CF[field]], window_s)
+    da = da if da is not None else {}
+    db = db if db is not None else {}
+    ea, eb = _events_of(ca, da, window_s, edges, hop_s), _events_of(cb, db, window_s, edges, hop_s)
+    for key, event_a, event_b in ORDERS:
+        out[key] = _order3(*ea[event_a], *eb[event_b], window_s)
+    # temporal overlap of the two components (common span / union span)
+    union = max(ca[CF["last_s"]], cb[CF["last_s"]]) - min(ca[CF["first_s"]], cb[CF["first_s"]])
+    common = min(ca[CF["last_s"]], cb[CF["last_s"]]) - max(ca[CF["first_s"]], cb[CF["first_s"]])
+    if union > 0:
+        out["ovl"] = float(max(common, 0.0) / union)
+    # ratio of the frequency slopes when both are demonstrated (relations between derivatives)
+    fs_a, se_a = da.get("fs", math.nan), da.get("fs_se", math.nan)
+    fs_b, se_b = db.get("fs", math.nan), db.get("fs_se", math.nan)
+    if all(math.isfinite(x) for x in (fs_a, se_a, fs_b, se_b)) and abs(fs_a) > 2 * se_a and abs(fs_b) > 2 * se_b:
+        out["rsr"] = fs_b / fs_a
+        out["rsr_se"] = abs(out["rsr"]) * math.hypot(se_a / fs_a, se_b / fs_b)
     ia, ib = _common(pa, pb)
     if len(ia) < MIN_COMPONENT_POINTS:
         return out
     a, b = pa[ia], pb[ib]
     times = a[:, 2]
-    ratio = np.log(b[:, 3] / a[:, 3])
-    level = b[:, 4] - a[:, 4]
-    out["lr"] = float(np.mean(ratio))
-    out["dL"] = float(np.mean(level))
-    step = max(1, int(round(window_s / hop_s))) if hop_s > 0 else 1
-    independent = len(_independent(a[:, 1], step))
-    inflation = math.sqrt(len(ia) / max(1, independent))
-    out["lr_s"] = _fit(times, ratio, 1, inflation)[0]
-    out["lr_c"] = _fit(times, ratio, 2, inflation)[0]
-    out["dL_s"] = _fit(times, level, 1, inflation)[0]
-    # co-modulation, lag and phase coupling need >= MIN_INDEPENDENT independent windows and a variation
-    # above the measurement uncertainty of both components (else they would correlate measurement noise,
-    # which overlapping windows make strongly autocorrelated)
-    if independent >= MIN_INDEPENDENT and np.ptp(times) > 0:
+    out["lr"] = float(np.mean(np.log(b[:, 3] / a[:, 3])))
+    out["dL"] = float(np.mean(b[:, 4] - a[:, 4]))
+    for key, value in pair_dynamics(a, b, lobe_hz=lobe_hz, hop_s=hop_s, window_s=window_s, window=window).items():
+        out[key] = value
+    # co-modulation, lag and phase coupling: correlations of autocorrelated series, measurable only with a
+    # Bartlett effective sample size >= MIN_BARTLETT (overlapping windows are never counted as independent)
+    # and a variation above the measurement uncertainty of both components (else they would correlate
+    # measurement noise)
+    if len(ia) >= 5 and np.ptp(times) > 0:
         sfa, sla = _sd_points(a[:, 6], lobe_hz)
         sfb, slb = _sd_points(b[:, 6], lobe_hz)
         fa, fb = _detrended(times, a[:, 3]), _detrended(times, b[:, 3])
         if np.var(fa) > np.mean(sfa ** 2) and np.var(fb) > np.mean(sfb ** 2):
-            out["fco"] = _corr(fa, fb)
+            out["fco"] = bartlett(fa, fb, times)[0]
         la, lb = _detrended(times, a[:, 4]), _detrended(times, b[:, 4])
         if np.var(la) > np.mean(sla ** 2) and np.var(lb) > np.mean(slb ** 2):
-            out["Lco"] = _corr(la, lb)
-            if np.all(np.diff(a[:, 1]) == 1):
+            out["Lco"] = bartlett(la, lb, times)[0]
+            if math.isfinite(out["Lco"]) and np.all(np.diff(a[:, 1]) == 1):
                 lags = range(-(len(ia) // 3), len(ia) // 3 + 1)
                 scores = [np.corrcoef(la[max(0, -k):len(la) - max(0, k)], lb[max(0, k):len(lb) - max(0, -k)])[0, 1]
                           for k in lags]
@@ -519,46 +613,95 @@ def pair_relations(pa: np.ndarray, pb: np.ndarray, ca: np.ndarray, cb: np.ndarra
         spb = slb[posa] / DB if len(posa) else slb
         if (len(ra) == len(rb) and len(ra) >= 5 and np.var(ra) > 2 * np.mean(spa ** 2)
                 and np.var(rb) > 2 * np.mean(spb ** 2)):
-            out["phx"] = _corr(ra, rb)
+            out["phx"] = bartlett(ra, rb, times[posa])[0]
     # relative phase of a harmonic pair: psi = phi_b - h phi_a (h = the integer nearest f_b / f_a >= 2) at the
     # same window centres; a time shift tau adds 2 pi (f_b - h f_a) tau = 0, so psi is time-shift invariant
-    # (absolute phases are not). Measurable only when psi is consistent: Rayleigh test over the independent
-    # windows (n_eff R^2 > 3, p < 0.05); its value is the circular mean (cos, sin) and the coherence R.
+    # (absolute phases are not). Measurable only when psi is consistent: Rayleigh test over the effective
+    # number of independent windows (n_eff R^2 > 3, p < 0.05); its value is the circular mean and coherence R.
     h = int(round(float(np.median(b[:, 3] / a[:, 3]))))
-    if h >= 2 and independent >= MIN_INDEPENDENT:
+    design = _design(times, np.ones(len(times)), a[:, 1], hop_s=hop_s, window_s=window_s, window=window, kind="level")
+    n_eff = design["n_eff"] if design else 0.0
+    if h >= 2 and n_eff >= MIN_INDEPENDENT:
         psi = np.exp(1j * (b[:, 5] - h * a[:, 5]))
         mean = complex(np.mean(psi))
         coherence = abs(mean)
-        if independent * coherence ** 2 > 3:
+        if n_eff * coherence ** 2 > 3:
             out["rph_c"], out["rph_s"], out["rph_R"] = mean.real / coherence, mean.imag / coherence, coherence
     return out
 
 
-def _match(ca: np.ndarray, cb: np.ndarray, lobe_a: float, lobe_b: float, half_a: float, half_b: float) -> tuple[dict, dict]:
-    """Physical correspondence of the components of two resolutions: frequency within the larger main
-    lobe plus twice the combined standard error, and overlapping time spans (each widened by its half
-    window). Returns (one-to-one matches a -> b, counts of the correspondence types)."""
-    edges = []
+def triplet_relations(ab: dict, bc: dict) -> dict[str, float]:
+    """Spacing ratio of three components a < b < c, ``log(f_c/f_b) / log(f_b/f_a)`` from the pair relations
+    (``lr`` of b~c over ``lr`` of a~b) with its standard error (worst case for the dependence through b: the
+    relative errors add linearly) and its rate of change; NaN when the denominator is not distinguishable
+    from zero."""
+    out = {name: math.nan for name in TRIPLET_FEATURES}
+    x, y = ab.get("lr", math.nan), bc.get("lr", math.nan)
+    sx, sy = ab.get("lr_se", math.nan), bc.get("lr_se", math.nan)
+    if not all(math.isfinite(v) for v in (x, y, sx, sy)) or abs(x) <= 2 * sx:
+        return out
+    out["sr"] = y / x
+    out["sr_se"] = abs(out["sr"]) * (sx / abs(x) + sy / max(abs(y), 1e-300)) if y != 0 else sy / abs(x)
+    xs, ys = ab.get("lr_s", math.nan), bc.get("lr_s", math.nan)
+    if math.isfinite(xs) and math.isfinite(ys):
+        out["sr_s"] = (ys * x - y * xs) / x ** 2
+    return out
+
+
+def _match(ca: np.ndarray, cb: np.ndarray, lobe_a: float, lobe_b: float, half_a: float, half_b: float,
+           *, dyn_a: list | None = None, dyn_b: list | None = None) -> tuple[dict, dict, dict]:
+    """Physical correspondence of the components of two resolutions (A = the longer window). A candidate
+    pair needs a frequency within the larger main lobe plus twice the combined standard error and
+    overlapping time spans (each widened by its half window); it is *consistent* when, in addition, the
+    levels and (where both are measured) the frequency slopes agree within three combined standard errors.
+    One-to-one matches are the consistent candidates with no other candidate on either side; a component of
+    B with several candidates in A is a many-to-one group (one coarse component covering several fine ones),
+    a component of A with several in B a one-to-many group. Rank indices are never used.
+
+    Returns (one-to-one matches a -> (b, reliability), groups, counts of the correspondence types)."""
+    candidates, inconsistent = [], 0
     for i, row in enumerate(ca):
         for j, other in enumerate(cb):
             tolerance = max(lobe_a, lobe_b) + 2 * math.hypot(row[CF["frequency_se_hz"]], other[CF["frequency_se_hz"]])
             overlap = (min(row[CF["last_s"]] + half_a, other[CF["last_s"]] + half_b)
                        - max(row[CF["first_s"]] - half_a, other[CF["first_s"]] - half_b))
             if abs(row[0] - other[0]) <= tolerance and overlap > 0:
-                edges.append((i, j))
-    degree_a, degree_b = {}, {}
-    for i, j in edges:
-        degree_a[i] = degree_a.get(i, 0) + 1
-        degree_b[j] = degree_b.get(j, 0) + 1
-    matches, counts = {}, {"matched": 0, "one_many": 0, "many_one": 0, "unmatched": 0}
-    for i, j in edges:
-        if degree_a[i] == 1 and degree_b[j] == 1:
-            matches[i] = j
+                z = [abs(row[0] - other[0]) / tolerance]
+                se_l = math.hypot(row[CF["level_se_db"]], other[CF["level_se_db"]])
+                gap_l = abs(row[CF["level_db"]] - other[CF["level_db"]])
+                z_level = gap_l / (3 * se_l) if se_l > 0 else (0.0 if gap_l == 0 else math.inf)
+                z.append(z_level)
+                if dyn_a is not None and dyn_b is not None:
+                    fa, sa = dyn_a[i].get("fs", math.nan), dyn_a[i].get("fs_se", math.nan)
+                    fb, sb = dyn_b[j].get("fs", math.nan), dyn_b[j].get("fs_se", math.nan)
+                    if all(math.isfinite(v) for v in (fa, sa, fb, sb)) and math.hypot(sa, sb) > 0:
+                        z.append(abs(fa - fb) / (3 * math.hypot(sa, sb)))
+                consistent = max(z) <= 1.0
+                inconsistent += int(not consistent)
+                candidates.append((i, j, consistent, max(z)))
+    degree_a, degree_b = Counter(i for i, _, _, _ in candidates), Counter(j for _, j, _, _ in candidates)
+    matches, groups = {}, {"many_one": {}, "one_many": {}}
+    counts = {"matched": 0, "one_many": 0, "many_one": 0, "unmatched": 0, "inconsistent": inconsistent}
+    for i, j, consistent, z in candidates:
+        if degree_a[i] == 1 and degree_b[j] == 1 and consistent:
+            matches[i] = (j, 1.0 - z)
             counts["matched"] += 1
-    counts["one_many"] = sum(1 for i, d in degree_a.items() if d > 1)
-    counts["many_one"] = sum(1 for j, d in degree_b.items() if d > 1)
+    for j, d in degree_b.items():
+        if d > 1:
+            groups["many_one"][j] = sorted(i for i, jj, _, _ in candidates if jj == j)
+    for i, d in degree_a.items():
+        if d > 1:
+            groups["one_many"][i] = sorted(j for ii, j, _, _ in candidates if ii == i)
+    counts["one_many"] = len(groups["one_many"])
+    counts["many_one"] = len(groups["many_one"])
     counts["unmatched"] = (len(ca) - len(degree_a)) + (len(cb) - len(degree_b))
-    return matches, counts
+    return matches, groups, counts
+
+
+def _power_mean(rows: np.ndarray) -> tuple[float, float]:
+    """Power-sum level (dB) and power-weighted mean frequency of several components."""
+    power = 10 ** (rows[:, CF["level_db"]] / 10)
+    return float(10 * math.log10(power.sum())), float(np.sum(power * rows[:, 0]) / power.sum())
 
 
 def _doubtful(components: np.ndarray, clusters: np.ndarray, lobe: float) -> np.ndarray:
@@ -593,6 +736,37 @@ def selections(components: np.ndarray, doubtful: np.ndarray, lobe: float) -> dic
     return out
 
 
+_TABLE_DYNAMICS = (("frequency_slope_hz_per_s", "fs"), ("frequency_slope_se", "fs_se"),
+                   ("frequency_curvature_hz_per_s2", "fc"), ("frequency_curvature_se", "fc_se"),
+                   ("level_slope_db_per_s", "Ls"), ("level_slope_se", "Ls_se"),
+                   ("level_curvature_db_per_s2", "Lc"), ("level_curvature_se", "Lc_se"))
+
+
+def _trajectory_table(entry: dict) -> np.ndarray:
+    """Stored trajectories as a 2-D table (revisions before D4 have no group-delay column)."""
+    raw = np.asarray(entry.get("trajectories", np.zeros((0, len(TRAJECTORY_FIELDS)))))
+    if raw.ndim == 2:
+        return raw
+    return raw.reshape(-1, len(TRAJECTORY_FIELDS))
+
+
+def entry_dynamics(entry: dict) -> tuple[np.ndarray, list[np.ndarray], list[dict]]:
+    """Component table with the GLS derivatives (overlap covariance) in place of the inflated ones, the
+    trajectory of each component and its trajectory features (:func:`phonolab.trajectory.component_dynamics`).
+    Recomputed from the stored points: no STFT is needed when only these features change."""
+    components = np.array(np.asarray(entry["components"]).reshape(-1, len(COMPONENT_FIELDS)), dtype=float)
+    parts = _split(_trajectory_table(entry), len(components))
+    window_s = float(entry.get("window_s") or 0.0)
+    hop_s = float(entry.get("hop_s") or 0.0)
+    window = str(entry.get("window") or "blackman-harris")
+    dynamics = [component_dynamics(part, lobe_hz=float(entry["lobe_hz"]), hop_s=hop_s, window_s=window_s, window=window)
+                for part in parts]
+    for i, d in enumerate(dynamics):
+        for field, key in _TABLE_DYNAMICS:
+            components[i, CF[field]] = d[key]
+    return components, parts, dynamics
+
+
 def segment_features(events: dict) -> dict[str, tuple[int, float]]:
     """Named scalar features (state, value) of one segment-mode (see the module docstring). Only features
     with something to say are emitted; a feature not emitted is UNMEASURABLE (``ABSENT`` of a rank above
@@ -600,68 +774,131 @@ def segment_features(events: dict) -> dict[str, tuple[int, float]]:
     out: dict[str, tuple[int, float]] = {}
     mode = events["mode"]
     entries = events["resolutions"]
+    refreshed = []
     for entry in entries:
         prefix = f"{mode}:res{entry['label']}"
-        components = np.asarray(entry["components"]).reshape(-1, len(COMPONENT_FIELDS))
+        components, parts, dynamics = entry_dynamics(entry)
+        refreshed.append((components, dynamics))
         clusters = np.asarray(entry["clusters"]).reshape(-1, len(CLUSTER_FIELDS))
-        trajectories = np.asarray(entry.get("trajectories", np.zeros((0, len(TRAJECTORY_FIELDS))))).reshape(-1, len(TRAJECTORY_FIELDS))
         complete, lobe = bool(entry["complete"]), float(entry["lobe_hz"])
         frames = entry["frames"]
         window_s = float(entry.get("window_s") or 0.0)
         hop_s = float(entry.get("hop_s") or 0.0)
+        window = str(entry.get("window") or "blackman-harris")
+        edges = ((float(entry["first_frame_s"]), float(entry["last_frame_s"]))
+                 if entry.get("first_frame_s") is not None and entry.get("last_frame_s") is not None else None)
         doubtful = _doubtful(components, clusters, lobe)
         chosen = selections(components, doubtful, lobe)
-        parts = _split(trajectories, len(components))
+        values_of = []
+        for i in range(len(components)):
+            values = {suffix: float(components[i, CF[field]]) for field, (suffix, _) in COMPONENT_FEATURES.items()
+                      if field in CF}
+            values.update(dynamics[i])
+            values_of.append(values)
+        cache: dict = {}
+
+        def relation(i, j):
+            if (i, j) not in cache:
+                cache[(i, j)] = pair_relations(parts[i], parts[j], components[i], components[j], hop_s=hop_s,
+                                               window_s=window_s, lobe_hz=lobe, window=window, da=dynamics[i],
+                                               db=dynamics[j], edges=edges)
+            return cache[(i, j)]
+
         for selector, order in chosen.items():
             for k, (i, certain) in enumerate(order, 1):
-                for field, (suffix, _) in COMPONENT_FEATURES.items():
-                    value = float(components[i, CF[field]])
-                    if certain and np.isfinite(value):
+                if not certain:
+                    continue
+                for suffix, value in values_of[i].items():
+                    if np.isfinite(value):
                         out[f"{prefix}:{selector}{k}:{suffix}"] = (PRESENT, value)
             if selector in PAIR_SELECTORS:
-                for (ka, (i, ok_a)), (kb, (j, ok_b)) in combinations(list(enumerate(order, 1)), 2):
+                listed = list(enumerate(order, 1))
+                if selector == "lrank":
+                    listed = listed[:LRANK_PAIRS]
+                for (ka, (i, ok_a)), (kb, (j, ok_b)) in combinations(listed, 2):
                     if not (ok_a and ok_b):
                         continue
-                    for suffix, value in pair_relations(parts[i], parts[j], components[i], components[j],
-                                                        hop_s=hop_s, window_s=window_s, lobe_hz=lobe).items():
+                    for suffix, value in relation(i, j).items():
                         if np.isfinite(value):
                             out[f"{prefix}:{selector}{ka}~{kb}:{suffix}"] = (PRESENT, value)
+            if selector in ("rank", "crank"):
+                # relations of more than two components: consecutive triplets in frequency order
+                for k in range(len(order) - 2):
+                    (i, ok_i), (j, ok_j), (m, ok_m) = order[k], order[k + 1], order[k + 2]
+                    if ok_i and ok_j and ok_m:
+                        for suffix, value in triplet_relations(relation(i, j), relation(j, m)).items():
+                            if np.isfinite(value):
+                                out[f"{prefix}:{selector}{k + 1}~{k + 2}~{k + 3}:{suffix}"] = (PRESENT, value)
+        # the set of components as a whole (exploratory, like crank: a hidden component would change it)
+        if len(components) >= 2 and components[0, 0] > 0:
+            out[f"{prefix}:fspan"] = (PRESENT, float(math.log(components[-1, 0] / components[0, 0])))
+        if len(components):
+            out[f"{prefix}:Lmed"] = (PRESENT, float(np.median(components[:, CF["level_db"]])))
+        co = [relation(i, i + 1)["Lco"] for i in range(len(components) - 1)]
+        co = [c for c in co if math.isfinite(c)]
+        if co:
+            out[f"{prefix}:gcm"] = (PRESENT, float(np.mean(co)))
+            out[f"{prefix}:gcm_n_count"] = (PRESENT, float(len(co)))
+        band_se = np.asarray(entry.get("band_se", np.full(len(entry["bands"]), np.nan)), dtype=float)
         for j, (value, state) in enumerate(zip(entry["bands"], entry["band_states"])):
             out[f"{prefix}:band{j}_db"] = (int(state), float(value))
+            if int(state) == PRESENT and j < len(band_se) and np.isfinite(band_se[j]):
+                out[f"{prefix}:band{j}_db_se"] = (PRESENT, float(band_se[j]))
         out[f"{prefix}:components"] = ((PRESENT, float(len(components))) if frames and complete
                                        else (UNMEASURABLE, math.nan))
         certain_count = frames and complete and not len(doubtful)
         out[f"{prefix}:certain_count"] = (PRESENT, float(len(components))) if certain_count else (UNMEASURABLE, math.nan)
         out[f"{prefix}:energy_db"] = (PRESENT, float(entry["energy_db"])) if np.isfinite(entry["energy_db"]) else (UNMEASURABLE, math.nan)
-        regions = np.asarray(entry["regions"]).reshape(-1, 3)
+        regions = np.asarray(entry["regions"])
+        regions = regions.reshape(-1, regions.shape[-1] if regions.ndim == 2 else 3)
         if len(regions):
             strongest = regions[np.argmax(regions[:, 2])]
             out[f"{prefix}:region_centroid_hz"] = (PRESENT, float(strongest[0]))
             out[f"{prefix}:region_bandwidth_hz"] = (PRESENT, float(strongest[1]))
+            if len(strongest) > 3 and np.isfinite(strongest[3]):
+                out[f"{prefix}:region_centroid_hz_se"] = (PRESENT, float(strongest[3]))
         hits = np.asarray(entry["transients"])
         if len(hits):
             out[f"{prefix}:first_transient_s"] = (PRESENT, float(hits.min()))
     # physical cross-resolution correspondence (every pair of resolutions with components)
     for a, b in combinations(range(len(entries)), 2):
+        if float(entries[a].get("window_s") or 0) < float(entries[b].get("window_s") or 0):
+            a, b = b, a                                  # A = the longer window (finer frequency)
         ea, eb = entries[a], entries[b]
-        if float(ea.get("window_s") or 0) < float(eb.get("window_s") or 0):
-            ea, eb = eb, ea                          # A = the longer window (finer frequency)
-        ca = np.asarray(ea["components"]).reshape(-1, len(COMPONENT_FIELDS))
-        cb = np.asarray(eb["components"]).reshape(-1, len(COMPONENT_FIELDS))
+        (ca, dyn_a), (cb, dyn_b) = refreshed[a], refreshed[b]
         if not len(ca) or not len(cb) or not ea.get("window_s"):
             continue
         prefix = f"{mode}:x{ea['label']}~{eb['label']}"
-        matches, counts = _match(ca, cb, float(ea["lobe_hz"]), float(eb["lobe_hz"]), float(ea["window_s"]) / 2,
-                                 float(eb["window_s"]) / 2)
+        matches, groups, counts = _match(ca, cb, float(ea["lobe_hz"]), float(eb["lobe_hz"]), float(ea["window_s"]) / 2,
+                                         float(eb["window_s"]) / 2, dyn_a=dyn_a, dyn_b=dyn_b)
         for key, value in counts.items():
             out[f"{prefix}:{key}_count"] = (PRESENT, float(value))
-        for i, j in matches.items():
-            values = {"lf": math.log(cb[j, 0] / ca[i, 0]) if ca[i, 0] > 0 and cb[j, 0] > 0 else math.nan,
+        for i, (j, reliability) in matches.items():
+            fa, fb = ca[i, 0], cb[j, 0]
+            positive = fa > 0 and fb > 0
+            values = {"lf": math.log(fb / fa) if positive else math.nan,
+                      "lf_se": math.hypot(ca[i, CF["frequency_se_hz"]] / fa, cb[j, CF["frequency_se_hz"]] / fb) if positive else math.nan,
                       "dL": cb[j, CF["level_db"]] - ca[i, CF["level_db"]],
-                      "dfs": cb[j, CF["frequency_slope_hz_per_s"]] - ca[i, CF["frequency_slope_hz_per_s"]]}
+                      "dL_se": math.hypot(ca[i, CF["level_se_db"]], cb[j, CF["level_se_db"]]),
+                      "dfs": cb[j, CF["frequency_slope_hz_per_s"]] - ca[i, CF["frequency_slope_hz_per_s"]],
+                      "dfs_se": math.hypot(ca[i, CF["frequency_slope_se"]], cb[j, CF["frequency_slope_se"]]),
+                      "match_reliab": reliability}
             for suffix, value in values.items():
                 if np.isfinite(value):
                     out[f"{prefix}:crank{i + 1}:{suffix}"] = (PRESENT, float(value))
+        # one coarse component (B) covering several fine ones (A): energy conservation and frequency centre
+        for j, members in groups["many_one"].items():
+            level, centre = _power_mean(ca[members])
+            if centre > 0 and cb[j, 0] > 0:
+                out[f"{prefix}:brank{j + 1}:glf"] = (PRESENT, float(math.log(cb[j, 0] / centre)))
+            out[f"{prefix}:brank{j + 1}:gdL"] = (PRESENT, float(cb[j, CF["level_db"]] - level))
+            out[f"{prefix}:brank{j + 1}:gn_count"] = (PRESENT, float(len(members)))
+        # one fine component (A) seen as several pieces at the shorter window (B)
+        for i, members in groups["one_many"].items():
+            _, centre = _power_mean(cb[members])
+            if centre > 0 and ca[i, 0] > 0:
+                out[f"{prefix}:crank{i + 1}:slf"] = (PRESENT, float(math.log(centre / ca[i, 0])))
+            out[f"{prefix}:crank{i + 1}:sn_count"] = (PRESENT, float(len(members)))
     return out
 
 
@@ -675,23 +912,46 @@ def implied_absent(name: str, certain_counts: dict[str, float]) -> bool:
     return count is not None and math.isfinite(count) and count < info["rank"]
 
 
+#: units of the stage C aggregated descriptors, by the suffix of their name (longest suffix first)
+AGGREGATED_UNITS = (("_db_per_s_khz", "dB/(s kHz)"), ("_db_per_khz2", "dB/kHz^2"), ("_db_per_khz", "dB/kHz"),
+                    ("_db_per_octave", "dB/oct"), ("_db_per_s2", "dB/s^2"), ("_db_per_s", "dB/s"),
+                    ("_hz_per_ms", "Hz/ms"), ("_hz_per_s", "Hz/s"), ("_per_ms", "1/ms"), ("_rel_db", "dB"),
+                    ("_db", "dB"), ("_hz", "Hz"), ("_ms", "ms"), ("_change_db", "dB"), ("_log", "1"))
+#: dimensionless (fractions, ratios, shape statistics) or counts among the aggregated descriptors
+AGGREGATED_COUNTS = ("tracks", "transients", "long_tracks", "track_interruptions", "clean_track_points",
+                     "max_consecutive_clean_points")
+
+
+def aggregated_unit(prop: str) -> str:
+    for suffix, unit in AGGREGATED_UNITS:
+        if prop.endswith(suffix):
+            return unit
+    if prop in AGGREGATED_COUNTS:
+        return "count"
+    return "1"
+
+
 def feature_units(name: str) -> str:
     """Physical unit of a feature (for the typed relation grammar)."""
     info = parse_feature(name)
     prop = info["property"]
+    if info["kind"] == "aggregated":
+        return aggregated_unit(prop)
     if info["kind"] == "pair":
         return PAIR_FEATURES.get(prop, "?")
+    if info["kind"] == "triplet":
+        return TRIPLET_FEATURES.get(prop, "?")
     if info["kind"] == "cross":
         return CROSS_FEATURES.get(prop, "count" if prop.endswith("_count") else "?")
     if info["kind"] == "component":
         for suffix, unit in COMPONENT_FEATURES.values():
             if suffix == prop:
                 return unit
-        return "?"
+        return CROSS_FEATURES.get(prop, "count" if prop.endswith("_count") else "?")
     if info["kind"] == "band":
         return "dB"
-    return {"energy_db": "dB", "region_centroid_hz": "Hz", "region_bandwidth_hz": "Hz", "first_transient_s": "s",
-            "components": "count", "certain_count": "count"}.get(prop, "?")
+    return {"energy_db": "dB", "region_centroid_hz": "Hz", "region_centroid_hz_se": "Hz", "region_bandwidth_hz": "Hz",
+            "first_transient_s": "s", "components": "count", "certain_count": "count", **GROUP_FEATURES}.get(prop, "?")
 
 
 # ----------------------------------------------------------------------------------------- cache
@@ -758,7 +1018,8 @@ class EventCache:
         self.connection.close()
 
 
-__all__ = ["EVENTS_REVISION", "MIN_COMPONENT_POINTS", "KAPPA_F", "KAPPA_L", "BAND_EDGES", "COMPONENT_FIELDS",
+__all__ = ["EVENTS_REVISION", "FEATURES_REVISION", "MIN_COMPONENT_POINTS", "KAPPA_F", "KAPPA_L", "BAND_EDGES", "COMPONENT_FIELDS",
            "TRAJECTORY_FIELDS", "CLUSTER_FIELDS", "COMPONENT_FEATURES", "PAIR_FEATURES", "CROSS_FEATURES", "SELECTORS",
+           "TRIPLET_FEATURES", "GROUP_FEATURES", "ORDERS", "entry_dynamics", "triplet_relations", "aggregated_unit",
            "segment_events", "measure_events", "segment_features", "parse_feature", "pair_relations", "selections",
            "implied_absent", "feature_units", "events_key", "EventCache"]

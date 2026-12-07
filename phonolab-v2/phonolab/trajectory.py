@@ -1,0 +1,507 @@
+"""Etapa D4: analiza traiectoriilor complete ale componentelor și a relațiilor lor dinamice.
+
+Everything here works on the *measured* points of a trajectory (frame, time, frequency, level, phase, SNR,
+group delay) stored by :mod:`phonolab.events`; nothing is interpolated and no value is produced where the
+resolution or the duration does not allow the measurement (NaN = UNMEASURABLE).
+
+**Noise covariance of overlapping windows** (requirement 8). Consecutive frames of one resolution overlap,
+so their measurement errors are correlated. For white noise the correlation is known exactly:
+
+* level and phase errors of frames ``lag`` seconds apart correlate as the normalised autocorrelation of
+  the analysis window, ``r_w(lag / window)``;
+* the reassigned-frequency error correlates as the autocorrelation of the window *derivative*,
+  ``r_w'(lag / window)`` (it becomes negative half a window apart).
+
+Both were checked against the real measurement chain (``stage-d-audit`` / ``test_stage_d4``: empirical
+0.951 / 0.430 vs model 0.953 / 0.460 for the level at 1 / 4 ms with a 16 ms window, 0.869 / -0.238 vs
+0.868 / -0.243 for the frequency). :func:`gls` fits polynomials by generalised least squares with
+``Sigma = D R D`` (``D`` = per-point standard errors, ``R`` = that correlation) on points a quarter of a
+window apart (closer frames add almost no information and make ``R`` ill-conditioned). The information
+actually present is the effective number of independent observations ``n_eff = 1' R^-1 1``; a derivative
+of order ``k`` needs ``n_eff >= k + 2`` (``k + 1`` coefficients and one degree of freedom for the scale),
+otherwise it is UNMEASURABLE -- overlapping windows are never counted as independent observations. The
+covariance is inflated by the reduced chi-square of the whitened residuals when it exceeds 1 (a trajectory
+that moves irregularly is less certain than its SNR says).
+
+**Correlation of two autocorrelated series** (:func:`bartlett`): the effective sample size of Bartlett
+(1946), ``n / (1 + 2 sum_k rho_x(k) rho_y(k))``, from the sample autocorrelations of both detrended series;
+the correlation is measurable only with ``n_B >= 4``.
+
+**Shape events** (:func:`shape_events`): steps between *independent* windows (one window apart) count only
+beyond twice their combined uncertainty; runs of equal direction give the rising / falling / stable
+intervals (durations, order, number of sub-events); a maximum (minimum) is a rising (falling) run followed by
+a falling (rising) one, located at the turning window; an inflection is a sign change of significant second
+differences. Each located event carries the time uncertainty of half a window.
+"""
+
+from __future__ import annotations
+
+import math
+from functools import lru_cache
+
+import numpy as np
+
+TRAJECTORY_REVISION = "D4"
+#: points used by the GLS fits: a quarter of a window apart
+GLS_STRIDE = 0.25
+#: grid of the window autocorrelations (lag as a fraction of the window)
+_GRID = 2048
+#: minimum Bartlett effective sample size of a correlation between two series
+MIN_BARTLETT = 4.0
+#: share of the reassigned-frequency error with the window (not the window-derivative) autocorrelation
+RHO_F = 0.10
+#: level of the chi-square test of a polynomial description of a trajectory
+ADEQUACY_ALPHA = 0.001
+#: highest extra polynomial degree tried for a derivative whose own-degree polynomial is rejected
+EXTRA_DEGREES = 2
+
+
+@lru_cache(maxsize=None)
+def _autocorrelations(window: str) -> tuple[np.ndarray, np.ndarray]:
+    """Normalised autocorrelation of the window and of its derivative on a grid of lags (fractions of the
+    window length; generalized-cosine windows of :mod:`phonolab.measurement`)."""
+    from .measurement import COSINE_WINDOWS
+
+    coefficients = COSINE_WINDOWS[window]
+    n = np.arange(_GRID)
+    w = sum((-1) ** k * a * np.cos(2 * np.pi * k * n / _GRID) for k, a in enumerate(coefficients))
+    dw = sum(-(-1) ** k * a * k * np.sin(2 * np.pi * k * n / _GRID) for k, a in enumerate(coefficients))
+    out = []
+    for x in (w, dw):
+        full = np.correlate(x, x, mode="full")[_GRID - 1:]
+        out.append(full / full[0])
+    return out[0], out[1]
+
+
+def noise_correlation(lag_s: np.ndarray, window_s: float, window: str = "blackman-harris", *,
+                      kind: str = "level") -> np.ndarray:
+    """Correlation of the measurement errors of two frames ``lag_s`` apart (``kind``: ``level`` / ``phase``
+    -> window autocorrelation, ``frequency`` -> autocorrelation of the window derivative)."""
+    r_w, r_dw = _autocorrelations(window)
+    table = r_dw if kind == "frequency" else r_w
+    u = np.abs(np.asarray(lag_s, dtype=float)) / max(window_s, 1e-300)
+    index = np.minimum(np.rint(u * _GRID).astype(np.int64), _GRID - 1)
+    return np.where(u < 1.0, table[index], 0.0)
+
+
+def stride_points(frames: np.ndarray, step: int) -> np.ndarray:
+    """Positions of points at least ``step`` frames apart (greedy from the first)."""
+    chosen, last = [], None
+    for i, frame in enumerate(np.asarray(frames)):
+        if last is None or frame - last >= step:
+            chosen.append(i)
+            last = frame
+    return np.asarray(chosen, dtype=np.int64)
+
+
+def _design(times, sd, frames, *, hop_s, window_s, window, kind):
+    """Points of a GLS fit (a quarter of a window apart), the Cholesky factor of their error covariance
+    ``D R D`` and the effective number of independent observations (window autocorrelation)."""
+    from scipy.linalg import cholesky
+
+    times, sd, frames = (np.asarray(x, dtype=float) for x in (times, sd, frames))
+    if hop_s <= 0 or window_s <= 0 or len(times) < 3:
+        return None
+    step = max(1, int(round(GLS_STRIDE * window_s / hop_s)))
+    pick = stride_points(frames, step)
+    t, s, fr = times[pick], sd[pick], frames[pick]
+    if len(t) < 3 or np.ptp(t) <= 0 or not np.all(np.isfinite(s)) or not np.all(s > 0):
+        return None
+    lag = (fr[:, None] - fr[None, :]) * hop_s
+    R_window = noise_correlation(lag, window_s, window, kind="level")
+    R = R_window
+    if kind == "frequency":
+        R = (1 - RHO_F) * noise_correlation(lag, window_s, window, kind="frequency") + RHO_F * R_window
+    try:
+        chol_w = cholesky(R_window, lower=True)
+        chol_r = chol_w if R is R_window else cholesky(R, lower=True)
+    except np.linalg.LinAlgError:
+        return None
+    from scipy.linalg import solve_triangular
+
+    ones = solve_triangular(chol_w, np.ones(len(t)), lower=True)
+    return {"pick": pick, "t": t, "L": chol_r * s[:, None], "n_eff": float(ones @ ones)}
+
+
+def gls_fits(times, values, sd, frames, *, hop_s: float, window_s: float, window: str = "blackman-harris",
+             kind: str = "level", degrees=(1, 2, 3)) -> dict:
+    """Generalised least-squares polynomials of every ``degree`` with the overlap covariance (see the module
+    docstring), sharing one covariance factorisation. Returns ``{"n_eff", "points", degree: fit}`` where a
+    fit holds the value at the centre (``level``, ``level_se``), the derivatives ``d1`` ... ``d{degree}`` with
+    standard errors and the reduced chi-square; a degree whose information is not there is missing."""
+    from scipy.linalg import solve_triangular
+
+    base = _design(times, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind)
+    if base is None:
+        return {"n_eff": math.nan, "points": 0}
+    y = np.asarray(values, dtype=float)[base["pick"]]
+    out = {"n_eff": base["n_eff"], "points": int(len(y))}
+    if not np.all(np.isfinite(y)):
+        return out
+    t, L = base["t"], base["L"]
+    centre, half = float(np.mean(t)), float(np.ptp(t) / 2)
+    tau = (t - centre) / half
+    yw = solve_triangular(L, y, lower=True)
+    for degree in degrees:
+        p = degree + 1
+        # p coefficients need p *independent* observations (overlapping windows are never counted as
+        # independent: n_eff of the window autocorrelation) and one residual degree of freedom for the test
+        # of the polynomial and the scale of the residuals
+        if base["n_eff"] < p or len(t) < p + 2:
+            continue
+        X = np.vander(tau, p, increasing=True)
+        Xw = solve_triangular(L, X, lower=True)
+        beta, _, rank, _ = np.linalg.lstsq(Xw, yw, rcond=None)
+        if rank < p:
+            continue
+        cov = np.linalg.inv(Xw.T @ Xw)
+        resid = yw - Xw @ beta
+        chi2 = float(resid @ resid) / (len(t) - p)
+        cov = cov * max(1.0, chi2)
+        df = len(t) - p
+        fit_adequate = chi2 <= chi2_limit(df)
+        fit = {"chi2": chi2, "df": df, "adequate": bool(fit_adequate), "level": float(beta[0]),
+               "level_se": float(math.sqrt(max(cov[0, 0], 0.0)))}
+        for k in range(1, p):
+            scale = math.factorial(k) / half ** k
+            fit[f"d{k}"] = float(beta[k] * scale)
+            fit[f"d{k}_se"] = float(math.sqrt(max(cov[k, k], 0.0)) * scale)
+        out[degree] = fit
+    return out
+
+
+def gls(times, values, sd, frames, *, hop_s: float, window_s: float, window: str = "blackman-harris",
+        kind: str = "level", degree: int = 1) -> dict | None:
+    """One GLS polynomial (:func:`gls_fits`): the fit of ``degree`` with ``n_eff`` / ``points``, or None."""
+    fits = gls_fits(times, values, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind,
+                    degrees=(degree,))
+    if degree not in fits:
+        return None
+    return {"n_eff": fits["n_eff"], "points": fits["points"], **fits[degree]}
+
+
+@lru_cache(maxsize=4096)
+def chi2_limit(df: int) -> float:
+    """Upper ``1 - ADEQUACY_ALPHA`` quantile of the reduced chi-square with ``df`` degrees of freedom."""
+    from scipy.stats import chi2
+
+    return float(chi2.ppf(1 - ADEQUACY_ALPHA, df) / df) if df >= 1 else math.inf
+
+
+def derivatives(times, values, sd, frames, *, hop_s: float, window_s: float, window: str, kind: str,
+                max_order: int = 3) -> dict:
+    """k-th derivative at the centre for k = 1 ... ``max_order``: from the lowest polynomial degree
+    m = k ... k + :data:`EXTRA_DEGREES` that describes the trajectory (chi-square test at
+    :data:`ADEQUACY_ALPHA`) with the information available (``n_eff >= m + 1``); NaN (UNMEASURABLE) when none
+    does -- a trajectory that no low polynomial describes has no local derivative estimable from these
+    points. Also ``n_eff`` and ``d{k}_deg`` (the degree used)."""
+    fits = gls_fits(times, values, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind,
+                    degrees=tuple(range(1, max_order + EXTRA_DEGREES + 1)))
+    out = {"n_eff": fits["n_eff"]}
+    for k in range(1, max_order + 1):
+        out[f"d{k}"], out[f"d{k}_se"], out[f"d{k}_deg"] = math.nan, math.nan, math.nan
+        for m in range(k, k + EXTRA_DEGREES + 1):
+            fit = fits.get(m)
+            if fit is not None and fit["adequate"]:
+                out[f"d{k}"], out[f"d{k}_se"], out[f"d{k}_deg"] = fit[f"d{k}"], fit[f"d{k}_se"], float(m)
+                break
+    return out
+
+
+def mean_se(values, sd, frames, *, hop_s: float, window_s: float, window: str = "blackman-harris",
+            kind: str = "level") -> tuple[float, float]:
+    """Plain mean of every point and its exact standard error under the overlap covariance,
+    ``sqrt(s' R s) / n`` (consecutive frames are not independent)."""
+    values, sd, frames = (np.asarray(x, dtype=float) for x in (values, sd, frames))
+    if not len(values) or hop_s <= 0 or window_s <= 0:
+        return math.nan, math.nan
+    lag = (frames[:, None] - frames[None, :]) * hop_s
+    R = noise_correlation(lag, window_s, window, kind="level")
+    if kind == "frequency":
+        R = (1 - RHO_F) * noise_correlation(lag, window_s, window, kind="frequency") + RHO_F * R
+    return float(np.mean(values)), float(math.sqrt(max(float(sd @ R @ sd), 0.0)) / len(values))
+
+
+def bartlett(x: np.ndarray, y: np.ndarray, times: np.ndarray | None = None) -> tuple[float, float]:
+    """Correlation of two (linearly detrended) series and Bartlett's effective sample size; (NaN, n_B) when
+    ``n_B < MIN_BARTLETT`` or a series is constant."""
+    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    n = len(x)
+    if n < 5:
+        return math.nan, 0.0
+    t = np.arange(n, dtype=float) if times is None else np.asarray(times, dtype=float) - float(np.mean(times))
+    if np.ptp(t) <= 0:
+        return math.nan, 0.0
+    x = x - np.polyval(np.polyfit(t, x, 1), t)
+    y = y - np.polyval(np.polyfit(t, y, 1), t)
+    if np.std(x) <= 0 or np.std(y) <= 0:
+        return math.nan, 0.0
+    r = float(np.corrcoef(x, y)[0, 1])
+
+    def acf(z):
+        z = z - z.mean()
+        full = np.correlate(z, z, mode="full")[n - 1:]
+        return full / full[0]
+
+    ax, ay = acf(x), acf(y)
+    lags = max(1, n // 4)
+    denominator = 1 + 2 * float(np.sum(ax[1:lags + 1] * ay[1:lags + 1]))
+    n_b = float(min(n, n / denominator)) if denominator > 0 else float(n)
+    if n_b < MIN_BARTLETT:
+        return math.nan, n_b
+    return r, n_b
+
+
+def _runs(sign: np.ndarray) -> list[tuple[int, int, int]]:
+    """Maximal runs (sign, first step, last step) of a sequence of step signs."""
+    runs, start = [], 0
+    for i in range(1, len(sign) + 1):
+        if i == len(sign) or sign[i] != sign[start]:
+            runs.append((int(sign[start]), start, i - 1))
+            start = i
+    return runs
+
+
+def shape_events(times: np.ndarray, values: np.ndarray, sd: np.ndarray, picked: np.ndarray) -> dict:
+    """Located events of one trajectory on its independent windows ``picked`` (see the module docstring).
+    Keys: ``nmax``, ``nmin``, ``ninf`` (counts), ``tmax``, ``tmin`` (times of the significant global
+    extremes), ``tinf`` (first inflection), ``dir1``, ``dirN`` (first / last significant direction),
+    ``up``, ``down``, ``stable`` (longest durations, s), ``sub`` (number of direction runs), ``first_turn``
+    (time of the first extremum), ``tmax_b`` / ``tmin_b`` (bounds of the extreme times: the plateau of
+    windows not distinguishable from the extreme plus half a window spacing). NaN = not measurable."""
+    nan = math.nan
+    out = {k: nan for k in ("nmax", "nmin", "ninf", "tmax", "tmin", "tinf", "dir1", "dirN", "up", "down", "stable",
+                            "sub", "first_turn", "tmax_b", "tmin_b")}
+    picked = np.asarray(picked, dtype=np.int64)
+    if len(picked) < 2:
+        return out
+    t, v, s = np.asarray(times)[picked], np.asarray(values)[picked], np.asarray(sd)[picked]
+    step = np.diff(v)
+    limit = 2 * np.sqrt(s[1:] ** 2 + s[:-1] ** 2)
+    sign = np.where(step > limit, 1, np.where(step < -limit, -1, 0))
+    widths = np.diff(t)
+    runs = _runs(sign)
+    for key, target in (("up", 1), ("down", -1), ("stable", 0)):
+        lengths = [float(widths[a:b + 1].sum()) for sg, a, b in runs if sg == target]
+        out[key] = max(lengths) if lengths else 0.0
+    nonzero = [(sg, a, b) for sg, a, b in runs if sg != 0]
+    out["sub"] = float(len(nonzero))
+    if nonzero:
+        out["dir1"], out["dirN"] = float(nonzero[0][0]), float(nonzero[-1][0])
+    maxima, minima = [], []
+    for (s1, _, b1), (s2, a2, _) in zip(nonzero[:-1], nonzero[1:]):
+        if s1 == 1 and s2 == -1:
+            maxima.append(t[b1 + 1])               # the window between the rising and the falling step
+        elif s1 == -1 and s2 == 1:
+            minima.append(t[b1 + 1])
+    if len(picked) >= 3:
+        out["nmax"], out["nmin"] = float(len(maxima)), float(len(minima))
+        turns = sorted(maxima + minima)
+        if turns:
+            out["first_turn"] = float(turns[0])
+    # significant global extremes: the extreme window must differ from both ends beyond its uncertainty
+    i_max, i_min = int(np.argmax(v)), int(np.argmin(v))
+    if v[i_max] - v[i_min] > 2 * math.hypot(s[i_max], s[i_min]):
+        out["tmax"], out["tmin"] = float(t[i_max]), float(t[i_min])
+        # time bound of an extreme: every window not distinguishable from it (a flat top is located only to
+        # within its plateau), plus the half window of the measurement itself
+        for key, i, near in (("tmax_b", i_max, v >= v[i_max] - 2 * np.hypot(s, s[i_max])),
+                             ("tmin_b", i_min, v <= v[i_min] + 2 * np.hypot(s, s[i_min]))):
+            spread = float(np.max(np.abs(t[near] - t[i])))
+            out[key] = spread + (float(np.median(widths)) if len(widths) else 0.0) / 2
+    if len(picked) >= 4:
+        d2 = v[2:] - 2 * v[1:-1] + v[:-2]
+        lim2 = 2 * np.sqrt(s[2:] ** 2 + 4 * s[1:-1] ** 2 + s[:-2] ** 2)
+        curv = np.where(d2 > lim2, 1, np.where(d2 < -lim2, -1, 0))
+        signed = [(i, c) for i, c in enumerate(curv) if c != 0]
+        flips = [signed[k][0] for k in range(1, len(signed)) if signed[k][1] != signed[k - 1][1]]
+        out["ninf"] = float(len(flips))
+        if flips:
+            out["tinf"] = float(t[flips[0] + 1])
+    return out
+
+
+def interruptions(frames: np.ndarray, times: np.ndarray, hop_s: float) -> dict:
+    """Gaps between clean points of one component: count, longest gap (s) and the covered fraction of its span."""
+    frames = np.asarray(frames)
+    if len(frames) < 2:
+        return {"gaps": math.nan, "gapmax": math.nan, "cover": math.nan}
+    jumps = np.diff(frames)
+    gaps = jumps[jumps > 1]
+    span = float(frames[-1] - frames[0] + 1)
+    return {"gaps": float(len(gaps)), "gapmax": float((gaps.max() - 1) * hop_s) if len(gaps) else 0.0,
+            "cover": float(len(frames) / span) if span > 0 else math.nan}
+
+
+def phase_properties(frames, times, frequencies, phases, levels, sd_level_db, group_delay, *, hop_s: float) -> dict:
+    """Phase properties of one component that do not depend on the time origin:
+
+    * ``phv``: variance of the phase residuals (phase advance minus the integrated measured frequency)
+      over the variance the measurement noise explains (1 = noise only; > 1 = phase irregularity);
+    * ``phj``: phase jumps (a residual beyond 3 sd of the difference of two phase errors) and ``tphj``,
+      the time of the first one after the onset;
+    * ``apc``: correlation of the phase residuals with the level increments (amplitude-phase coupling;
+      Bartlett-corrected, NaN when ``n_B < 4``);
+    * ``gd``, ``gd_on``, ``gd_off``, ``gd_sd``: group delay ``-d phi / d omega`` of the point (its reassigned
+      time minus the window centre), median, first / last point and spread (s).
+    """
+    from .events import DB, _phase_residuals
+
+    out = {k: math.nan for k in ("phv", "phj", "tphj", "apc", "gd", "gd_on", "gd_off", "gd_sd")}
+    frames, times = np.asarray(frames), np.asarray(times, dtype=float)
+    position, residuals = _phase_residuals(frames, times, np.asarray(frequencies, dtype=float), np.asarray(phases, dtype=float))
+    if len(residuals) >= 3:
+        sd_phase = np.asarray(sd_level_db, dtype=float) / DB
+        noise = sd_phase[position] ** 2 + sd_phase[position - 1] ** 2
+        out["phv"] = float(np.mean(residuals ** 2) / np.mean(noise))
+        jumps = np.flatnonzero(np.abs(residuals) > 3 * np.sqrt(noise))
+        out["phj"] = float(len(jumps))
+        if len(jumps):
+            out["tphj"] = float(times[position[jumps[0]]] - times[0])
+        dlevel = np.asarray(levels, dtype=float)[position] - np.asarray(levels, dtype=float)[position - 1]
+        if np.std(residuals) > 0 and np.std(dlevel) > 0:
+            out["apc"] = bartlett(residuals, dlevel, times[position])[0]
+    gd = np.asarray(group_delay, dtype=float) if group_delay is not None else np.zeros(0)
+    gd = gd[np.isfinite(gd)]
+    if len(gd):
+        out["gd"], out["gd_on"], out["gd_off"] = float(np.median(gd)), float(gd[0]), float(gd[-1])
+        out["gd_sd"] = float(np.std(gd)) if len(gd) >= 3 else math.nan
+    return out
+
+
+#: per-component trajectory feature suffix -> unit (computed by :func:`component_dynamics`)
+DYNAMIC_FEATURES = {
+    "fs": "Hz/s", "fs_se": "Hz/s", "fc": "Hz/s^2", "fc_se": "Hz/s^2", "f3": "Hz/s^3", "f3_se": "Hz/s^3",
+    "Ls": "dB/s", "Ls_se": "dB/s", "Lc": "dB/s^2", "Lc_se": "dB/s^2", "L3": "dB/s^3", "L3_se": "dB/s^3",
+    "neff_count": "count",
+    "fnmax": "count", "fnmin": "count", "fninf": "count", "tfmax": "s", "tfmin": "s", "tfinf": "s", "tfturn": "s",
+    "fdir1": "order", "fdirN": "order", "fup": "s", "fdown": "s", "fstable": "s", "fsub": "count",
+    "Lnmax": "count", "Lnmin": "count", "Lninf": "count", "tLmax": "s", "tLmin": "s", "tLinf": "s", "tLturn": "s",
+    "Ldir1": "order", "LdirN": "order", "Lup": "s", "Ldown": "s", "Lstable": "s", "Lsub": "count",
+    "tfmax_se": "s", "tfmin_se": "s", "tLmax_se": "s", "tLmin_se": "s",
+    "gaps": "count", "gapmax": "s", "cover": "1",
+    "phv": "1", "phj": "count", "tphj": "s", "apc": "1", "gd": "s", "gd_on": "s", "gd_off": "s", "gd_sd": "s",
+}
+_SHAPE_KEYS = {"nmax": "nmax", "nmin": "nmin", "ninf": "ninf", "tmax": "t{q}max", "tmin": "t{q}min",
+               "tinf": "t{q}inf", "first_turn": "t{q}turn", "dir1": "dir1", "dirN": "dirN", "up": "up", "down": "down",
+               "stable": "stable", "sub": "sub", "tmax_b": "t{q}max_se", "tmin_b": "t{q}min_se"}
+
+
+def component_dynamics(points: np.ndarray, *, lobe_hz: float, hop_s: float, window_s: float,
+                       window: str = "blackman-harris") -> dict[str, float]:
+    """Trajectory features of one component from its measured points (columns of
+    :data:`phonolab.events.TRAJECTORY_FIELDS`): GLS derivatives of order 1-3 of f(t) and L(t) with standard
+    errors (overlap covariance), the located shape events of both trajectories on independent windows, the
+    interruptions and the phase properties. NaN = UNMEASURABLE (never interpolated)."""
+    from .events import _sd_points
+
+    points = np.asarray(points, dtype=float)
+    out = {name: math.nan for name in DYNAMIC_FEATURES}
+    if len(points) < 2 or hop_s <= 0 or window_s <= 0:
+        return out
+    frames, times, f, level, phase, snr = (points[:, k] for k in range(1, 7))
+    group_delay = points[:, 7] if points.shape[1] > 7 else None
+    sd_f, sd_l = _sd_points(snr, lobe_hz)
+    step = max(1, int(round(window_s / hop_s)))
+    picked = stride_points(frames, step)
+    for q, values, sd, kind in (("f", f, sd_f, "frequency"), ("L", level, sd_l, "level")):
+        d = derivatives(times, values, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind)
+        for k, suffix in ((1, "s"), (2, "c"), (3, "3")):
+            out[f"{q}{suffix}"], out[f"{q}{suffix}_se"] = d[f"d{k}"], d[f"d{k}_se"]
+        if q == "L":
+            out["neff_count"] = d["n_eff"]
+        shape = shape_events(times, values, sd, picked)
+        for key, pattern in _SHAPE_KEYS.items():
+            name = pattern.format(q=q) if "{q}" in pattern else f"{q}{pattern}"
+            out[name] = shape[key]
+    out.update(interruptions(frames, times, hop_s))
+    out.update(phase_properties(frames, times, f, phase, level, sd_l, group_delay, hop_s=hop_s))
+    return out
+
+
+#: dynamic pair relation suffix -> unit added in revision D4 (see :func:`pair_dynamics`)
+PAIR_DYNAMIC_FEATURES = {
+    "lr_se": "1", "lr_s_se": "1/s", "lr_c_se": "1/s^2", "df": "Hz", "df_se": "Hz", "df_s": "Hz/s", "df_s_se": "Hz/s",
+    "dL_se": "dB", "dL_s_se": "dB/s", "dL_c": "dB/s^2", "dL_c_se": "dB/s^2",
+    "rsr": "1", "rsr_se": "1", "appr": "order",
+    "lr_nmax": "count", "lr_nmin": "count", "lr_ninf": "count", "lr_tmax": "s", "lr_tmin": "s", "lr_stable": "s",
+    "lr_up": "s", "lr_down": "s", "dL_nmax": "count", "dL_nmin": "count", "dL_tmax": "s", "dL_tmin": "s",
+    "dL_stable": "s", "dL_up": "s", "dL_down": "s",
+    "fcor": "1", "fcof": "1", "fopp": "1", "Lcor": "1", "Lcof": "1", "Lopp": "1", "flag": "s", "ovl": "1",
+}
+
+
+def _steps(values, sd, picked):
+    step = np.diff(values[picked])
+    limit = 2 * np.sqrt(sd[picked][1:] ** 2 + sd[picked][:-1] ** 2)
+    return np.where(step > limit, 1, np.where(step < -limit, -1, 0))
+
+
+def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float, window_s: float,
+                  window: str = "blackman-harris") -> dict[str, float]:
+    """Dynamic relations of two components on their *common* frames (``a``, ``b``: the points of both at the
+    same frames, columns of :data:`phonolab.events.TRAJECTORY_FIELDS`): standard errors of the mean relations
+    (exact under the overlap covariance), GLS slopes / curvatures of ``log(f_b / f_a)``, ``f_b - f_a`` and
+    ``L_b - L_a``, the located extremes and stable / rising / falling durations of the relations
+    (approach / separation), co-rising / co-falling / opposite steps between independent windows and the
+    frequency lag. The two components' errors are independent of each other; each is correlated across
+    overlapping frames (same covariance model as one component)."""
+    from .events import _sd_points
+
+    out = {name: math.nan for name in PAIR_DYNAMIC_FEATURES}
+    if len(a) < 3 or hop_s <= 0 or window_s <= 0:
+        return out
+    frames, times = a[:, 1], a[:, 2]
+    sfa, sla = _sd_points(a[:, 6], lobe_hz)
+    sfb, slb = _sd_points(b[:, 6], lobe_hz)
+    series = {
+        "lr": (np.log(b[:, 3] / a[:, 3]), np.sqrt((sfa / a[:, 3]) ** 2 + (sfb / b[:, 3]) ** 2), "frequency"),
+        "df": (b[:, 3] - a[:, 3], np.hypot(sfa, sfb), "frequency"),
+        "dL": (b[:, 4] - a[:, 4], np.hypot(sla, slb), "level"),
+    }
+    step = max(1, int(round(window_s / hop_s)))
+    picked = stride_points(frames, step)
+    for name, (values, sd, kind) in series.items():
+        mean, se = mean_se(values, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind)
+        if name == "df":
+            out["df"] = mean
+        out[f"{name}_se"] = se
+        d = derivatives(times, values, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind,
+                        max_order=2)
+        out[f"{name}_s"], out[f"{name}_s_se"] = d["d1"], d["d1_se"]
+        if name in ("lr", "dL"):
+            out[f"{name}_c"], out[f"{name}_c_se"] = d["d2"], d["d2_se"]
+        if name in ("lr", "dL"):
+            shape = shape_events(times, values, sd, picked)
+            for key in ("nmax", "nmin", "tmax", "tmin", "stable", "up", "down") + (("ninf",) if name == "lr" else ()):
+                out[f"{name}_{key}"] = shape[key]
+    # approach (-1) / separation (+1) of the two frequencies: the slope of |log(f_b / f_a)| beyond twice its SE
+    if math.isfinite(out["lr_s_se"]):
+        slope = out["lr_s"] if np.mean(series["lr"][0]) >= 0 else -out["lr_s"]
+        if abs(slope) > 2 * out["lr_s_se"]:
+            out["appr"] = 1.0 if slope > 0 else -1.0
+    # co-rising / co-falling / opposite significant steps between independent windows
+    if len(picked) >= 4:
+        for q, col, sa, sb in (("f", 3, sfa, sfb), ("L", 4, sla, slb)):
+            ga, gb = _steps(a[:, col], sa, picked), _steps(b[:, col], sb, picked)
+            out[f"{q}cor"] = float(np.mean((ga == 1) & (gb == 1)))
+            out[f"{q}cof"] = float(np.mean((ga == -1) & (gb == -1)))
+            out[f"{q}opp"] = float(np.mean(ga * gb == -1))
+    # frequency lag: maximum cross-correlation of the detrended frequencies (consecutive frames only), when
+    # the correlation itself is measurable (Bartlett n_B >= MIN_BARTLETT)
+    if np.all(np.diff(frames) == 1) and len(frames) >= 9:
+        r, _ = bartlett(a[:, 3], b[:, 3], times)
+        if math.isfinite(r) and np.var(a[:, 3]) > np.mean(sfa ** 2) and np.var(b[:, 3]) > np.mean(sfb ** 2):
+            fa = a[:, 3] - np.polyval(np.polyfit(times - times.mean(), a[:, 3], 1), times - times.mean())
+            fb = b[:, 3] - np.polyval(np.polyfit(times - times.mean(), b[:, 3], 1), times - times.mean())
+            lags = list(range(-(len(fa) // 3), len(fa) // 3 + 1))
+            scores = [np.corrcoef(fa[max(0, -k):len(fa) - max(0, k)], fb[max(0, k):len(fb) - max(0, -k)])[0, 1]
+                      for k in lags]
+            if np.any(np.isfinite(scores)):
+                out["flag"] = float(lags[int(np.nanargmax(scores))] * hop_s)
+    return out
+
+
+__all__ = ["TRAJECTORY_REVISION", "RHO_F", "DYNAMIC_FEATURES", "PAIR_DYNAMIC_FEATURES", "noise_correlation", "gls",
+           "gls_fits", "derivatives", "mean_se", "bartlett", "shape_events", "interruptions", "phase_properties",
+           "stride_points", "component_dynamics", "pair_dynamics"]

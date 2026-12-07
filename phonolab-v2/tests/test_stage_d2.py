@@ -108,7 +108,12 @@ def test_event_order_is_the_only_distinctive_property():
         x = (0.1 * np.exp(-((t - first) / 0.05) ** 2) * np.cos(2 * np.pi * 700 * t)
              + 0.1 * np.exp(-((t - second) / 0.05) ** 2) * np.cos(2 * np.pi * 1900 * t))
         features = segment_features(measure_events(x, SR, 0, len(x), "isolated", MeasureConfig(resolutions_s=(0.016,))))
-        assert features["isolated:res16:crank1~2:o_max"] == (PRESENT, expected)
+        if expected:
+            assert features["isolated:res16:crank1~2:o_max"] == (PRESENT, expected)
+        else:
+            # 2 ms apart, inside the time bounds of both maxima: no order is demonstrated; simultaneity only when
+            # demonstrated (same frame), otherwise the order is not decidable and not emitted (D4 tri-state)
+            assert features.get("isolated:res16:crank1~2:o_max") in (None, (PRESENT, 0.0))
 
 
 def test_spectral_shape_without_peaks_is_seen_by_the_band_family():
@@ -138,9 +143,10 @@ def test_cross_resolution_correspondence_is_physical_not_by_rank():
 
     long = np.array([row(1000), row(1100), row(2500)])
     short = np.array([row(1050), row(2500)])
-    matches, counts = _match(long, short, 62.5, 250.0, 0.032, 0.008)
-    assert matches == {2: 1}                                    # the lone 2500 Hz component only
+    matches, groups, counts = _match(long, short, 62.5, 250.0, 0.032, 0.008)
+    assert {i: j for i, (j, _) in matches.items()} == {2: 1}    # the lone 2500 Hz component only
     assert counts["many_one"] == 1                              # 1050 Hz at 16 ms is two components at 64 ms
+    assert groups["many_one"] == {0: [0, 1]}                    # kept as a group, never forced to one match
     # no correspondence without time overlap, whatever the rank
     late = np.array([row(2500, first=0.5, last=0.7)])
     assert _match(long[2:], late, 62.5, 250.0, 0.032, 0.008)[0] == {}
