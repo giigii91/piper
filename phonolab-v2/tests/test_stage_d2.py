@@ -393,14 +393,14 @@ def test_pair_relations_use_common_frames_only():
 
 def test_selection_never_looks_at_held_out_values():
     eventset = _eventset(units=48)
-    report = analyze(eventset, bootstrap=30, test_bootstrap=49, top=4, min_units=12, profiles=False)
+    report = analyze(eventset, bootstrap=30, test_bootstrap=49, top=4, min_units=12, profiles=False, synthetic_audits=False)
     held = set(split_units([m["speaker_unit"] for m in eventset.meta])[1])
     shaken_values = eventset.values.copy()
     in_held = np.isin(np.array([eventset.meta[r]["speaker_unit"] for r in eventset.rows]), list(held))
     shaken_values[in_held] = shaken_values[in_held] * 3.0 + 11.0
     shaken = EventSet(eventset.names, eventset.rows, eventset.cols, shaken_values, eventset.states, eventset.meta,
                       eventset.clusters, eventset.stats)
-    again = analyze(shaken, bootstrap=30, test_bootstrap=49, top=4, min_units=12, profiles=False)
+    again = analyze(shaken, bootstrap=30, test_bootstrap=49, top=4, min_units=12, profiles=False, synthetic_audits=False)
     assert report["ledger"]["eligible_by_family"] == again["ledger"]["eligible_by_family"]
     for name, r in report["events"]["features"].items():
         assert r["class"] == again["events"]["features"][name]["class"]

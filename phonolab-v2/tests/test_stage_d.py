@@ -340,7 +340,7 @@ def _eventset(units=30, labels=5, reps=3, seed=0, split="train"):
 def test_orchestrator_refuses_validation_and_test(tmp_path):
     for split in ("val", "test"):
         with pytest.raises(StageDError):
-            analyze(_eventset(units=12, split=split), bootstrap=0, test_bootstrap=19, cancel=False, profiles=False)
+            analyze(_eventset(units=12, split=split), bootstrap=0, test_bootstrap=19, cancel=False, profiles=False, synthetic_audits=False)
 
 
 def test_orchestrator_end_to_end_on_synthetic_events(tmp_path):
@@ -367,7 +367,7 @@ def test_orchestrator_end_to_end_on_synthetic_events(tmp_path):
             "cancellation_discovery.csv", "cancellation_held_out.json"} <= set(paths)
     summary = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
     assert summary["evidence"]["inference_status"] == "UNVERIFIED"
-    confirmed = analyze(loaded, unit_mode="confirmed_speaker", cancel=False, profiles=False)
+    confirmed = analyze(loaded, unit_mode="confirmed_speaker", cancel=False, profiles=False, synthetic_audits=False)
     assert confirmed["status"] == "NO_CONFIRMED_IDENTITY"
 
 
