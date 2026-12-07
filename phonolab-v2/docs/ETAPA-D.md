@@ -367,7 +367,20 @@ că nu poate fi eliminat. Rezultatul este exploratoriu (UNVERIFIED) și nu este 
 
 * **D3:**
   * `tests/test_stage_d3.py` trece complet. Suita completă: **497 trecute, 3 omise, 16 subteste (479 s)**. `pyflakes` curat.
-  * Performanța D3 este în §13.13, iar auditul D3 în §13 și în `docs/rezultate-2.1/etapa-D3/stage-d-audit.json`.
+  * Performanța D3 este în §13.13.
+  * Auditul D3 complet (`stage-d-audit --seeds 5 --calibration-sims 200`, 529 s) trece **110/110 verificări, 0 eșecuri** (`docs/rezultate-2.1/etapa-D3/stage-d-audit.json`).
+  * Calibrarea testului pereche, cu 200 de simulări pe scenariu:
+
+    | scenariu | rata de respingere |
+    |---|---|
+    | nul | 5,0 % |
+    | AR | 5,5 % |
+    | asimetric | 5,0 % |
+    | dezechilibrat | 4,0 % |
+    | aproape zero | 4,5 % |
+    | efect real | 100 % |
+
+  * λ are eroarea medie 0,0003 (maxim 0,002).
 * Cifrele de mai jos sunt cele din D1.
 
 * `tests/test_stage_d.py`: 20 de teste, toate trecute. Suita completă: 451 trecute, 3 omise, 16 subteste (311 s). `pyflakes` curat. `surface-audit` 215/215 (niciun cod de măsurare modificat față de C3: numai module noi și comenzi CLI noi).
