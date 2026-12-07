@@ -1,0 +1,9 @@
+loaded (3170, 1485) 0.6724212169647217
+coverage {'seconds': 1.82, 'max_rss_mb': 277.37890625, 'children_max_rss_mb': 0.0} 3
+decompose_events {'seconds': 299.76, 'max_rss_mb': 316.68359375, 'children_max_rss_mb': 433.72265625} 302
+decompose_aggregated {'seconds': 634.02, 'max_rss_mb': 341.93359375, 'children_max_rss_mb': 536.5546875} 936
+unit_profiles {'seconds': 13.12, 'max_rss_mb': 357.46875, 'children_max_rss_mb': 536.5546875} 950
+recurrent_frequencies {'seconds': 2.45, 'max_rss_mb': 358.2734375, 'children_max_rss_mb': 536.5546875} 952
+label_deviations {'seconds': 16.24, 'max_rss_mb': 374.1484375, 'children_max_rss_mb': 536.5546875} 969
+cancellation {'seconds': 149.34, 'max_rss_mb': 414.8515625, 'children_max_rss_mb': 536.5546875} 1118
+done DONE 1117.24 ['cancellation_discovery.csv', 'cancellation_held_out.json', 'coverage_feature_label.csv', 'coverage_unit_label.csv', 'features_aggregated.csv', 'features_events.csv', 'labels.json', 'modes.json', 'recurrent.json', 'summary.json', 'unit_profiles.json']

@@ -1,0 +1,81 @@
+{
+ "bases": 490,
+ "class_cross_tables": {
+  "internal|context": {
+   "INSUFFICIENT|INSUFFICIENT": 292,
+   "LOW_COVERAGE|LOW_COVERAGE": 87,
+   "UNIT_AND_LABEL|UNIT_AND_LABEL": 36,
+   "INSUFFICIENT|LOW_COVERAGE": 24,
+   "LOW_COVERAGE|BOUNDED_SMALL": 24,
+   "LOW_COVERAGE|UNIT_AND_LABEL": 7,
+   "LOW_COVERAGE|LABEL": 6,
+   "UNRESOLVED|UNRESOLVED": 4,
+   "LOW_COVERAGE|UNRESOLVED": 4,
+   "LABEL|LABEL": 2,
+   "UNIT_AND_LABEL|UNRESOLVED": 2,
+   "LOW_COVERAGE|DURATION_OR_CONTEXT": 1,
+   "UNRESOLVED|UNIT_AND_LABEL": 1
+  },
+  "isolated|context": {
+   "INSUFFICIENT|INSUFFICIENT": 286,
+   "LOW_COVERAGE|LOW_COVERAGE": 111,
+   "UNIT_AND_LABEL|UNIT_AND_LABEL": 38,
+   "LOW_COVERAGE|BOUNDED_SMALL": 21,
+   "LOW_COVERAGE|INSUFFICIENT": 6,
+   "LOW_COVERAGE|UNIT_AND_LABEL": 6,
+   "LOW_COVERAGE|LABEL": 6,
+   "UNRESOLVED|UNRESOLVED": 5,
+   "BOUNDED_SMALL|BOUNDED_SMALL": 3,
+   "LOW_COVERAGE|UNRESOLVED": 3,
+   "UNIT_AND_LABEL|UNRESOLVED": 2,
+   "LABEL|LABEL": 1,
+   "UNRESOLVED|LABEL": 1,
+   "LOW_COVERAGE|DURATION_OR_CONTEXT": 1
+  },
+  "internal|isolated": {
+   "INSUFFICIENT|INSUFFICIENT": 286,
+   "LOW_COVERAGE|LOW_COVERAGE": 124,
+   "UNIT_AND_LABEL|UNIT_AND_LABEL": 38,
+   "INSUFFICIENT|LOW_COVERAGE": 30,
+   "UNRESOLVED|UNRESOLVED": 4,
+   "LOW_COVERAGE|BOUNDED_SMALL": 3,
+   "LABEL|LABEL": 1,
+   "LABEL|UNRESOLVED": 1,
+   "LOW_COVERAGE|UNRESOLVED": 1,
+   "LOW_COVERAGE|UNIT_AND_LABEL": 1,
+   "UNRESOLVED|UNIT_AND_LABEL": 1
+  }
+ },
+ "median_shares_estimated_in_all_modes": {
+  "internal": {
+   "features": 174,
+   "unit_total": 0.05702194525382712,
+   "label": 0.05413602500345187
+  },
+  "context": {
+   "features": 174,
+   "unit_total": 0.04564285222663431,
+   "label": 0.018362722970789717
+  },
+  "isolated": {
+   "features": 174,
+   "unit_total": 0.06921748539413088,
+   "label": 0.018460628553740255
+  }
+ },
+ "value_spearman_median": {
+  "internal|context": 0.5512165159189604,
+  "isolated|context": 0.572998548370709,
+  "internal|isolated": 0.9394244269711713
+ },
+ "value_spearman_features": {
+  "internal|context": 192,
+  "isolated|context": 212,
+  "internal|isolated": 196
+ },
+ "present_fraction_median": {
+  "internal": 0.0007886435331230285,
+  "context": 0.0015772870662460567,
+  "isolated": 0.0034700315457413247
+ }
+}

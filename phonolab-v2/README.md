@@ -98,6 +98,27 @@ O formulă este `rejected` sau `insufficient_evidence` numai dintr-un motiv mate
 
 Prima comandă reevaluează, după remediere, formulele cu eroare software din același jurnal. A doua reevaluează într-un jurnal nou doar formulele unui jurnal vechi selectate de filtru: `software_errors`, `error:TEXT` sau `all`. Formulele selectate nu consumă din `--experiments`. [Remediere 2.6.2](docs/REMEDIERE-2.6.2.md)
 
+### Strategia invarianților: etapa D — ce au în comun fonemele unei unități și ce se schimbă între ele
+
+Etapa D separă sursele de variație pe evenimentele spectrale individuale (componente, grupuri de vârfuri, benzi, tranzienți, regiuni; 1485 de proprietăți pe segment în modurile internal / isolated / context). Este numai pe TRAIN și nu este un clasificator.
+
+Elementele metodei:
+- profiluri robuste incrementale: mediană, cuantile, MAD, moduri, ocurență pe trei stări, acoperire pe fonem;
+- frecvențe recurente;
+- descompunere de tip II pe date dezechilibrate în unitate, fonem, durată, poziție, vecini și interacțiune, cu identificabilitate și componente de varianță vorbitor / înregistrare;
+- bootstrap pe unități;
+- testul intra-unitate C3 cu BH;
+- căutarea automată a relațiilor de anulare (rapoarte, diferențe, distanțe, putere cu λ, niveluri, rate relative, timpi / durată, benzi, multirezoluție), cu descoperire și unități reținute, gardă de colaps și verificare pe ranguri.
+
+Pe corpus (unitate = înregistrare, `UNVERIFIED`) nicio relație nu reduce efectul înregistrării separat de incertitudine pe unitățile reținute.
+
+```powershell
+python -m phonolab stage-d-audit --output runs\audit-etapa-d.json
+python -m phonolab stage-d --dataset D:\date\dataset_foneme --event-cache runs\evenimente-d1 --events runs\evenimente-train-d1.npz --context-table runs\context-c6.npz --output runs\etapa-d --workers 4
+```
+
+[Etapa D](docs/ETAPA-D.md)
+
 ### Strategia invarianților: etapa C — instrumentele de măsurare spectrală și temporală
 
 Pentru fiecare înregistrare se păstrează STFT-ul complex original la mai multe rezoluții sincronizate (4–64 ms, pas comun de 1 ms). Din el se măsoară, cu eroarea numerică raportată, frecvența instantanee, timpul reasignat, amplitudinea, faza, panta, curbura, punctele de inflexiune, apariția și dispariția, saltul de fază, relațiile dintre componente, tranzienții și regiunile de energie distribuită. Componentele sunt urmărite fără listă fixă de frecvențe sau număr fix de vârfuri. Unde măsurarea nu e posibilă, punctul este marcat, nu inventat.
@@ -233,4 +254,4 @@ Corpusul măsurat se găsește și în `examples/ipa-sintetic`.
 & $py -m phonolab test --results runs/joint-control --device cpu
 ```
 
-[Arhitectura invarianților](docs/ARHITECTURA-INVARIANTI.md) · [Etapa B: vorbitori reali și negative](docs/ETAPA-B.md) · [Remedierea etapei B](docs/REMEDIERE-B.md) · [Etapa C: măsurare multirezoluție](docs/ETAPA-C.md) · [Remedierile etapei C](docs/REMEDIERE-C.md) · [Remedierea integrală C2](docs/REMEDIERE-C2.md) · [Remedierea C3](docs/REMEDIERE-C3.md) · [Remediere 2.1](docs/REMEDIERE-2.1.md) · [Etapa 1: acumulare exactă](docs/ETAPA-1.md) · [Etapa 2: cercetare comună și invarianță](docs/ETAPA-2.md) · [Etapa 3: Quadro M1000M](docs/ETAPA-3.md) · [Etapa 4: pipeline GPU](docs/ETAPA-4.md) · [Etapa 5: Fourier incremental](docs/ETAPA-5.md) · [Etapa 6: fuziune de kerneluri](docs/ETAPA-6.md) · [Remediere 2.6.1](docs/REMEDIERE-2.6.1.md) · [Remediere 2.6.2: M1000M real, D2H, precizie, UTF-8](docs/REMEDIERE-2.6.2.md) · [Arhitectură](docs/ARHITECTURA.md) · [Matematică](docs/MATEMATICA.md) · [Optimizare](docs/OPTIMIZARE.md) · [Audit](docs/AUDIT.md) · [Limitări](docs/LIMITARI.md)
+[Arhitectura invarianților](docs/ARHITECTURA-INVARIANTI.md) · [Etapa B: vorbitori reali și negative](docs/ETAPA-B.md) · [Remedierea etapei B](docs/REMEDIERE-B.md) · [Etapa C: măsurare multirezoluție](docs/ETAPA-C.md) · [Remedierile etapei C](docs/REMEDIERE-C.md) · [Remedierea integrală C2](docs/REMEDIERE-C2.md) · [Remedierea C3](docs/REMEDIERE-C3.md) · [Etapa D: unitate vs fonem](docs/ETAPA-D.md) · [Remediere 2.1](docs/REMEDIERE-2.1.md) · [Etapa 1: acumulare exactă](docs/ETAPA-1.md) · [Etapa 2: cercetare comună și invarianță](docs/ETAPA-2.md) · [Etapa 3: Quadro M1000M](docs/ETAPA-3.md) · [Etapa 4: pipeline GPU](docs/ETAPA-4.md) · [Etapa 5: Fourier incremental](docs/ETAPA-5.md) · [Etapa 6: fuziune de kerneluri](docs/ETAPA-6.md) · [Remediere 2.6.1](docs/REMEDIERE-2.6.1.md) · [Remediere 2.6.2: M1000M real, D2H, precizie, UTF-8](docs/REMEDIERE-2.6.2.md) · [Arhitectură](docs/ARHITECTURA.md) · [Matematică](docs/MATEMATICA.md) · [Optimizare](docs/OPTIMIZARE.md) · [Audit](docs/AUDIT.md) · [Limitări](docs/LIMITARI.md)

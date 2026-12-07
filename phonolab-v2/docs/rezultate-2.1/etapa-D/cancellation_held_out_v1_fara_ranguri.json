@@ -1,0 +1,2966 @@
+{
+ "summary": {
+  "held_out_units": 33,
+  "selected": 40,
+  "by_status_held_out": {
+   "COLLAPSE_HELD_OUT": 5,
+   "NOT_CONFIRMED": 6,
+   "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY": 29
+  },
+  "relations": 645,
+  "inputs": 332,
+  "discovery_units": 64,
+  "by_status_discovery": {
+   "COLLAPSE": 454,
+   "NO_REDUCTION": 98,
+   "CANDIDATE": 93
+  },
+  "by_family_discovery": {
+   "amplitude": {
+    "COLLAPSE": 22,
+    "CANDIDATE": 9
+   },
+   "amplitude curvature": {
+    "CANDIDATE": 2,
+    "COLLAPSE": 5,
+    "NO_REDUCTION": 1
+   },
+   "amplitude slope": {
+    "COLLAPSE": 24
+   },
+   "band energy ratio": {
+    "NO_REDUCTION": 94,
+    "COLLAPSE": 50,
+    "CANDIDATE": 54
+   },
+   "frequency": {
+    "COLLAPSE": 97,
+    "CANDIDATE": 24,
+    "NO_REDUCTION": 3
+   },
+   "frequency curvature": {
+    "COLLAPSE": 8
+   },
+   "frequency distances": {
+    "CANDIDATE": 4,
+    "COLLAPSE": 16
+   },
+   "frequency slope": {
+    "COLLAPSE": 24
+   },
+   "multiresolution": {
+    "COLLAPSE": 22
+   },
+   "temporal": {
+    "COLLAPSE": 186
+   }
+  },
+  "min_input_coverage": 0.2
+ },
+ "evaluated": [
+  {
+   "name": "internal:res64:crank:(f3-f2)/(f2-f1)",
+   "op": "distratio",
+   "inputs": [
+    "internal:res64:crank1:f",
+    "internal:res64:crank2:f",
+    "internal:res64:crank3:f"
+   ],
+   "family": "frequency distances",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.0,
+    "label_share": 0.848626901726438,
+    "gain": 0.03336450209812728,
+    "retention": 3.899323939545359,
+    "rows": 822
+   },
+   "held_out": {
+    "rows": 492,
+    "units": 33,
+    "unit_share": 0.034195234822411824,
+    "unit_share_ci95": [
+     0.0,
+     0.07011761155608748
+    ],
+    "label_share": 0.0,
+    "label_share_ci95": [
+     0.0,
+     0.08191039868498584
+    ],
+    "inputs_unit_share": [
+     0.06946726275649091,
+     0.045069979978272716,
+     0.05667137667545032
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.01599250705914239,
+      0.11322551491907794
+     ],
+     [
+      0.013408657062467829,
+      0.07515810296667651
+     ],
+     [
+      0.02317383038142391,
+      0.0908325236620145
+     ]
+    ],
+    "unit_share_adjusted": 0.0317245739105729,
+    "unit_share_marginal": 0.034195234822411824,
+    "duration_share": 0.010277480662468958,
+    "gain": 0.010874745155860892,
+    "within_unit_label_effect": 0.0,
+    "within_unit_label_ci95": [
+     0.0,
+     0.09085651579209547
+    ],
+    "within_unit_label_p": 0.065,
+    "label_coverage_biased": true
+   },
+   "status": "COLLAPSE_HELD_OUT",
+   "within_unit_label_bh": false,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": 25.7370852072632
+    },
+    {
+     "unit": "common_voice_ro_20829908.wav",
+     "robust_z": 14.916682603235905
+    },
+    {
+     "unit": "common_voice_ro_20796316.wav",
+     "robust_z": 5.8541194190909245
+    }
+   ]
+  },
+  {
+   "name": "isolated:res64:crank:(f3-f2)/(f2-f1)",
+   "op": "distratio",
+   "inputs": [
+    "isolated:res64:crank1:f",
+    "isolated:res64:crank2:f",
+    "isolated:res64:crank3:f"
+   ],
+   "family": "frequency distances",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.0,
+    "label_share": 0.848626901726438,
+    "gain": 0.03336450209812728,
+    "retention": 3.899323939545359,
+    "rows": 822
+   },
+   "held_out": {
+    "rows": 492,
+    "units": 33,
+    "unit_share": 0.034195234822411824,
+    "unit_share_ci95": [
+     0.0,
+     0.07035011273488363
+    ],
+    "label_share": 0.0,
+    "label_share_ci95": [
+     0.0,
+     0.09152440690373728
+    ],
+    "inputs_unit_share": [
+     0.06946726275649091,
+     0.045069979978272716,
+     0.05667137667545032
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.0020935443898599543,
+      0.11266699494906789
+     ],
+     [
+      0.017203438754582644,
+      0.07756131299151121
+     ],
+     [
+      0.008696393388550628,
+      0.09522326574556506
+     ]
+    ],
+    "unit_share_adjusted": 0.0317245739105729,
+    "unit_share_marginal": 0.034195234822411824,
+    "duration_share": 0.010277480662468958,
+    "gain": 0.010874745155860892,
+    "within_unit_label_effect": 0.0,
+    "within_unit_label_ci95": [
+     0.0,
+     0.10227044613250871
+    ],
+    "within_unit_label_p": 0.085,
+    "label_coverage_biased": true
+   },
+   "status": "COLLAPSE_HELD_OUT",
+   "within_unit_label_bh": false,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": 25.7370852072632
+    },
+    {
+     "unit": "common_voice_ro_20829908.wav",
+     "robust_z": 14.916682603235905
+    },
+    {
+     "unit": "common_voice_ro_20796316.wav",
+     "robust_z": 5.8541194190909245
+    }
+   ]
+  },
+  {
+   "name": "internal:res64:crank:(f4-f2)/(f2-f1)",
+   "op": "distratio",
+   "inputs": [
+    "internal:res64:crank1:f",
+    "internal:res64:crank2:f",
+    "internal:res64:crank4:f"
+   ],
+   "family": "frequency distances",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.0015978823318717403,
+    "label_share": 0.8321464556512759,
+    "gain": 0.030607288091529433,
+    "retention": 3.834049935403854,
+    "rows": 740
+   },
+   "held_out": {
+    "rows": 443,
+    "units": 33,
+    "unit_share": 0.015951071393125116,
+    "unit_share_ci95": [
+     0.0,
+     0.05371646747493883
+    ],
+    "label_share": 0.003495294123490916,
+    "label_share_ci95": [
+     0.0,
+     0.12470425019508927
+    ],
+    "inputs_unit_share": [
+     0.07343165709256184,
+     0.055113121607836754,
+     0.06727061940013838
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.015795202778630904,
+      0.10830222235367858
+     ],
+     [
+      0.023745703172144517,
+      0.09283318376709934
+     ],
+     [
+      0.0284111299335329,
+      0.10004309508038751
+     ]
+    ],
+    "unit_share_adjusted": 0.015951071393125116,
+    "unit_share_marginal": 0.009522603229805339,
+    "duration_share": 0.0013657386406969528,
+    "gain": 0.03916205021471164,
+    "within_unit_label_effect": 0.0,
+    "within_unit_label_ci95": [
+     0.0,
+     0.09581775765637134
+    ],
+    "within_unit_label_p": 0.54,
+    "label_coverage_biased": true
+   },
+   "status": "COLLAPSE_HELD_OUT",
+   "within_unit_label_bh": false,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": 21.99805852472259
+    },
+    {
+     "unit": "common_voice_ro_20829908.wav",
+     "robust_z": 10.767351112399567
+    },
+    {
+     "unit": "common_voice_ro_26234617.wav",
+     "robust_z": 4.3622656155696165
+    }
+   ]
+  },
+  {
+   "name": "isolated:res64:crank:(f4-f2)/(f2-f1)",
+   "op": "distratio",
+   "inputs": [
+    "isolated:res64:crank1:f",
+    "isolated:res64:crank2:f",
+    "isolated:res64:crank4:f"
+   ],
+   "family": "frequency distances",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.0015978823318717403,
+    "label_share": 0.8321464556512759,
+    "gain": 0.030607288091529433,
+    "retention": 3.834049935403854,
+    "rows": 740
+   },
+   "held_out": {
+    "rows": 443,
+    "units": 33,
+    "unit_share": 0.015951071393125116,
+    "unit_share_ci95": [
+     0.0,
+     0.04922809659402708
+    ],
+    "label_share": 0.003495294123490916,
+    "label_share_ci95": [
+     0.0,
+     0.14861587003717103
+    ],
+    "inputs_unit_share": [
+     0.07343165709256184,
+     0.055113121607836754,
+     0.06727061940013838
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.0008301546060575734,
+      0.10700493452966799
+     ],
+     [
+      0.018030005509401925,
+      0.08667153653723561
+     ],
+     [
+      0.025118353826325497,
+      0.1006695678018949
+     ]
+    ],
+    "unit_share_adjusted": 0.015951071393125116,
+    "unit_share_marginal": 0.009522603229805339,
+    "duration_share": 0.0013657386406969528,
+    "gain": 0.03916205021471164,
+    "within_unit_label_effect": 0.0,
+    "within_unit_label_ci95": [
+     0.0,
+     0.1185876156695674
+    ],
+    "within_unit_label_p": 0.57,
+    "label_coverage_biased": true
+   },
+   "status": "COLLAPSE_HELD_OUT",
+   "within_unit_label_bh": false,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": 21.99805852472259
+    },
+    {
+     "unit": "common_voice_ro_20829908.wav",
+     "robust_z": 10.767351112399567
+    },
+    {
+     "unit": "common_voice_ro_26234617.wav",
+     "robust_z": 4.3622656155696165
+    }
+   ]
+  },
+  {
+   "name": "internal:res64:band15-band12",
+   "op": "diff",
+   "inputs": [
+    "internal:res64:band12_db",
+    "internal:res64:band15_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.08488524556356843,
+    "label_share": 0.3147850636100408,
+    "gain": 0.08653542768620294,
+    "retention": 1.356806231591164,
+    "rows": 1051
+   },
+   "held_out": {
+    "rows": 628,
+    "units": 33,
+    "unit_share": 0.10075532050150215,
+    "unit_share_ci95": [
+     0.04782578889421885,
+     0.15035046113466008
+    ],
+    "label_share": 0.3380379112842166,
+    "label_share_ci95": [
+     0.27906646271154123,
+     0.3878440197555892
+    ],
+    "inputs_unit_share": [
+     0.12142752512421776,
+     0.14527847201816665
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.03899656310295916,
+      0.1988411215831594
+     ],
+     [
+      0.057264042746258285,
+      0.1854363284923992
+     ]
+    ],
+    "unit_share_adjusted": 0.07958192533884192,
+    "unit_share_marginal": 0.10075532050150215,
+    "duration_share": 0.0008588264791689364,
+    "gain": 0.0206722046227156,
+    "within_unit_label_effect": 0.4622271473972997,
+    "within_unit_label_ci95": [
+     0.4142779755269227,
+     0.5641736591667006
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_26146116.wav",
+     "robust_z": 4.403797539346983
+    },
+    {
+     "unit": "common_voice_ro_28648257.wav",
+     "robust_z": -2.554460979489562
+    },
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": -2.230093697474158
+    }
+   ]
+  },
+  {
+   "name": "internal:res64:band14-band12",
+   "op": "diff",
+   "inputs": [
+    "internal:res64:band12_db",
+    "internal:res64:band14_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.0901087880632128,
+    "label_share": 0.2713110692555522,
+    "gain": 0.060785854793442826,
+    "retention": 1.165934016871865,
+    "rows": 1051
+   },
+   "held_out": {
+    "rows": 628,
+    "units": 33,
+    "unit_share": 0.07532537062052248,
+    "unit_share_ci95": [
+     0.022010793081290225,
+     0.10976923271610244
+    ],
+    "label_share": 0.26977617625919115,
+    "label_share_ci95": [
+     0.21483698870678103,
+     0.3261211708479542
+    ],
+    "inputs_unit_share": [
+     0.12142752512421776,
+     0.15367514621825193
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.041969597983371416,
+      0.167520776434173
+     ],
+     [
+      0.056240002144832574,
+      0.2309735502196806
+     ]
+    ],
+    "unit_share_adjusted": 0.0607219347087589,
+    "unit_share_marginal": 0.07532537062052248,
+    "duration_share": 0.001645733239558516,
+    "gain": 0.04610215450369527,
+    "within_unit_label_effect": 0.37647757917040675,
+    "within_unit_label_ci95": [
+     0.3430295349986576,
+     0.47423573772840477
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_26257869.wav",
+     "robust_z": 3.7237696750745752
+    },
+    {
+     "unit": "common_voice_ro_28648257.wav",
+     "robust_z": -2.9973102044704576
+    },
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": -2.964830264155796
+    }
+   ]
+  },
+  {
+   "name": "internal:res32:band15-band12",
+   "op": "diff",
+   "inputs": [
+    "internal:res32:band12_db",
+    "internal:res32:band15_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.100532735329286,
+    "label_share": 0.28018117610532967,
+    "gain": 0.1045107330376483,
+    "retention": 1.2825880163812546,
+    "rows": 1930
+   },
+   "held_out": {
+    "rows": 1081,
+    "units": 33,
+    "unit_share": 0.11579760488089397,
+    "unit_share_ci95": [
+     0.058711969305602144,
+     0.15067096745390707
+    ],
+    "label_share": 0.32221503600567786,
+    "label_share_ci95": [
+     0.2672843010601716,
+     0.3733249001851624
+    ],
+    "inputs_unit_share": [
+     0.1575570858799227,
+     0.1692073152318877
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.049859964507441464,
+      0.20269271015413595
+     ],
+     [
+      0.08310193890649753,
+      0.269880986264867
+     ]
+    ],
+    "unit_share_adjusted": 0.09617138306572605,
+    "unit_share_marginal": 0.11579760488089397,
+    "duration_share": 0.0,
+    "gain": 0.041759480999028736,
+    "within_unit_label_effect": 0.43994583432958523,
+    "within_unit_label_ci95": [
+     0.4005056158506015,
+     0.5111211353783881
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_38532230.wav",
+     "robust_z": 3.2142073455014115
+    },
+    {
+     "unit": "common_voice_ro_26204174.wav",
+     "robust_z": -3.1105530071760845
+    },
+    {
+     "unit": "common_voice_ro_28648257.wav",
+     "robust_z": -2.9794793773863395
+    }
+   ]
+  },
+  {
+   "name": "isolated:res64:band15-band12",
+   "op": "diff",
+   "inputs": [
+    "isolated:res64:band12_db",
+    "isolated:res64:band15_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.11314465367353987,
+    "label_share": 0.2712183555325994,
+    "gain": 0.08959401653461943,
+    "retention": 1.271884342508769,
+    "rows": 2049
+   },
+   "held_out": {
+    "rows": 1121,
+    "units": 33,
+    "unit_share": 0.12246869848663006,
+    "unit_share_ci95": [
+     0.0678092810912548,
+     0.14966237620896514
+    ],
+    "label_share": 0.2989736541221957,
+    "label_share_ci95": [
+     0.25044500577474715,
+     0.3522679240146583
+    ],
+    "inputs_unit_share": [
+     0.1476533071264883,
+     0.21659761719587003
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.06741286044145661,
+      0.21883479258099053
+     ],
+     [
+      0.09796586523742414,
+      0.3279476608648505
+     ]
+    ],
+    "unit_share_adjusted": 0.10505894180471888,
+    "unit_share_marginal": 0.12246869848663006,
+    "duration_share": 0.0,
+    "gain": 0.025184608639858247,
+    "within_unit_label_effect": 0.4168414982660718,
+    "within_unit_label_ci95": [
+     0.37010186445180954,
+     0.49658260805353804
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": -2.574176701489594
+    },
+    {
+     "unit": "common_voice_ro_26204174.wav",
+     "robust_z": -2.5712251639852477
+    },
+    {
+     "unit": "common_voice_ro_38532230.wav",
+     "robust_z": 2.4166482476775677
+    }
+   ]
+  },
+  {
+   "name": "isolated:res32:band15-band12",
+   "op": "diff",
+   "inputs": [
+    "isolated:res32:band12_db",
+    "isolated:res32:band15_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.11392663340307013,
+    "label_share": 0.27152863460460513,
+    "gain": 0.0892858745051894,
+    "retention": 1.2608506459679174,
+    "rows": 2049
+   },
+   "held_out": {
+    "rows": 1121,
+    "units": 33,
+    "unit_share": 0.12298224276107671,
+    "unit_share_ci95": [
+     0.0683520630299722,
+     0.15660399071169984
+    ],
+    "label_share": 0.29828606475518854,
+    "label_share_ci95": [
+     0.23582011381258197,
+     0.3335422216804823
+    ],
+    "inputs_unit_share": [
+     0.15013093595007468,
+     0.21991127328660692
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.06085376988504813,
+      0.23795952217531097
+     ],
+     [
+      0.09764550649206802,
+      0.3165011822791648
+     ]
+    ],
+    "unit_share_adjusted": 0.10464500350899357,
+    "unit_share_marginal": 0.12298224276107671,
+    "duration_share": 0.0,
+    "gain": 0.02714869318899797,
+    "within_unit_label_effect": 0.41759560732189277,
+    "within_unit_label_ci95": [
+     0.3675547047552675,
+     0.4883239256113232
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": -2.748255790096514
+    },
+    {
+     "unit": "common_voice_ro_26204174.wav",
+     "robust_z": -2.5754047663144575
+    },
+    {
+     "unit": "common_voice_ro_20820711.wav",
+     "robust_z": -2.3794946975932247
+    }
+   ]
+  },
+  {
+   "name": "internal:res64:band15-band13",
+   "op": "diff",
+   "inputs": [
+    "internal:res64:band13_db",
+    "internal:res64:band15_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.10299849078427034,
+    "label_share": 0.2568915478450681,
+    "gain": 0.07885058865114178,
+    "retention": 1.0315835555188648,
+    "rows": 1051
+   },
+   "held_out": {
+    "rows": 628,
+    "units": 33,
+    "unit_share": 0.11158230201733156,
+    "unit_share_ci95": [
+     0.04256791835048933,
+     0.18901343157280343
+    ],
+    "label_share": 0.24734600885952004,
+    "label_share_ci95": [
+     0.18914128534438718,
+     0.30492637586785215
+    ],
+    "inputs_unit_share": [
+     0.16906019228334115,
+     0.14527847201816665
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.06523079823203665,
+      0.27558248930055684
+     ],
+     [
+      0.06612923957166397,
+      0.22687107015723104
+     ]
+    ],
+    "unit_share_adjusted": 0.09099715756782756,
+    "unit_share_marginal": 0.11158230201733156,
+    "duration_share": 0.0005351883068694108,
+    "gain": 0.03369617000083509,
+    "within_unit_label_effect": 0.3249701671515985,
+    "within_unit_label_ci95": [
+     0.2735404856424925,
+     0.4272760279808077
+    ],
+    "within_unit_label_p": 0.01,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_26146116.wav",
+     "robust_z": 5.294560691106778
+    },
+    {
+     "unit": "common_voice_ro_38532230.wav",
+     "robust_z": 2.3135457005370217
+    },
+    {
+     "unit": "common_voice_ro_20820711.wav",
+     "robust_z": -2.2186249489998944
+    }
+   ]
+  },
+  {
+   "name": "internal:res64:band14-band13",
+   "op": "diff",
+   "inputs": [
+    "internal:res64:band13_db",
+    "internal:res64:band14_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.08064749900051882,
+    "label_share": 0.23361139094286618,
+    "gain": 0.07024714385613681,
+    "retention": 0.9380988642876287,
+    "rows": 1051
+   },
+   "held_out": {
+    "rows": 628,
+    "units": 33,
+    "unit_share": 0.06583292096397675,
+    "unit_share_ci95": [
+     0.02420713165241296,
+     0.09753395217755467
+    ],
+    "label_share": 0.19263373947670911,
+    "label_share_ci95": [
+     0.14511286028185197,
+     0.25693531467238734
+    ],
+    "inputs_unit_share": [
+     0.16906019228334115,
+     0.15367514621825193
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.06363475952972276,
+      0.2770418831842424
+     ],
+     [
+      0.050730589903707386,
+      0.2546020767522797
+     ]
+    ],
+    "unit_share_adjusted": 0.05066827107361216,
+    "unit_share_marginal": 0.06583292096397675,
+    "duration_share": 0.002820905080588162,
+    "gain": 0.08784222525427518,
+    "within_unit_label_effect": 0.2656992622974883,
+    "within_unit_label_ci95": [
+     0.2144323596721453,
+     0.3812028441543764
+    ],
+    "within_unit_label_p": 0.01,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25849569.wav",
+     "robust_z": -3.2487014403018475
+    },
+    {
+     "unit": "common_voice_ro_26146116.wav",
+     "robust_z": 2.723525906301579
+    },
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": -2.1348475122188173
+    }
+   ]
+  },
+  {
+   "name": "internal:res64:band16-band13",
+   "op": "diff",
+   "inputs": [
+    "internal:res64:band13_db",
+    "internal:res64:band16_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.13737096536202859,
+    "label_share": 0.2860936677324799,
+    "gain": 0.05090105013998136,
+    "retention": 1.1488487085176413,
+    "rows": 1051
+   },
+   "held_out": {
+    "rows": 628,
+    "units": 33,
+    "unit_share": 0.12259001869705732,
+    "unit_share_ci95": [
+     0.06944391223226548,
+     0.16367562687417336
+    ],
+    "label_share": 0.28519269586245066,
+    "label_share_ci95": [
+     0.22612614475387494,
+     0.33267372327015104
+    ],
+    "inputs_unit_share": [
+     0.16906019228334115,
+     0.19939659395622925
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.06678434990940431,
+      0.2551001075483114
+     ],
+     [
+      0.13085586778617042,
+      0.2489966002352561
+     ]
+    ],
+    "unit_share_adjusted": 0.11395479702963505,
+    "unit_share_marginal": 0.12259001869705732,
+    "duration_share": 0.00023376778908405655,
+    "gain": 0.04647017358628383,
+    "within_unit_label_effect": 0.39389858757535817,
+    "within_unit_label_ci95": [
+     0.32758010908981644,
+     0.5014597379327698
+    ],
+    "within_unit_label_p": 0.02,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_26146116.wav",
+     "robust_z": 2.1902816939574303
+    },
+    {
+     "unit": "common_voice_ro_25627505.wav",
+     "robust_z": -2.1737620939198887
+    },
+    {
+     "unit": "common_voice_ro_26204174.wav",
+     "robust_z": -1.6120544051708585
+    }
+   ]
+  },
+  {
+   "name": "context:res32:band15-band12",
+   "op": "diff",
+   "inputs": [
+    "context:res32:band12_db",
+    "context:res32:band15_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.11153307408451602,
+    "label_share": 0.25300231116318866,
+    "gain": 0.1323896340581351,
+    "retention": 1.324579267676197,
+    "rows": 2049
+   },
+   "held_out": {
+    "rows": 1121,
+    "units": 33,
+    "unit_share": 0.13356175926391242,
+    "unit_share_ci95": [
+     0.0719335655650435,
+     0.18132512729871894
+    ],
+    "label_share": 0.2840914325305988,
+    "label_share_ci95": [
+     0.2316081270259858,
+     0.3132561761233021
+    ],
+    "inputs_unit_share": [
+     0.1922170120067318,
+     0.24931955407876943
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.06056833289923069,
+      0.3026367045559442
+     ],
+     [
+      0.10589656174246732,
+      0.3587356325541187
+     ]
+    ],
+    "unit_share_adjusted": 0.11592055222563658,
+    "unit_share_marginal": 0.13356175926391242,
+    "duration_share": 0.0,
+    "gain": 0.05865525274281938,
+    "within_unit_label_effect": 0.4004681504583051,
+    "within_unit_label_ci95": [
+     0.3618923263913671,
+     0.4765125904036153
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_38532230.wav",
+     "robust_z": 3.347899873350011
+    },
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": -3.320868619716771
+    },
+    {
+     "unit": "common_voice_ro_26204174.wav",
+     "robust_z": -3.2980660480657122
+    }
+   ]
+  },
+  {
+   "name": "internal:res32:band14-band12",
+   "op": "diff",
+   "inputs": [
+    "internal:res32:band12_db",
+    "internal:res32:band14_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.10679275872164681,
+    "label_share": 0.23965397428978377,
+    "gain": 0.0833620360027938,
+    "retention": 1.097066261820046,
+    "rows": 1929
+   },
+   "held_out": {
+    "rows": 1081,
+    "units": 33,
+    "unit_share": 0.09916933102458246,
+    "unit_share_ci95": [
+     0.03862359677925196,
+     0.14170939370758515
+    ],
+    "label_share": 0.2704133888699323,
+    "label_share_ci95": [
+     0.2255575883789802,
+     0.32041469514859555
+    ],
+    "inputs_unit_share": [
+     0.1575570858799227,
+     0.18463365302504925
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.05847309758732636,
+      0.23135671525670545
+     ],
+     [
+      0.06804620462072264,
+      0.30426191486982124
+     ]
+    ],
+    "unit_share_adjusted": 0.08053122953877374,
+    "unit_share_marginal": 0.09916933102458246,
+    "duration_share": 0.0,
+    "gain": 0.05838775485534024,
+    "within_unit_label_effect": 0.38063979704100365,
+    "within_unit_label_ci95": [
+     0.3463593236072772,
+     0.4525560498337862
+    ],
+    "within_unit_label_p": 0.03,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": -2.1172275882488583
+    },
+    {
+     "unit": "common_voice_ro_26152734.wav",
+     "robust_z": 2.1027008984798012
+    },
+    {
+     "unit": "common_voice_ro_28648257.wav",
+     "robust_z": -2.0714306935045874
+    }
+   ]
+  },
+  {
+   "name": "context:res64:band15-band12",
+   "op": "diff",
+   "inputs": [
+    "context:res64:band12_db",
+    "context:res64:band15_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.11753944913548856,
+    "label_share": 0.2471888640982376,
+    "gain": 0.14010333545162615,
+    "retention": 1.3369130952940202,
+    "rows": 2049
+   },
+   "held_out": {
+    "rows": 1121,
+    "units": 33,
+    "unit_share": 0.1389016674263542,
+    "unit_share_ci95": [
+     0.06449594516287031,
+     0.18194236426655777
+    ],
+    "label_share": 0.27739584831065006,
+    "label_share_ci95": [
+     0.22838776458446913,
+     0.3398308865181351
+    ],
+    "inputs_unit_share": [
+     0.19631681247237895,
+     0.27243884668865653
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.08481585800152158,
+      0.3174959963430037
+     ],
+     [
+      0.13599554672008296,
+      0.4011773542914278
+     ]
+    ],
+    "unit_share_adjusted": 0.1222233810253461,
+    "unit_share_marginal": 0.1389016674263542,
+    "duration_share": 0.0,
+    "gain": 0.05741514504602474,
+    "within_unit_label_effect": 0.39091564757841485,
+    "within_unit_label_ci95": [
+     0.3530332438844097,
+     0.46377064430558335
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_38532230.wav",
+     "robust_z": 3.6765573898232393
+    },
+    {
+     "unit": "common_voice_ro_26204174.wav",
+     "robust_z": -3.6376937863080543
+    },
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": -3.4285637006963205
+    }
+   ]
+  },
+  {
+   "name": "internal:res64:crank:f4-f1",
+   "op": "diff",
+   "inputs": [
+    "internal:res64:crank1:f",
+    "internal:res64:crank4:f"
+   ],
+   "family": "frequency",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.012990088242942791,
+    "label_share": 0.13938446745391575,
+    "gain": 0.019215082180458382,
+    "retention": 0.6422030699148205,
+    "rows": 740
+   },
+   "held_out": {
+    "rows": 443,
+    "units": 33,
+    "unit_share": 0.0824158738015069,
+    "unit_share_ci95": [
+     0.03585785091175654,
+     0.12825271784535244
+    ],
+    "label_share": 0.1962764478144167,
+    "label_share_ci95": [
+     0.13393847104039067,
+     0.26394169971742765
+    ],
+    "inputs_unit_share": [
+     0.07343165709256184,
+     0.06727061940013838
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.02577758000082422,
+      0.11375691380781956
+     ],
+     [
+      0.03157351690385211,
+      0.10697569648623223
+     ]
+    ],
+    "unit_share_adjusted": 0.06597249294846264,
+    "unit_share_marginal": 0.0824158738015069,
+    "duration_share": 0.022148382737651108,
+    "gain": -0.015145254401368519,
+    "within_unit_label_effect": 0.36120949019572984,
+    "within_unit_label_ci95": [
+     0.2779689426893838,
+     0.4988922012676577
+    ],
+    "within_unit_label_p": 0.02,
+    "label_coverage_biased": true
+   },
+   "status": "NOT_CONFIRMED",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_20820711.wav",
+     "robust_z": 2.6793916184227404
+    },
+    {
+     "unit": "common_voice_ro_26167180.wav",
+     "robust_z": 2.531671792799994
+    },
+    {
+     "unit": "common_voice_ro_26151314.wav",
+     "robust_z": 1.730385919568318
+    }
+   ]
+  },
+  {
+   "name": "isolated:res64:crank:f4-f1",
+   "op": "diff",
+   "inputs": [
+    "isolated:res64:crank1:f",
+    "isolated:res64:crank4:f"
+   ],
+   "family": "frequency",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.012990088242942791,
+    "label_share": 0.13938446745391575,
+    "gain": 0.019215082180458382,
+    "retention": 0.6422030699148205,
+    "rows": 740
+   },
+   "held_out": {
+    "rows": 443,
+    "units": 33,
+    "unit_share": 0.0824158738015069,
+    "unit_share_ci95": [
+     0.03126971862637232,
+     0.11092779346667374
+    ],
+    "label_share": 0.1962764478144167,
+    "label_share_ci95": [
+     0.1158567999467604,
+     0.27695652660806563
+    ],
+    "inputs_unit_share": [
+     0.07343165709256184,
+     0.06727061940013838
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.01471095658428622,
+      0.12102778930178322
+     ],
+     [
+      0.028018074380757506,
+      0.10378175444474481
+     ]
+    ],
+    "unit_share_adjusted": 0.06597249294846264,
+    "unit_share_marginal": 0.0824158738015069,
+    "duration_share": 0.022148382737651108,
+    "gain": -0.015145254401368519,
+    "within_unit_label_effect": 0.36120949019572984,
+    "within_unit_label_ci95": [
+     0.2885150654605174,
+     0.5033122457250481
+    ],
+    "within_unit_label_p": 0.055,
+    "label_coverage_biased": true
+   },
+   "status": "NOT_CONFIRMED",
+   "within_unit_label_bh": false,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_20820711.wav",
+     "robust_z": 2.6793916184227404
+    },
+    {
+     "unit": "common_voice_ro_26167180.wav",
+     "robust_z": 2.531671792799994
+    },
+    {
+     "unit": "common_voice_ro_26151314.wav",
+     "robust_z": 1.730385919568318
+    }
+   ]
+  },
+  {
+   "name": "isolated:res64:band14-band12",
+   "op": "diff",
+   "inputs": [
+    "isolated:res64:band12_db",
+    "isolated:res64:band14_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.11598295145334335,
+    "label_share": 0.2297207747676444,
+    "gain": 0.08675571875481596,
+    "retention": 1.0772805402576513,
+    "rows": 2049
+   },
+   "held_out": {
+    "rows": 1121,
+    "units": 33,
+    "unit_share": 0.10785299409992721,
+    "unit_share_ci95": [
+     0.059627791509820144,
+     0.14494160620807123
+    ],
+    "label_share": 0.2551343708477398,
+    "label_share_ci95": [
+     0.1996984624181363,
+     0.3036839513623245
+    ],
+    "inputs_unit_share": [
+     0.1476533071264883,
+     0.2174887040489491
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.0607410447326897,
+      0.2051203459717221
+     ],
+     [
+      0.09038656420472166,
+      0.34139796542226475
+     ]
+    ],
+    "unit_share_adjusted": 0.08883290874631584,
+    "unit_share_marginal": 0.10785299409992721,
+    "duration_share": 0.0,
+    "gain": 0.03980031302656109,
+    "within_unit_label_effect": 0.3634458098849364,
+    "within_unit_label_ci95": [
+     0.32506247799877036,
+     0.43542445948397007
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": -2.470358416664217
+    },
+    {
+     "unit": "common_voice_ro_26167180.wav",
+     "robust_z": 2.2526140083210984
+    },
+    {
+     "unit": "common_voice_ro_26257869.wav",
+     "robust_z": 2.162122078686201
+    }
+   ]
+  },
+  {
+   "name": "isolated:res32:band14-band12",
+   "op": "diff",
+   "inputs": [
+    "isolated:res32:band12_db",
+    "isolated:res32:band14_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.11661626928126995,
+    "label_share": 0.22948567818546076,
+    "gain": 0.08659623862698959,
+    "retention": 1.0656230272061937,
+    "rows": 2049
+   },
+   "held_out": {
+    "rows": 1121,
+    "units": 33,
+    "unit_share": 0.11043275967723236,
+    "unit_share_ci95": [
+     0.05899296699223228,
+     0.15898970131658746
+    ],
+    "label_share": 0.2543575880644023,
+    "label_share_ci95": [
+     0.20424746288835469,
+     0.30611839921529316
+    ],
+    "inputs_unit_share": [
+     0.15013093595007468,
+     0.2199952331280127
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.05812226322003673,
+      0.22936486408460344
+     ],
+     [
+      0.10359565175106993,
+      0.3128091535932886
+     ]
+    ],
+    "unit_share_adjusted": 0.09014042394365163,
+    "unit_share_marginal": 0.11043275967723236,
+    "duration_share": 0.0,
+    "gain": 0.03969817627284232,
+    "within_unit_label_effect": 0.36508004722116916,
+    "within_unit_label_ci95": [
+     0.3236263951685185,
+     0.4264232390538115
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": -2.3423992333115904
+    },
+    {
+     "unit": "common_voice_ro_26167180.wav",
+     "robust_z": 2.0474892939983715
+    },
+    {
+     "unit": "common_voice_ro_28648257.wav",
+     "robust_z": -1.9566991816814885
+    }
+   ]
+  },
+  {
+   "name": "internal:res64:crank:f3-f1",
+   "op": "diff",
+   "inputs": [
+    "internal:res64:crank1:f",
+    "internal:res64:crank3:f"
+   ],
+   "family": "frequency",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.014565764962294675,
+    "label_share": 0.12169185687588743,
+    "gain": 0.018798737135832605,
+    "retention": 0.5591573514798139,
+    "rows": 822
+   },
+   "held_out": {
+    "rows": 492,
+    "units": 33,
+    "unit_share": 0.060380575239696865,
+    "unit_share_ci95": [
+     0.020504468459963194,
+     0.1151421529948533
+    ],
+    "label_share": 0.15047186342903485,
+    "label_share_ci95": [
+     0.11702923146833656,
+     0.25083737725000127
+    ],
+    "inputs_unit_share": [
+     0.06946726275649091,
+     0.05667137667545032
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.007143983214289888,
+      0.10853721502761147
+     ],
+     [
+      0.01940765384331802,
+      0.091509590399471
+     ]
+    ],
+    "unit_share_adjusted": 0.03488882593652686,
+    "unit_share_marginal": 0.060380575239696865,
+    "duration_share": 0.013306500349293215,
+    "gain": -0.003709198564246542,
+    "within_unit_label_effect": 0.28808302362823685,
+    "within_unit_label_ci95": [
+     0.20772269287340947,
+     0.46152647565296595
+    ],
+    "within_unit_label_p": 0.04,
+    "label_coverage_biased": true
+   },
+   "status": "NOT_CONFIRMED",
+   "within_unit_label_bh": false,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_20820711.wav",
+     "robust_z": 3.365939742464826
+    },
+    {
+     "unit": "common_voice_ro_26167180.wav",
+     "robust_z": 2.9869220465862596
+    },
+    {
+     "unit": "common_voice_ro_26152734.wav",
+     "robust_z": 2.481332994696735
+    }
+   ]
+  },
+  {
+   "name": "isolated:res64:crank:f3-f1",
+   "op": "diff",
+   "inputs": [
+    "isolated:res64:crank1:f",
+    "isolated:res64:crank3:f"
+   ],
+   "family": "frequency",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.014565764962294675,
+    "label_share": 0.12169185687588743,
+    "gain": 0.018798737135832605,
+    "retention": 0.5591573514798139,
+    "rows": 822
+   },
+   "held_out": {
+    "rows": 492,
+    "units": 33,
+    "unit_share": 0.060380575239696865,
+    "unit_share_ci95": [
+     0.021401218146565582,
+     0.10554242794834598
+    ],
+    "label_share": 0.15047186342903485,
+    "label_share_ci95": [
+     0.11992214300557939,
+     0.22974990645304605
+    ],
+    "inputs_unit_share": [
+     0.06946726275649091,
+     0.05667137667545032
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.014726182643032208,
+      0.11142742590323813
+     ],
+     [
+      0.020053761513334132,
+      0.08339282893655314
+     ]
+    ],
+    "unit_share_adjusted": 0.03488882593652686,
+    "unit_share_marginal": 0.060380575239696865,
+    "duration_share": 0.013306500349293215,
+    "gain": -0.003709198564246542,
+    "within_unit_label_effect": 0.28808302362823685,
+    "within_unit_label_ci95": [
+     0.2111822259732797,
+     0.45040435640234666
+    ],
+    "within_unit_label_p": 0.045,
+    "label_coverage_biased": true
+   },
+   "status": "NOT_CONFIRMED",
+   "within_unit_label_bh": false,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_20820711.wav",
+     "robust_z": 3.365939742464826
+    },
+    {
+     "unit": "common_voice_ro_26167180.wav",
+     "robust_z": 2.9869220465862596
+    },
+    {
+     "unit": "common_voice_ro_26152734.wav",
+     "robust_z": 2.481332994696735
+    }
+   ]
+  },
+  {
+   "name": "isolated:res32:crank:f3-f1",
+   "op": "diff",
+   "inputs": [
+    "isolated:res32:crank1:f",
+    "isolated:res32:crank3:f"
+   ],
+   "family": "frequency",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.009977310967405026,
+    "label_share": 0.11541697547465753,
+    "gain": 0.054787502648374724,
+    "retention": 1.1188906229074156,
+    "rows": 641
+   },
+   "held_out": {
+    "rows": 345,
+    "units": 32,
+    "unit_share": 0.036958764590687,
+    "unit_share_ci95": [
+     0.013260062101862157,
+     0.06806104277066176
+    ],
+    "label_share": 0.1625918008191379,
+    "label_share_ci95": [
+     0.10369297499832451,
+     0.27581890465390074
+    ],
+    "inputs_unit_share": [
+     0.09402236520582267,
+     0.08059812260490223
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.050189886265426066,
+      0.1621508068866346
+     ],
+     [
+      0.035101375281601094,
+      0.1305861901617685
+     ]
+    ],
+    "unit_share_adjusted": 0.03008628870385653,
+    "unit_share_marginal": 0.036958764590687,
+    "duration_share": 0.0,
+    "gain": 0.043639358014215236,
+    "within_unit_label_effect": 0.36918821891940745,
+    "within_unit_label_ci95": [
+     0.29138494897237127,
+     0.527606985051766
+    ],
+    "within_unit_label_p": 0.045,
+    "label_coverage_biased": true
+   },
+   "status": "NOT_CONFIRMED",
+   "within_unit_label_bh": false,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25954488.wav",
+     "robust_z": -5.856682258029075
+    },
+    {
+     "unit": "common_voice_ro_26167180.wav",
+     "robust_z": 4.669391089350264
+    },
+    {
+     "unit": "common_voice_ro_26234962.wav",
+     "robust_z": 3.283328221719859
+    }
+   ]
+  },
+  {
+   "name": "internal:res32:band14-band13",
+   "op": "diff",
+   "inputs": [
+    "internal:res32:band13_db",
+    "internal:res32:band14_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.09593799756327531,
+    "label_share": 0.1994362280864831,
+    "gain": 0.0942167971611653,
+    "retention": 0.9371821205623707,
+    "rows": 1929
+   },
+   "held_out": {
+    "rows": 1081,
+    "units": 33,
+    "unit_share": 0.07677781313394855,
+    "unit_share_ci95": [
+     0.0342428984544075,
+     0.12048379961668555
+    ],
+    "label_share": 0.19487214435808115,
+    "label_share_ci95": [
+     0.14173753899703667,
+     0.24490741162797153
+    ],
+    "inputs_unit_share": [
+     0.19175803254468318,
+     0.18463365302504925
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.07782821490603734,
+      0.31555399518662797
+     ],
+     [
+      0.06459103592687179,
+      0.2928158845148612
+     ]
+    ],
+    "unit_share_adjusted": 0.0693502982093323,
+    "unit_share_marginal": 0.07677781313394855,
+    "duration_share": 0.0005397524671995898,
+    "gain": 0.1078558398911007,
+    "within_unit_label_effect": 0.2612443793604469,
+    "within_unit_label_ci95": [
+     0.21773573122931494,
+     0.35470134665789943
+    ],
+    "within_unit_label_p": 0.025,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_26234962.wav",
+     "robust_z": -3.3887917933256086
+    },
+    {
+     "unit": "common_voice_ro_25849569.wav",
+     "robust_z": -3.147171576629537
+    },
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": -3.1046359191121553
+    }
+   ]
+  },
+  {
+   "name": "internal:res32:band16-band13",
+   "op": "diff",
+   "inputs": [
+    "internal:res32:band13_db",
+    "internal:res32:band16_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.14993627200291065,
+    "label_share": 0.24958860884332018,
+    "gain": 0.06715220311565986,
+    "retention": 1.1728560249472961,
+    "rows": 1930
+   },
+   "held_out": {
+    "rows": 1081,
+    "units": 33,
+    "unit_share": 0.13876579236990658,
+    "unit_share_ci95": [
+     0.07756980976774247,
+     0.19646272640762516
+    ],
+    "label_share": 0.27454478092041734,
+    "label_share_ci95": [
+     0.22723791310528832,
+     0.3536360266540666
+    ],
+    "inputs_unit_share": [
+     0.19175803254468318,
+     0.21097105128762988
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.06589776798225783,
+      0.28992800992621975
+     ],
+     [
+      0.11806340545745454,
+      0.28770832961817666
+     ]
+    ],
+    "unit_share_adjusted": 0.13697171312922798,
+    "unit_share_marginal": 0.13876579236990658,
+    "duration_share": 0.0004626224782910521,
+    "gain": 0.052992240174776606,
+    "within_unit_label_effect": 0.35305307844821165,
+    "within_unit_label_ci95": [
+     0.30403185241738007,
+     0.43640430967078364
+    ],
+    "within_unit_label_p": 0.01,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25627505.wav",
+     "robust_z": -2.508920692334626
+    },
+    {
+     "unit": "common_voice_ro_38532230.wav",
+     "robust_z": 2.500003535159965
+    },
+    {
+     "unit": "common_voice_ro_26146116.wav",
+     "robust_z": 2.3643894065770295
+    }
+   ]
+  },
+  {
+   "name": "internal:res32:band15-band13",
+   "op": "diff",
+   "inputs": [
+    "internal:res32:band13_db",
+    "internal:res32:band15_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.13012456648015483,
+    "label_share": 0.2238310348470533,
+    "gain": 0.07814862382562704,
+    "retention": 1.051817144248571,
+    "rows": 1930
+   },
+   "held_out": {
+    "rows": 1081,
+    "units": 33,
+    "unit_share": 0.1029741551139947,
+    "unit_share_ci95": [
+     0.059113896350553294,
+     0.15670460789050872
+    ],
+    "label_share": 0.24354533779168794,
+    "label_share_ci95": [
+     0.1899912217401051,
+     0.2965921218171394
+    ],
+    "inputs_unit_share": [
+     0.19175803254468318,
+     0.1692073152318877
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.08548468516642997,
+      0.3123992669406597
+     ],
+     [
+      0.07027096482395262,
+      0.27523832481127464
+     ]
+    ],
+    "unit_share_adjusted": 0.09242210171836522,
+    "unit_share_marginal": 0.1029741551139947,
+    "duration_share": 0.00013879500211898957,
+    "gain": 0.066233160117893,
+    "within_unit_label_effect": 0.3072755968061485,
+    "within_unit_label_ci95": [
+     0.2555659533331244,
+     0.3937029901895679
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_26146116.wav",
+     "robust_z": 3.2533434551451434
+    },
+    {
+     "unit": "common_voice_ro_38532230.wav",
+     "robust_z": 3.0103406123365195
+    },
+    {
+     "unit": "common_voice_ro_28541647.wav",
+     "robust_z": 2.1198824113385832
+    }
+   ]
+  },
+  {
+   "name": "context:res32:band14-band12",
+   "op": "diff",
+   "inputs": [
+    "context:res32:band12_db",
+    "context:res32:band14_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.12153965403466827,
+    "label_share": 0.21192545609174757,
+    "gain": 0.11994098440490503,
+    "retention": 1.1095237199271644,
+    "rows": 2049
+   },
+   "held_out": {
+    "rows": 1121,
+    "units": 33,
+    "unit_share": 0.11505623204392212,
+    "unit_share_ci95": [
+     0.05085233247585286,
+     0.16210409549446458
+    ],
+    "label_share": 0.24293298177872671,
+    "label_share_ci95": [
+     0.202074316231573,
+     0.2760596276239447
+    ],
+    "inputs_unit_share": [
+     0.1922170120067318,
+     0.24581548054030686
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.06898898405715517,
+      0.2880113082212106
+     ],
+     [
+      0.09843068773996418,
+      0.3863126423439925
+     ]
+    ],
+    "unit_share_adjusted": 0.09390384472842572,
+    "unit_share_marginal": 0.11505623204392212,
+    "duration_share": 0.0,
+    "gain": 0.07716077996280968,
+    "within_unit_label_effect": 0.3529769649693455,
+    "within_unit_label_ci95": [
+     0.3241364322964456,
+     0.42370417648130654
+    ],
+    "within_unit_label_p": 0.015,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": -2.2081902543943706
+    },
+    {
+     "unit": "common_voice_ro_28648257.wav",
+     "robust_z": -2.0810367205541627
+    },
+    {
+     "unit": "common_voice_ro_26152734.wav",
+     "robust_z": 1.8649046975461254
+    }
+   ]
+  },
+  {
+   "name": "isolated:res64:band14-band13",
+   "op": "diff",
+   "inputs": [
+    "isolated:res64:band13_db",
+    "isolated:res64:band14_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.10451517068105333,
+    "label_share": 0.19364067879126584,
+    "gain": 0.09901422491097726,
+    "retention": 0.9646414682761825,
+    "rows": 2049
+   },
+   "held_out": {
+    "rows": 1121,
+    "units": 33,
+    "unit_share": 0.07687738554351722,
+    "unit_share_ci95": [
+     0.033991025880130143,
+     0.11846167391906662
+    ],
+    "label_share": 0.19460960851937503,
+    "label_share_ci95": [
+     0.15193640292377886,
+     0.2517660625918327
+    ],
+    "inputs_unit_share": [
+     0.1934991076611082,
+     0.2174887040489491
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.0975048987619821,
+      0.28105128695415904
+     ],
+     [
+      0.08372181723639775,
+      0.34002427220498765
+     ]
+    ],
+    "unit_share_adjusted": 0.07067718111256376,
+    "unit_share_marginal": 0.07687738554351722,
+    "duration_share": 0.00025894617076847664,
+    "gain": 0.11662172211759098,
+    "within_unit_label_effect": 0.26050823532233447,
+    "within_unit_label_ci95": [
+     0.21410312505773524,
+     0.36333180880295773
+    ],
+    "within_unit_label_p": 0.045,
+    "label_coverage_biased": true
+   },
+   "status": "NOT_CONFIRMED",
+   "within_unit_label_bh": false,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": -2.761278542666908
+    },
+    {
+     "unit": "common_voice_ro_26234962.wav",
+     "robust_z": -2.6643748207529674
+    },
+    {
+     "unit": "common_voice_ro_25849569.wav",
+     "robust_z": -1.9139777412677217
+    }
+   ]
+  },
+  {
+   "name": "isolated:res32:band14-band13",
+   "op": "diff",
+   "inputs": [
+    "isolated:res32:band13_db",
+    "isolated:res32:band14_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.10569237350229604,
+    "label_share": 0.19163506818392906,
+    "gain": 0.10090069675203975,
+    "retention": 0.96711448282695,
+    "rows": 2049
+   },
+   "held_out": {
+    "rows": 1121,
+    "units": 33,
+    "unit_share": 0.07566791098005139,
+    "unit_share_ci95": [
+     0.032196412176364396,
+     0.1225187547839479
+    ],
+    "label_share": 0.19361578349117517,
+    "label_share_ci95": [
+     0.14468772890880147,
+     0.25916505673878754
+    ],
+    "inputs_unit_share": [
+     0.19543749085341,
+     0.2199952331280127
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.09885383694495248,
+      0.33527840888423727
+     ],
+     [
+      0.09899094456915458,
+      0.33306597529222964
+     ]
+    ],
+    "unit_share_adjusted": 0.06979465911948796,
+    "unit_share_marginal": 0.07566791098005139,
+    "duration_share": 0.00037317409357961475,
+    "gain": 0.11976957987335861,
+    "within_unit_label_effect": 0.2593947776111894,
+    "within_unit_label_ci95": [
+     0.218015521689783,
+     0.3419232838825527
+    ],
+    "within_unit_label_p": 0.03,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": -2.7865159168205222
+    },
+    {
+     "unit": "common_voice_ro_26234962.wav",
+     "robust_z": -2.745361540558837
+    },
+    {
+     "unit": "common_voice_ro_25849569.wav",
+     "robust_z": -1.8006480606387816
+    }
+   ]
+  },
+  {
+   "name": "internal:res64:crank:log f4-lambda log f1",
+   "op": "power",
+   "inputs": [
+    "internal:res64:crank1:f",
+    "internal:res64:crank4:f"
+   ],
+   "family": "frequency",
+   "lambda": 0.558019525682911,
+   "discovery": {
+    "unit_share": 0.0055697225257142,
+    "label_share": 0.08941765405509795,
+    "gain": 0.026635447897686973,
+    "retention": 0.41198487168415165,
+    "rows": 740
+   },
+   "held_out": {
+    "rows": 443,
+    "units": 33,
+    "unit_share": 0.05750744111806842,
+    "unit_share_ci95": [
+     0.016186568180268715,
+     0.09733700559756552
+    ],
+    "label_share": 0.15392122881106707,
+    "label_share_ci95": [
+     0.12036650613221869,
+     0.2179713668472422
+    ],
+    "inputs_unit_share": [
+     0.07343165709256184,
+     0.06727061940013838
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.012549165541612978,
+      0.12498936355756708
+     ],
+     [
+      0.0362639587429562,
+      0.0974574111045216
+     ]
+    ],
+    "unit_share_adjusted": 0.05156313210304627,
+    "unit_share_marginal": 0.05750744111806842,
+    "duration_share": 0.06811649551023655,
+    "gain": 0.009763178282069962,
+    "within_unit_label_effect": 0.3102850015266912,
+    "within_unit_label_ci95": [
+     0.22977591951732243,
+     0.4545695228841854
+    ],
+    "within_unit_label_p": 0.015,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_26167180.wav",
+     "robust_z": 2.580764591239114
+    },
+    {
+     "unit": "common_voice_ro_20820711.wav",
+     "robust_z": 2.232897572207049
+    },
+    {
+     "unit": "common_voice_ro_26151314.wav",
+     "robust_z": 2.1074718871662963
+    }
+   ]
+  },
+  {
+   "name": "isolated:res64:crank:log f4-lambda log f1",
+   "op": "power",
+   "inputs": [
+    "isolated:res64:crank1:f",
+    "isolated:res64:crank4:f"
+   ],
+   "family": "frequency",
+   "lambda": 0.558019525682911,
+   "discovery": {
+    "unit_share": 0.0055697225257142,
+    "label_share": 0.08941765405509795,
+    "gain": 0.026635447897686973,
+    "retention": 0.41198487168415165,
+    "rows": 740
+   },
+   "held_out": {
+    "rows": 443,
+    "units": 33,
+    "unit_share": 0.05750744111806842,
+    "unit_share_ci95": [
+     0.026198324533596308,
+     0.09929691843869759
+    ],
+    "label_share": 0.15392122881106707,
+    "label_share_ci95": [
+     0.10708048018654681,
+     0.2199188472128949
+    ],
+    "inputs_unit_share": [
+     0.07343165709256184,
+     0.06727061940013838
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.009688948380161905,
+      0.12058470930031166
+     ],
+     [
+      0.03167677871338548,
+      0.10037060383916344
+     ]
+    ],
+    "unit_share_adjusted": 0.05156313210304627,
+    "unit_share_marginal": 0.05750744111806842,
+    "duration_share": 0.06811649551023655,
+    "gain": 0.009763178282069962,
+    "within_unit_label_effect": 0.3102850015266912,
+    "within_unit_label_ci95": [
+     0.2231786944496629,
+     0.4627769623130993
+    ],
+    "within_unit_label_p": 0.01,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_26167180.wav",
+     "robust_z": 2.580764591239114
+    },
+    {
+     "unit": "common_voice_ro_20820711.wav",
+     "robust_z": 2.232897572207049
+    },
+    {
+     "unit": "common_voice_ro_26151314.wav",
+     "robust_z": 2.1074718871662963
+    }
+   ]
+  },
+  {
+   "name": "isolated:res32:crank:log f3-lambda log f1",
+   "op": "power",
+   "inputs": [
+    "isolated:res32:crank1:f",
+    "isolated:res32:crank3:f"
+   ],
+   "family": "frequency",
+   "lambda": 0.4970639535244981,
+   "discovery": {
+    "unit_share": 0.008354038684167786,
+    "label_share": 0.09155796345021204,
+    "gain": 0.056410774931611965,
+    "retention": 0.8875934093372247,
+    "rows": 641
+   },
+   "held_out": {
+    "rows": 345,
+    "units": 32,
+    "unit_share": 0.0019082803055294059,
+    "unit_share_ci95": [
+     0.0,
+     0.04248679403643928
+    ],
+    "label_share": 0.11662802442219136,
+    "label_share_ci95": [
+     0.08121186897661575,
+     0.2362083191778381
+    ],
+    "inputs_unit_share": [
+     0.09402236520582267,
+     0.08059812260490223
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.05072931230012592,
+      0.16044806911389708
+     ],
+     [
+      0.03067332119451837,
+      0.13105520551884461
+     ]
+    ],
+    "unit_share_adjusted": 0.0,
+    "unit_share_marginal": 0.0019082803055294059,
+    "duration_share": 0.0,
+    "gain": 0.07868984229937283,
+    "within_unit_label_effect": 0.3186597808356836,
+    "within_unit_label_ci95": [
+     0.2534206751267883,
+     0.4510972734287729
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25954488.wav",
+     "robust_z": -4.991761082070641
+    },
+    {
+     "unit": "common_voice_ro_26146116.wav",
+     "robust_z": 3.526281386838325
+    },
+    {
+     "unit": "common_voice_ro_26167180.wav",
+     "robust_z": 1.9359362551076533
+    }
+   ]
+  },
+  {
+   "name": "context:res32:crank:f4-f1",
+   "op": "diff",
+   "inputs": [
+    "context:res32:crank1:f",
+    "context:res32:crank4:f"
+   ],
+   "family": "frequency",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.054758540064697644,
+    "label_share": 0.13681011489855452,
+    "gain": 0.033394589053481666,
+    "retention": 0.9051062009851313,
+    "rows": 594
+   },
+   "held_out": {
+    "rows": 335,
+    "units": 29,
+    "unit_share": 0.05499475453521295,
+    "unit_share_ci95": [
+     0.018844703776906876,
+     0.08210475919749866
+    ],
+    "label_share": 0.07521410071047156,
+    "label_share_ci95": [
+     0.052888506992543445,
+     0.18763061392333324
+    ],
+    "inputs_unit_share": [
+     0.07090703944532349,
+     0.07531045480233318
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.03233471721274834,
+      0.13856237146132705
+     ],
+     [
+      0.04304153853689771,
+      0.10231438611200033
+     ]
+    ],
+    "unit_share_adjusted": 0.034189098132128004,
+    "unit_share_marginal": 0.05499475453521295,
+    "duration_share": 0.0,
+    "gain": 0.01591228491011054,
+    "within_unit_label_effect": 0.264015998683888,
+    "within_unit_label_ci95": [
+     0.2051965629893617,
+     0.41989092079999574
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_26257869.wav",
+     "robust_z": 2.2050121356645955
+    },
+    {
+     "unit": "common_voice_ro_26148651.wav",
+     "robust_z": 1.4774930362382854
+    },
+    {
+     "unit": "common_voice_ro_26234962.wav",
+     "robust_z": 1.4373772025876752
+    }
+   ]
+  },
+  {
+   "name": "isolated:res64:band15-band13",
+   "op": "diff",
+   "inputs": [
+    "isolated:res64:band13_db",
+    "isolated:res64:band15_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.13806069599979692,
+    "label_share": 0.2186109309002099,
+    "gain": 0.08425878431980283,
+    "retention": 1.0890334132329706,
+    "rows": 2049
+   },
+   "held_out": {
+    "rows": 1121,
+    "units": 33,
+    "unit_share": 0.10481316524909849,
+    "unit_share_ci95": [
+     0.05541401459481303,
+     0.15333727591668336
+    ],
+    "label_share": 0.23117217324332312,
+    "label_share_ci95": [
+     0.17530705371661112,
+     0.27953088950445126
+    ],
+    "inputs_unit_share": [
+     0.1934991076611082,
+     0.21659761719587003
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.09591361624533404,
+      0.2888617915429156
+     ],
+     [
+      0.1056320113663416,
+      0.3074584837323412
+     ]
+    ],
+    "unit_share_adjusted": 0.09680659821964518,
+    "unit_share_marginal": 0.10481316524909849,
+    "duration_share": 0.00013570441809370237,
+    "gain": 0.08868594241200971,
+    "within_unit_label_effect": 0.3029822306891301,
+    "within_unit_label_ci95": [
+     0.2530434439124327,
+     0.3994994883188952
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_38532230.wav",
+     "robust_z": 3.9078987870364212
+    },
+    {
+     "unit": "common_voice_ro_26146116.wav",
+     "robust_z": 3.755084906934775
+    },
+    {
+     "unit": "common_voice_ro_28541647.wav",
+     "robust_z": 3.1993088888090973
+    }
+   ]
+  },
+  {
+   "name": "isolated:res64:band16-band13",
+   "op": "diff",
+   "inputs": [
+    "isolated:res64:band13_db",
+    "isolated:res64:band16_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.16536251877285316,
+    "label_share": 0.24355413848606725,
+    "gain": 0.05695696154674659,
+    "retention": 1.2132906330451143,
+    "rows": 2049
+   },
+   "held_out": {
+    "rows": 1121,
+    "units": 33,
+    "unit_share": 0.13438855670496613,
+    "unit_share_ci95": [
+     0.08713550957055054,
+     0.17669787029413742
+    ],
+    "label_share": 0.27834444250201773,
+    "label_share_ci95": [
+     0.22006748667183482,
+     0.3359727259474074
+    ],
+    "inputs_unit_share": [
+     0.1934991076611082,
+     0.2419467804550325
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.09806047277329652,
+      0.29710836904705784
+     ],
+     [
+      0.1552978915246555,
+      0.31114599749372046
+     ]
+    ],
+    "unit_share_adjusted": 0.13438855670496613,
+    "unit_share_marginal": 0.13215394822709756,
+    "duration_share": 0.0007696277335057446,
+    "gain": 0.059110550956142066,
+    "within_unit_label_effect": 0.3710564616723273,
+    "within_unit_label_ci95": [
+     0.3220135602682144,
+     0.4674479458563301
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25627505.wav",
+     "robust_z": -2.476580708087504
+    },
+    {
+     "unit": "common_voice_ro_38532230.wav",
+     "robust_z": 1.876762897281049
+    },
+    {
+     "unit": "common_voice_ro_26146116.wav",
+     "robust_z": 1.799071234915433
+    }
+   ]
+  },
+  {
+   "name": "isolated:res32:band16-band13",
+   "op": "diff",
+   "inputs": [
+    "isolated:res32:band13_db",
+    "isolated:res32:band16_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.16449197831344373,
+    "label_share": 0.24146577199442892,
+    "gain": 0.060144969985710284,
+    "retention": 1.218592439347624,
+    "rows": 2049
+   },
+   "held_out": {
+    "rows": 1121,
+    "units": 33,
+    "unit_share": 0.13475865343634486,
+    "unit_share_ci95": [
+     0.08117562341983896,
+     0.18123646538240085
+    ],
+    "label_share": 0.27753047678738696,
+    "label_share_ci95": [
+     0.2240830217430051,
+     0.3328694339604021
+    ],
+    "inputs_unit_share": [
+     0.19543749085341,
+     0.24587002412134407
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.11064680645654079,
+      0.256374970486507
+     ],
+     [
+      0.15049855998372497,
+      0.31555381116211484
+     ]
+    ],
+    "unit_share_adjusted": 0.13475865343634486,
+    "unit_share_marginal": 0.13205427478896764,
+    "duration_share": 0.0008170901334505771,
+    "gain": 0.060678837417065146,
+    "within_unit_label_effect": 0.3696907865890469,
+    "within_unit_label_ci95": [
+     0.31274313752123983,
+     0.4572050575776524
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25627505.wav",
+     "robust_z": -2.497898860023668
+    },
+    {
+     "unit": "common_voice_ro_38532230.wav",
+     "robust_z": 1.896792533120503
+    },
+    {
+     "unit": "common_voice_ro_26146116.wav",
+     "robust_z": 1.7948137062302714
+    }
+   ]
+  },
+  {
+   "name": "isolated:res32:band15-band13",
+   "op": "diff",
+   "inputs": [
+    "isolated:res32:band13_db",
+    "isolated:res32:band15_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.13992013176707022,
+    "label_share": 0.21616271007666732,
+    "gain": 0.0847168165320838,
+    "retention": 1.0908968256353813,
+    "rows": 2049
+   },
+   "held_out": {
+    "rows": 1121,
+    "units": 33,
+    "unit_share": 0.10379504529917097,
+    "unit_share_ci95": [
+     0.05547474568065815,
+     0.14750156130837355
+    ],
+    "label_share": 0.23048277275129367,
+    "label_share_ci95": [
+     0.1681865109873759,
+     0.28416871334924193
+    ],
+    "inputs_unit_share": [
+     0.19543749085341,
+     0.21991127328660692
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.11166128135036359,
+      0.2782699640356022
+     ],
+     [
+      0.08180692781591023,
+      0.3078712857882864
+     ]
+    ],
+    "unit_share_adjusted": 0.09587187396214016,
+    "unit_share_marginal": 0.10379504529917097,
+    "duration_share": 0.00015040882029371597,
+    "gain": 0.09164244555423903,
+    "within_unit_label_effect": 0.3015483386967679,
+    "within_unit_label_ci95": [
+     0.24705502082591863,
+     0.39479748580122753
+    ],
+    "within_unit_label_p": 0.01,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_38532230.wav",
+     "robust_z": 3.8191439732648687
+    },
+    {
+     "unit": "common_voice_ro_26146116.wav",
+     "robust_z": 3.6747298799515953
+    },
+    {
+     "unit": "common_voice_ro_28541647.wav",
+     "robust_z": 3.1981096519638963
+    }
+   ]
+  },
+  {
+   "name": "context:res64:band14-band12",
+   "op": "diff",
+   "inputs": [
+    "context:res64:band12_db",
+    "context:res64:band14_db"
+   ],
+   "family": "band energy ratio",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.130382363858418,
+    "label_share": 0.20564919203332083,
+    "gain": 0.12530226487988766,
+    "retention": 1.1122471025099125,
+    "rows": 2049
+   },
+   "held_out": {
+    "rows": 1121,
+    "units": 33,
+    "unit_share": 0.11770970421860186,
+    "unit_share_ci95": [
+     0.07443829385443708,
+     0.1604886758839354
+    ],
+    "label_share": 0.23777961087523658,
+    "label_share_ci95": [
+     0.20384082592128522,
+     0.276951233821039
+    ],
+    "inputs_unit_share": [
+     0.19631681247237895,
+     0.2612706748307296
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.08521821732371682,
+      0.29556705941752737
+     ],
+     [
+      0.11054424910881752,
+      0.38854134499878223
+     ]
+    ],
+    "unit_share_adjusted": 0.09659660153689939,
+    "unit_share_marginal": 0.11770970421860186,
+    "duration_share": 0.0,
+    "gain": 0.07860710825377709,
+    "within_unit_label_effect": 0.3437862663341352,
+    "within_unit_label_ci95": [
+     0.3154408231170909,
+     0.4102345065601249
+    ],
+    "within_unit_label_p": 0.015,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25205855.wav",
+     "robust_z": -2.0426234472572853
+    },
+    {
+     "unit": "common_voice_ro_28648257.wav",
+     "robust_z": -1.9953856825631762
+    },
+    {
+     "unit": "common_voice_ro_26152734.wav",
+     "robust_z": 1.717643199695485
+    }
+   ]
+  },
+  {
+   "name": "internal:res64:crank:log f3-lambda log f1",
+   "op": "power",
+   "inputs": [
+    "internal:res64:crank1:f",
+    "internal:res64:crank3:f"
+   ],
+   "family": "frequency",
+   "lambda": 0.6128128357922421,
+   "discovery": {
+    "unit_share": 0.013128541820888072,
+    "label_share": 0.08590006162107015,
+    "gain": 0.020235960277239208,
+    "retention": 0.39469897313653046,
+    "rows": 822
+   },
+   "held_out": {
+    "rows": 492,
+    "units": 33,
+    "unit_share": 0.05236390201742291,
+    "unit_share_ci95": [
+     0.016007582009838175,
+     0.08514823861525571
+    ],
+    "label_share": 0.12315359964796978,
+    "label_share_ci95": [
+     0.09237705271256791,
+     0.20435646009672076
+    ],
+    "inputs_unit_share": [
+     0.06946726275649091,
+     0.05667137667545032
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.0,
+      0.11683243182271474
+     ],
+     [
+      0.019916789173760347,
+      0.08635323444191982
+     ]
+    ],
+    "unit_share_adjusted": 0.027432458798827025,
+    "unit_share_marginal": 0.05236390201742291,
+    "duration_share": 0.050795367840589696,
+    "gain": 0.004307474658027416,
+    "within_unit_label_effect": 0.2646871593331696,
+    "within_unit_label_ci95": [
+     0.19614510244440547,
+     0.41253261400605906
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_26152734.wav",
+     "robust_z": 3.2741686200829023
+    },
+    {
+     "unit": "common_voice_ro_26151314.wav",
+     "robust_z": 3.14948662380892
+    },
+    {
+     "unit": "common_voice_ro_26167180.wav",
+     "robust_z": 2.9335901792001025
+    }
+   ]
+  },
+  {
+   "name": "isolated:res64:crank:log f3-lambda log f1",
+   "op": "power",
+   "inputs": [
+    "isolated:res64:crank1:f",
+    "isolated:res64:crank3:f"
+   ],
+   "family": "frequency",
+   "lambda": 0.6128128357922421,
+   "discovery": {
+    "unit_share": 0.013128541820888072,
+    "label_share": 0.08590006162107015,
+    "gain": 0.020235960277239208,
+    "retention": 0.39469897313653046,
+    "rows": 822
+   },
+   "held_out": {
+    "rows": 492,
+    "units": 33,
+    "unit_share": 0.05236390201742291,
+    "unit_share_ci95": [
+     0.01602334556743297,
+     0.0836875751745675
+    ],
+    "label_share": 0.12315359964796978,
+    "label_share_ci95": [
+     0.09408336180637242,
+     0.2141728965589583
+    ],
+    "inputs_unit_share": [
+     0.06946726275649091,
+     0.05667137667545032
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.0037352009460195866,
+      0.1123028614739051
+     ],
+     [
+      0.017274292615612245,
+      0.08473457275605957
+     ]
+    ],
+    "unit_share_adjusted": 0.027432458798827025,
+    "unit_share_marginal": 0.05236390201742291,
+    "duration_share": 0.050795367840589696,
+    "gain": 0.004307474658027416,
+    "within_unit_label_effect": 0.2646871593331696,
+    "within_unit_label_ci95": [
+     0.19079123825864341,
+     0.42858329854781757
+    ],
+    "within_unit_label_p": 0.005,
+    "label_coverage_biased": true
+   },
+   "status": "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY",
+   "within_unit_label_bh": true,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_26152734.wav",
+     "robust_z": 3.2741686200829023
+    },
+    {
+     "unit": "common_voice_ro_26151314.wav",
+     "robust_z": 3.14948662380892
+    },
+    {
+     "unit": "common_voice_ro_26167180.wav",
+     "robust_z": 2.9335901792001025
+    }
+   ]
+  },
+  {
+   "name": "context:res32:crank:L4-L2",
+   "op": "diff",
+   "inputs": [
+    "context:res32:crank2:L",
+    "context:res32:crank4:L"
+   ],
+   "family": "amplitude",
+   "lambda": null,
+   "discovery": {
+    "unit_share": 0.010531338302342002,
+    "label_share": 0.08172024747462762,
+    "gain": 0.13633135004167476,
+    "retention": 0.5598245147441284,
+    "rows": 594
+   },
+   "held_out": {
+    "rows": 335,
+    "units": 29,
+    "unit_share": 0.03873877776318495,
+    "unit_share_ci95": [
+     0.0,
+     0.0871600142879233
+    ],
+    "label_share": 0.04806102083894192,
+    "label_share_ci95": [
+     0.03718474144314927,
+     0.16238134424309555
+    ],
+    "inputs_unit_share": [
+     0.18447168134556566,
+     0.15446378464469002
+    ],
+    "inputs_unit_share_ci95": [
+     [
+      0.0877383473427636,
+      0.25860945856565154
+     ],
+     [
+      0.04791708715466766,
+      0.243207972743675
+     ]
+    ],
+    "unit_share_adjusted": 0.026929463422086526,
+    "unit_share_marginal": 0.03873877776318495,
+    "duration_share": 0.0,
+    "gain": 0.11572500688150507,
+    "within_unit_label_effect": 0.11950581778934125,
+    "within_unit_label_ci95": [
+     0.09008128552677448,
+     0.23895498997998996
+    ],
+    "within_unit_label_p": 0.055,
+    "label_coverage_biased": true
+   },
+   "status": "COLLAPSE_HELD_OUT",
+   "within_unit_label_bh": false,
+   "extreme_units": [
+    {
+     "unit": "common_voice_ro_25954488.wav",
+     "robust_z": 4.898875670734184
+    },
+    {
+     "unit": "common_voice_ro_26146116.wav",
+     "robust_z": -3.4626745934675545
+    },
+    {
+     "unit": "common_voice_ro_26257869.wav",
+     "robust_z": 2.377087868724268
+    }
+   ]
+  }
+ ]
+}

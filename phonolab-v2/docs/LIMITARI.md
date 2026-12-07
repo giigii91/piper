@@ -64,9 +64,22 @@
   - sub autocorelație puternică puterea scade (ρ = 0,9, δ = 0,5 SD: 69%); 2.678 de teste sunt INSUFFICIENT; Holm este inaccesibil cu 999 de replici;
   - covariabilele durată și poziție sunt liniare;
   - pe vorbire reală, `track_count_change` este aproape mereu UNMEASURABLE, iar acoperirea persistenței are mediana ~0,25;
-  - etapa D nu a fost începută.
+  - (etapa D a fost implementată ulterior; vezi mai jos).
 
   [Remedierea C3 a etapei C](REMEDIERE-C3.md)
+
+- Etapa D (efectele unității și ale fonemului):
+  - unitatea corpusului este înregistrarea. Vorbitorul, microfonul, canalul și sesiunea rămân confundate, deci nicio separare timbru / fonem nu este demonstrată;
+  - `confirmed_speaker` este verificat numai pe date sintetice;
+  - selectorul strict `rank` are acoperire mică pe vorbire. Frecvențele de componente utilizabile sunt `crank` (exploratorii);
+  - ω² este ușor conservator. Componentele de varianță vorbitor / canal sunt imprecise cu 2 înregistrări pe vorbitor;
+  - testul intra-unitate folosește valori brute. Diagnoza pe ranguri este numai o estimare punctuală;
+  - interacțiunea pe celule cu 1–2 segmente poate fi supraestimată;
+  - profilurile „comun / diferențiator” sunt descriptive. O separare mică poate însemna zgomot sau cuantizare;
+  - nicio relație de anulare nu a fost confirmată pe unități reținute. Puterea este limitată (64 / 33 de unități), iar VALIDATION nu a fost folosit;
+  - etapele E–J nu au fost începute; etapa 7 CUDA rămâne suspendată.
+
+  [Etapa D](ETAPA-D.md)
 
 - Remedierea integrală a etapei C (C2):
   - unitatea de vorbitor este înregistrarea sursă; efectele fixe de înregistrare absorb vorbitorul, canalul și sesiunea împreună;

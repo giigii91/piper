@@ -1,0 +1,3915 @@
+{
+ "revision": "D1",
+ "evidence": {
+  "unit_mode": "source_recording",
+  "evidence_level": "RECORDING_CONFOUNDED",
+  "unit_meaning": "recording (speaker, microphone, channel and session confounded)",
+  "speaker_unit_kinds": {
+   "unverified": 3170
+  },
+  "note": "speaker, microphone, channel and session effects are confounded: a unit effect is not timbre",
+  "inference_status": "UNVERIFIED"
+ },
+ "rows": 3170,
+ "effect_size": 0.06,
+ "min_coverage": 0.5,
+ "min_units": 12,
+ "bootstrap": 100,
+ "test_bootstrap": 199,
+ "coverage": {
+  "units": 97,
+  "labels": 27,
+  "unit_label": {
+   "common_voice_ro_20349709.wav": {
+    "a": 3,
+    "b": 1,
+    "d": 1,
+    "e": 3,
+    "i": 1,
+    "k": 1,
+    "l": 2,
+    "m": 1,
+    "n": 1,
+    "o": 1,
+    "r": 6,
+    "s": 1,
+    "t": 3,
+    "tʃ": 1,
+    "u": 5,
+    "ə": 2,
+    "ɨ": 1,
+    "ʒ": 1
+   },
+   "common_voice_ro_20355207.wav": {
+    "a": 3,
+    "d": 1,
+    "e": 2,
+    "i": 2,
+    "k": 4,
+    "l": 1,
+    "m": 2,
+    "n": 2,
+    "o": 1,
+    "p": 1,
+    "r": 2,
+    "s": 2,
+    "t": 3,
+    "tʃ": 1,
+    "u": 5,
+    "z": 1,
+    "ə": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_20356996.wav": {
+    "a": 4,
+    "d": 1,
+    "e": 2,
+    "i": 2,
+    "k": 4,
+    "l": 3,
+    "m": 3,
+    "n": 4,
+    "o": 1,
+    "p": 3,
+    "r": 1,
+    "s": 1,
+    "t": 3,
+    "u": 4,
+    "ə": 2
+   },
+   "common_voice_ro_20357525.wav": {
+    "a": 2,
+    "d": 3,
+    "e": 3,
+    "i": 1,
+    "l": 1,
+    "m": 3,
+    "n": 2,
+    "o": 2,
+    "p": 1,
+    "r": 2,
+    "s": 1,
+    "t": 1,
+    "tʃ": 1,
+    "u": 1,
+    "ə": 1,
+    "ɨ": 1
+   },
+   "common_voice_ro_20357589.wav": {
+    "a": 3,
+    "b": 1,
+    "d": 1,
+    "dʒ": 1,
+    "e": 5,
+    "f": 3,
+    "g": 1,
+    "i": 3,
+    "k": 2,
+    "l": 1,
+    "m": 1,
+    "n": 4,
+    "r": 4,
+    "s": 2,
+    "u": 6
+   },
+   "common_voice_ro_20770365.wav": {
+    "a": 1,
+    "b": 1,
+    "e": 4,
+    "i": 1,
+    "k": 1,
+    "l": 3,
+    "m": 2,
+    "n": 1,
+    "o": 5,
+    "p": 3,
+    "r": 3,
+    "s": 2,
+    "t": 4,
+    "ts": 1,
+    "u": 1,
+    "ə": 2
+   },
+   "common_voice_ro_20795675.wav": {
+    "a": 2,
+    "d": 1,
+    "e": 1,
+    "f": 2,
+    "i": 4,
+    "k": 3,
+    "l": 1,
+    "m": 1,
+    "n": 2,
+    "o": 1,
+    "r": 1,
+    "s": 2,
+    "t": 4,
+    "ts": 1,
+    "tʃ": 1,
+    "u": 2,
+    "ə": 1
+   },
+   "common_voice_ro_20796316.wav": {
+    "a": 2,
+    "b": 2,
+    "e": 4,
+    "f": 1,
+    "i": 1,
+    "l": 2,
+    "m": 2,
+    "n": 1,
+    "p": 1,
+    "r": 4,
+    "s": 2,
+    "t": 3,
+    "u": 2
+   },
+   "common_voice_ro_20804535.wav": {
+    "a": 5,
+    "d": 2,
+    "e": 6,
+    "f": 3,
+    "i": 3,
+    "k": 1,
+    "l": 3,
+    "m": 2,
+    "n": 4,
+    "o": 2,
+    "p": 2,
+    "r": 4,
+    "s": 2,
+    "t": 5,
+    "ts": 1,
+    "tʃ": 1,
+    "u": 3,
+    "v": 1,
+    "z": 2,
+    "ə": 2,
+    "ɨ": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_20804873.wav": {
+    "a": 1,
+    "b": 1,
+    "d": 1,
+    "e": 2,
+    "i": 3,
+    "k": 1,
+    "l": 1,
+    "m": 2,
+    "n": 3,
+    "o": 4,
+    "p": 1,
+    "r": 3,
+    "s": 1,
+    "t": 1,
+    "ts": 1,
+    "u": 1,
+    "v": 1,
+    "ə": 1
+   },
+   "common_voice_ro_20820614.wav": {
+    "a": 5,
+    "b": 1,
+    "d": 1,
+    "e": 7,
+    "i": 2,
+    "m": 1,
+    "n": 4,
+    "o": 2,
+    "p": 1,
+    "r": 2,
+    "s": 4,
+    "t": 5,
+    "tʃ": 1,
+    "u": 1,
+    "ʃ": 1,
+    "ʒ": 1
+   },
+   "common_voice_ro_20820680.wav": {
+    "a": 1,
+    "d": 2,
+    "e": 3,
+    "i": 2,
+    "k": 2,
+    "l": 1,
+    "m": 2,
+    "n": 1,
+    "o": 1,
+    "r": 3,
+    "s": 1,
+    "t": 1,
+    "tʃ": 1,
+    "u": 2,
+    "ɨ": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_20820711.wav": {
+    "a": 1,
+    "b": 2,
+    "d": 1,
+    "dʒ": 1,
+    "e": 4,
+    "i": 1,
+    "k": 1,
+    "l": 2,
+    "m": 1,
+    "n": 2,
+    "o": 2,
+    "p": 1,
+    "r": 4,
+    "s": 3,
+    "t": 3,
+    "ts": 1,
+    "u": 3,
+    "ə": 2
+   },
+   "common_voice_ro_20821401.wav": {
+    "a": 2,
+    "b": 1,
+    "d": 1,
+    "e": 4,
+    "f": 1,
+    "i": 4,
+    "k": 3,
+    "l": 2,
+    "m": 1,
+    "n": 1,
+    "o": 1,
+    "p": 1,
+    "s": 4,
+    "t": 3,
+    "tʃ": 2,
+    "u": 2,
+    "ʃ": 1
+   },
+   "common_voice_ro_20829908.wav": {
+    "a": 9,
+    "e": 4,
+    "f": 1,
+    "g": 1,
+    "i": 4,
+    "k": 2,
+    "l": 1,
+    "m": 2,
+    "n": 4,
+    "p": 2,
+    "r": 5,
+    "s": 3,
+    "t": 3,
+    "ts": 1,
+    "z": 1,
+    "ə": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_21279266.wav": {
+    "a": 5,
+    "d": 1,
+    "e": 1,
+    "f": 1,
+    "i": 1,
+    "k": 2,
+    "l": 1,
+    "n": 2,
+    "o": 2,
+    "p": 1,
+    "r": 1,
+    "s": 3,
+    "t": 3,
+    "tʃ": 1,
+    "u": 2,
+    "v": 1
+   },
+   "common_voice_ro_21353718.wav": {
+    "a": 2,
+    "d": 2,
+    "dʒ": 1,
+    "e": 7,
+    "i": 1,
+    "k": 2,
+    "l": 1,
+    "m": 1,
+    "n": 2,
+    "o": 2,
+    "r": 1,
+    "s": 3,
+    "t": 2,
+    "u": 2,
+    "z": 1
+   },
+   "common_voice_ro_21380953.wav": {
+    "a": 8,
+    "d": 3,
+    "e": 3,
+    "f": 1,
+    "i": 6,
+    "k": 4,
+    "l": 2,
+    "m": 1,
+    "n": 2,
+    "o": 2,
+    "r": 5,
+    "s": 3,
+    "t": 2,
+    "ts": 1,
+    "u": 1,
+    "v": 2,
+    "ə": 1,
+    "ɨ": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_21393572.wav": {
+    "a": 6,
+    "b": 1,
+    "d": 2,
+    "e": 7,
+    "f": 1,
+    "i": 1,
+    "k": 1,
+    "l": 1,
+    "m": 1,
+    "n": 1,
+    "o": 2,
+    "p": 2,
+    "r": 2,
+    "s": 3,
+    "t": 4,
+    "ts": 1,
+    "tʃ": 1,
+    "u": 1,
+    "v": 1,
+    "ə": 2
+   },
+   "common_voice_ro_21814966.wav": {
+    "a": 4,
+    "d": 1,
+    "e": 5,
+    "f": 2,
+    "i": 6,
+    "k": 1,
+    "l": 2,
+    "m": 3,
+    "n": 4,
+    "o": 1,
+    "r": 2,
+    "s": 1,
+    "t": 4,
+    "u": 1,
+    "z": 2,
+    "ə": 2,
+    "ʃ": 1
+   },
+   "common_voice_ro_22670093.wav": {
+    "a": 5,
+    "b": 1,
+    "d": 1,
+    "e": 2,
+    "i": 1,
+    "k": 3,
+    "m": 1,
+    "n": 1,
+    "r": 1,
+    "s": 2,
+    "t": 1,
+    "tʃ": 1,
+    "u": 1,
+    "v": 2,
+    "ə": 1
+   },
+   "common_voice_ro_22715265.wav": {
+    "a": 3,
+    "b": 1,
+    "d": 1,
+    "e": 4,
+    "i": 1,
+    "m": 3,
+    "n": 2,
+    "o": 3,
+    "p": 2,
+    "r": 2,
+    "s": 2,
+    "t": 3,
+    "ts": 1,
+    "tʃ": 1,
+    "u": 1,
+    "ə": 2,
+    "ʒ": 1
+   },
+   "common_voice_ro_23278589.wav": {
+    "a": 3,
+    "b": 1,
+    "d": 1,
+    "e": 1,
+    "f": 1,
+    "i": 1,
+    "l": 1,
+    "n": 2,
+    "r": 2,
+    "s": 5,
+    "t": 1,
+    "u": 2,
+    "ə": 1
+   },
+   "common_voice_ro_23798425.wav": {
+    "a": 6,
+    "e": 5,
+    "f": 1,
+    "i": 2,
+    "k": 1,
+    "l": 4,
+    "m": 1,
+    "n": 3,
+    "o": 1,
+    "r": 1,
+    "s": 1,
+    "t": 3,
+    "tʃ": 2,
+    "u": 2,
+    "v": 1,
+    "z": 2,
+    "ə": 1,
+    "ɨ": 1
+   },
+   "common_voice_ro_24280673.wav": {
+    "a": 2,
+    "b": 1,
+    "e": 3,
+    "i": 2,
+    "k": 1,
+    "l": 2,
+    "m": 4,
+    "n": 2,
+    "o": 1,
+    "p": 1,
+    "r": 3,
+    "t": 2,
+    "u": 3,
+    "v": 2,
+    "ɨ": 1
+   },
+   "common_voice_ro_24297213.wav": {
+    "a": 3,
+    "d": 1,
+    "dʒ": 1,
+    "e": 3,
+    "i": 2,
+    "k": 2,
+    "l": 2,
+    "m": 2,
+    "n": 2,
+    "p": 1,
+    "r": 4,
+    "s": 1,
+    "t": 2,
+    "ts": 1,
+    "tʃ": 1,
+    "u": 4,
+    "v": 2,
+    "z": 1,
+    "ə": 4,
+    "ɨ": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_24343167.wav": {
+    "a": 3,
+    "d": 1,
+    "e": 4,
+    "i": 1,
+    "k": 1,
+    "m": 2,
+    "n": 1,
+    "o": 2,
+    "p": 2,
+    "r": 2,
+    "s": 2,
+    "t": 3,
+    "tʃ": 1,
+    "u": 2,
+    "v": 2,
+    "z": 1,
+    "ə": 1,
+    "ɨ": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_25205855.wav": {
+    "a": 5,
+    "d": 1,
+    "e": 1,
+    "k": 1,
+    "l": 2,
+    "n": 3,
+    "o": 4,
+    "p": 2,
+    "r": 6,
+    "s": 1,
+    "t": 1,
+    "ts": 2,
+    "u": 1,
+    "v": 1,
+    "ə": 1,
+    "ɨ": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_25612565.wav": {
+    "a": 6,
+    "d": 2,
+    "e": 5,
+    "f": 1,
+    "k": 5,
+    "m": 1,
+    "n": 1,
+    "o": 2,
+    "p": 1,
+    "r": 4,
+    "s": 2,
+    "t": 2,
+    "ts": 1,
+    "u": 1,
+    "z": 1,
+    "ə": 1
+   },
+   "common_voice_ro_25613100.wav": {
+    "a": 2,
+    "b": 1,
+    "d": 2,
+    "e": 2,
+    "i": 2,
+    "k": 1,
+    "l": 1,
+    "m": 1,
+    "o": 3,
+    "p": 1,
+    "r": 4,
+    "s": 2,
+    "t": 3,
+    "ts": 1,
+    "u": 1,
+    "v": 1,
+    "ə": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_25619389.wav": {
+    "a": 4,
+    "dʒ": 1,
+    "e": 8,
+    "g": 1,
+    "i": 2,
+    "k": 3,
+    "l": 4,
+    "m": 2,
+    "n": 6,
+    "o": 3,
+    "p": 3,
+    "r": 5,
+    "s": 3,
+    "t": 5,
+    "ts": 2,
+    "tʃ": 1,
+    "u": 2,
+    "ɨ": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_25627505.wav": {
+    "a": 3,
+    "b": 1,
+    "d": 1,
+    "dʒ": 1,
+    "e": 3,
+    "f": 1,
+    "i": 2,
+    "k": 1,
+    "l": 1,
+    "m": 2,
+    "n": 2,
+    "o": 2,
+    "p": 2,
+    "r": 1,
+    "s": 3,
+    "t": 3,
+    "u": 1,
+    "v": 1,
+    "ə": 1
+   },
+   "common_voice_ro_25660927.wav": {
+    "a": 4,
+    "d": 1,
+    "e": 3,
+    "f": 1,
+    "k": 1,
+    "n": 1,
+    "p": 1,
+    "r": 3,
+    "s": 4,
+    "t": 3,
+    "tʃ": 1,
+    "u": 1
+   },
+   "common_voice_ro_25794875.wav": {
+    "a": 2,
+    "e": 4,
+    "k": 1,
+    "l": 2,
+    "m": 1,
+    "r": 2,
+    "s": 2,
+    "t": 1,
+    "tʃ": 2,
+    "u": 3,
+    "z": 1,
+    "ə": 1
+   },
+   "common_voice_ro_25849569.wav": {
+    "a": 2,
+    "d": 1,
+    "e": 3,
+    "k": 1,
+    "l": 2,
+    "n": 1,
+    "o": 3,
+    "r": 1,
+    "s": 1,
+    "t": 2,
+    "ts": 1,
+    "tʃ": 1,
+    "u": 2,
+    "v": 1
+   },
+   "common_voice_ro_25862745.wav": {
+    "a": 2,
+    "d": 3,
+    "e": 4,
+    "i": 5,
+    "l": 2,
+    "m": 3,
+    "n": 7,
+    "p": 3,
+    "r": 1,
+    "s": 2,
+    "t": 3,
+    "u": 2,
+    "ə": 1,
+    "ɨ": 1,
+    "ʒ": 1
+   },
+   "common_voice_ro_25897820.wav": {
+    "a": 1,
+    "b": 1,
+    "d": 1,
+    "e": 2,
+    "f": 1,
+    "i": 2,
+    "k": 2,
+    "l": 1,
+    "m": 1,
+    "o": 1,
+    "p": 1,
+    "r": 2,
+    "s": 3,
+    "t": 2,
+    "u": 1,
+    "ə": 5,
+    "ʃ": 1,
+    "ʒ": 1
+   },
+   "common_voice_ro_25904230.wav": {
+    "a": 2,
+    "d": 1,
+    "e": 2,
+    "f": 1,
+    "i": 2,
+    "k": 1,
+    "l": 2,
+    "n": 4,
+    "o": 3,
+    "r": 3,
+    "s": 2,
+    "t": 5,
+    "tʃ": 1,
+    "u": 5,
+    "v": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_25904352.wav": {
+    "a": 5,
+    "d": 1,
+    "e": 5,
+    "f": 1,
+    "k": 1,
+    "l": 2,
+    "m": 2,
+    "n": 1,
+    "o": 1,
+    "p": 2,
+    "r": 4,
+    "s": 2,
+    "t": 4,
+    "tʃ": 1,
+    "u": 2,
+    "ə": 1
+   },
+   "common_voice_ro_25912028.wav": {
+    "a": 3,
+    "b": 1,
+    "d": 3,
+    "e": 4,
+    "g": 1,
+    "i": 2,
+    "k": 2,
+    "l": 1,
+    "o": 1,
+    "p": 1,
+    "r": 3,
+    "s": 1,
+    "t": 2,
+    "ts": 1,
+    "tʃ": 1,
+    "u": 2,
+    "v": 1,
+    "ə": 1
+   },
+   "common_voice_ro_25954488.wav": {
+    "a": 1,
+    "d": 1,
+    "e": 6,
+    "k": 1,
+    "l": 2,
+    "m": 2,
+    "p": 3,
+    "r": 3,
+    "s": 3,
+    "t": 2,
+    "tʃ": 1,
+    "u": 1,
+    "ə": 1
+   },
+   "common_voice_ro_25954542.wav": {
+    "a": 5,
+    "b": 1,
+    "e": 4,
+    "g": 1,
+    "i": 2,
+    "k": 2,
+    "l": 2,
+    "m": 2,
+    "n": 6,
+    "p": 2,
+    "r": 3,
+    "s": 1,
+    "t": 2,
+    "ts": 1,
+    "u": 4,
+    "v": 2,
+    "z": 2,
+    "ə": 1,
+    "ɨ": 1
+   },
+   "common_voice_ro_26128495.wav": {
+    "a": 4,
+    "d": 1,
+    "e": 3,
+    "f": 1,
+    "i": 3,
+    "k": 2,
+    "l": 1,
+    "n": 1,
+    "o": 1,
+    "p": 1,
+    "r": 3,
+    "s": 1,
+    "t": 4,
+    "tʃ": 1,
+    "u": 2,
+    "z": 2,
+    "ə": 1
+   },
+   "common_voice_ro_26132224.wav": {
+    "d": 2,
+    "e": 2,
+    "i": 1,
+    "m": 2,
+    "n": 2,
+    "p": 1,
+    "s": 3,
+    "t": 1,
+    "tʃ": 1,
+    "u": 3,
+    "ə": 2,
+    "ʃ": 1
+   },
+   "common_voice_ro_26146116.wav": {
+    "a": 3,
+    "b": 1,
+    "d": 1,
+    "e": 5,
+    "f": 1,
+    "i": 3,
+    "k": 2,
+    "l": 1,
+    "m": 2,
+    "n": 1,
+    "o": 2,
+    "p": 1,
+    "r": 3,
+    "t": 3,
+    "tʃ": 2,
+    "v": 1
+   },
+   "common_voice_ro_26146656.wav": {
+    "a": 4,
+    "e": 2,
+    "i": 3,
+    "k": 1,
+    "n": 1,
+    "p": 1,
+    "r": 1,
+    "s": 2,
+    "t": 2,
+    "ts": 2,
+    "tʃ": 1,
+    "u": 1,
+    "v": 2,
+    "ə": 1,
+    "ɨ": 1,
+    "ʃ": 1,
+    "ʒ": 1
+   },
+   "common_voice_ro_26147166.wav": {
+    "a": 2,
+    "e": 2,
+    "f": 1,
+    "g": 1,
+    "k": 1,
+    "l": 1,
+    "m": 1,
+    "o": 1,
+    "r": 1,
+    "s": 1,
+    "t": 2,
+    "ə": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_26147906.wav": {
+    "b": 1,
+    "d": 1,
+    "e": 2,
+    "i": 1,
+    "m": 2,
+    "n": 1,
+    "o": 1,
+    "r": 1,
+    "s": 1,
+    "t": 1,
+    "tʃ": 1,
+    "z": 1,
+    "ə": 1
+   },
+   "common_voice_ro_26147908.wav": {
+    "a": 2,
+    "d": 1,
+    "e": 3,
+    "i": 3,
+    "k": 1,
+    "l": 2,
+    "m": 2,
+    "o": 1,
+    "r": 1,
+    "s": 2,
+    "t": 3,
+    "tʃ": 3,
+    "u": 2,
+    "v": 1,
+    "ə": 1
+   },
+   "common_voice_ro_26148651.wav": {
+    "a": 3,
+    "b": 1,
+    "d": 1,
+    "dʒ": 1,
+    "e": 4,
+    "i": 3,
+    "k": 1,
+    "l": 3,
+    "m": 2,
+    "n": 2,
+    "o": 1,
+    "p": 2,
+    "r": 2,
+    "s": 2,
+    "ts": 1,
+    "tʃ": 1,
+    "u": 1,
+    "v": 1,
+    "ə": 1
+   },
+   "common_voice_ro_26149090.wav": {
+    "a": 3,
+    "d": 1,
+    "dʒ": 1,
+    "e": 6,
+    "f": 1,
+    "i": 2,
+    "l": 1,
+    "m": 4,
+    "n": 5,
+    "r": 3,
+    "s": 1,
+    "t": 2,
+    "u": 1,
+    "v": 1,
+    "ə": 1,
+    "ɨ": 2
+   },
+   "common_voice_ro_26150275.wav": {
+    "a": 2,
+    "b": 1,
+    "e": 4,
+    "f": 1,
+    "i": 3,
+    "l": 2,
+    "m": 1,
+    "n": 2,
+    "o": 3,
+    "p": 1,
+    "r": 2,
+    "s": 6,
+    "t": 3,
+    "ə": 2
+   },
+   "common_voice_ro_26151314.wav": {
+    "a": 2,
+    "b": 1,
+    "d": 1,
+    "e": 3,
+    "i": 3,
+    "l": 3,
+    "m": 1,
+    "n": 2,
+    "o": 2,
+    "p": 1,
+    "r": 2,
+    "s": 3,
+    "t": 1,
+    "ts": 1,
+    "tʃ": 1,
+    "u": 1,
+    "ʃ": 2
+   },
+   "common_voice_ro_26152734.wav": {
+    "a": 5,
+    "d": 1,
+    "e": 3,
+    "i": 3,
+    "l": 1,
+    "m": 2,
+    "n": 4,
+    "p": 1,
+    "r": 1,
+    "s": 4,
+    "t": 2,
+    "ts": 1,
+    "tʃ": 2,
+    "u": 1,
+    "ə": 1,
+    "ɨ": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_26152781.wav": {
+    "a": 3,
+    "d": 1,
+    "e": 8,
+    "f": 1,
+    "i": 2,
+    "l": 1,
+    "m": 2,
+    "n": 4,
+    "p": 1,
+    "r": 1,
+    "s": 2,
+    "t": 2,
+    "ts": 1,
+    "v": 1,
+    "z": 1,
+    "ə": 2,
+    "ʃ": 1
+   },
+   "common_voice_ro_26167180.wav": {
+    "a": 3,
+    "b": 1,
+    "d": 3,
+    "e": 5,
+    "i": 1,
+    "k": 2,
+    "l": 2,
+    "m": 1,
+    "n": 1,
+    "o": 1,
+    "p": 1,
+    "r": 1,
+    "s": 5,
+    "t": 2,
+    "u": 1,
+    "z": 1,
+    "ə": 1
+   },
+   "common_voice_ro_26173569.wav": {
+    "b": 1,
+    "d": 1,
+    "e": 3,
+    "f": 1,
+    "i": 1,
+    "m": 1,
+    "n": 3,
+    "o": 3,
+    "p": 2,
+    "r": 3,
+    "s": 1,
+    "t": 1,
+    "tʃ": 1,
+    "u": 4,
+    "v": 1
+   },
+   "common_voice_ro_26176058.wav": {
+    "a": 2,
+    "b": 1,
+    "d": 1,
+    "e": 3,
+    "i": 2,
+    "k": 1,
+    "l": 1,
+    "n": 6,
+    "o": 2,
+    "p": 2,
+    "r": 4,
+    "s": 1,
+    "t": 2,
+    "tʃ": 2,
+    "u": 2,
+    "z": 1,
+    "ɨ": 1
+   },
+   "common_voice_ro_26199849.wav": {
+    "a": 3,
+    "b": 2,
+    "e": 2,
+    "i": 3,
+    "k": 1,
+    "l": 2,
+    "m": 1,
+    "n": 2,
+    "o": 2,
+    "p": 1,
+    "r": 4,
+    "s": 3,
+    "t": 4,
+    "tʃ": 2,
+    "u": 1,
+    "v": 1,
+    "ə": 3,
+    "ɨ": 1
+   },
+   "common_voice_ro_26204174.wav": {
+    "a": 1,
+    "b": 1,
+    "d": 1,
+    "dʒ": 1,
+    "e": 6,
+    "i": 3,
+    "k": 2,
+    "l": 1,
+    "m": 3,
+    "n": 3,
+    "o": 2,
+    "p": 1,
+    "r": 2,
+    "s": 2,
+    "t": 3,
+    "ts": 2,
+    "u": 2,
+    "ə": 2,
+    "ɨ": 1,
+    "ʃ": 2
+   },
+   "common_voice_ro_26223978.wav": {
+    "a": 2,
+    "d": 3,
+    "e": 2,
+    "g": 1,
+    "i": 1,
+    "k": 2,
+    "m": 1,
+    "n": 4,
+    "o": 1,
+    "p": 1,
+    "r": 1,
+    "s": 2,
+    "t": 2,
+    "tʃ": 1,
+    "u": 3,
+    "z": 1,
+    "ə": 2,
+    "ɨ": 1
+   },
+   "common_voice_ro_26224171.wav": {
+    "a": 4,
+    "d": 1,
+    "e": 3,
+    "f": 1,
+    "i": 4,
+    "k": 2,
+    "l": 2,
+    "m": 2,
+    "n": 2,
+    "o": 2,
+    "p": 1,
+    "r": 5,
+    "s": 1,
+    "ts": 1,
+    "tʃ": 1,
+    "u": 2,
+    "v": 1
+   },
+   "common_voice_ro_26231256.wav": {
+    "a": 1,
+    "e": 4,
+    "f": 1,
+    "g": 1,
+    "i": 2,
+    "l": 1,
+    "m": 2,
+    "n": 2,
+    "o": 2,
+    "r": 1,
+    "s": 2,
+    "t": 4,
+    "ts": 2,
+    "u": 2
+   },
+   "common_voice_ro_26231346.wav": {
+    "a": 3,
+    "d": 1,
+    "e": 4,
+    "f": 1,
+    "i": 3,
+    "l": 2,
+    "n": 1,
+    "p": 2,
+    "r": 2,
+    "s": 1,
+    "t": 3,
+    "ts": 1,
+    "tʃ": 2,
+    "v": 2,
+    "z": 1,
+    "ə": 5,
+    "ʃ": 2
+   },
+   "common_voice_ro_26232614.wav": {
+    "a": 1,
+    "d": 2,
+    "e": 8,
+    "f": 1,
+    "i": 2,
+    "k": 3,
+    "l": 2,
+    "m": 1,
+    "n": 1,
+    "p": 2,
+    "r": 3,
+    "s": 3,
+    "t": 4,
+    "tʃ": 1,
+    "u": 3,
+    "v": 1
+   },
+   "common_voice_ro_26234434.wav": {
+    "a": 3,
+    "e": 5,
+    "i": 2,
+    "n": 1,
+    "p": 1,
+    "r": 1,
+    "s": 3,
+    "t": 4,
+    "ts": 1,
+    "tʃ": 3,
+    "v": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_26234617.wav": {
+    "a": 2,
+    "e": 3,
+    "h": 1,
+    "i": 1,
+    "k": 1,
+    "l": 2,
+    "m": 2,
+    "n": 2,
+    "o": 1,
+    "p": 1,
+    "s": 1,
+    "t": 2,
+    "tʃ": 1,
+    "u": 1,
+    "ə": 3,
+    "ɨ": 1,
+    "ʃ": 2
+   },
+   "common_voice_ro_26234962.wav": {
+    "a": 6,
+    "b": 1,
+    "d": 3,
+    "e": 8,
+    "i": 1,
+    "k": 1,
+    "n": 1,
+    "o": 1,
+    "p": 1,
+    "r": 4,
+    "s": 4,
+    "t": 4,
+    "tʃ": 1,
+    "u": 1,
+    "v": 1,
+    "z": 2,
+    "ə": 1
+   },
+   "common_voice_ro_26247840.wav": {
+    "a": 5,
+    "d": 2,
+    "e": 2,
+    "f": 1,
+    "i": 1,
+    "k": 1,
+    "l": 1,
+    "m": 4,
+    "n": 3,
+    "o": 3,
+    "p": 1,
+    "r": 2,
+    "s": 3,
+    "t": 2,
+    "u": 2,
+    "ə": 1,
+    "ɨ": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_26248989.wav": {
+    "a": 2,
+    "e": 2,
+    "i": 2,
+    "l": 2,
+    "n": 2,
+    "p": 2,
+    "r": 2,
+    "s": 1,
+    "ts": 1,
+    "u": 2,
+    "ʒ": 1
+   },
+   "common_voice_ro_26256976.wav": {
+    "a": 4,
+    "b": 1,
+    "d": 1,
+    "e": 2,
+    "g": 1,
+    "i": 3,
+    "k": 3,
+    "m": 1,
+    "n": 2,
+    "o": 2,
+    "r": 2,
+    "s": 3,
+    "t": 2,
+    "ts": 2,
+    "tʃ": 1,
+    "u": 3,
+    "ə": 1
+   },
+   "common_voice_ro_26257869.wav": {
+    "a": 5,
+    "d": 1,
+    "e": 5,
+    "f": 1,
+    "g": 1,
+    "h": 1,
+    "i": 2,
+    "k": 1,
+    "n": 3,
+    "o": 1,
+    "p": 1,
+    "r": 3,
+    "s": 3,
+    "t": 5,
+    "ts": 1,
+    "u": 3,
+    "v": 1
+   },
+   "common_voice_ro_26259141.wav": {
+    "a": 5,
+    "d": 1,
+    "e": 4,
+    "f": 1,
+    "g": 1,
+    "i": 1,
+    "k": 2,
+    "l": 1,
+    "n": 1,
+    "o": 2,
+    "p": 3,
+    "r": 4,
+    "s": 2,
+    "t": 2,
+    "tʃ": 1,
+    "u": 1,
+    "ə": 2,
+    "ʃ": 1
+   },
+   "common_voice_ro_26261307.wav": {
+    "a": 5,
+    "d": 1,
+    "e": 3,
+    "i": 2,
+    "k": 1,
+    "l": 1,
+    "m": 2,
+    "n": 3,
+    "o": 1,
+    "p": 2,
+    "r": 3,
+    "s": 4,
+    "t": 1,
+    "ts": 2,
+    "tʃ": 1,
+    "u": 2,
+    "ə": 2,
+    "ʃ": 1
+   },
+   "common_voice_ro_26261494.wav": {
+    "a": 2,
+    "b": 1,
+    "d": 2,
+    "e": 5,
+    "f": 1,
+    "i": 4,
+    "k": 1,
+    "l": 1,
+    "m": 3,
+    "n": 1,
+    "o": 3,
+    "p": 1,
+    "r": 1,
+    "s": 2,
+    "t": 4,
+    "tʃ": 2,
+    "v": 1,
+    "ə": 2,
+    "ʃ": 1
+   },
+   "common_voice_ro_26263370.wav": {
+    "a": 2,
+    "b": 2,
+    "e": 2,
+    "f": 2,
+    "i": 2,
+    "k": 1,
+    "l": 2,
+    "m": 2,
+    "n": 2,
+    "o": 3,
+    "r": 3,
+    "s": 1,
+    "t": 2,
+    "tʃ": 1,
+    "u": 1,
+    "ə": 3,
+    "ʃ": 1
+   },
+   "common_voice_ro_26952105.wav": {
+    "a": 2,
+    "d": 1,
+    "e": 2,
+    "f": 1,
+    "i": 3,
+    "k": 1,
+    "l": 2,
+    "n": 2,
+    "o": 1,
+    "r": 1,
+    "s": 2,
+    "t": 1,
+    "ts": 1,
+    "tʃ": 2,
+    "u": 2,
+    "v": 3,
+    "ə": 1
+   },
+   "common_voice_ro_26983170.wav": {
+    "a": 2,
+    "b": 1,
+    "e": 4,
+    "f": 1,
+    "i": 3,
+    "k": 1,
+    "l": 2,
+    "m": 2,
+    "n": 1,
+    "p": 1,
+    "r": 3,
+    "s": 1,
+    "t": 2,
+    "tʃ": 3,
+    "u": 1,
+    "v": 1,
+    "ə": 1,
+    "ɨ": 1
+   },
+   "common_voice_ro_27043946.wav": {
+    "a": 3,
+    "d": 1,
+    "e": 1,
+    "i": 4,
+    "m": 1,
+    "n": 4,
+    "o": 1,
+    "p": 1,
+    "r": 1,
+    "s": 3,
+    "t": 5,
+    "ts": 2,
+    "tʃ": 1,
+    "u": 3,
+    "v": 2,
+    "ə": 2,
+    "ɨ": 1
+   },
+   "common_voice_ro_28345651.wav": {
+    "a": 2,
+    "b": 1,
+    "d": 2,
+    "e": 8,
+    "i": 3,
+    "k": 4,
+    "l": 2,
+    "m": 3,
+    "n": 2,
+    "o": 4,
+    "r": 2,
+    "s": 3,
+    "t": 3,
+    "ts": 1,
+    "u": 1
+   },
+   "common_voice_ro_28541647.wav": {
+    "a": 6,
+    "d": 1,
+    "e": 1,
+    "g": 1,
+    "i": 1,
+    "k": 1,
+    "m": 2,
+    "n": 2,
+    "o": 1,
+    "p": 1,
+    "r": 3,
+    "s": 3,
+    "t": 3,
+    "u": 4,
+    "v": 1,
+    "ə": 2,
+    "ɨ": 1,
+    "ʃ": 1,
+    "ʒ": 1
+   },
+   "common_voice_ro_28566336.wav": {
+    "a": 3,
+    "d": 1,
+    "e": 4,
+    "i": 2,
+    "m": 2,
+    "n": 2,
+    "p": 2,
+    "r": 3,
+    "s": 5,
+    "tʃ": 2,
+    "u": 3,
+    "ʒ": 1
+   },
+   "common_voice_ro_28648257.wav": {
+    "a": 2,
+    "d": 1,
+    "e": 4,
+    "i": 2,
+    "m": 1,
+    "n": 2,
+    "p": 1,
+    "r": 3,
+    "s": 5,
+    "ts": 1,
+    "tʃ": 2,
+    "u": 3,
+    "ʒ": 1
+   },
+   "common_voice_ro_29082436.wav": {
+    "a": 2,
+    "b": 1,
+    "e": 4,
+    "f": 1,
+    "i": 3,
+    "l": 3,
+    "n": 2,
+    "o": 3,
+    "p": 1,
+    "r": 1,
+    "s": 6,
+    "t": 4,
+    "ə": 2
+   },
+   "common_voice_ro_29506762.wav": {
+    "a": 1,
+    "b": 1,
+    "e": 5,
+    "i": 1,
+    "k": 4,
+    "l": 3,
+    "m": 4,
+    "n": 1,
+    "o": 1,
+    "p": 1,
+    "r": 1,
+    "s": 1,
+    "t": 4,
+    "tʃ": 1,
+    "u": 2,
+    "ɨ": 1
+   },
+   "common_voice_ro_29598719.wav": {
+    "a": 2,
+    "d": 1,
+    "e": 4,
+    "l": 2,
+    "m": 2,
+    "n": 1,
+    "t": 1,
+    "u": 1,
+    "v": 2
+   },
+   "common_voice_ro_30309208.wav": {
+    "a": 4,
+    "b": 1,
+    "d": 3,
+    "e": 8,
+    "i": 1,
+    "k": 2,
+    "l": 4,
+    "m": 1,
+    "n": 1,
+    "p": 2,
+    "r": 4,
+    "s": 3,
+    "t": 2,
+    "ts": 1,
+    "tʃ": 2,
+    "u": 3,
+    "v": 1,
+    "ə": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_30309458.wav": {
+    "a": 3,
+    "b": 1,
+    "e": 3,
+    "k": 2,
+    "l": 2,
+    "m": 1,
+    "n": 1,
+    "r": 3,
+    "s": 1,
+    "t": 3,
+    "tʃ": 1,
+    "u": 4,
+    "v": 1,
+    "z": 1
+   },
+   "common_voice_ro_30309573.wav": {
+    "a": 3,
+    "d": 1,
+    "e": 2,
+    "i": 1,
+    "k": 1,
+    "m": 3,
+    "n": 3,
+    "o": 4,
+    "p": 2,
+    "r": 4,
+    "s": 1,
+    "t": 3,
+    "u": 2,
+    "v": 1,
+    "z": 1,
+    "ə": 1,
+    "ɨ": 1
+   },
+   "common_voice_ro_36949355.wav": {
+    "a": 5,
+    "e": 2,
+    "f": 1,
+    "k": 1,
+    "l": 2,
+    "m": 2,
+    "n": 2,
+    "p": 3,
+    "r": 4,
+    "s": 1,
+    "t": 3,
+    "tʃ": 1,
+    "u": 1,
+    "ə": 1,
+    "ɨ": 2
+   },
+   "common_voice_ro_37277790.wav": {
+    "a": 2,
+    "b": 1,
+    "d": 1,
+    "e": 2,
+    "i": 2,
+    "k": 1,
+    "l": 2,
+    "n": 3,
+    "o": 2,
+    "p": 1,
+    "r": 3,
+    "s": 2,
+    "t": 3,
+    "u": 3,
+    "ə": 1
+   },
+   "common_voice_ro_38394568.wav": {
+    "a": 2,
+    "b": 1,
+    "e": 2,
+    "f": 1,
+    "i": 6,
+    "k": 2,
+    "l": 1,
+    "m": 3,
+    "n": 2,
+    "p": 2,
+    "r": 4,
+    "s": 3,
+    "t": 2,
+    "u": 1,
+    "v": 1,
+    "ə": 1,
+    "ʃ": 1
+   },
+   "common_voice_ro_38532230.wav": {
+    "a": 2,
+    "d": 1,
+    "e": 4,
+    "i": 2,
+    "k": 2,
+    "l": 2,
+    "m": 1,
+    "p": 1,
+    "r": 2,
+    "s": 2,
+    "t": 1,
+    "v": 1,
+    "ə": 2
+   },
+   "common_voice_ro_38532369.wav": {
+    "a": 2,
+    "b": 1,
+    "e": 1,
+    "i": 1,
+    "k": 1,
+    "l": 1,
+    "m": 2,
+    "n": 2,
+    "r": 2,
+    "s": 2,
+    "t": 3,
+    "tʃ": 1,
+    "u": 2,
+    "ə": 1
+   },
+   "common_voice_ro_38640983.wav": {
+    "a": 6,
+    "b": 1,
+    "e": 1,
+    "i": 2,
+    "k": 3,
+    "l": 1,
+    "m": 1,
+    "n": 1,
+    "p": 1,
+    "r": 3,
+    "s": 2,
+    "t": 3,
+    "ts": 1,
+    "tʃ": 1,
+    "u": 3,
+    "v": 2,
+    "ə": 2,
+    "ʃ": 1
+   },
+   "common_voice_ro_39911395.wav": {
+    "a": 3,
+    "d": 3,
+    "e": 3,
+    "i": 1,
+    "k": 2,
+    "l": 2,
+    "m": 1,
+    "n": 1,
+    "o": 3,
+    "r": 2,
+    "s": 2,
+    "t": 1,
+    "ts": 1,
+    "tʃ": 1,
+    "u": 1,
+    "v": 1,
+    "ə": 1,
+    "ɨ": 1,
+    "ʒ": 1
+   },
+   "common_voice_ro_41213520.wav": {
+    "a": 5,
+    "d": 2,
+    "e": 3,
+    "f": 2,
+    "i": 3,
+    "k": 5,
+    "l": 1,
+    "n": 2,
+    "r": 2,
+    "s": 2,
+    "t": 4,
+    "tʃ": 1,
+    "u": 1,
+    "v": 1,
+    "ə": 2,
+    "ɨ": 2
+   }
+  },
+  "labels_per_unit": {
+   "min": 9,
+   "median": 17.0,
+   "max": 22
+  },
+  "units_per_label": {
+   "a": 94,
+   "b": 42,
+   "d": 72,
+   "dʒ": 9,
+   "e": 97,
+   "f": 40,
+   "g": 12,
+   "h": 2,
+   "i": 86,
+   "k": 74,
+   "l": 77,
+   "m": 77,
+   "n": 89,
+   "o": 65,
+   "p": 70,
+   "r": 93,
+   "s": 94,
+   "t": 91,
+   "ts": 38,
+   "tʃ": 60,
+   "u": 86,
+   "v": 45,
+   "z": 21,
+   "ə": 69,
+   "ɨ": 30,
+   "ʃ": 34,
+   "ʒ": 11
+  },
+  "segments_per_label": {
+   "a": 297,
+   "b": 46,
+   "d": 102,
+   "dʒ": 9,
+   "e": 351,
+   "f": 48,
+   "g": 12,
+   "h": 2,
+   "i": 192,
+   "k": 132,
+   "l": 135,
+   "m": 141,
+   "n": 200,
+   "o": 126,
+   "p": 104,
+   "r": 238,
+   "s": 215,
+   "t": 242,
+   "ts": 46,
+   "tʃ": 79,
+   "u": 178,
+   "v": 58,
+   "z": 27,
+   "ə": 108,
+   "ɨ": 33,
+   "ʃ": 38,
+   "ʒ": 11
+  }
+ },
+ "evidence_only": [
+  "internal:res4:components",
+  "internal:res8:components",
+  "internal:res16:components",
+  "internal:res32:components",
+  "internal:res64:components",
+  "context:res4:components",
+  "context:res8:components",
+  "context:res16:components",
+  "context:res32:components",
+  "context:res64:components",
+  "isolated:res4:components",
+  "isolated:res8:components",
+  "isolated:res16:components",
+  "isolated:res32:components",
+  "isolated:res64:components"
+ ],
+ "modes": {
+  "bases": 490,
+  "class_cross_tables": {
+   "internal|context": {
+    "INSUFFICIENT|INSUFFICIENT": 292,
+    "LOW_COVERAGE|LOW_COVERAGE": 87,
+    "UNIT_AND_LABEL|UNIT_AND_LABEL": 36,
+    "INSUFFICIENT|LOW_COVERAGE": 24,
+    "LOW_COVERAGE|BOUNDED_SMALL": 24,
+    "LOW_COVERAGE|UNIT_AND_LABEL": 7,
+    "LOW_COVERAGE|LABEL": 6,
+    "UNRESOLVED|UNRESOLVED": 4,
+    "LOW_COVERAGE|UNRESOLVED": 4,
+    "LABEL|LABEL": 2,
+    "UNIT_AND_LABEL|UNRESOLVED": 2,
+    "LOW_COVERAGE|DURATION_OR_CONTEXT": 1,
+    "UNRESOLVED|UNIT_AND_LABEL": 1
+   },
+   "isolated|context": {
+    "INSUFFICIENT|INSUFFICIENT": 286,
+    "LOW_COVERAGE|LOW_COVERAGE": 111,
+    "UNIT_AND_LABEL|UNIT_AND_LABEL": 38,
+    "LOW_COVERAGE|BOUNDED_SMALL": 21,
+    "LOW_COVERAGE|INSUFFICIENT": 6,
+    "LOW_COVERAGE|UNIT_AND_LABEL": 6,
+    "LOW_COVERAGE|LABEL": 6,
+    "UNRESOLVED|UNRESOLVED": 5,
+    "BOUNDED_SMALL|BOUNDED_SMALL": 3,
+    "LOW_COVERAGE|UNRESOLVED": 3,
+    "UNIT_AND_LABEL|UNRESOLVED": 2,
+    "LABEL|LABEL": 1,
+    "UNRESOLVED|LABEL": 1,
+    "LOW_COVERAGE|DURATION_OR_CONTEXT": 1
+   },
+   "internal|isolated": {
+    "INSUFFICIENT|INSUFFICIENT": 286,
+    "LOW_COVERAGE|LOW_COVERAGE": 124,
+    "UNIT_AND_LABEL|UNIT_AND_LABEL": 38,
+    "INSUFFICIENT|LOW_COVERAGE": 30,
+    "UNRESOLVED|UNRESOLVED": 4,
+    "LOW_COVERAGE|BOUNDED_SMALL": 3,
+    "LABEL|LABEL": 1,
+    "LABEL|UNRESOLVED": 1,
+    "LOW_COVERAGE|UNRESOLVED": 1,
+    "LOW_COVERAGE|UNIT_AND_LABEL": 1,
+    "UNRESOLVED|UNIT_AND_LABEL": 1
+   }
+  },
+  "median_shares_estimated_in_all_modes": {
+   "internal": {
+    "features": 174,
+    "unit_total": 0.05702194525382712,
+    "label": 0.05413602500345187
+   },
+   "context": {
+    "features": 174,
+    "unit_total": 0.04564285222663431,
+    "label": 0.018362722970789717
+   },
+   "isolated": {
+    "features": 174,
+    "unit_total": 0.06921748539413088,
+    "label": 0.018460628553740255
+   }
+  },
+  "value_spearman_median": {
+   "internal|context": 0.5512165159189604,
+   "isolated|context": 0.572998548370709,
+   "internal|isolated": 0.9394244269711713
+  },
+  "value_spearman_features": {
+   "internal|context": 192,
+   "isolated|context": 212,
+   "internal|isolated": 196
+  },
+  "present_fraction_median": {
+   "internal": 0.0007886435331230285,
+   "context": 0.0015772870662460567,
+   "isolated": 0.0034700315457413247
+  }
+ },
+ "phases": {
+  "coverage": {
+   "seconds": 1.82,
+   "max_rss_mb": 277.37890625,
+   "children_max_rss_mb": 0.0
+  },
+  "decompose_events": {
+   "seconds": 299.76,
+   "max_rss_mb": 316.68359375,
+   "children_max_rss_mb": 433.72265625
+  },
+  "decompose_aggregated": {
+   "seconds": 634.02,
+   "max_rss_mb": 341.93359375,
+   "children_max_rss_mb": 536.5546875
+  },
+  "unit_profiles": {
+   "seconds": 13.12,
+   "max_rss_mb": 357.46875,
+   "children_max_rss_mb": 536.5546875
+  },
+  "recurrent_frequencies": {
+   "seconds": 2.45,
+   "max_rss_mb": 358.2734375,
+   "children_max_rss_mb": 536.5546875
+  },
+  "label_deviations": {
+   "seconds": 16.24,
+   "max_rss_mb": 374.1484375,
+   "children_max_rss_mb": 536.5546875
+  },
+  "cancellation": {
+   "seconds": 149.34,
+   "max_rss_mb": 414.8515625,
+   "children_max_rss_mb": 536.5546875
+  }
+ },
+ "total_seconds": 1117.24,
+ "status": "DONE",
+ "events": {
+  "features": 1470,
+  "classes": {
+   "INSUFFICIENT": 894,
+   "LOW_COVERAGE": 394,
+   "UNIT_AND_LABEL": 122,
+   "BOUNDED_SMALL": 27,
+   "UNRESOLVED": 21,
+   "LABEL": 11,
+   "DURATION_OR_CONTEXT": 1
+  },
+  "estimated": 576,
+  "covered": 182,
+  "median_unit_total_covered": 0.16813439573909683,
+  "median_label_share_covered": 0.17802805633874136,
+  "max_label_share_covered": 0.385256028729641,
+  "top_label_share": [
+   {
+    "feature": "internal:res64:band18_db",
+    "label_share": 0.385256028729641,
+    "unit_total": 0.14011626961716436,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "internal:res64:band19_db",
+    "label_share": 0.38521209597823036,
+    "unit_total": 0.1442383932756891,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "internal:res64:band20_db",
+    "label_share": 0.35709132293384704,
+    "unit_total": 0.18811759249517665,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "internal:res32:band19_db",
+    "label_share": 0.34967430998968535,
+    "unit_total": 0.1758672082371206,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "isolated:res64:band19_db",
+    "label_share": 0.34221316179426,
+    "unit_total": 0.1295319956693763,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "isolated:res32:band19_db",
+    "label_share": 0.3399187790982011,
+    "unit_total": 0.1315170124528673,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "isolated:res16:band19_db",
+    "label_share": 0.33832557290488313,
+    "unit_total": 0.1327844128113677,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "isolated:res8:band19_db",
+    "label_share": 0.33546400330706266,
+    "unit_total": 0.13435876827753782,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "internal:res32:band18_db",
+    "label_share": 0.33182497979432163,
+    "unit_total": 0.15917862527298537,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "internal:res16:band19_db",
+    "label_share": 0.3276017087960805,
+    "unit_total": 0.1878067339605157,
+    "class": "UNIT_AND_LABEL"
+   }
+  ]
+ },
+ "aggregated": {
+  "features": 780,
+  "classes": {
+   "UNIT_AND_LABEL": 208,
+   "UNRESOLVED": 203,
+   "LOW_COVERAGE": 127,
+   "LABEL": 94,
+   "INSUFFICIENT": 72,
+   "BOUNDED_SMALL": 45,
+   "UNIT": 18,
+   "DURATION_OR_CONTEXT": 13
+  },
+  "estimated": 708,
+  "covered": 581,
+  "median_unit_total_covered": 0.08496645004499474,
+  "median_label_share_covered": 0.08492444674561747,
+  "max_label_share_covered": 0.4161943163054705,
+  "top_label_share": [
+   {
+    "feature": "internal:res64:spectral_slope_db_per_octave",
+    "label_share": 0.4161943163054705,
+    "unit_total": 0.1109293227935204,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "internal:res64:band6_rel_db",
+    "label_share": 0.4133360878429249,
+    "unit_total": 0.14470961650112263,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "internal:res32:spectral_slope_db_per_octave",
+    "label_share": 0.4032060220878688,
+    "unit_total": 0.13968234384835826,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "internal:res16:spectral_slope_db_per_octave",
+    "label_share": 0.38542122023495484,
+    "unit_total": 0.1535780670900743,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "internal:res8:spectral_slope_db_per_octave",
+    "label_share": 0.3733183261736666,
+    "unit_total": 0.17017961323339903,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "context:res64:spectral_slope_db_per_octave",
+    "label_share": 0.3694218109946498,
+    "unit_total": 0.17142854331284782,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "context:res32:spectral_slope_db_per_octave",
+    "label_share": 0.3678759355478393,
+    "unit_total": 0.17164492910704973,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "internal:res32:spread_hz",
+    "label_share": 0.3675210905884545,
+    "unit_total": 0.048942062811504594,
+    "class": "UNRESOLVED"
+   },
+   {
+    "feature": "context:res16:spectral_slope_db_per_octave",
+    "label_share": 0.36683962890687727,
+    "unit_total": 0.1697720116593307,
+    "class": "UNIT_AND_LABEL"
+   },
+   {
+    "feature": "internal:res64:spread_hz",
+    "label_share": 0.3662475393251097,
+    "unit_total": 0.03785276516649293,
+    "class": "LABEL"
+   }
+  ]
+ },
+ "cancellation": {
+  "held_out_units": 33,
+  "selected": 40,
+  "by_status_held_out": {
+   "NOT_CONFIRMED": 4,
+   "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY": 36
+  },
+  "relations": 645,
+  "inputs": 332,
+  "discovery_units": 64,
+  "by_status_discovery": {
+   "COLLAPSE": 452,
+   "NO_REDUCTION": 96,
+   "CANDIDATE": 70,
+   "OUTLIER_DRIVEN": 23,
+   "RANK_ONLY": 4
+  },
+  "by_family_discovery": {
+   "amplitude": {
+    "COLLAPSE": 20,
+    "CANDIDATE": 8,
+    "RANK_ONLY": 2,
+    "OUTLIER_DRIVEN": 1
+   },
+   "amplitude curvature": {
+    "OUTLIER_DRIVEN": 2,
+    "COLLAPSE": 5,
+    "NO_REDUCTION": 1
+   },
+   "amplitude slope": {
+    "COLLAPSE": 24
+   },
+   "band energy ratio": {
+    "NO_REDUCTION": 94,
+    "COLLAPSE": 50,
+    "CANDIDATE": 47,
+    "OUTLIER_DRIVEN": 7
+   },
+   "frequency": {
+    "COLLAPSE": 97,
+    "OUTLIER_DRIVEN": 9,
+    "CANDIDATE": 15,
+    "RANK_ONLY": 2,
+    "NO_REDUCTION": 1
+   },
+   "frequency curvature": {
+    "COLLAPSE": 8
+   },
+   "frequency distances": {
+    "OUTLIER_DRIVEN": 4,
+    "COLLAPSE": 16
+   },
+   "frequency slope": {
+    "COLLAPSE": 24
+   },
+   "multiresolution": {
+    "COLLAPSE": 22
+   },
+   "temporal": {
+    "COLLAPSE": 186
+   }
+  },
+  "min_input_coverage": 0.2
+ },
+ "recurrent": {
+  "context:res16": {
+   "units_with_shared": 24,
+   "median_recurrent_per_unit": 1.0,
+   "shared_distribution": [
+    {
+     "band_hz": [
+      374.57676921917044,
+      420.44820762685725
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      420.44820762685725,
+      471.9371563408467
+     ],
+     "units": 9
+    },
+    {
+     "band_hz": [
+      471.9371563408467,
+      529.7315471796477
+     ],
+     "units": 5
+    },
+    {
+     "band_hz": [
+      529.7315471796477,
+      594.6035575013606
+     ],
+     "units": 4
+    },
+    {
+     "band_hz": [
+      594.6035575013606,
+      667.4199270850171
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      667.4199270850171,
+      749.1535384383409
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      1334.8398541700346,
+      1498.3070768766813
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      1498.3070768766813,
+      1681.792830507429
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      2118.9261887185903,
+      2378.4142300054423
+     ],
+     "units": 3
+    },
+    {
+     "band_hz": [
+      2996.6141537533626,
+      3363.585661014858
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      3363.585661014858,
+      3775.4972507267744
+     ],
+     "units": 8
+    },
+    {
+     "band_hz": [
+      3775.4972507267744,
+      4237.852377437181
+     ],
+     "units": 1
+    }
+   ]
+  },
+  "context:res32": {
+   "units_with_shared": 30,
+   "median_recurrent_per_unit": 2.0,
+   "shared_distribution": [
+    {
+     "band_hz": [
+      132.43288679491192,
+      148.65088937534014
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      148.65088937534014,
+      166.8549817712543
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      187.2883846095852,
+      210.22410381342863
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      210.22410381342863,
+      235.96857817042337
+     ],
+     "units": 3
+    },
+    {
+     "band_hz": [
+      235.96857817042337,
+      264.86577358982385
+     ],
+     "units": 11
+    },
+    {
+     "band_hz": [
+      264.86577358982385,
+      297.3017787506803
+     ],
+     "units": 9
+    },
+    {
+     "band_hz": [
+      297.3017787506803,
+      333.70996354250855
+     ],
+     "units": 4
+    },
+    {
+     "band_hz": [
+      333.70996354250855,
+      374.57676921917044
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      374.57676921917044,
+      420.44820762685725
+     ],
+     "units": 8
+    },
+    {
+     "band_hz": [
+      420.44820762685725,
+      471.9371563408467
+     ],
+     "units": 7
+    },
+    {
+     "band_hz": [
+      471.9371563408467,
+      529.7315471796477
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      529.7315471796477,
+      594.6035575013606
+     ],
+     "units": 5
+    },
+    {
+     "band_hz": [
+      667.4199270850171,
+      749.1535384383409
+     ],
+     "units": 3
+    },
+    {
+     "band_hz": [
+      749.1535384383409,
+      840.8964152537145
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      943.8743126816934,
+      1059.4630943592952
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      1059.4630943592952,
+      1189.2071150027211
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      2378.4142300054423,
+      2669.6797083400693
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      2996.6141537533626,
+      3363.585661014858
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      3363.585661014858,
+      3775.4972507267744
+     ],
+     "units": 2
+    }
+   ]
+  },
+  "context:res4": {
+   "units_with_shared": 68,
+   "median_recurrent_per_unit": 3.0,
+   "shared_distribution": [
+    {
+     "band_hz": [
+      1334.8398541700346,
+      1498.3070768766813
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      1498.3070768766813,
+      1681.792830507429
+     ],
+     "units": 10
+    },
+    {
+     "band_hz": [
+      1681.792830507429,
+      1887.7486253633872
+     ],
+     "units": 26
+    },
+    {
+     "band_hz": [
+      1887.7486253633872,
+      2118.9261887185903
+     ],
+     "units": 26
+    },
+    {
+     "band_hz": [
+      2118.9261887185903,
+      2378.4142300054423
+     ],
+     "units": 29
+    },
+    {
+     "band_hz": [
+      2378.4142300054423,
+      2669.6797083400693
+     ],
+     "units": 29
+    },
+    {
+     "band_hz": [
+      2669.6797083400693,
+      2996.6141537533626
+     ],
+     "units": 17
+    },
+    {
+     "band_hz": [
+      2996.6141537533626,
+      3363.585661014858
+     ],
+     "units": 9
+    },
+    {
+     "band_hz": [
+      3363.585661014858,
+      3775.4972507267744
+     ],
+     "units": 5
+    },
+    {
+     "band_hz": [
+      3775.4972507267744,
+      4237.852377437181
+     ],
+     "units": 4
+    },
+    {
+     "band_hz": [
+      4237.852377437181,
+      4756.828460010885
+     ],
+     "units": 3
+    }
+   ]
+  },
+  "context:res64": {
+   "units_with_shared": 22,
+   "median_recurrent_per_unit": 2.0,
+   "shared_distribution": [
+    {
+     "band_hz": [
+      105.11205190671431,
+      117.98428908521167
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      117.98428908521167,
+      132.43288679491192
+     ],
+     "units": 5
+    },
+    {
+     "band_hz": [
+      132.43288679491192,
+      148.65088937534014
+     ],
+     "units": 7
+    },
+    {
+     "band_hz": [
+      148.65088937534014,
+      166.8549817712543
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      166.8549817712543,
+      187.2883846095852
+     ],
+     "units": 3
+    },
+    {
+     "band_hz": [
+      187.2883846095852,
+      210.22410381342863
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      210.22410381342863,
+      235.96857817042337
+     ],
+     "units": 6
+    },
+    {
+     "band_hz": [
+      235.96857817042337,
+      264.86577358982385
+     ],
+     "units": 4
+    },
+    {
+     "band_hz": [
+      264.86577358982385,
+      297.3017787506803
+     ],
+     "units": 3
+    },
+    {
+     "band_hz": [
+      333.70996354250855,
+      374.57676921917044
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      667.4199270850171,
+      749.1535384383409
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      1059.4630943592952,
+      1189.2071150027211
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      1681.792830507429,
+      1887.7486253633872
+     ],
+     "units": 1
+    }
+   ]
+  },
+  "context:res8": {
+   "units_with_shared": 52,
+   "median_recurrent_per_unit": 3.0,
+   "shared_distribution": [
+    {
+     "band_hz": [
+      667.4199270850171,
+      749.1535384383409
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      840.8964152537145,
+      943.8743126816934
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      943.8743126816934,
+      1059.4630943592952
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      1059.4630943592952,
+      1189.2071150027211
+     ],
+     "units": 4
+    },
+    {
+     "band_hz": [
+      1189.2071150027211,
+      1334.8398541700346
+     ],
+     "units": 11
+    },
+    {
+     "band_hz": [
+      1334.8398541700346,
+      1498.3070768766813
+     ],
+     "units": 18
+    },
+    {
+     "band_hz": [
+      1498.3070768766813,
+      1681.792830507429
+     ],
+     "units": 15
+    },
+    {
+     "band_hz": [
+      1681.792830507429,
+      1887.7486253633872
+     ],
+     "units": 20
+    },
+    {
+     "band_hz": [
+      1887.7486253633872,
+      2118.9261887185903
+     ],
+     "units": 9
+    },
+    {
+     "band_hz": [
+      2118.9261887185903,
+      2378.4142300054423
+     ],
+     "units": 7
+    },
+    {
+     "band_hz": [
+      2378.4142300054423,
+      2669.6797083400693
+     ],
+     "units": 4
+    },
+    {
+     "band_hz": [
+      2996.6141537533626,
+      3363.585661014858
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      3363.585661014858,
+      3775.4972507267744
+     ],
+     "units": 6
+    },
+    {
+     "band_hz": [
+      3775.4972507267744,
+      4237.852377437181
+     ],
+     "units": 5
+    },
+    {
+     "band_hz": [
+      4237.852377437181,
+      4756.828460010885
+     ],
+     "units": 2
+    }
+   ]
+  },
+  "internal:res16": {
+   "units_with_shared": 20,
+   "median_recurrent_per_unit": 1.0,
+   "shared_distribution": [
+    {
+     "band_hz": [
+      297.3017787506803,
+      333.70996354250855
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      374.57676921917044,
+      420.44820762685725
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      420.44820762685725,
+      471.9371563408467
+     ],
+     "units": 6
+    },
+    {
+     "band_hz": [
+      471.9371563408467,
+      529.7315471796477
+     ],
+     "units": 3
+    },
+    {
+     "band_hz": [
+      594.6035575013606,
+      667.4199270850171
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      667.4199270850171,
+      749.1535384383409
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      1334.8398541700346,
+      1498.3070768766813
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      2118.9261887185903,
+      2378.4142300054423
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      3363.585661014858,
+      3775.4972507267744
+     ],
+     "units": 9
+    }
+   ]
+  },
+  "internal:res32": {
+   "units_with_shared": 48,
+   "median_recurrent_per_unit": 3.0,
+   "shared_distribution": [
+    {
+     "band_hz": [
+      132.43288679491192,
+      148.65088937534014
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      148.65088937534014,
+      166.8549817712543
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      166.8549817712543,
+      187.2883846095852
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      187.2883846095852,
+      210.22410381342863
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      210.22410381342863,
+      235.96857817042337
+     ],
+     "units": 10
+    },
+    {
+     "band_hz": [
+      235.96857817042337,
+      264.86577358982385
+     ],
+     "units": 18
+    },
+    {
+     "band_hz": [
+      264.86577358982385,
+      297.3017787506803
+     ],
+     "units": 16
+    },
+    {
+     "band_hz": [
+      297.3017787506803,
+      333.70996354250855
+     ],
+     "units": 11
+    },
+    {
+     "band_hz": [
+      333.70996354250855,
+      374.57676921917044
+     ],
+     "units": 7
+    },
+    {
+     "band_hz": [
+      374.57676921917044,
+      420.44820762685725
+     ],
+     "units": 15
+    },
+    {
+     "band_hz": [
+      420.44820762685725,
+      471.9371563408467
+     ],
+     "units": 14
+    },
+    {
+     "band_hz": [
+      471.9371563408467,
+      529.7315471796477
+     ],
+     "units": 5
+    },
+    {
+     "band_hz": [
+      529.7315471796477,
+      594.6035575013606
+     ],
+     "units": 5
+    },
+    {
+     "band_hz": [
+      594.6035575013606,
+      667.4199270850171
+     ],
+     "units": 8
+    },
+    {
+     "band_hz": [
+      667.4199270850171,
+      749.1535384383409
+     ],
+     "units": 4
+    },
+    {
+     "band_hz": [
+      749.1535384383409,
+      840.8964152537145
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      840.8964152537145,
+      943.8743126816934
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      943.8743126816934,
+      1059.4630943592952
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      1498.3070768766813,
+      1681.792830507429
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      1681.792830507429,
+      1887.7486253633872
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      2118.9261887185903,
+      2378.4142300054423
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      2996.6141537533626,
+      3363.585661014858
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      3363.585661014858,
+      3775.4972507267744
+     ],
+     "units": 1
+    }
+   ]
+  },
+  "internal:res4": {
+   "units_with_shared": 69,
+   "median_recurrent_per_unit": 3.0,
+   "shared_distribution": [
+    {
+     "band_hz": [
+      1334.8398541700346,
+      1498.3070768766813
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      1498.3070768766813,
+      1681.792830507429
+     ],
+     "units": 6
+    },
+    {
+     "band_hz": [
+      1681.792830507429,
+      1887.7486253633872
+     ],
+     "units": 34
+    },
+    {
+     "band_hz": [
+      1887.7486253633872,
+      2118.9261887185903
+     ],
+     "units": 27
+    },
+    {
+     "band_hz": [
+      2118.9261887185903,
+      2378.4142300054423
+     ],
+     "units": 20
+    },
+    {
+     "band_hz": [
+      2378.4142300054423,
+      2669.6797083400693
+     ],
+     "units": 31
+    },
+    {
+     "band_hz": [
+      2669.6797083400693,
+      2996.6141537533626
+     ],
+     "units": 11
+    },
+    {
+     "band_hz": [
+      2996.6141537533626,
+      3363.585661014858
+     ],
+     "units": 8
+    },
+    {
+     "band_hz": [
+      3363.585661014858,
+      3775.4972507267744
+     ],
+     "units": 5
+    },
+    {
+     "band_hz": [
+      3775.4972507267744,
+      4237.852377437181
+     ],
+     "units": 4
+    },
+    {
+     "band_hz": [
+      4237.852377437181,
+      4756.828460010885
+     ],
+     "units": 3
+    }
+   ]
+  },
+  "internal:res64": {
+   "units_with_shared": 81,
+   "median_recurrent_per_unit": 9.0,
+   "shared_distribution": [
+    {
+     "band_hz": [
+      105.11205190671431,
+      117.98428908521167
+     ],
+     "units": 3
+    },
+    {
+     "band_hz": [
+      117.98428908521167,
+      132.43288679491192
+     ],
+     "units": 34
+    },
+    {
+     "band_hz": [
+      132.43288679491192,
+      148.65088937534014
+     ],
+     "units": 30
+    },
+    {
+     "band_hz": [
+      148.65088937534014,
+      166.8549817712543
+     ],
+     "units": 12
+    },
+    {
+     "band_hz": [
+      166.8549817712543,
+      187.2883846095852
+     ],
+     "units": 12
+    },
+    {
+     "band_hz": [
+      187.2883846095852,
+      210.22410381342863
+     ],
+     "units": 23
+    },
+    {
+     "band_hz": [
+      210.22410381342863,
+      235.96857817042337
+     ],
+     "units": 35
+    },
+    {
+     "band_hz": [
+      235.96857817042337,
+      264.86577358982385
+     ],
+     "units": 26
+    },
+    {
+     "band_hz": [
+      264.86577358982385,
+      297.3017787506803
+     ],
+     "units": 23
+    },
+    {
+     "band_hz": [
+      297.3017787506803,
+      333.70996354250855
+     ],
+     "units": 11
+    },
+    {
+     "band_hz": [
+      333.70996354250855,
+      374.57676921917044
+     ],
+     "units": 13
+    },
+    {
+     "band_hz": [
+      374.57676921917044,
+      420.44820762685725
+     ],
+     "units": 17
+    },
+    {
+     "band_hz": [
+      420.44820762685725,
+      471.9371563408467
+     ],
+     "units": 19
+    },
+    {
+     "band_hz": [
+      471.9371563408467,
+      529.7315471796477
+     ],
+     "units": 13
+    },
+    {
+     "band_hz": [
+      529.7315471796477,
+      594.6035575013606
+     ],
+     "units": 13
+    },
+    {
+     "band_hz": [
+      594.6035575013606,
+      667.4199270850171
+     ],
+     "units": 12
+    },
+    {
+     "band_hz": [
+      667.4199270850171,
+      749.1535384383409
+     ],
+     "units": 5
+    },
+    {
+     "band_hz": [
+      749.1535384383409,
+      840.8964152537145
+     ],
+     "units": 3
+    },
+    {
+     "band_hz": [
+      840.8964152537145,
+      943.8743126816934
+     ],
+     "units": 3
+    },
+    {
+     "band_hz": [
+      1334.8398541700346,
+      1498.3070768766813
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      1498.3070768766813,
+      1681.792830507429
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      1681.792830507429,
+      1887.7486253633872
+     ],
+     "units": 3
+    },
+    {
+     "band_hz": [
+      1887.7486253633872,
+      2118.9261887185903
+     ],
+     "units": 3
+    },
+    {
+     "band_hz": [
+      2118.9261887185903,
+      2378.4142300054423
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      2378.4142300054423,
+      2669.6797083400693
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      2996.6141537533626,
+      3363.585661014858
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      3363.585661014858,
+      3775.4972507267744
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      3775.4972507267744,
+      4237.852377437181
+     ],
+     "units": 1
+    }
+   ]
+  },
+  "internal:res8": {
+   "units_with_shared": 46,
+   "median_recurrent_per_unit": 3.0,
+   "shared_distribution": [
+    {
+     "band_hz": [
+      667.4199270850171,
+      749.1535384383409
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      749.1535384383409,
+      840.8964152537145
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      840.8964152537145,
+      943.8743126816934
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      943.8743126816934,
+      1059.4630943592952
+     ],
+     "units": 3
+    },
+    {
+     "band_hz": [
+      1059.4630943592952,
+      1189.2071150027211
+     ],
+     "units": 3
+    },
+    {
+     "band_hz": [
+      1189.2071150027211,
+      1334.8398541700346
+     ],
+     "units": 11
+    },
+    {
+     "band_hz": [
+      1334.8398541700346,
+      1498.3070768766813
+     ],
+     "units": 16
+    },
+    {
+     "band_hz": [
+      1498.3070768766813,
+      1681.792830507429
+     ],
+     "units": 11
+    },
+    {
+     "band_hz": [
+      1681.792830507429,
+      1887.7486253633872
+     ],
+     "units": 15
+    },
+    {
+     "band_hz": [
+      1887.7486253633872,
+      2118.9261887185903
+     ],
+     "units": 4
+    },
+    {
+     "band_hz": [
+      2118.9261887185903,
+      2378.4142300054423
+     ],
+     "units": 7
+    },
+    {
+     "band_hz": [
+      2378.4142300054423,
+      2669.6797083400693
+     ],
+     "units": 4
+    },
+    {
+     "band_hz": [
+      2996.6141537533626,
+      3363.585661014858
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      3363.585661014858,
+      3775.4972507267744
+     ],
+     "units": 8
+    },
+    {
+     "band_hz": [
+      3775.4972507267744,
+      4237.852377437181
+     ],
+     "units": 4
+    },
+    {
+     "band_hz": [
+      4237.852377437181,
+      4756.828460010885
+     ],
+     "units": 1
+    }
+   ]
+  },
+  "isolated:res16": {
+   "units_with_shared": 21,
+   "median_recurrent_per_unit": 1.0,
+   "shared_distribution": [
+    {
+     "band_hz": [
+      297.3017787506803,
+      333.70996354250855
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      420.44820762685725,
+      471.9371563408467
+     ],
+     "units": 9
+    },
+    {
+     "band_hz": [
+      471.9371563408467,
+      529.7315471796477
+     ],
+     "units": 4
+    },
+    {
+     "band_hz": [
+      594.6035575013606,
+      667.4199270850171
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      667.4199270850171,
+      749.1535384383409
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      2118.9261887185903,
+      2378.4142300054423
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      2996.6141537533626,
+      3363.585661014858
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      3363.585661014858,
+      3775.4972507267744
+     ],
+     "units": 9
+    },
+    {
+     "band_hz": [
+      3775.4972507267744,
+      4237.852377437181
+     ],
+     "units": 2
+    }
+   ]
+  },
+  "isolated:res32": {
+   "units_with_shared": 23,
+   "median_recurrent_per_unit": 1.0,
+   "shared_distribution": [
+    {
+     "band_hz": [
+      132.43288679491192,
+      148.65088937534014
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      187.2883846095852,
+      210.22410381342863
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      210.22410381342863,
+      235.96857817042337
+     ],
+     "units": 3
+    },
+    {
+     "band_hz": [
+      235.96857817042337,
+      264.86577358982385
+     ],
+     "units": 9
+    },
+    {
+     "band_hz": [
+      264.86577358982385,
+      297.3017787506803
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      297.3017787506803,
+      333.70996354250855
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      333.70996354250855,
+      374.57676921917044
+     ],
+     "units": 4
+    },
+    {
+     "band_hz": [
+      374.57676921917044,
+      420.44820762685725
+     ],
+     "units": 5
+    },
+    {
+     "band_hz": [
+      420.44820762685725,
+      471.9371563408467
+     ],
+     "units": 3
+    },
+    {
+     "band_hz": [
+      594.6035575013606,
+      667.4199270850171
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      2118.9261887185903,
+      2378.4142300054423
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      2669.6797083400693,
+      2996.6141537533626
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      2996.6141537533626,
+      3363.585661014858
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      3363.585661014858,
+      3775.4972507267744
+     ],
+     "units": 1
+    }
+   ]
+  },
+  "isolated:res4": {
+   "units_with_shared": 68,
+   "median_recurrent_per_unit": 3.0,
+   "shared_distribution": [
+    {
+     "band_hz": [
+      1498.3070768766813,
+      1681.792830507429
+     ],
+     "units": 7
+    },
+    {
+     "band_hz": [
+      1681.792830507429,
+      1887.7486253633872
+     ],
+     "units": 34
+    },
+    {
+     "band_hz": [
+      1887.7486253633872,
+      2118.9261887185903
+     ],
+     "units": 24
+    },
+    {
+     "band_hz": [
+      2118.9261887185903,
+      2378.4142300054423
+     ],
+     "units": 23
+    },
+    {
+     "band_hz": [
+      2378.4142300054423,
+      2669.6797083400693
+     ],
+     "units": 30
+    },
+    {
+     "band_hz": [
+      2669.6797083400693,
+      2996.6141537533626
+     ],
+     "units": 10
+    },
+    {
+     "band_hz": [
+      2996.6141537533626,
+      3363.585661014858
+     ],
+     "units": 8
+    },
+    {
+     "band_hz": [
+      3363.585661014858,
+      3775.4972507267744
+     ],
+     "units": 5
+    },
+    {
+     "band_hz": [
+      3775.4972507267744,
+      4237.852377437181
+     ],
+     "units": 4
+    },
+    {
+     "band_hz": [
+      4237.852377437181,
+      4756.828460010885
+     ],
+     "units": 3
+    }
+   ]
+  },
+  "isolated:res64": {
+   "units_with_shared": 0,
+   "median_recurrent_per_unit": 0.0,
+   "shared_distribution": []
+  },
+  "isolated:res8": {
+   "units_with_shared": 44,
+   "median_recurrent_per_unit": 3.0,
+   "shared_distribution": [
+    {
+     "band_hz": [
+      667.4199270850171,
+      749.1535384383409
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      749.1535384383409,
+      840.8964152537145
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      840.8964152537145,
+      943.8743126816934
+     ],
+     "units": 1
+    },
+    {
+     "band_hz": [
+      943.8743126816934,
+      1059.4630943592952
+     ],
+     "units": 3
+    },
+    {
+     "band_hz": [
+      1059.4630943592952,
+      1189.2071150027211
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      1189.2071150027211,
+      1334.8398541700346
+     ],
+     "units": 11
+    },
+    {
+     "band_hz": [
+      1334.8398541700346,
+      1498.3070768766813
+     ],
+     "units": 16
+    },
+    {
+     "band_hz": [
+      1498.3070768766813,
+      1681.792830507429
+     ],
+     "units": 8
+    },
+    {
+     "band_hz": [
+      1681.792830507429,
+      1887.7486253633872
+     ],
+     "units": 14
+    },
+    {
+     "band_hz": [
+      1887.7486253633872,
+      2118.9261887185903
+     ],
+     "units": 5
+    },
+    {
+     "band_hz": [
+      2118.9261887185903,
+      2378.4142300054423
+     ],
+     "units": 6
+    },
+    {
+     "band_hz": [
+      2378.4142300054423,
+      2669.6797083400693
+     ],
+     "units": 2
+    },
+    {
+     "band_hz": [
+      3363.585661014858,
+      3775.4972507267744
+     ],
+     "units": 9
+    },
+    {
+     "band_hz": [
+      3775.4972507267744,
+      4237.852377437181
+     ],
+     "units": 6
+    },
+    {
+     "band_hz": [
+      4237.852377437181,
+      4756.828460010885
+     ],
+     "units": 1
+    }
+   ]
+  }
+ },
+ "unit_profiles": {
+  "units": 97,
+  "shared_median": 49.0,
+  "differentiating_median": 55.0
+ },
+ "labels": {
+  "a": {
+   "segments": 297,
+   "units": 94,
+   "features_tested": 182,
+   "features_bh": 149
+  },
+  "b": {
+   "segments": 46,
+   "units": 42,
+   "features_tested": 182,
+   "features_bh": 109
+  },
+  "d": {
+   "segments": 102,
+   "units": 72,
+   "features_tested": 182,
+   "features_bh": 114
+  },
+  "dʒ": {
+   "segments": 9,
+   "units": 9,
+   "features_tested": 177,
+   "features_bh": 51
+  },
+  "e": {
+   "segments": 351,
+   "units": 97,
+   "features_tested": 182,
+   "features_bh": 126
+  },
+  "f": {
+   "segments": 48,
+   "units": 40,
+   "features_tested": 182,
+   "features_bh": 85
+  },
+  "g": {
+   "segments": 12,
+   "units": 12,
+   "features_tested": 171,
+   "features_bh": 24
+  },
+  "h": {
+   "segments": 2,
+   "units": 2,
+   "features_tested": 0,
+   "features_bh": 0
+  },
+  "i": {
+   "segments": 192,
+   "units": 86,
+   "features_tested": 182,
+   "features_bh": 78
+  },
+  "k": {
+   "segments": 132,
+   "units": 74,
+   "features_tested": 182,
+   "features_bh": 98
+  },
+  "l": {
+   "segments": 135,
+   "units": 77,
+   "features_tested": 182,
+   "features_bh": 97
+  },
+  "m": {
+   "segments": 141,
+   "units": 77,
+   "features_tested": 182,
+   "features_bh": 123
+  },
+  "n": {
+   "segments": 200,
+   "units": 89,
+   "features_tested": 182,
+   "features_bh": 145
+  },
+  "o": {
+   "segments": 126,
+   "units": 65,
+   "features_tested": 182,
+   "features_bh": 140
+  },
+  "p": {
+   "segments": 104,
+   "units": 70,
+   "features_tested": 182,
+   "features_bh": 67
+  },
+  "r": {
+   "segments": 238,
+   "units": 93,
+   "features_tested": 182,
+   "features_bh": 88
+  },
+  "s": {
+   "segments": 215,
+   "units": 94,
+   "features_tested": 182,
+   "features_bh": 124
+  },
+  "t": {
+   "segments": 242,
+   "units": 91,
+   "features_tested": 182,
+   "features_bh": 112
+  },
+  "ts": {
+   "segments": 46,
+   "units": 38,
+   "features_tested": 182,
+   "features_bh": 94
+  },
+  "tʃ": {
+   "segments": 79,
+   "units": 60,
+   "features_tested": 182,
+   "features_bh": 130
+  },
+  "u": {
+   "segments": 178,
+   "units": 86,
+   "features_tested": 182,
+   "features_bh": 130
+  },
+  "v": {
+   "segments": 58,
+   "units": 45,
+   "features_tested": 182,
+   "features_bh": 91
+  },
+  "z": {
+   "segments": 27,
+   "units": 21,
+   "features_tested": 182,
+   "features_bh": 63
+  },
+  "ə": {
+   "segments": 108,
+   "units": 69,
+   "features_tested": 182,
+   "features_bh": 62
+  },
+  "ɨ": {
+   "segments": 33,
+   "units": 30,
+   "features_tested": 182,
+   "features_bh": 15
+  },
+  "ʃ": {
+   "segments": 38,
+   "units": 34,
+   "features_tested": 182,
+   "features_bh": 120
+  },
+  "ʒ": {
+   "segments": 11,
+   "units": 11,
+   "features_tested": 179,
+   "features_bh": 63
+  }
+ }
+}

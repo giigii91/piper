@@ -1,5 +1,24 @@
 # Audit Phonolab 2
 
+## Etapa D: efectele unității și ale fonemului
+
+- **Audit matematic** (`stage-d-audit`, 5 semințe): 64/64 verificări. Erorile medii ale ponderilor:
+  - unitate −0,019 (vorbitor singur), fonem −0,045 (fonem singur), interacțiune −0,052;
+  - componenta canalului −0,025, cu eroare individuală până la 0,23 la 2 înregistrări pe vorbitor;
+  - λ −0,001.
+- **Relații cunoscute recuperate** pe unități reținute la toate semințele: raportul frecvențelor, diferența de nivel, timpul normalizat la durată. Formula constantă dă `CONSTANT`, iar raportul fără fonem dă `COLLAPSE`.
+- **Defect găsit pe corpus și remediat:**
+  - descoperirea relațiilor era dominată de valori extreme. `(f3−f2)/(f2−f1)` avea ponderea fonemului 0,85 dintr-o singură valoare;
+  - acum scorurile se calculează și pe ranguri, iar relațiile `OUTLIER_DRIVEN` nu sunt selectate;
+  - test de regresie adăugat.
+- **Bazele modelelor:** ortonormalizare Gram în două treceri în loc de SVD. ω² identic cu SVD până la 1e-14, de 3,5 ori mai rapid.
+- **Corpus real (numai TRAIN, `UNVERIFIED`, unitate = înregistrare):**
+  - 0 proprietăți de eveniment pur `UNIT`; 122 `UNIT_AND_LABEL`, 11 `LABEL`;
+  - din 645 de relații, niciuna nu reduce efectul înregistrării separat de incertitudine pe 33 de unități reținute.
+- **Neverificat aici:** GPU; modul `confirmed_speaker` pe identități reale (nu există în corpus).
+
+[Etapa D](ETAPA-D.md)
+
 ## Remedierea C3 a etapei C
 
 - **Defecte reproduse pe 88ded3a și remediate:**
