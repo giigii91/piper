@@ -42,7 +42,7 @@ from typing import Callable, Sequence
 import numpy as np
 from scipy.stats import binomtest, spearmanr
 
-from .cancellation import confirm, discover, generate, select, split_units, _unit_effects, evaluate
+from .cancellation import confirm, discover, evaluate, generate, rank_normal, select, split_units, _unit_effects
 from .context import ContextCorpus, ContextError, ContextTable, _mono, pcm_identity
 from .dataset import read_audio
 from .decompose import EFFECT_SIZE, UNIT_LABEL, Design, classify, decompose
@@ -291,7 +291,16 @@ def _decompose_chunk(names: list[str]) -> list[tuple[str, dict]]:
         values, present = columns[name]
         rng = np.random.default_rng([seed, zlib.crc32(name.encode())])
         result = decompose(values, present, design, rng=rng, cache=cache, **kwargs)
-        out.append((name, _slim(result)))
+        slim = _slim(result)
+        if result.get("status") == "ESTIMATED":
+            # robustness diagnostic: point shares on the rank-normal scores of the same rows
+            rows = present & np.isfinite(values)
+            ranked = decompose(rank_normal(values, rows), rows, design, mode=kwargs["mode"], min_units=kwargs["min_units"],
+                               cache=cache)
+            if ranked.get("status") == "ESTIMATED":
+                slim["rank_unit_total"] = ranked["unit_total"]
+                slim["rank_label"] = (ranked["blocks"].get("label") or {}).get("omega2")
+        out.append((name, slim))
     return out
 
 
@@ -667,14 +676,15 @@ def _feature_rows(results: dict):
                share("unit"), (blocks.get("unit") or {}).get("identifiable"), share("label"), share("duration"), share("position"),
                share("prev"), share("next"), share("interaction"), (blocks.get("condition") or {}).get("identifiable"),
                r.get("label_marginal"), test.get("effect"), (test.get("effect_ci95") or [None, None])[0],
-               (test.get("effect_ci95") or [None, None])[1], test.get("p_value"), r.get("within_unit_label_bh")]
+               (test.get("effect_ci95") or [None, None])[1], test.get("p_value"), r.get("within_unit_label_bh"),
+               r.get("rank_unit_total"), r.get("rank_label")]
 
 
 FEATURE_HEADER = ["feature", "class", "class_exploratory", "status", "rows", "units", "labels", "present_fraction",
                   "missing_labels", "coverage_biased", "unit_total", "unit_total_lo", "unit_total_hi", "unit_adjusted",
                   "unit_identifiable", "label", "duration", "position", "prev", "next", "interaction",
                   "condition_identifiable", "label_marginal", "within_label_effect", "within_label_lo", "within_label_hi",
-                  "within_label_p", "within_label_bh"]
+                  "within_label_p", "within_label_bh", "rank_unit_total", "rank_label"]
 
 
 def write_report(report: dict, output: str | Path) -> dict:
@@ -728,9 +738,11 @@ def write_report(report: dict, output: str | Path) -> dict:
         paths[path.name] = str(path)
     if "cancellation" in report:
         path = output / "cancellation_discovery.csv"
-        _write_csv(path, ["relation", "family", "op", "status", "rows", "unit_total", "label", "gain", "retention", "lambda"],
+        _write_csv(path, ["relation", "family", "op", "status", "rows", "unit_total", "label", "gain", "retention", "lambda",
+                          "rank_unit_total", "rank_label", "rank_gain", "rank_status"],
                    ([s["name"], s["family"], s["op"], s["status"], s.get("rows"), s.get("unit_share"), s.get("label_share"),
-                     s.get("gain"), s.get("retention"), s.get("lambda")] for s in report["cancellation"]["discovery"]))
+                     s.get("gain"), s.get("retention"), s.get("lambda"), s.get("rank_unit_share"), s.get("rank_label_share"),
+                     s.get("rank_gain"), s.get("rank_status")] for s in report["cancellation"]["discovery"]))
         paths[path.name] = str(path)
     return paths
 

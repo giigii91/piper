@@ -1,0 +1,520 @@
+{
+ "seeds": 5,
+ "bootstrap": 60,
+ "test_bootstrap": 199,
+ "estimation_errors": {
+  "channel:recording_component": {
+   "n": 5,
+   "mean_error": -0.02479616678089962,
+   "mean_abs_error": 0.11128063980845981,
+   "max_abs_error": 0.22931803279825091
+  },
+  "channel:speaker_component": {
+   "n": 5,
+   "mean_error": 0.057295381425288415,
+   "mean_abs_error": 0.057295381425288415,
+   "max_abs_error": 0.20777434023521069
+  },
+  "interaction:interaction": {
+   "n": 5,
+   "mean_error": -0.051717698385802605,
+   "mean_abs_error": 0.051717698385802605,
+   "max_abs_error": 0.07490600711684148
+  },
+  "noise_only:label": {
+   "n": 5,
+   "mean_error": 0.0009713735297025288,
+   "mean_abs_error": 0.0009713735297025288,
+   "max_abs_error": 0.004856867648512644
+  },
+  "noise_only:unit": {
+   "n": 5,
+   "mean_error": 0.00501653771119236,
+   "mean_abs_error": 0.00501653771119236,
+   "max_abs_error": 0.01857714517082854
+  },
+  "phoneme_only:label": {
+   "n": 5,
+   "mean_error": -0.04478705526629563,
+   "mean_abs_error": 0.04478705526629563,
+   "max_abs_error": 0.08712566482874384
+  },
+  "phoneme_only:unit": {
+   "n": 5,
+   "mean_error": 0.000980557075854815,
+   "mean_abs_error": 0.000980557075854815,
+   "max_abs_error": 0.0035565003720944574
+  },
+  "power_relation:lambda": {
+   "n": 5,
+   "mean_error": -0.001106624079862839,
+   "mean_abs_error": 0.0023882097994536665,
+   "max_abs_error": 0.003830411328150596
+  },
+  "speaker:recording_component": {
+   "n": 5,
+   "mean_error": 0.0005585035285049846,
+   "mean_abs_error": 0.0005585035285049846,
+   "max_abs_error": 0.0016322240682318536
+  },
+  "speaker:speaker_component": {
+   "n": 5,
+   "mean_error": 0.007878978641904788,
+   "mean_abs_error": 0.01820533314732391,
+   "max_abs_error": 0.03467627379927485
+  },
+  "speaker_and_phoneme:label": {
+   "n": 5,
+   "mean_error": -0.025283656909879004,
+   "mean_abs_error": 0.025283656909879004,
+   "max_abs_error": 0.05279476827299606
+  },
+  "speaker_and_phoneme:unit": {
+   "n": 5,
+   "mean_error": -0.008886048631606391,
+   "mean_abs_error": 0.02198669277331321,
+   "max_abs_error": 0.040037515298010806
+  },
+  "speaker_only:label": {
+   "n": 5,
+   "mean_error": 0.00022126783919961413,
+   "mean_abs_error": 0.00022126783919961413,
+   "max_abs_error": 0.0011063391959980707
+  },
+  "speaker_only:unit": {
+   "n": 5,
+   "mean_error": -0.01942409109317549,
+   "mean_abs_error": 0.037827943556442346,
+   "max_abs_error": 0.06747406758247831
+  }
+ },
+ "checks": [
+  {
+   "case": "speaker_only",
+   "check": "class seed 0",
+   "passed": true,
+   "found": "UNIT",
+   "expected": "UNIT"
+  },
+  {
+   "case": "phoneme_only",
+   "check": "class seed 0",
+   "passed": true,
+   "found": "LABEL",
+   "expected": "LABEL"
+  },
+  {
+   "case": "speaker_and_phoneme",
+   "check": "class seed 0",
+   "passed": true,
+   "found": "UNIT_AND_LABEL",
+   "expected": "UNIT_AND_LABEL"
+  },
+  {
+   "case": "noise_only",
+   "check": "class seed 0",
+   "passed": true,
+   "found": "BOUNDED_SMALL",
+   "expected": "BOUNDED_SMALL"
+  },
+  {
+   "case": "duration_driven",
+   "check": "class seed 0",
+   "passed": true,
+   "found": "DURATION_OR_CONTEXT"
+  },
+  {
+   "case": "context_driven",
+   "check": "next share > label share, seed 0",
+   "passed": true,
+   "next_share": 0.8689467166381402,
+   "label_share": 0.0014491677886038221
+  },
+  {
+   "case": "cancellation:frequency_ratio",
+   "check": "recovered on held-out units, seed 0",
+   "passed": true,
+   "status": "REDUCES_UNIT_EFFECT_HELD_OUT"
+  },
+  {
+   "case": "cancellation:level_difference",
+   "check": "recovered on held-out units, seed 0",
+   "passed": true,
+   "status": "REDUCES_UNIT_EFFECT_HELD_OUT"
+  },
+  {
+   "case": "cancellation:rate_normalised_time",
+   "check": "recovered on held-out units, seed 0",
+   "passed": true,
+   "status": "REDUCES_UNIT_EFFECT_HELD_OUT"
+  },
+  {
+   "case": "cancellation:raw_time_difference",
+   "check": "not a reduction, seed 0",
+   "passed": true,
+   "status": "CANDIDATE"
+  },
+  {
+   "case": "constant_formula:exact",
+   "check": "seed 0",
+   "passed": true,
+   "found": "CONSTANT",
+   "expected": "CONSTANT"
+  },
+  {
+   "case": "constant_formula:noise_only",
+   "check": "seed 0",
+   "passed": true,
+   "found": "COLLAPSE",
+   "expected": "COLLAPSE"
+  },
+  {
+   "case": "speaker_only",
+   "check": "class seed 1",
+   "passed": true,
+   "found": "UNIT",
+   "expected": "UNIT"
+  },
+  {
+   "case": "phoneme_only",
+   "check": "class seed 1",
+   "passed": true,
+   "found": "LABEL",
+   "expected": "LABEL"
+  },
+  {
+   "case": "speaker_and_phoneme",
+   "check": "class seed 1",
+   "passed": true,
+   "found": "UNIT_AND_LABEL",
+   "expected": "UNIT_AND_LABEL"
+  },
+  {
+   "case": "noise_only",
+   "check": "class seed 1",
+   "passed": true,
+   "found": "BOUNDED_SMALL",
+   "expected": "BOUNDED_SMALL"
+  },
+  {
+   "case": "duration_driven",
+   "check": "class seed 1",
+   "passed": true,
+   "found": "DURATION_OR_CONTEXT"
+  },
+  {
+   "case": "context_driven",
+   "check": "next share > label share, seed 1",
+   "passed": true,
+   "next_share": 0.9457190595173467,
+   "label_share": 0.0
+  },
+  {
+   "case": "cancellation:frequency_ratio",
+   "check": "recovered on held-out units, seed 1",
+   "passed": true,
+   "status": "REDUCES_UNIT_EFFECT_HELD_OUT"
+  },
+  {
+   "case": "cancellation:level_difference",
+   "check": "recovered on held-out units, seed 1",
+   "passed": true,
+   "status": "REDUCES_UNIT_EFFECT_HELD_OUT"
+  },
+  {
+   "case": "cancellation:rate_normalised_time",
+   "check": "recovered on held-out units, seed 1",
+   "passed": true,
+   "status": "REDUCES_UNIT_EFFECT_HELD_OUT"
+  },
+  {
+   "case": "cancellation:raw_time_difference",
+   "check": "not a reduction, seed 1",
+   "passed": true,
+   "status": "NO_REDUCTION"
+  },
+  {
+   "case": "constant_formula:exact",
+   "check": "seed 1",
+   "passed": true,
+   "found": "CONSTANT",
+   "expected": "CONSTANT"
+  },
+  {
+   "case": "constant_formula:noise_only",
+   "check": "seed 1",
+   "passed": true,
+   "found": "COLLAPSE",
+   "expected": "COLLAPSE"
+  },
+  {
+   "case": "speaker_only",
+   "check": "class seed 2",
+   "passed": true,
+   "found": "UNIT",
+   "expected": "UNIT"
+  },
+  {
+   "case": "phoneme_only",
+   "check": "class seed 2",
+   "passed": true,
+   "found": "LABEL",
+   "expected": "LABEL"
+  },
+  {
+   "case": "speaker_and_phoneme",
+   "check": "class seed 2",
+   "passed": true,
+   "found": "UNIT_AND_LABEL",
+   "expected": "UNIT_AND_LABEL"
+  },
+  {
+   "case": "noise_only",
+   "check": "class seed 2",
+   "passed": true,
+   "found": "BOUNDED_SMALL",
+   "expected": "BOUNDED_SMALL"
+  },
+  {
+   "case": "duration_driven",
+   "check": "class seed 2",
+   "passed": true,
+   "found": "DURATION_OR_CONTEXT"
+  },
+  {
+   "case": "context_driven",
+   "check": "next share > label share, seed 2",
+   "passed": true,
+   "next_share": 0.8989469406829609,
+   "label_share": 0.00020877876886126595
+  },
+  {
+   "case": "cancellation:frequency_ratio",
+   "check": "recovered on held-out units, seed 2",
+   "passed": true,
+   "status": "REDUCES_UNIT_EFFECT_HELD_OUT"
+  },
+  {
+   "case": "cancellation:level_difference",
+   "check": "recovered on held-out units, seed 2",
+   "passed": true,
+   "status": "REDUCES_UNIT_EFFECT_HELD_OUT"
+  },
+  {
+   "case": "cancellation:rate_normalised_time",
+   "check": "recovered on held-out units, seed 2",
+   "passed": true,
+   "status": "REDUCES_UNIT_EFFECT_HELD_OUT"
+  },
+  {
+   "case": "cancellation:raw_time_difference",
+   "check": "not a reduction, seed 2",
+   "passed": true,
+   "status": "NO_REDUCTION"
+  },
+  {
+   "case": "constant_formula:exact",
+   "check": "seed 2",
+   "passed": true,
+   "found": "CONSTANT",
+   "expected": "CONSTANT"
+  },
+  {
+   "case": "constant_formula:noise_only",
+   "check": "seed 2",
+   "passed": true,
+   "found": "COLLAPSE",
+   "expected": "COLLAPSE"
+  },
+  {
+   "case": "speaker_only",
+   "check": "class seed 3",
+   "passed": true,
+   "found": "UNIT",
+   "expected": "UNIT"
+  },
+  {
+   "case": "phoneme_only",
+   "check": "class seed 3",
+   "passed": true,
+   "found": "LABEL",
+   "expected": "LABEL"
+  },
+  {
+   "case": "speaker_and_phoneme",
+   "check": "class seed 3",
+   "passed": true,
+   "found": "UNIT_AND_LABEL",
+   "expected": "UNIT_AND_LABEL"
+  },
+  {
+   "case": "noise_only",
+   "check": "class seed 3",
+   "passed": true,
+   "found": "BOUNDED_SMALL",
+   "expected": "BOUNDED_SMALL"
+  },
+  {
+   "case": "duration_driven",
+   "check": "class seed 3",
+   "passed": true,
+   "found": "DURATION_OR_CONTEXT"
+  },
+  {
+   "case": "context_driven",
+   "check": "next share > label share, seed 3",
+   "passed": true,
+   "next_share": 0.822370814234077,
+   "label_share": 0.0016831540595338378
+  },
+  {
+   "case": "cancellation:frequency_ratio",
+   "check": "recovered on held-out units, seed 3",
+   "passed": true,
+   "status": "REDUCES_UNIT_EFFECT_HELD_OUT"
+  },
+  {
+   "case": "cancellation:level_difference",
+   "check": "recovered on held-out units, seed 3",
+   "passed": true,
+   "status": "REDUCES_UNIT_EFFECT_HELD_OUT"
+  },
+  {
+   "case": "cancellation:rate_normalised_time",
+   "check": "recovered on held-out units, seed 3",
+   "passed": true,
+   "status": "REDUCES_UNIT_EFFECT_HELD_OUT"
+  },
+  {
+   "case": "cancellation:raw_time_difference",
+   "check": "not a reduction, seed 3",
+   "passed": true,
+   "status": "CANDIDATE"
+  },
+  {
+   "case": "constant_formula:exact",
+   "check": "seed 3",
+   "passed": true,
+   "found": "CONSTANT",
+   "expected": "CONSTANT"
+  },
+  {
+   "case": "constant_formula:noise_only",
+   "check": "seed 3",
+   "passed": true,
+   "found": "COLLAPSE",
+   "expected": "COLLAPSE"
+  },
+  {
+   "case": "speaker_only",
+   "check": "class seed 4",
+   "passed": true,
+   "found": "UNIT",
+   "expected": "UNIT"
+  },
+  {
+   "case": "phoneme_only",
+   "check": "class seed 4",
+   "passed": true,
+   "found": "LABEL",
+   "expected": "LABEL"
+  },
+  {
+   "case": "speaker_and_phoneme",
+   "check": "class seed 4",
+   "passed": true,
+   "found": "UNIT_AND_LABEL",
+   "expected": "UNIT_AND_LABEL"
+  },
+  {
+   "case": "noise_only",
+   "check": "class seed 4",
+   "passed": true,
+   "found": "BOUNDED_SMALL",
+   "expected": "BOUNDED_SMALL"
+  },
+  {
+   "case": "duration_driven",
+   "check": "class seed 4",
+   "passed": true,
+   "found": "DURATION_OR_CONTEXT"
+  },
+  {
+   "case": "context_driven",
+   "check": "next share > label share, seed 4",
+   "passed": true,
+   "next_share": 0.8681397759606858,
+   "label_share": 0.0
+  },
+  {
+   "case": "cancellation:frequency_ratio",
+   "check": "recovered on held-out units, seed 4",
+   "passed": true,
+   "status": "REDUCES_UNIT_EFFECT_HELD_OUT"
+  },
+  {
+   "case": "cancellation:level_difference",
+   "check": "recovered on held-out units, seed 4",
+   "passed": true,
+   "status": "REDUCES_UNIT_EFFECT_HELD_OUT"
+  },
+  {
+   "case": "cancellation:rate_normalised_time",
+   "check": "recovered on held-out units, seed 4",
+   "passed": true,
+   "status": "REDUCES_UNIT_EFFECT_HELD_OUT"
+  },
+  {
+   "case": "cancellation:raw_time_difference",
+   "check": "not a reduction, seed 4",
+   "passed": true,
+   "status": "NO_REDUCTION"
+  },
+  {
+   "case": "constant_formula:exact",
+   "check": "seed 4",
+   "passed": true,
+   "found": "CONSTANT",
+   "expected": "CONSTANT"
+  },
+  {
+   "case": "constant_formula:noise_only",
+   "check": "seed 4",
+   "passed": true,
+   "found": "COLLAPSE",
+   "expected": "COLLAPSE"
+  },
+  {
+   "case": "insufficient_units",
+   "check": "INSUFFICIENT",
+   "passed": true,
+   "status": "INSUFFICIENT"
+  },
+  {
+   "case": "unit_label_confounded",
+   "check": "label NON_IDENTIFIABLE, no LABEL/UNIT class",
+   "passed": true,
+   "found": "BOUNDED_SMALL"
+  },
+  {
+   "case": "systematically_missing",
+   "check": "coverage bias and missing label reported",
+   "passed": true,
+   "missing": [
+    "p0"
+   ]
+  },
+  {
+   "case": "common_to_all_phonemes",
+   "check": "one recurrent frequency shared by every label",
+   "passed": true,
+   "shared": [
+    902.9519548459549
+   ]
+  }
+ ],
+ "checked": 64,
+ "failed": 0,
+ "failures": [],
+ "seconds": 37.3
+}

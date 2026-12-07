@@ -399,3 +399,30 @@ def test_stage_d_audit_command_passes(tmp_path):
     result = json.loads(out.read_text(encoding="utf-8"))
     assert result["failed"] == 0 and result["checked"] >= 16
     assert {"speaker_only:unit", "phoneme_only:label", "channel:recording_component", "power_relation:lambda"} <= set(result["estimation_errors"])
+
+
+def test_outlier_driven_relation_is_not_a_candidate():
+    """A ratio of differences whose label share comes from one extreme value (denominator near zero) in a
+    rare label: least squares attribute it to that label; the rank-normal scores do not."""
+    from phonolab.cancellation import rank_normal
+
+    design, ui, li, _, rng = _design(units=36, labels=6, seed=7)
+    rare = np.flatnonzero(li == 0)
+    keep = np.ones(len(ui), bool)
+    keep[rare[2:]] = False                            # label p0 kept in two segments only
+    design = design.subset(np.flatnonzero(keep))
+    n = len(design)
+    scale = np.exp(rng.normal(0, 0.12, 36))[np.asarray([int(u[1:]) for u in design.unit])]
+    f1 = scale * rng.uniform(300, 800, n)
+    f2 = f1 + scale * rng.uniform(100, 200, n)
+    f3 = f2 + scale * rng.uniform(100, 200, n)
+    hit = np.flatnonzero(design.label == "p0")[0]
+    f2[hit] = f1[hit] + 1e-3
+    present = np.ones(n, bool)
+    columns = {f"{F}:rank1:f": (f1, present), f"{F}:rank2:f": (f2, present), f"{F}:rank3:f": (f3, present)}
+    scored = {s["name"]: s for s in discover(columns, design, generate(list(columns)), discovery=set(design.unit))}
+    item = scored[f"{F}:rank:(f3-f2)/(f2-f1)"]
+    assert item["label_share"] > 0.3 and item["rank_label_share"] < 0.06
+    assert item["status"] == "OUTLIER_DRIVEN"
+    z = rank_normal(np.array([3.0, 1.0, 2.0, np.nan]), np.array([True, True, True, False]))
+    assert z[1] < z[2] < z[0] and math.isnan(z[3]) and abs(z[:3].sum()) < 1e-12

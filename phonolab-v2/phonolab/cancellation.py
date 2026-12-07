@@ -26,7 +26,10 @@ Protocol against selection bias: the TRAIN units are split once, deterministical
 the selected ones are re-estimated on held-out units with bootstrap intervals over units and the
 within-unit label test of C3 (Benjamini-Hochberg over the evaluated relations). VALIDATION is never used.
 Discovery scores compare a relation with its inputs on each input's own rows (cached); the held-out
-comparison uses exactly the relation's rows for the inputs too. ``REDUCES_UNIT_EFFECT_HELD_OUT`` requires
+comparison uses exactly the relation's rows for the inputs too. Discovery scores are computed on the raw
+values *and* on their rank-normal scores: a relation whose reduction or label share exists only on the raw
+values (a few extreme values, e.g. a ratio of differences with a denominator near zero) is
+``OUTLIER_DRIVEN`` and is not selected. ``REDUCES_UNIT_EFFECT_HELD_OUT`` requires
 the upper 95% bound of the relation's unit share to lie below the lower bound of every input's (separate
 bootstraps: a conservative non-overlap rule), the within-unit label test to pass BH and its lower bound to
 reach ``effect_size``. Every status is exploratory (UNVERIFIED corpus): it is not an accepted invariant.
@@ -39,6 +42,7 @@ import math
 from itertools import combinations
 
 import numpy as np
+from scipy.stats import norm, rankdata
 
 from .decompose import EFFECT_SIZE, Design, decompose
 
@@ -186,9 +190,31 @@ def _shares(result: dict) -> tuple[float, float]:
     return result["unit_total"], (result["blocks"].get("label", {}).get("omega2") or 0.0)
 
 
+def rank_normal(values: np.ndarray, rows: np.ndarray) -> np.ndarray:
+    """Rank-based inverse normal scores of ``values[rows]`` (Blom); other entries NaN. Insensitive to the
+    heavy tails a ratio of differences produces when its denominator nears zero."""
+    out = np.full(len(values), np.nan)
+    idx = np.flatnonzero(rows)
+    if len(idx):
+        ranks = rankdata(values[idx])
+        out[idx] = norm.ppf((ranks - 0.375) / (len(idx) + 0.25))
+    return out
+
+
+def _both(values, present, design, mask, mode, min_units, cache):
+    """(unit, label) shares on the raw values and on their rank-normal scores (rows ``present & mask``)."""
+    rows = present & mask
+    raw = _shares(decompose(values, rows, design, mode=mode, min_units=min_units, cache=cache))
+    ranked = _shares(decompose(rank_normal(values, rows), rows, design, mode=mode, min_units=min_units, cache=cache))
+    return raw, ranked
+
+
 def discover(columns: dict, design: Design, relations: list[dict], *, discovery: set, mode: str = "source_recording",
              effect_size: float = EFFECT_SIZE, min_units: int = 12, progress=None) -> list[dict]:
-    """Point scores of every relation on the discovery units only (no interval: ranking, not inference)."""
+    """Point scores of every relation on the discovery units only (no interval: ranking, not inference).
+
+    Every score is computed on the raw values and on their rank-normal scores; a relation is a CANDIDATE
+    only if it reduces the unit share and keeps the label share on both (``OUTLIER_DRIVEN`` otherwise)."""
     in_disc = np.isin(design.unit, list(discovery))
     cache: dict = {}
     base_scores: dict = {}
@@ -196,8 +222,13 @@ def discover(columns: dict, design: Design, relations: list[dict], *, discovery:
     def base(name):
         if name not in base_scores:
             values, present = columns[name]
-            base_scores[name] = _shares(decompose(values, present & in_disc, design, mode=mode, min_units=min_units, cache=cache))
+            base_scores[name] = _both(values, present, design, in_disc, mode, min_units, cache)
         return base_scores[name]
+
+    def judge(u_r, p_r, u_in, p_in):
+        gain = min(u_in) - u_r
+        status = "COLLAPSE" if p_r < effect_size else "CANDIDATE" if gain > 0 else "NO_REDUCTION"
+        return gain, status
 
     scored = []
     for index, relation in enumerate(relations):
@@ -207,20 +238,27 @@ def discover(columns: dict, design: Design, relations: list[dict], *, discovery:
         if len(chosen) and np.ptp(chosen) <= 1e-12 * max(1.0, float(np.max(np.abs(chosen)))):
             scored.append({**relation, "lambda": lam, "status": "CONSTANT", "rows": int(len(chosen))})
             continue
-        u_r, p_r = _shares(decompose(values, present & in_disc, design, mode=mode, min_units=min_units, cache=cache))
+        (u_r, p_r), (ur_r, pr_r) = _both(values, present, design, in_disc, mode, min_units, cache)
         # the denominators of a relative rate are context, not inputs whose unit effect is to be cancelled
         inputs = [base(name) for i, name in enumerate(relation["inputs"]) if relation["op"] != "relrate" or i % 2 == 0]
-        u_in = [u for u, _ in inputs if math.isfinite(u)]
-        p_in = [p for _, p in inputs if math.isfinite(p)]
-        if not math.isfinite(u_r) or not u_in:
+        u_in = [raw[0] for raw, _ in inputs if math.isfinite(raw[0])]
+        p_in = [raw[1] for raw, _ in inputs if math.isfinite(raw[1])]
+        ur_in = [ranked[0] for _, ranked in inputs if math.isfinite(ranked[0])]
+        pr_in = [ranked[1] for _, ranked in inputs if math.isfinite(ranked[1])]
+        if not math.isfinite(u_r) or not u_in or not math.isfinite(ur_r) or not ur_in:
             scored.append({**relation, "lambda": lam, "status": "INSUFFICIENT", "rows": int(len(chosen))})
             continue
-        gain = min(u_in) - u_r
+        gain, status = judge(u_r, p_r, u_in, p_in)
+        gain_rank, status_rank = judge(ur_r, pr_r, ur_in, pr_in)
+        if status == "CANDIDATE" and status_rank != "CANDIDATE":
+            status = "OUTLIER_DRIVEN"
+        elif status != "CANDIDATE" and status_rank == "CANDIDATE":
+            status = "RANK_ONLY"
         retention = p_r / max(p_in) if p_in and max(p_in) > 0 else math.nan
-        status = "COLLAPSE" if p_r < effect_size else "CANDIDATE" if gain > 0 else "NO_REDUCTION"
         scored.append({**relation, "lambda": lam, "unit_share": u_r, "label_share": p_r, "inputs_unit_share": u_in,
                        "inputs_label_share": p_in, "gain": gain, "retention": retention, "status": status,
-                       "rows": int(len(chosen))})
+                       "rank_unit_share": ur_r, "rank_label_share": pr_r, "rank_gain": gain_rank,
+                       "rank_status": status_rank, "rows": int(len(chosen))})
         if progress and index % 200 == 0:
             progress(index, len(relations))
     return scored
@@ -229,7 +267,8 @@ def discover(columns: dict, design: Design, relations: list[dict], *, discovery:
 def select(scored: list[dict], top: int) -> list[dict]:
     """Best candidates by label share minus unit share (discovery scores only)."""
     candidates = [s for s in scored if s["status"] == "CANDIDATE"]
-    return sorted(candidates, key=lambda s: (-(s["label_share"] - s["unit_share"]), s["name"]))[:top]
+    key = lambda s: (-min(s["label_share"] - s["unit_share"], s["rank_label_share"] - s["rank_unit_share"]), s["name"])  # noqa: E731
+    return sorted(candidates, key=key)[:top]
 
 
 def search(columns: dict, design: Design, relations: list[dict], *, discovery: set, held_out: set,
@@ -265,7 +304,8 @@ def confirm(columns: dict, design: Design, selected: list[dict], *, held_out: se
                            within_test=True, test_bootstrap=test_bootstrap, rng=rng)
         u_r, p_r = _shares(result)
         entry = {k: item[k] for k in ("name", "op", "inputs", "family", "lambda")}
-        entry["discovery"] = {k: item[k] for k in ("unit_share", "label_share", "gain", "retention", "rows")}
+        entry["discovery"] = {k: item.get(k) for k in ("unit_share", "label_share", "gain", "retention", "rank_unit_share",
+                                                       "rank_label_share", "rank_gain", "rows")}
         if result.get("status") != "ESTIMATED":
             entry.update(held_out={"status": result.get("status"), "reason": result.get("reason")}, status="INSUFFICIENT")
             evaluated.append(entry)
@@ -279,6 +319,9 @@ def confirm(columns: dict, design: Design, selected: list[dict], *, held_out: se
                              bootstrap=bootstrap, rng=rng, cache=cache)
             inputs.append(r_in)
         label_block = result["blocks"]["label"]
+        rows = present & in_held
+        rank_result = decompose(rank_normal(values, rows), rows, design, mode=mode, min_units=min_units, cache=cache)
+        rank_u, rank_p = _shares(rank_result)
         u_inputs = [r["unit_total"] for r in inputs if r.get("status") == "ESTIMATED"]
         test = result.get("within_unit_label_test") or {}
         entry["held_out"] = {"rows": result["rows"], "units": result["units"], "unit_share": u_r,
@@ -288,6 +331,7 @@ def confirm(columns: dict, design: Design, selected: list[dict], *, held_out: se
                              "unit_share_adjusted": result["blocks"]["unit"].get("omega2"),
                              "unit_share_marginal": result.get("unit_marginal"),
                              "duration_share": (result["blocks"].get("duration") or {}).get("omega2"),
+                             "rank_unit_share": rank_u, "rank_label_share": rank_p,
                              "gain": (min(u_inputs) - u_r) if u_inputs else None,
                              "within_unit_label_effect": test.get("effect"), "within_unit_label_ci95": test.get("effect_ci95"),
                              "within_unit_label_p": test.get("p_value"), "label_coverage_biased": result.get("coverage_biased")}
