@@ -1,5 +1,21 @@
 # Audit Phonolab 2
 
+## Remedierea C3 a etapei C
+
+- **Defecte reproduse pe 88ded3a și remediate:**
+  - testul de vecini sub AR(1) cu etichete ordonate în timp dădea 60–64 de fals pozitive la 100 (ρ = 0,9–0,95); acum 5–6, iar în simularea cu 200 de experimente rata este 0,05–0,07;
+  - `long_tracks` număra puncte curate neconsecutive ([2, 3, 7, 8, 12] → PRESENT 1);
+  - `peak_persistence` dădea PRESENT 0,0 când toate vârfurile lungi erau UNRESOLVED; acum UNMEASURABLE, cu acoperire 0 și 600 de vârfuri excluse.
+- **Găsit pe corpusul real și remediat:** împărțire la zero în bootstrap-ul efectului pentru descriptori discreți constanți într-o replică.
+- **Audit:** `surface-audit` 215/215; `measure-audit` 121/121.
+- **Corpus real (TRAIN+VAL, TEST necitit):**
+  - 44 de descriptori identici bit cu bit față de C5; 6 schimbați, 14 noi;
+  - dependența de vecini: 967 → 744 DEPENDENT; din cele 967, 621 rămân, 315 devin NOT_DETECTED (nu independență), 28 INSUFFICIENT;
+  - `inference_status = UNVERIFIED`: 97 de înregistrări, fiecare propria unitate.
+- **Neverificat aici:** GPU, Windows.
+
+[Remedierea C3 a etapei C](REMEDIERE-C3.md)
+
 ## Remedierea integrală a etapei C (C2)
 
 - **Defecte reproduse pe 1ff62f1 și remediate** (test care pică pe codul vechi și trece pe cel nou):

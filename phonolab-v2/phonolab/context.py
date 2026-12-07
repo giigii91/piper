@@ -858,6 +858,10 @@ def neighbour_effect(y: np.ndarray, groups: np.ndarray, sources: np.ndarray,
         raw = float(beta_g @ W @ beta_g)
         corrected = max(raw - float(np.trace(W @ Vgg)), 0.0)
         sigma2 = rss / dof
+        if not raw + sigma2 > 0:
+            # no within-recording variation at all (a discrete descriptor constant in a bootstrap
+            # replicate): the share is undefined, never 0 -- the replicate is not used
+            return math.nan, math.nan
         return corrected / (corrected + sigma2), raw / (raw + sigma2)
 
     proportions = counts.sum(axis=0) / n
@@ -880,8 +884,10 @@ def neighbour_effect(y: np.ndarray, groups: np.ndarray, sources: np.ndarray,
             dof_b = n_b - w @ sources_per_cluster - K
             for b in range(len(w)):
                 if dof_b[b] >= 2:
-                    draws.append(effect(beta_b[b, :q], V_b[b, :q, :q], max(float(rss_b[b]), 0.0), float(dof_b[b]),
-                                        (w[b] @ counts) / n_b[b])[0])
+                    draw = effect(beta_b[b, :q], V_b[b, :q, :q], max(float(rss_b[b]), 0.0), float(dof_b[b]),
+                                  (w[b] @ counts) / n_b[b])[0]
+                    if np.isfinite(draw):
+                        draws.append(draw)
         result["effect_bootstrap_used"] = len(draws)
         if len(draws) >= max(20, effect_bootstrap // 2):
             result["effect_ci95"] = [float(np.percentile(draws, 2.5)), float(np.percentile(draws, 97.5))]

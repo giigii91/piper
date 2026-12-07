@@ -59,6 +59,15 @@
 
   [Etapa C](ETAPA-C.md)
 
+- Remedierea C3 a etapei C:
+  - inferența de vecini este validă numai dacă unitățile independente sunt corecte; pe corpus, unitatea este înregistrarea cu identitate neverificată, deci rezultatul este `UNVERIFIED` (o sesiune comună, nemodelată, dă 28,5% fals pozitive în simulare);
+  - sub autocorelație puternică puterea scade (ρ = 0,9, δ = 0,5 SD: 69%); 2.678 de teste sunt INSUFFICIENT; Holm este inaccesibil cu 999 de replici;
+  - covariabilele durată și poziție sunt liniare;
+  - pe vorbire reală, `track_count_change` este aproape mereu UNMEASURABLE, iar acoperirea persistenței are mediana ~0,25;
+  - etapa D nu a fost începută.
+
+  [Remedierea C3 a etapei C](REMEDIERE-C3.md)
+
 - Remedierea integrală a etapei C (C2):
   - unitatea de vorbitor este înregistrarea sursă; efectele fixe de înregistrare absorb vorbitorul, canalul și sesiunea împreună;
   - pe TRAIN, 1.393 din 7.095 de teste de dependență sunt INSUFFICIENT (sub 5 înregistrări cu ≥ 2 grupuri de vecini), între care toate testele pentru /f/, /v/ și /b/;

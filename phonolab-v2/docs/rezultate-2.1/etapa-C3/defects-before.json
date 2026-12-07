@@ -1,0 +1,29 @@
+{
+ "ar1_rho0.0": {
+  "false_positives_main": 6,
+  "false_positives_F": 5,
+  "assumptions_ok": 100
+ },
+ "ar1_rho0.9": {
+  "false_positives_main": 60,
+  "false_positives_F": 60,
+  "assumptions_ok": 100
+ },
+ "ar1_rho0.95": {
+  "false_positives_main": 64,
+  "false_positives_F": 63,
+  "assumptions_ok": 100
+ },
+ "long_tracks_clean_frames_2_3_7_8_12": [
+  "PRESENT",
+  1.0
+ ],
+ "peak_persistence_clean": [
+  "PRESENT",
+  1.0
+ ],
+ "peak_persistence_long_unresolved": [
+  "PRESENT",
+  0.0
+ ]
+}

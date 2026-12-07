@@ -1,0 +1,1104 @@
+{
+ "rows": {
+  "new": 4107,
+  "old": 4107,
+  "matched": 4107
+ },
+ "meta_identical": false,
+ "columns": {
+  "new": 921,
+  "old": 726,
+  "common": 726,
+  "new_only": [
+   "clean_peak_persistence",
+   "clean_track_duration_ms",
+   "clean_track_points",
+   "interruption_duration_ms",
+   "max_consecutive_clean_points",
+   "max_continuous_duration_ms",
+   "peak_absence_confirmed",
+   "peak_frame_coverage",
+   "peak_persist_confirmed",
+   "peak_persistence_coverage",
+   "peak_persistence_excluded",
+   "track_coverage",
+   "track_frame_coverage",
+   "track_interruptions"
+  ],
+  "old_only": []
+ },
+ "changed_descriptors": {
+  "long_tracks": {
+   "changed_cells": 8717,
+   "cells": 61605
+  },
+  "peak_energy_fraction": {
+   "changed_cells": 57607,
+   "cells": 61605
+  },
+  "peak_persistence": {
+   "changed_cells": 44220,
+   "cells": 49284
+  },
+  "peaks_per_frame": {
+   "changed_cells": 58454,
+   "cells": 61605
+  },
+  "track_count_change": {
+   "changed_cells": 24877,
+   "cells": 49284
+  },
+  "track_energy_fraction": {
+   "changed_cells": 28935,
+   "cells": 61605
+  }
+ },
+ "unchanged_descriptors": [
+  "alive_fraction",
+  "band0_rel_db",
+  "band1_rel_db",
+  "band2_rel_db",
+  "band3_rel_db",
+  "band4_rel_db",
+  "band5_rel_db",
+  "band6_rel_db",
+  "centroid_change_hz",
+  "centroid_drift_hz_per_ms",
+  "centroid_hz",
+  "centroid_slope_hz_per_s",
+  "energy_change_db",
+  "energy_curvature_change_db_per_s2",
+  "energy_curvature_db_per_s2",
+  "energy_db",
+  "energy_displacement_hz_per_ms",
+  "energy_slope_change_db_per_s",
+  "energy_slope_db_per_s",
+  "entropy",
+  "excluded_peak_fraction",
+  "flatness",
+  "flux_db",
+  "flux_ratio_log",
+  "kurtosis",
+  "region_bandwidth_hz",
+  "region_change_per_ms",
+  "region_energy_fraction",
+  "regions_per_frame",
+  "skewness",
+  "slope_change_db_per_octave",
+  "spectral_curvature_db_per_khz2",
+  "spectral_gradient_db_per_khz",
+  "spectral_slope_db_per_octave",
+  "spread_hz",
+  "surface_mixed_db_per_s_khz",
+  "surface_saddle_fraction",
+  "track_level_difference_db",
+  "track_ratio",
+  "track_slope_abs_hz_per_s",
+  "tracks",
+  "transient_coverage",
+  "transients",
+  "unresolved_check_coverage"
+ ],
+ "state_transitions_train": {
+  "internal:long_tracks": {
+   "A->A": 12,
+   "P->P": 1862,
+   "P->U": 265,
+   "U->U": 13711
+  },
+  "isolated:long_tracks": {
+   "A->A": 7,
+   "P->P": 2474,
+   "P->U": 578,
+   "U->U": 12791
+  },
+  "context:long_tracks": {
+   "A->A": 2,
+   "P->P": 4133,
+   "P->U": 898,
+   "U->U": 10817
+  },
+  "internal:peak_energy_fraction": {
+   "P->P": 6182,
+   "P->U": 8018,
+   "U->U": 1650
+  },
+  "isolated:peak_energy_fraction": {
+   "P->P": 6788,
+   "P->U": 9062
+  },
+  "context:peak_energy_fraction": {
+   "P->P": 6812,
+   "P->U": 9038
+  },
+  "internal:peak_persistence": {
+   "P->P": 9433,
+   "P->U": 1321,
+   "U->U": 1926
+  },
+  "isolated:peak_persistence": {
+   "P->P": 9968,
+   "P->U": 2342,
+   "U->U": 370
+  },
+  "context:peak_persistence": {
+   "P->P": 11669,
+   "P->U": 852,
+   "U->U": 159
+  },
+  "internal:peaks_per_frame": {
+   "P->P": 6182,
+   "P->U": 8018,
+   "U->U": 1650
+  },
+  "isolated:peaks_per_frame": {
+   "P->P": 6788,
+   "P->U": 9062
+  },
+  "context:peaks_per_frame": {
+   "P->P": 6812,
+   "P->U": 9038
+  },
+  "internal:track_count_change": {
+   "P->P": 11,
+   "P->U": 7698,
+   "U->U": 4971
+  },
+  "isolated:track_count_change": {
+   "P->P": 1,
+   "P->U": 5062,
+   "U->U": 7617
+  },
+  "context:track_count_change": {
+   "P->U": 6573,
+   "U->U": 6107
+  },
+  "internal:track_energy_fraction": {
+   "A->A": 12,
+   "P->P": 764,
+   "P->U": 3478,
+   "U->U": 11596
+  },
+  "isolated:track_energy_fraction": {
+   "A->A": 6,
+   "P->P": 2676,
+   "P->U": 5734,
+   "U->U": 7434
+  },
+  "context:track_energy_fraction": {
+   "A->A": 2,
+   "P->P": 2462,
+   "P->U": 7419,
+   "U->U": 5967
+  }
+ },
+ "coverage_train": {
+  "internal:clean_peak_persistence": {
+   "present": 0.8481,
+   "absent": 0.0,
+   "unmeasurable": 0.1519,
+   "median_present": 0.23076923076923078
+  },
+  "isolated:clean_peak_persistence": {
+   "present": 0.9708,
+   "absent": 0.0,
+   "unmeasurable": 0.0292,
+   "median_present": 0.14285714285714285
+  },
+  "context:clean_peak_persistence": {
+   "present": 0.9875,
+   "absent": 0.0,
+   "unmeasurable": 0.0125,
+   "median_present": 0.25
+  },
+  "internal:clean_track_duration_ms": {
+   "present": 0.2676,
+   "absent": 0.0008,
+   "unmeasurable": 0.7316,
+   "median_present": 7.0
+  },
+  "isolated:clean_track_duration_ms": {
+   "present": 0.5306,
+   "absent": 0.0004,
+   "unmeasurable": 0.469,
+   "median_present": 5.0
+  },
+  "context:clean_track_duration_ms": {
+   "present": 0.6234,
+   "absent": 0.0001,
+   "unmeasurable": 0.3765,
+   "median_present": 15.0
+  },
+  "internal:clean_track_points": {
+   "present": 0.2676,
+   "absent": 0.0008,
+   "unmeasurable": 0.7316,
+   "median_present": 13.0
+  },
+  "isolated:clean_track_points": {
+   "present": 0.5306,
+   "absent": 0.0004,
+   "unmeasurable": 0.469,
+   "median_present": 6.0
+  },
+  "context:clean_track_points": {
+   "present": 0.6234,
+   "absent": 0.0001,
+   "unmeasurable": 0.3765,
+   "median_present": 17.0
+  },
+  "internal:interruption_duration_ms": {
+   "present": 0.2676,
+   "absent": 0.0,
+   "unmeasurable": 0.7324,
+   "median_present": 3.0
+  },
+  "isolated:interruption_duration_ms": {
+   "present": 0.5306,
+   "absent": 0.0,
+   "unmeasurable": 0.4694,
+   "median_present": 1.0
+  },
+  "context:interruption_duration_ms": {
+   "present": 0.6234,
+   "absent": 0.0,
+   "unmeasurable": 0.3766,
+   "median_present": 10.0
+  },
+  "internal:max_consecutive_clean_points": {
+   "present": 0.2676,
+   "absent": 0.0008,
+   "unmeasurable": 0.7316,
+   "median_present": 4.0
+  },
+  "isolated:max_consecutive_clean_points": {
+   "present": 0.5306,
+   "absent": 0.0004,
+   "unmeasurable": 0.469,
+   "median_present": 2.0
+  },
+  "context:max_consecutive_clean_points": {
+   "present": 0.6234,
+   "absent": 0.0001,
+   "unmeasurable": 0.3765,
+   "median_present": 3.0
+  },
+  "internal:max_continuous_duration_ms": {
+   "present": 0.2676,
+   "absent": 0.0008,
+   "unmeasurable": 0.7316,
+   "median_present": 4.0
+  },
+  "isolated:max_continuous_duration_ms": {
+   "present": 0.5306,
+   "absent": 0.0004,
+   "unmeasurable": 0.469,
+   "median_present": 2.0
+  },
+  "context:max_continuous_duration_ms": {
+   "present": 0.6234,
+   "absent": 0.0001,
+   "unmeasurable": 0.3765,
+   "median_present": 3.0
+  },
+  "internal:peak_absence_confirmed": {
+   "present": 0.8481,
+   "absent": 0.0,
+   "unmeasurable": 0.1519,
+   "median_present": 0.0
+  },
+  "isolated:peak_absence_confirmed": {
+   "present": 0.9708,
+   "absent": 0.0,
+   "unmeasurable": 0.0292,
+   "median_present": 0.0
+  },
+  "context:peak_absence_confirmed": {
+   "present": 0.9875,
+   "absent": 0.0,
+   "unmeasurable": 0.0125,
+   "median_present": 0.0
+  },
+  "internal:peak_frame_coverage": {
+   "present": 0.8959,
+   "absent": 0.0,
+   "unmeasurable": 0.1041,
+   "median_present": 0.0
+  },
+  "isolated:peak_frame_coverage": {
+   "present": 1.0,
+   "absent": 0.0,
+   "unmeasurable": 0.0,
+   "median_present": 0.0
+  },
+  "context:peak_frame_coverage": {
+   "present": 1.0,
+   "absent": 0.0,
+   "unmeasurable": 0.0,
+   "median_present": 0.0
+  },
+  "internal:peak_persist_confirmed": {
+   "present": 0.8481,
+   "absent": 0.0,
+   "unmeasurable": 0.1519,
+   "median_present": 0.23076923076923078
+  },
+  "isolated:peak_persist_confirmed": {
+   "present": 0.9708,
+   "absent": 0.0,
+   "unmeasurable": 0.0292,
+   "median_present": 0.14285714285714285
+  },
+  "context:peak_persist_confirmed": {
+   "present": 0.9875,
+   "absent": 0.0,
+   "unmeasurable": 0.0125,
+   "median_present": 0.25
+  },
+  "internal:peak_persistence_coverage": {
+   "present": 0.8481,
+   "absent": 0.0,
+   "unmeasurable": 0.1519,
+   "median_present": 0.25
+  },
+  "isolated:peak_persistence_coverage": {
+   "present": 0.9708,
+   "absent": 0.0,
+   "unmeasurable": 0.0292,
+   "median_present": 0.16666666666666666
+  },
+  "context:peak_persistence_coverage": {
+   "present": 0.9875,
+   "absent": 0.0,
+   "unmeasurable": 0.0125,
+   "median_present": 0.2608695652173913
+  },
+  "internal:peak_persistence_excluded": {
+   "present": 0.8481,
+   "absent": 0.0,
+   "unmeasurable": 0.1519,
+   "median_present": 10.0
+  },
+  "isolated:peak_persistence_excluded": {
+   "present": 0.9708,
+   "absent": 0.0,
+   "unmeasurable": 0.0292,
+   "median_present": 17.0
+  },
+  "context:peak_persistence_excluded": {
+   "present": 0.9875,
+   "absent": 0.0,
+   "unmeasurable": 0.0125,
+   "median_present": 21.0
+  },
+  "internal:track_coverage": {
+   "present": 0.2676,
+   "absent": 0.0,
+   "unmeasurable": 0.7324,
+   "median_present": 0.8181818181818182
+  },
+  "isolated:track_coverage": {
+   "present": 0.5306,
+   "absent": 0.0,
+   "unmeasurable": 0.4694,
+   "median_present": 0.9090909090909091
+  },
+  "context:track_coverage": {
+   "present": 0.6234,
+   "absent": 0.0,
+   "unmeasurable": 0.3766,
+   "median_present": 0.6666666666666666
+  },
+  "internal:track_frame_coverage": {
+   "present": 0.8959,
+   "absent": 0.0,
+   "unmeasurable": 0.1041,
+   "median_present": 0.0
+  },
+  "isolated:track_frame_coverage": {
+   "present": 1.0,
+   "absent": 0.0,
+   "unmeasurable": 0.0,
+   "median_present": 0.0
+  },
+  "context:track_frame_coverage": {
+   "present": 1.0,
+   "absent": 0.0,
+   "unmeasurable": 0.0,
+   "median_present": 0.0
+  },
+  "internal:track_interruptions": {
+   "present": 0.2676,
+   "absent": 0.0,
+   "unmeasurable": 0.7324,
+   "median_present": 1.0
+  },
+  "isolated:track_interruptions": {
+   "present": 0.5306,
+   "absent": 0.0,
+   "unmeasurable": 0.4694,
+   "median_present": 1.0
+  },
+  "context:track_interruptions": {
+   "present": 0.6234,
+   "absent": 0.0,
+   "unmeasurable": 0.3766,
+   "median_present": 2.0
+  },
+  "internal:long_tracks": {
+   "present": 0.1175,
+   "absent": 0.0008,
+   "unmeasurable": 0.8818,
+   "median_present": 2.0
+  },
+  "isolated:long_tracks": {
+   "present": 0.1561,
+   "absent": 0.0004,
+   "unmeasurable": 0.8435,
+   "median_present": 2.0
+  },
+  "context:long_tracks": {
+   "present": 0.2608,
+   "absent": 0.0001,
+   "unmeasurable": 0.7391,
+   "median_present": 3.0
+  },
+  "internal:peak_energy_fraction": {
+   "present": 0.39,
+   "absent": 0.0,
+   "unmeasurable": 0.61,
+   "median_present": 0.1482722184916913
+  },
+  "isolated:peak_energy_fraction": {
+   "present": 0.4283,
+   "absent": 0.0,
+   "unmeasurable": 0.5717,
+   "median_present": 0.059895212758902305
+  },
+  "context:peak_energy_fraction": {
+   "present": 0.4298,
+   "absent": 0.0,
+   "unmeasurable": 0.5702,
+   "median_present": 0.18179157072093982
+  },
+  "internal:peak_persistence": {
+   "present": 0.7439,
+   "absent": 0.0,
+   "unmeasurable": 0.2561,
+   "median_present": 1.0
+  },
+  "isolated:peak_persistence": {
+   "present": 0.7861,
+   "absent": 0.0,
+   "unmeasurable": 0.2139,
+   "median_present": 1.0
+  },
+  "context:peak_persistence": {
+   "present": 0.9203,
+   "absent": 0.0,
+   "unmeasurable": 0.0797,
+   "median_present": 1.0
+  },
+  "internal:peaks_per_frame": {
+   "present": 0.39,
+   "absent": 0.0,
+   "unmeasurable": 0.61,
+   "median_present": 0.3125
+  },
+  "isolated:peaks_per_frame": {
+   "present": 0.4283,
+   "absent": 0.0,
+   "unmeasurable": 0.5717,
+   "median_present": 0.2
+  },
+  "context:peaks_per_frame": {
+   "present": 0.4298,
+   "absent": 0.0,
+   "unmeasurable": 0.5702,
+   "median_present": 0.3333333333333333
+  },
+  "internal:track_count_change": {
+   "present": 0.0009,
+   "absent": 0.0,
+   "unmeasurable": 0.9991,
+   "median_present": 0.0
+  },
+  "isolated:track_count_change": {
+   "present": 0.0001,
+   "absent": 0.0,
+   "unmeasurable": 0.9999,
+   "median_present": 0.0
+  },
+  "context:track_count_change": {
+   "present": 0.0,
+   "absent": 0.0,
+   "unmeasurable": 1.0,
+   "median_present": null
+  },
+  "internal:track_energy_fraction": {
+   "present": 0.0482,
+   "absent": 0.0008,
+   "unmeasurable": 0.951,
+   "median_present": 0.0
+  },
+  "isolated:track_energy_fraction": {
+   "present": 0.1688,
+   "absent": 0.0004,
+   "unmeasurable": 0.8308,
+   "median_present": 0.0
+  },
+  "context:track_energy_fraction": {
+   "present": 0.1553,
+   "absent": 0.0001,
+   "unmeasurable": 0.8445,
+   "median_present": 0.0
+  }
+ },
+ "c5_seconds": 92.52385067939758,
+ "c5_by_mode": {
+  "internal": {
+   "tests": 2205,
+   "dependent": 248,
+   "not_detected": 1441,
+   "insufficient": 516,
+   "material": 248,
+   "bounded_below_effect": 4,
+   "fraction_dependent": 0.14683244523386618,
+   "median_partial_eta_squared": 0.11498898660299034,
+   "median_eta_squared_excess": 0.02288211575800632
+  },
+  "context": {
+   "tests": 2464,
+   "dependent": 379,
+   "not_detected": 1651,
+   "insufficient": 434,
+   "material": 378,
+   "bounded_below_effect": 4,
+   "fraction_dependent": 0.18669950738916255,
+   "median_partial_eta_squared": 0.11473425389813457,
+   "median_eta_squared_excess": 0.028871106227374925
+  },
+  "isolated": {
+   "tests": 2426,
+   "dependent": 340,
+   "not_detected": 1643,
+   "insufficient": 443,
+   "material": 338,
+   "bounded_below_effect": 5,
+   "fraction_dependent": 0.1714573877962683,
+   "median_partial_eta_squared": 0.11616849933939123,
+   "median_eta_squared_excess": 0.027961221883317317
+  }
+ },
+ "c3_seconds": 187.31803703308105,
+ "c3_by_mode": {
+  "internal": {
+   "tests": 2097,
+   "dependent": 205,
+   "not_detected": 994,
+   "insufficient": 898,
+   "material": 165,
+   "bounded_below_effect": 6,
+   "fraction_dependent": 0.17097581317764804,
+   "median_effect": 0.0,
+   "median_residual_lag1_autocorrelation": -0.3551356080256716
+  },
+  "context": {
+   "tests": 2344,
+   "dependent": 282,
+   "not_detected": 1179,
+   "insufficient": 883,
+   "material": 238,
+   "bounded_below_effect": 7,
+   "fraction_dependent": 0.19301848049281314,
+   "median_effect": 0.0,
+   "median_residual_lag1_autocorrelation": -0.350994551697264
+  },
+  "isolated": {
+   "tests": 2307,
+   "dependent": 257,
+   "not_detected": 1153,
+   "insufficient": 897,
+   "material": 211,
+   "bounded_below_effect": 6,
+   "fraction_dependent": 0.1822695035460993,
+   "median_effect": 0.0,
+   "median_residual_lag1_autocorrelation": -0.35900465408461213
+  }
+ },
+ "c3_by_side": {
+  "prev": {
+   "tests": 3385,
+   "dependent": 573,
+   "not_detected": 1541,
+   "insufficient": 1271,
+   "material": 489,
+   "bounded_below_effect": 1,
+   "fraction_dependent": 0.2710501419110691,
+   "median_effect": 0.009192226678000678,
+   "median_residual_lag1_autocorrelation": -0.3534091062238104
+  },
+  "next": {
+   "tests": 3363,
+   "dependent": 171,
+   "not_detected": 1785,
+   "insufficient": 1407,
+   "material": 125,
+   "bounded_below_effect": 18,
+   "fraction_dependent": 0.08742331288343558,
+   "median_effect": 0.0,
+   "median_residual_lag1_autocorrelation": -0.3572560657543849
+  }
+ },
+ "c3_overall": {
+  "tests": 6748,
+  "dependent": 744,
+  "not_detected": 3326,
+  "insufficient": 2678,
+  "material": 614,
+  "bounded_below_effect": 19,
+  "fraction_dependent": 0.1828009828009828,
+  "median_effect": 0.0,
+  "median_residual_lag1_autocorrelation": -0.35553037839621343
+ },
+ "c3_naive_one_way": {
+  "tests": 6748,
+  "passed_bh": 1427
+ },
+ "c3_holm_passed": 0,
+ "c3_cluster_by": "speaker_unit",
+ "c3_clusters": 97,
+ "c3_inference_status": "UNVERIFIED",
+ "c3_inference_note": "independent unit = speaker_unit (identity unverified): recordings of one speaker or session are assumed independent; if they are not, false positives are not controlled",
+ "c3_covariates": [
+  "duration",
+  "position"
+ ],
+ "c3_method": "fixed recording effects + within-recording covariates (duration, position); cluster-robust (CR1) Wald statistic; wild cluster restricted bootstrap with Webb weights (no within-recording exchangeability assumed); effect = share of within-recording variance, bias-corrected with the robust covariance, pairs cluster bootstrap interval; BH over all tests (Holm reported)",
+ "c3_min_clusters": 12,
+ "c3_min_group_clusters": 5,
+ "c3_bootstrap": 999,
+ "c3_effect_bootstrap": 400,
+ "c3_insufficient_reasons": {
+  "6 independent units with >= 2 neighbour groups": 468,
+  "fewer than 2 neighbour groups seen beside another group in >= 5 independent units": 1443,
+  "5 independent units with >= 2 neighbour groups": 498,
+  "8 independent units with >= 2 neighbour groups": 163,
+  "4 independent units with >= 2 neighbour groups": 53,
+  "11 independent units with >= 2 neighbour groups": 12,
+  "9 independent units with >= 2 neighbour groups": 4,
+  "3 independent units with >= 2 neighbour groups": 6,
+  "7 independent units with >= 2 neighbour groups": 21,
+  "10 independent units with >= 2 neighbour groups": 8,
+  "2 independent units with >= 2 neighbour groups": 1,
+  "1 independent units with >= 2 neighbour groups": 1
+ },
+ "c3_residual_lag1": {
+  "median": -0.35553037839621343,
+  "p90": -0.2427003058398769,
+  "share_above_0.2": 0.0
+ },
+ "verdict_crosstab": {
+  "DEPENDENT->DEPENDENT": 621,
+  "DEPENDENT->INSUFFICIENT": 28,
+  "DEPENDENT->NOT_DETECTED": 315,
+  "INSUFFICIENT->INSUFFICIENT": 1289,
+  "NOT_DETECTED->DEPENDENT": 123,
+  "NOT_DETECTED->INSUFFICIENT": 1361,
+  "NOT_DETECTED->NOT_DETECTED": 3011
+ },
+ "tests_only_c5": 347,
+ "tests_only_c3": 0,
+ "verdict_crosstab_unchanged_descriptor": {
+  "DEPENDENT->DEPENDENT": 620,
+  "DEPENDENT->INSUFFICIENT": 27,
+  "DEPENDENT->NOT_DETECTED": 304,
+  "INSUFFICIENT->INSUFFICIENT": 1172,
+  "NOT_DETECTED->DEPENDENT": 112,
+  "NOT_DETECTED->INSUFFICIENT": 1136,
+  "NOT_DETECTED->NOT_DETECTED": 2655
+ },
+ "verdict_crosstab_changed_descriptor": {
+  "DEPENDENT->DEPENDENT": 1,
+  "DEPENDENT->INSUFFICIENT": 1,
+  "DEPENDENT->NOT_DETECTED": 11,
+  "INSUFFICIENT->INSUFFICIENT": 117,
+  "NOT_DETECTED->DEPENDENT": 11,
+  "NOT_DETECTED->INSUFFICIENT": 225,
+  "NOT_DETECTED->NOT_DETECTED": 356
+ },
+ "verdict_crosstab_by_mode": {
+  "context": {
+   "DEPENDENT->DEPENDENT": 247,
+   "DEPENDENT->INSUFFICIENT": 14,
+   "DEPENDENT->NOT_DETECTED": 116,
+   "INSUFFICIENT->INSUFFICIENT": 401,
+   "NOT_DETECTED->DEPENDENT": 35,
+   "NOT_DETECTED->INSUFFICIENT": 468,
+   "NOT_DETECTED->NOT_DETECTED": 1063
+  },
+  "internal": {
+   "DEPENDENT->DEPENDENT": 158,
+   "DEPENDENT->INSUFFICIENT": 5,
+   "DEPENDENT->NOT_DETECTED": 85,
+   "INSUFFICIENT->INSUFFICIENT": 479,
+   "NOT_DETECTED->DEPENDENT": 47,
+   "NOT_DETECTED->INSUFFICIENT": 414,
+   "NOT_DETECTED->NOT_DETECTED": 909
+  },
+  "isolated": {
+   "DEPENDENT->DEPENDENT": 216,
+   "DEPENDENT->INSUFFICIENT": 9,
+   "DEPENDENT->NOT_DETECTED": 114,
+   "INSUFFICIENT->INSUFFICIENT": 409,
+   "NOT_DETECTED->DEPENDENT": 41,
+   "NOT_DETECTED->INSUFFICIENT": 479,
+   "NOT_DETECTED->NOT_DETECTED": 1039
+  }
+ },
+ "by_descriptor": {
+  "band3_rel_db": {
+   "c5_dep": 38,
+   "c3_dep": 31,
+   "kept": 22,
+   "c3_insufficient": 126
+  },
+  "band5_rel_db": {
+   "c5_dep": 80,
+   "c3_dep": 47,
+   "kept": 39,
+   "c3_insufficient": 189
+  },
+  "centroid_hz": {
+   "c5_dep": 77,
+   "c3_dep": 37,
+   "kept": 27,
+   "c3_insufficient": 198
+  },
+  "energy_change_db": {
+   "c5_dep": 32,
+   "c3_dep": 21,
+   "kept": 17,
+   "c3_insufficient": 159
+  },
+  "energy_db": {
+   "c5_dep": 121,
+   "c3_dep": 105,
+   "kept": 102,
+   "c3_insufficient": 198
+  },
+  "energy_displacement_hz_per_ms": {
+   "c5_dep": 91,
+   "c3_dep": 87,
+   "kept": 77,
+   "c3_insufficient": 198
+  },
+  "energy_slope_db_per_s": {
+   "c5_dep": 154,
+   "c3_dep": 105,
+   "kept": 91,
+   "c3_insufficient": 198
+  },
+  "flux_db": {
+   "c5_dep": 47,
+   "c3_dep": 38,
+   "kept": 27,
+   "c3_insufficient": 198
+  },
+  "flux_ratio_log": {
+   "c5_dep": 18,
+   "c3_dep": 10,
+   "kept": 7,
+   "c3_insufficient": 159
+  },
+  "long_tracks": {
+   "c5_dep": 2,
+   "c3_dep": 2,
+   "kept": 1,
+   "c3_insufficient": 59
+  },
+  "peak_energy_fraction": {
+   "c5_dep": 5,
+   "c3_dep": 6,
+   "kept": 0,
+   "c3_insufficient": 119
+  },
+  "peak_persistence": {
+   "c5_dep": 6,
+   "c3_dep": 4,
+   "kept": 0,
+   "c3_insufficient": 165
+  },
+  "regions_per_frame": {
+   "c5_dep": 45,
+   "c3_dep": 33,
+   "kept": 26,
+   "c3_insufficient": 198
+  },
+  "spectral_slope_db_per_octave": {
+   "c5_dep": 151,
+   "c3_dep": 120,
+   "kept": 116,
+   "c3_insufficient": 198
+  },
+  "spread_hz": {
+   "c5_dep": 93,
+   "c3_dep": 95,
+   "kept": 69,
+   "c3_insufficient": 198
+  },
+  "track_ratio": {
+   "c5_dep": 4,
+   "c3_dep": 3,
+   "kept": 0,
+   "c3_insufficient": 118
+  }
+ },
+ "c3_top": [
+  {
+   "descriptor": "isolated:res64:energy_displacement_hz_per_ms",
+   "side": "prev",
+   "target": "u",
+   "effect": 0.7774680535665103,
+   "effect_ci95": [
+    0.6469007843416797,
+    0.9368181331967894
+   ],
+   "p_value": 0.002,
+   "q_value": null,
+   "informative_clusters": 41,
+   "values_used": 143,
+   "residual_lag1_autocorrelation": -0.35688484711975754,
+   "covariate_neighbour_r2": 0.14893672857197182
+  },
+  {
+   "descriptor": "context:res64:energy_displacement_hz_per_ms",
+   "side": "prev",
+   "target": "u",
+   "effect": 0.7753782775978701,
+   "effect_ci95": [
+    0.6325469223557006,
+    0.925021936872288
+   ],
+   "p_value": 0.002,
+   "q_value": null,
+   "informative_clusters": 41,
+   "values_used": 143,
+   "residual_lag1_autocorrelation": -0.3384659112899216,
+   "covariate_neighbour_r2": 0.14893672857197182
+  },
+  {
+   "descriptor": "isolated:res32:energy_displacement_hz_per_ms",
+   "side": "prev",
+   "target": "u",
+   "effect": 0.7662497042092391,
+   "effect_ci95": [
+    0.6264058876671905,
+    0.9263425182584804
+   ],
+   "p_value": 0.002,
+   "q_value": null,
+   "informative_clusters": 41,
+   "values_used": 143,
+   "residual_lag1_autocorrelation": -0.3246628060293514,
+   "covariate_neighbour_r2": 0.14893672857197182
+  },
+  {
+   "descriptor": "context:res32:energy_displacement_hz_per_ms",
+   "side": "prev",
+   "target": "u",
+   "effect": 0.7440796422177857,
+   "effect_ci95": [
+    0.5994857000835152,
+    0.9027416630184704
+   ],
+   "p_value": 0.003,
+   "q_value": null,
+   "informative_clusters": 41,
+   "values_used": 143,
+   "residual_lag1_autocorrelation": -0.3329604631386212,
+   "covariate_neighbour_r2": 0.14893672857197182
+  },
+  {
+   "descriptor": "internal:res16:energy_displacement_hz_per_ms",
+   "side": "prev",
+   "target": "u",
+   "effect": 0.7437104686892537,
+   "effect_ci95": [
+    0.6108149113516544,
+    0.9204223499478015
+   ],
+   "p_value": 0.001,
+   "q_value": null,
+   "informative_clusters": 41,
+   "values_used": 143,
+   "residual_lag1_autocorrelation": -0.4178175919767696,
+   "covariate_neighbour_r2": 0.14893672857197182
+  },
+  {
+   "descriptor": "isolated:res16:energy_displacement_hz_per_ms",
+   "side": "prev",
+   "target": "u",
+   "effect": 0.7271766335099026,
+   "effect_ci95": [
+    0.5458938082407506,
+    0.9054414549112725
+   ],
+   "p_value": 0.001,
+   "q_value": null,
+   "informative_clusters": 41,
+   "values_used": 143,
+   "residual_lag1_autocorrelation": -0.35414227194872017,
+   "covariate_neighbour_r2": 0.14893672857197182
+  },
+  {
+   "descriptor": "context:res16:energy_displacement_hz_per_ms",
+   "side": "prev",
+   "target": "u",
+   "effect": 0.7122930480864629,
+   "effect_ci95": [
+    0.5530344019457755,
+    0.8729923228648231
+   ],
+   "p_value": 0.001,
+   "q_value": null,
+   "informative_clusters": 41,
+   "values_used": 143,
+   "residual_lag1_autocorrelation": -0.3754109697873638,
+   "covariate_neighbour_r2": 0.14893672857197182
+  },
+  {
+   "descriptor": "context:res64:spectral_slope_db_per_octave",
+   "side": "prev",
+   "target": "t",
+   "effect": 0.6763051327649269,
+   "effect_ci95": [
+    0.6231268006472569,
+    0.7709334126281225
+   ],
+   "p_value": 0.001,
+   "q_value": null,
+   "informative_clusters": 57,
+   "values_used": 199,
+   "residual_lag1_autocorrelation": -0.3375908035376977,
+   "covariate_neighbour_r2": 0.11763901311545899
+  },
+  {
+   "descriptor": "context:res16:spectral_slope_db_per_octave",
+   "side": "prev",
+   "target": "t",
+   "effect": 0.6619473833466097,
+   "effect_ci95": [
+    0.601376141597126,
+    0.7591932088459884
+   ],
+   "p_value": 0.001,
+   "q_value": null,
+   "informative_clusters": 57,
+   "values_used": 199,
+   "residual_lag1_autocorrelation": -0.34025061314915656,
+   "covariate_neighbour_r2": 0.11763901311545899
+  },
+  {
+   "descriptor": "context:res16:spectral_slope_db_per_octave",
+   "side": "prev",
+   "target": "u",
+   "effect": 0.661311606186919,
+   "effect_ci95": [
+    0.5643640032820364,
+    0.815247106021888
+   ],
+   "p_value": 0.001,
+   "q_value": null,
+   "informative_clusters": 41,
+   "values_used": 143,
+   "residual_lag1_autocorrelation": -0.37585658904787267,
+   "covariate_neighbour_r2": 0.14893672857197182
+  },
+  {
+   "descriptor": "context:res8:spectral_slope_db_per_octave",
+   "side": "prev",
+   "target": "t",
+   "effect": 0.6588905377334043,
+   "effect_ci95": [
+    0.5966560686426422,
+    0.7674715466317398
+   ],
+   "p_value": 0.001,
+   "q_value": null,
+   "informative_clusters": 57,
+   "values_used": 199,
+   "residual_lag1_autocorrelation": -0.33823129360451154,
+   "covariate_neighbour_r2": 0.11763901311545899
+  },
+  {
+   "descriptor": "context:res32:spectral_slope_db_per_octave",
+   "side": "prev",
+   "target": "t",
+   "effect": 0.6587622310442292,
+   "effect_ci95": [
+    0.6015418890285005,
+    0.7580149239882771
+   ],
+   "p_value": 0.001,
+   "q_value": null,
+   "informative_clusters": 57,
+   "values_used": 199,
+   "residual_lag1_autocorrelation": -0.33737703785976314,
+   "covariate_neighbour_r2": 0.11763901311545899
+  },
+  {
+   "descriptor": "context:res4:spectral_slope_db_per_octave",
+   "side": "prev",
+   "target": "t",
+   "effect": 0.6573547692987803,
+   "effect_ci95": [
+    0.603045136064146,
+    0.7555096832514149
+   ],
+   "p_value": 0.001,
+   "q_value": null,
+   "informative_clusters": 57,
+   "values_used": 199,
+   "residual_lag1_autocorrelation": -0.3440242527120404,
+   "covariate_neighbour_r2": 0.11763901311545899
+  },
+  {
+   "descriptor": "context:res8:spectral_slope_db_per_octave",
+   "side": "prev",
+   "target": "u",
+   "effect": 0.6483161323350941,
+   "effect_ci95": [
+    0.5484494710586882,
+    0.8062022074796806
+   ],
+   "p_value": 0.003,
+   "q_value": null,
+   "informative_clusters": 41,
+   "values_used": 143,
+   "residual_lag1_autocorrelation": -0.37254533399666195,
+   "covariate_neighbour_r2": 0.14893672857197182
+  },
+  {
+   "descriptor": "isolated:res16:spectral_slope_db_per_octave",
+   "side": "prev",
+   "target": "t",
+   "effect": 0.6421054845011477,
+   "effect_ci95": [
+    0.5763696905139886,
+    0.756322797451034
+   ],
+   "p_value": 0.001,
+   "q_value": null,
+   "informative_clusters": 57,
+   "values_used": 199,
+   "residual_lag1_autocorrelation": -0.3423367925181964,
+   "covariate_neighbour_r2": 0.11763901311545899
+  }
+ ],
+ "c3_effect_dependent": {
+  "median": 0.17448014049624525,
+  "material": 614,
+  "bounded_below_effect": 19
+ }
+}

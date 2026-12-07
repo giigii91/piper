@@ -435,3 +435,21 @@ def test_descriptor_catalogue_lists_the_new_descriptors():
         assert name in surfaces.CROSS_DESCRIPTORS
     assert surfaces.SURFACES_REVISION == "C6"
     assert ABSENT != UNMEASURABLE
+
+
+def test_discrete_descriptor_constant_in_bootstrap_replicates_is_not_a_zero_effect():
+    """Found on the real corpus: a count descriptor varying in only a few recordings; cluster bootstrap
+    replicates without them have no within-recording variation at all. The share is undefined there (the
+    replicate is skipped), never a division by zero or an invented 0."""
+    rng = np.random.default_rng(9)
+    y, groups, sources = [], [], []
+    for source in range(15):
+        labels = np.array(["A", "B"] * 10)
+        values = np.zeros(20)
+        if source < 2:
+            values = (labels == "B").astype(float) + (rng.random(20) < 0.3)
+        y.append(values); groups.append(labels); sources.append(np.full(20, source))
+    result = neighbour_effect(np.concatenate(y), np.concatenate(groups), np.concatenate(sources), bootstrap=99,
+                              effect_bootstrap=200, min_group_clusters=1, min_clusters=12, rng=rng)
+    assert result["status"] == "TESTED" and np.isfinite(result["effect"])
+    assert result["effect_bootstrap_used"] < 200

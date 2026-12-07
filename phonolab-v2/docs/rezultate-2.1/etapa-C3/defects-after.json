@@ -1,0 +1,103 @@
+{
+ "ar1_rho0.0": {
+  "false_positives_main": 5,
+  "false_positives_F": 0,
+  "assumptions_ok": 0
+ },
+ "ar1_rho0.9": {
+  "false_positives_main": 6,
+  "false_positives_F": 0,
+  "assumptions_ok": 0
+ },
+ "ar1_rho0.95": {
+  "false_positives_main": 6,
+  "false_positives_F": 0,
+  "assumptions_ok": 0
+ },
+ "long_tracks_clean_frames_2_3_7_8_12": [
+  "UNMEASURABLE",
+  null
+ ],
+ "continuity_2_3_7_8_12": {
+  "clean_track_points": [
+   "PRESENT",
+   5.0
+  ],
+  "max_consecutive_clean_points": [
+   "PRESENT",
+   2.0
+  ],
+  "clean_track_duration_ms": [
+   "PRESENT",
+   5.0
+  ],
+  "max_continuous_duration_ms": [
+   "PRESENT",
+   2.0
+  ],
+  "track_interruptions": [
+   "PRESENT",
+   2.0
+  ],
+  "interruption_duration_ms": [
+   "PRESENT",
+   6.0
+  ],
+  "track_coverage": [
+   "PRESENT",
+   0.45454545454545453
+  ]
+ },
+ "peak_persistence_clean": [
+  "PRESENT",
+  1.0
+ ],
+ "peak_persistence_long_unresolved": [
+  "UNMEASURABLE",
+  null
+ ],
+ "persistence_clean_details": {
+  "peak_persistence_coverage": [
+   "PRESENT",
+   1.0
+  ],
+  "peak_persistence_excluded": [
+   "PRESENT",
+   0.0
+  ],
+  "peak_persist_confirmed": [
+   "PRESENT",
+   1.0
+  ],
+  "peak_absence_confirmed": [
+   "PRESENT",
+   0.0
+  ],
+  "clean_peak_persistence": [
+   "PRESENT",
+   1.0
+  ]
+ },
+ "persistence_unresolved_details": {
+  "peak_persistence_coverage": [
+   "PRESENT",
+   0.0
+  ],
+  "peak_persistence_excluded": [
+   "PRESENT",
+   600.0
+  ],
+  "peak_persist_confirmed": [
+   "PRESENT",
+   0.0
+  ],
+  "peak_absence_confirmed": [
+   "PRESENT",
+   0.0
+  ],
+  "clean_peak_persistence": [
+   "PRESENT",
+   0.0
+  ]
+ }
+}

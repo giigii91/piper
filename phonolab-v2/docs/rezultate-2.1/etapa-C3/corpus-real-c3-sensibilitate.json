@@ -1,0 +1,107 @@
+{
+ "cluster_recording": {
+  "overall": {
+   "tests": 6748,
+   "dependent": 738,
+   "not_detected": 3332,
+   "insufficient": 2678,
+   "material": 606,
+   "bounded_below_effect": 0,
+   "fraction_dependent": 0.18132678132678132,
+   "median_effect": 0.0,
+   "median_residual_lag1_autocorrelation": -0.3555303783962135
+  },
+  "clusters": 97,
+  "cluster_by": "source_record_id",
+  "by_mode": {
+   "internal": {
+    "tests": 2097,
+    "dependent": 206,
+    "not_detected": 993,
+    "insufficient": 898,
+    "material": 166,
+    "bounded_below_effect": 0,
+    "fraction_dependent": 0.17180984153461218,
+    "median_effect": 0.0,
+    "median_residual_lag1_autocorrelation": -0.35513560802567157
+   },
+   "context": {
+    "tests": 2344,
+    "dependent": 277,
+    "not_detected": 1184,
+    "insufficient": 883,
+    "material": 234,
+    "bounded_below_effect": 0,
+    "fraction_dependent": 0.189596167008898,
+    "median_effect": 0.0,
+    "median_residual_lag1_autocorrelation": -0.3509945516972642
+   },
+   "isolated": {
+    "tests": 2307,
+    "dependent": 255,
+    "not_detected": 1155,
+    "insufficient": 897,
+    "material": 206,
+    "bounded_below_effect": 0,
+    "fraction_dependent": 0.18085106382978725,
+    "median_effect": 0.0,
+    "median_residual_lag1_autocorrelation": -0.3590046540846121
+   }
+  }
+ },
+ "speaker_unit_duration_only": {
+  "overall": {
+   "tests": 6748,
+   "dependent": 759,
+   "not_detected": 3311,
+   "insufficient": 2678,
+   "material": 629,
+   "bounded_below_effect": 0,
+   "fraction_dependent": 0.1864864864864865,
+   "median_effect": 0.0,
+   "median_residual_lag1_autocorrelation": -0.35074889503202156
+  },
+  "clusters": 97,
+  "cluster_by": "speaker_unit",
+  "by_mode": {
+   "internal": {
+    "tests": 2097,
+    "dependent": 205,
+    "not_detected": 994,
+    "insufficient": 898,
+    "material": 169,
+    "bounded_below_effect": 0,
+    "fraction_dependent": 0.17097581317764804,
+    "median_effect": 0.0,
+    "median_residual_lag1_autocorrelation": -0.35060189951381815
+   },
+   "context": {
+    "tests": 2344,
+    "dependent": 284,
+    "not_detected": 1177,
+    "insufficient": 883,
+    "material": 241,
+    "bounded_below_effect": 0,
+    "fraction_dependent": 0.1943874058863792,
+    "median_effect": 0.0,
+    "median_residual_lag1_autocorrelation": -0.3467600876357989
+   },
+   "isolated": {
+    "tests": 2307,
+    "dependent": 270,
+    "not_detected": 1140,
+    "insufficient": 897,
+    "material": 219,
+    "bounded_below_effect": 0,
+    "fraction_dependent": 0.19148936170212766,
+    "median_effect": 0.0,
+    "median_residual_lag1_autocorrelation": -0.3537811254229809
+   }
+  }
+ },
+ "train_recordings": 97,
+ "train_speaker_units": 97,
+ "recordings_per_unit": {
+  "1": 97
+ }
+}

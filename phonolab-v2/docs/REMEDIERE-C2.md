@@ -345,6 +345,8 @@ python -m phonolab context --dataset .\dataset_foneme --cache runs\context-cache
 
 Cache-ul vechi (`runs\context-cache`) nu se refolosește: cheile conțin reviziile C4/C5.
 
+Din C3, `context-report` nu mai are `--min-sources` (înlocuit de `--min-clusters` / `--min-group-clusters`), iar `--permutations` este alias pentru `--bootstrap`. Comenzile actuale sunt în [REMEDIERE-C3 §8](REMEDIERE-C3.md).
+
 ## 14. Limitări și ce nu a fost testat
 
 - **GPU (Quadro M1000M, SM 5.0) și Windows:** codul nou nu a fost rulat pe ele. Codul de suprafețe este numai NumPy pe CPU; calea CUDA nu a fost atinsă.

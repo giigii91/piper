@@ -129,12 +129,18 @@ Remedierea integrală a etapei C (C2):
 - stările sunt PRESENT / ABSENT / UNMEASURABLE / EXCLUDED, fără praguri artificiale;
 - dependența de vecini se testează cu efecte fixe de înregistrare, permutări restrânse, interval bootstrap și BH global.
 
+Remedierea C3 a etapei C:
+- dependența de vecini: efecte fixe de înregistrare, covariabile durată și poziție, Wald robust la cluster și wild cluster bootstrap restrâns; calibrat sub autocorelație AR(1) până la ρ = 0,95; efectul este corectat cu covarianța robustă, iar intervalul vine din bootstrap pe unități independente; `inference_status = UNVERIFIED` când unitatea nu este o identitate verificată;
+- `long_tracks` cere ≥ 5 puncte curate **consecutive**; continuitatea are descriptori separați (puncte, secvența maximă, durate, întreruperi, acoperire);
+- persistența între rezoluții separă persistența confirmată, absența confirmată și comparațiile nemăsurabile, cu acoperire și număr exclus; rapoartele pe vârfuri și energie se calculează numai pe cadrele eligibile.
+
 ```powershell
 python -m phonolab surface-audit --output runs\audit-suprafete
 python -m phonolab context-report --table runs\context-c5.npz --output runs\context-raport-c5.json --min-group 10
+python -m phonolab context-report --table runs\context-c6.npz --output runs\context-raport-c6.json --min-group 10 --bootstrap 999 --effect-bootstrap 400 --cluster-by auto
 ```
 
-[Etapa C](docs/ETAPA-C.md) · [Remedierile etapei C](docs/REMEDIERE-C.md) · [Remedierea integrală a etapei C (C2)](docs/REMEDIERE-C2.md) · [Remedierea etapei B](docs/REMEDIERE-B.md)
+[Etapa C](docs/ETAPA-C.md) · [Remedierile etapei C](docs/REMEDIERE-C.md) · [Remedierea integrală a etapei C (C2)](docs/REMEDIERE-C2.md) · [Remedierea C3](docs/REMEDIERE-C3.md) · [Remedierea etapei B](docs/REMEDIERE-B.md)
 
 ### Strategia invarianților: etapa B — vorbitori reali, negative, auditul datasetului
 
@@ -227,4 +233,4 @@ Corpusul măsurat se găsește și în `examples/ipa-sintetic`.
 & $py -m phonolab test --results runs/joint-control --device cpu
 ```
 
-[Arhitectura invarianților](docs/ARHITECTURA-INVARIANTI.md) · [Etapa B: vorbitori reali și negative](docs/ETAPA-B.md) · [Remedierea etapei B](docs/REMEDIERE-B.md) · [Etapa C: măsurare multirezoluție](docs/ETAPA-C.md) · [Remedierile etapei C](docs/REMEDIERE-C.md) · [Remedierea integrală C2](docs/REMEDIERE-C2.md) · [Remediere 2.1](docs/REMEDIERE-2.1.md) · [Etapa 1: acumulare exactă](docs/ETAPA-1.md) · [Etapa 2: cercetare comună și invarianță](docs/ETAPA-2.md) · [Etapa 3: Quadro M1000M](docs/ETAPA-3.md) · [Etapa 4: pipeline GPU](docs/ETAPA-4.md) · [Etapa 5: Fourier incremental](docs/ETAPA-5.md) · [Etapa 6: fuziune de kerneluri](docs/ETAPA-6.md) · [Remediere 2.6.1](docs/REMEDIERE-2.6.1.md) · [Remediere 2.6.2: M1000M real, D2H, precizie, UTF-8](docs/REMEDIERE-2.6.2.md) · [Arhitectură](docs/ARHITECTURA.md) · [Matematică](docs/MATEMATICA.md) · [Optimizare](docs/OPTIMIZARE.md) · [Audit](docs/AUDIT.md) · [Limitări](docs/LIMITARI.md)
+[Arhitectura invarianților](docs/ARHITECTURA-INVARIANTI.md) · [Etapa B: vorbitori reali și negative](docs/ETAPA-B.md) · [Remedierea etapei B](docs/REMEDIERE-B.md) · [Etapa C: măsurare multirezoluție](docs/ETAPA-C.md) · [Remedierile etapei C](docs/REMEDIERE-C.md) · [Remedierea integrală C2](docs/REMEDIERE-C2.md) · [Remedierea C3](docs/REMEDIERE-C3.md) · [Remediere 2.1](docs/REMEDIERE-2.1.md) · [Etapa 1: acumulare exactă](docs/ETAPA-1.md) · [Etapa 2: cercetare comună și invarianță](docs/ETAPA-2.md) · [Etapa 3: Quadro M1000M](docs/ETAPA-3.md) · [Etapa 4: pipeline GPU](docs/ETAPA-4.md) · [Etapa 5: Fourier incremental](docs/ETAPA-5.md) · [Etapa 6: fuziune de kerneluri](docs/ETAPA-6.md) · [Remediere 2.6.1](docs/REMEDIERE-2.6.1.md) · [Remediere 2.6.2: M1000M real, D2H, precizie, UTF-8](docs/REMEDIERE-2.6.2.md) · [Arhitectură](docs/ARHITECTURA.md) · [Matematică](docs/MATEMATICA.md) · [Optimizare](docs/OPTIMIZARE.md) · [Audit](docs/AUDIT.md) · [Limitări](docs/LIMITARI.md)
