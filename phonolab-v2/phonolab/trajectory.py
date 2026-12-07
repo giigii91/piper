@@ -160,7 +160,7 @@ def gls_fits(times, values, sd, frames, *, hop_s: float, window_s: float, window
         cov = cov * max(1.0, chi2)
         df = len(t) - p
         fit_adequate = chi2 <= chi2_limit(df)
-        fit = {"chi2": chi2, "df": df, "adequate": bool(fit_adequate), "level": float(beta[0]),
+        fit = {"chi2": chi2, "df": df, "degree": degree, "adequate": bool(fit_adequate), "level": float(beta[0]),
                "level_se": float(math.sqrt(max(cov[0, 0], 0.0)))}
         for k in range(1, p):
             scale = math.factorial(k) / half ** k
@@ -188,23 +188,63 @@ def chi2_limit(df: int) -> float:
     return float(chi2.ppf(1 - ADEQUACY_ALPHA, df) / df) if df >= 1 else math.inf
 
 
+@lru_cache(maxsize=4096)
+def f_limit(q: int, df: int) -> float:
+    """Upper ``1 - ADEQUACY_ALPHA`` quantile of F(q, df): q more polynomial coefficients are significant."""
+    from scipy.stats import f
+
+    return float(f.ppf(1 - ADEQUACY_ALPHA, q, df)) if df >= 1 else math.inf
+
+
+def _stable_derivative(fits: dict, m: int, k: int) -> bool | None:
+    """Whether the k-th derivative of the degree-m polynomial is unchanged by the residual structure: it agrees
+    with the derivative of the degree m + 2 polynomial (two more coefficients, so odd and even shapes are both
+    seen) within twice the standard deviation of their difference (Hausman: nested GLS estimates, var(diff) =
+    var(m + 2) - var(m)). None when the higher degree cannot be fitted (not decidable)."""
+    fit = fits.get(m)
+    higher = fits.get(m + 2)
+    if fit is None or higher is None or f"d{k}" not in higher:
+        return None
+    spread = math.sqrt(abs(higher[f"d{k}_se"] ** 2 - fit[f"d{k}_se"] ** 2))
+    return bool(abs(higher[f"d{k}"] - fit[f"d{k}"]) <= 2 * spread)
+
+
+def _polynomial_degree(fits: dict, k: int) -> int | None:
+    """Degree whose polynomial gives the k-th derivative (see :func:`derivatives`), or None."""
+    for m in range(k, k + EXTRA_DEGREES + 1):
+        fit = fits.get(m)
+        if fit is None:
+            return None
+        if fit["adequate"]:
+            return m
+        stable = _stable_derivative(fits, m, k)
+        if stable is None:
+            return None                                # cannot tell motion from extra noise: not decidable
+        if stable:
+            return m                                   # the excess scatter does not move the derivative
+    return None
+
+
 def derivatives(times, values, sd, frames, *, hop_s: float, window_s: float, window: str, kind: str,
                 max_order: int = 3) -> dict:
-    """k-th derivative at the centre for k = 1 ... ``max_order``: from the lowest polynomial degree
-    m = k ... k + :data:`EXTRA_DEGREES` that describes the trajectory (chi-square test at
-    :data:`ADEQUACY_ALPHA`) with the information available (``n_eff >= m + 1``); NaN (UNMEASURABLE) when none
-    does -- a trajectory that no low polynomial describes has no local derivative estimable from these
-    points. Also ``n_eff`` and ``d{k}_deg`` (the degree used)."""
+    """k-th derivative at the centre for k = 1 ... ``max_order`` from the polynomial of the lowest degree
+    m = k ... k + :data:`EXTRA_DEGREES` that either describes the trajectory (chi-square test at
+    :data:`ADEQUACY_ALPHA`) or whose derivative the excess scatter does not move (:func:`_stable_derivative`:
+    the scatter is then noise the per-point model does not see -- interference between components, irregular
+    motion -- and the standard error is inflated by the reduced chi-square). When
+    the derivative changes with every degree up to k + EXTRA_DEGREES (a vibrato, a fast glide that no low
+    polynomial follows) or the information for the higher degree is missing, the derivative is NaN
+    (UNMEASURABLE): there is no local derivative estimable from these points. Also ``n_eff`` and
+    ``d{k}_deg`` (the degree used)."""
     fits = gls_fits(times, values, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind,
-                    degrees=tuple(range(1, max_order + EXTRA_DEGREES + 1)))
+                    degrees=tuple(range(1, max_order + EXTRA_DEGREES + 3)))
     out = {"n_eff": fits["n_eff"]}
     for k in range(1, max_order + 1):
-        out[f"d{k}"], out[f"d{k}_se"], out[f"d{k}_deg"] = math.nan, math.nan, math.nan
-        for m in range(k, k + EXTRA_DEGREES + 1):
-            fit = fits.get(m)
-            if fit is not None and fit["adequate"]:
-                out[f"d{k}"], out[f"d{k}_se"], out[f"d{k}_deg"] = fit[f"d{k}"], fit[f"d{k}_se"], float(m)
-                break
+        m = _polynomial_degree(fits, k)
+        fit = fits.get(m) if m is not None else None
+        out[f"d{k}"] = fit[f"d{k}"] if fit else math.nan
+        out[f"d{k}_se"] = fit[f"d{k}_se"] if fit else math.nan
+        out[f"d{k}_deg"] = float(m) if fit else math.nan
     return out
 
 
@@ -333,13 +373,35 @@ def interruptions(frames: np.ndarray, times: np.ndarray, hop_s: float) -> dict:
             "cover": float(len(frames) / span) if span > 0 else math.nan}
 
 
-def phase_properties(frames, times, frequencies, phases, levels, sd_level_db, group_delay, *, hop_s: float) -> dict:
+def phase_steps(frames, times, frequencies, phases, sd_phase, sd_frequency, *, hop_s: float,
+                max_gap: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Phase advance between successive points (also across an interruption of at most ``max_gap`` frames)
+    minus 2 pi x the trapezoid of the measured frequency: (position of the later point, residual, its
+    standard deviation). Across a gap the frequency uncertainty adds ``2 pi sd_f dt`` (the wrap is unambiguous
+    while that stays far below one cycle). Absolute phase never enters: time-shift invariant."""
+    frames, times = np.asarray(frames), np.asarray(times, dtype=float)
+    frequencies, phases = np.asarray(frequencies, dtype=float), np.asarray(phases, dtype=float)
+    step = np.diff(frames)
+    take = np.flatnonzero((step >= 1) & (step <= max_gap))
+    dt = times[take + 1] - times[take]
+    advance = 2 * np.pi * 0.5 * (frequencies[take] + frequencies[take + 1]) * dt
+    residual = (phases[take + 1] - phases[take] - advance + np.pi) % (2 * np.pi) - np.pi
+    sd = np.sqrt(sd_phase[take] ** 2 + sd_phase[take + 1] ** 2
+                 + (2 * np.pi * dt * 0.5 * np.hypot(sd_frequency[take], sd_frequency[take + 1])) ** 2)
+    keep = 2 * np.pi * dt * np.hypot(sd_frequency[take], sd_frequency[take + 1]) < 0.25   # far from a cycle
+    return take[keep] + 1, residual[keep], sd[keep]
+
+
+def phase_properties(frames, times, frequencies, phases, levels, sd_level_db, group_delay, *, hop_s: float,
+                     window_s: float = 0.0, sd_frequency=None) -> dict:
     """Phase properties of one component that do not depend on the time origin:
 
-    * ``phv``: variance of the phase residuals (phase advance minus the integrated measured frequency)
-      over the variance the measurement noise explains (1 = noise only; > 1 = phase irregularity);
-    * ``phj``: phase jumps (a residual beyond 3 sd of the difference of two phase errors) and ``tphj``,
-      the time of the first one after the onset;
+    * ``phv``: variance of the phase residuals (phase advance minus the integrated measured frequency, on
+      consecutive frames) over the variance the measurement noise explains (1 = noise only; > 1 = phase
+      irregularity);
+    * ``phj``: phase jumps -- a residual beyond 3 sd, also across an interruption of at most one window, where
+      events (onsets of a new excitation, a discontinuity) usually make the frames themselves unclean -- and
+      ``tphj``, the time of the first one after the onset;
     * ``apc``: correlation of the phase residuals with the level increments (amplitude-phase coupling;
       Bartlett-corrected, NaN when ``n_B < 4``);
     * ``gd``, ``gd_on``, ``gd_off``, ``gd_sd``: group delay ``-d phi / d omega`` of the point (its reassigned
@@ -349,18 +411,22 @@ def phase_properties(frames, times, frequencies, phases, levels, sd_level_db, gr
 
     out = {k: math.nan for k in ("phv", "phj", "tphj", "apc", "gd", "gd_on", "gd_off", "gd_sd")}
     frames, times = np.asarray(frames), np.asarray(times, dtype=float)
+    sd_phase = np.asarray(sd_level_db, dtype=float) / DB
     position, residuals = _phase_residuals(frames, times, np.asarray(frequencies, dtype=float), np.asarray(phases, dtype=float))
     if len(residuals) >= 3:
-        sd_phase = np.asarray(sd_level_db, dtype=float) / DB
         noise = sd_phase[position] ** 2 + sd_phase[position - 1] ** 2
         out["phv"] = float(np.mean(residuals ** 2) / np.mean(noise))
-        jumps = np.flatnonzero(np.abs(residuals) > 3 * np.sqrt(noise))
-        out["phj"] = float(len(jumps))
-        if len(jumps):
-            out["tphj"] = float(times[position[jumps[0]]] - times[0])
         dlevel = np.asarray(levels, dtype=float)[position] - np.asarray(levels, dtype=float)[position - 1]
         if np.std(residuals) > 0 and np.std(dlevel) > 0:
             out["apc"] = bartlett(residuals, dlevel, times[position])[0]
+    max_gap = max(1, int(round(window_s / hop_s))) if hop_s > 0 and window_s > 0 else 1
+    sd_f = np.zeros(len(frames)) if sd_frequency is None else np.asarray(sd_frequency, dtype=float)
+    later, steps, sd = phase_steps(frames, times, frequencies, phases, sd_phase, sd_f, hop_s=hop_s, max_gap=max_gap)
+    if len(steps) >= 3:
+        jumps = np.flatnonzero(np.abs(steps) > 3 * sd)
+        out["phj"] = float(len(jumps))
+        if len(jumps):
+            out["tphj"] = float(times[later[jumps[0]]])
     gd = np.asarray(group_delay, dtype=float) if group_delay is not None else np.zeros(0)
     gd = gd[np.isfinite(gd)]
     if len(gd):
@@ -415,7 +481,8 @@ def component_dynamics(points: np.ndarray, *, lobe_hz: float, hop_s: float, wind
             name = pattern.format(q=q) if "{q}" in pattern else f"{q}{pattern}"
             out[name] = shape[key]
     out.update(interruptions(frames, times, hop_s))
-    out.update(phase_properties(frames, times, f, phase, level, sd_l, group_delay, hop_s=hop_s))
+    out.update(phase_properties(frames, times, f, phase, level, sd_l, group_delay, hop_s=hop_s, window_s=window_s,
+                                sd_frequency=sd_f))
     return out
 
 
@@ -504,4 +571,4 @@ def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float,
 
 __all__ = ["TRAJECTORY_REVISION", "RHO_F", "DYNAMIC_FEATURES", "PAIR_DYNAMIC_FEATURES", "noise_correlation", "gls",
            "gls_fits", "derivatives", "mean_se", "bartlett", "shape_events", "interruptions", "phase_properties",
-           "stride_points", "component_dynamics", "pair_dynamics"]
+           "stride_points", "component_dynamics", "pair_dynamics", "phase_steps"]

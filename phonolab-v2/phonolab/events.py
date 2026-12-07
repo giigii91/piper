@@ -587,7 +587,8 @@ def pair_relations(pa: np.ndarray, pb: np.ndarray, ca: np.ndarray, cb: np.ndarra
     out["lr"] = float(np.mean(np.log(b[:, 3] / a[:, 3])))
     out["dL"] = float(np.mean(b[:, 4] - a[:, 4]))
     for key, value in pair_dynamics(a, b, lobe_hz=lobe_hz, hop_s=hop_s, window_s=window_s, window=window).items():
-        out[key] = value
+        if math.isfinite(value):
+            out[key] = value
     # co-modulation, lag and phase coupling: correlations of autocorrelated series, measurable only with a
     # Bartlett effective sample size >= MIN_BARTLETT (overlapping windows are never counted as independent)
     # and a variation above the measurement uncertainty of both components (else they would correlate
