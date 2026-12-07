@@ -224,7 +224,9 @@ def coverage_by_duration(eventset, rows: np.ndarray, mask: np.ndarray, *, hop_s:
                     sink.append(np.zeros(ok.sum(), dtype=bool))
         if not spans:
             continue
-        span = np.concatenate(spans)
+        # edge times lie on the frame grid: the span is a whole number of hops (no floating-point residue
+        # such as 0.076 - 0.052 = 0.02399... may put a span exactly at the limit below it)
+        span = np.round(np.concatenate(spans) / hop_s) * hop_s
         has_s, has_c = np.concatenate(slope), np.concatenate(curv)
         edges = np.asarray(bands_ms, dtype=float) / 1000.0
         band = np.digitize(span, edges)

@@ -685,6 +685,14 @@ def test_coverage_by_duration_reports_the_physically_unmeasurable_share():
     out = coverage_by_duration(es, np.arange(40), np.ones(40, bool))["internal:res32"]
     assert out["physically_unmeasurable_slope_share"] == 0.5 and out["slope_measured_below_limit"] == 0
     assert out["slope_measured_share"] == 0.5
+    # edges on the 1 ms frame grid whose float difference falls a hair below the limit (frames 13 and 37:
+    # 0.037 - 0.013 = 0.02399...) span exactly the limit: measurable, never reported below it
+    edge = [{"internal:res32:crank1:ton": (PRESENT, 13 * 0.001), "internal:res32:crank1:toff": (PRESENT, 37 * 0.001),
+             "internal:res32:crank1:f": (PRESENT, 500.0), "internal:res32:crank1:fs": (PRESENT, 10.0)}] * 4
+    assert 37 * 0.001 - 13 * 0.001 < limit == 0.024
+    es = EventSet.from_rows(edge, [{"label": "a", "segment_id": str(i)} for i in range(4)])
+    out = coverage_by_duration(es, np.arange(4), np.ones(4, bool))["internal:res32"]
+    assert out["slope_measured_below_limit"] == 0 and out["physically_unmeasurable_slope_share"] == 0.0
 
 
 def test_exclusivity_overlap_rival_class_measurability_and_rare_labels():
