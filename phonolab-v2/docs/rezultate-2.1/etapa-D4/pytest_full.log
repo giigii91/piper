@@ -1,10 +1,14 @@
-13.61s call     tests/test_stage_c_fixes.py::test_prefix_on_every_quantity
-12.21s call     tests/test_stage_d2.py::test_selection_never_looks_at_held_out_values
-11.13s call     tests/test_stage_d3.py::test_paired_bootstrap_keeps_its_level_under_the_null[skew]
-11.11s call     tests/test_stage_d3.py::test_paired_bootstrap_keeps_its_level_under_the_null[ar]
-541 passed, 3 skipped, 2 warnings, 16 subtests passed in 1026.62s (0:17:06)
+.............................s.........................................s [ 13%]
+....s................................................... [ 23%]
+........................................................................ [ 36%]
+........................................................................ [ 49%]
+........................................................................ [ 63%]
+........................................................................ [ 76%]
+........................................................................ [ 89%]
+.........................................................                [100%]
+542 passed, 3 skipped, 16 subtests passed in 1138.39s (0:18:58)
 
-real	17m8.702s
-user	15m57.394s
-sys	0m20.570s
+real	19m0.410s
+user	18m14.411s
+sys	0m38.133s
 exit=0

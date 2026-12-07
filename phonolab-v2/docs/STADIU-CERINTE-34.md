@@ -59,7 +59,7 @@ Legendă:
 
 ## Starea finală (D4)
 
-Verificată în cod după implementare, după suita completă (541 trecute, 3 omise, 0 eșecuri), după `stage-d-audit`
+Verificată în cod după implementare, după suita completă (542 trecute, 3 omise, 0 eșecuri), după `stage-d-audit`
 (115 / 115) și după rularea pe TRAIN (`docs/rezultate-2.1/etapa-D4/`, 1 412 s; RESUME 54 s). Testele numite sunt în
 `tests/test_stage_d4.py`, dacă nu se indică altfel. Cifrele TRAIN sunt exploratorii (`UNVERIFIED`; unitatea
 este înregistrarea; unitățile reținute sunt compromise de D1).
@@ -84,7 +84,7 @@ este înregistrarea; unitățile reținute sunt compromise de D1).
 | 16 | Căutare adaptivă / RESUME | **INTEGRAL** | amprenta acoperă etichetele, metadatele, valorile agregate și revizia codului pe fază; manifest verificat; registru SQLite cu cursor; reluare din interiorul căutării; un buget mai mare continuă fără reevaluare (`stage_d.py`) | `test_checkpoint_refuses_*`, `test_a_phase_computed_by_another_algorithm_*`, `test_digests_cover_*`, `test_relation_ledger_continues_*`, `test_an_interrupted_search_resumes_*`; TRAIN: RESUME 54 s, 25 / 26 fișiere identice octet cu octet; o corecție de cod recalculează numai faza ei | — |
 | 17 | Păstrarea informației originale | **INTEGRAL** | reverificat: `verify` Float32 / Float64 recuperează PCM exact | `verify` (SNR 301 / 312 dB în Float64) | — |
 | 18 | Motorul final | **ETAPA J** | — | — | — |
-| 19 | Teste sintetice | **INTEGRAL** | 42 de teste D4 (familii noi, flux complet, checkpoint incompatibil, ledger, perturbare, fază, rezoluții, exclusivitate) | suita completă 541 trecute | GPU / Windows nerulate aici |
+| 19 | Teste sintetice | **INTEGRAL** | 42 de teste D4 (familii noi, flux complet, checkpoint incompatibil, ledger, perturbare, fază, rezoluții, exclusivitate) | suita completă 542 trecute | GPU / Windows nerulate aici |
 | 20 | Documentul | **INTEGRAL** | `ETAPA-D.md` §14, acest registru, `AUDIT.md`, `LIMITARI.md`, `README.md` | — | — |
 | 21 | Bootstrap pereche | **INTEGRAL** | reverificat: `cancellation.confirm` → `inference.paired_unit_bootstrap`, IUT, BH | audit: calibrare 4,0–5,5 % sub nul | — |
 | 22 | Fără CI înlocuit | **INTEGRAL** | reverificat | `test_stage_d3` | — |

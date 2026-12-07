@@ -21,7 +21,7 @@ măsurare). Etapa 7 CUDA rămâne suspendată. TEST nu a fost folosit; VALIDATIO
 > * Ordinile de apariție sunt aproape toate nedecidabile pe vorbire: în D3, 85 % din valori erau „0”.
 > * Pantele sunt fizic nemăsurabile pentru 70–95 % din componente la 16–64 ms; nicio pantă nu este măsurată sub limită.
 > * 0 erori standard subestimate.
-> * Suita: 541 trecute. Auditul: 115 / 115.
+> * Suita: 542 trecute. Auditul: 115 / 115.
 >
 > **Revizia D3 (cerințele 21–34)**, cu rezultatele noi pe TRAIN, este în §12–§13.
 >
@@ -1126,7 +1126,7 @@ Tipurile de reducere ale cerinței 23 apar acum pe corpus: 2 umflări artificial
 
 ### 14.7 Teste, audit, reconstrucție, timp
 
-* Suita completă: **541 trecute, 3 omise** (CUDA / compilator / ffmpeg), 0 eșecuri, 17 min pe un fir. Testele D4 sunt 42 în `test_stage_d4.py` (testul gramaticii agregatelor a fost adăugat după rularea suitei și trece separat).
+* Suita completă: **542 trecute, 3 omise** (CUDA / compilator / ffmpeg), 0 eșecuri, 19 min pe un fir. Testele D4 sunt 42 în `test_stage_d4.py`.
 * `stage-d-audit --seeds 5 --calibration-sims 200`: **115 / 115** verificări (D3: 110). Cele 5 noi:
   * câștigul nu mișcă faza;
   * originea timpului nu mișcă `rph`, coerența și întârzierea de grup;
