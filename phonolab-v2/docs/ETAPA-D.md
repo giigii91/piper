@@ -365,6 +365,11 @@ că nu poate fi eliminat. Rezultatul este exploratoriu (UNVERIFIED) și nu este 
 
 ## 9. Teste, performanță, memorie
 
+* **D3:**
+  * `tests/test_stage_d3.py` trece complet. Suita completă: **497 trecute, 3 omise, 16 subteste (479 s)**. `pyflakes` curat.
+  * Performanța D3 este în §13.13, iar auditul D3 în §13 și în `docs/rezultate-2.1/etapa-D3/stage-d-audit.json`.
+* Cifrele de mai jos sunt cele din D1.
+
 * `tests/test_stage_d.py`: 20 de teste, toate trecute. Suita completă: 451 trecute, 3 omise, 16 subteste (311 s). `pyflakes` curat. `surface-audit` 215/215 (niciun cod de măsurare modificat față de C3: numai module noi și comenzi CLI noi).
 * Performanță (CPU, 4 procese, fără GPU):
 
