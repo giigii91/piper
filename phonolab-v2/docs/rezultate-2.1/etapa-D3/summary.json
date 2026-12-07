@@ -19,7 +19,7 @@
  "bootstrap_budget": 1500,
  "relation_budget": 6000,
  "exploration": 0.1,
- "checkpoint": "/tmp/claude-0/-home-user-piper/46348c8d-e663-5d11-81ad-9e7b208bb946/scratchpad/ckpt_d3",
+ "checkpoint": "/tmp/claude-0/-home-user-piper/46348c8d-e663-5d11-81ad-9e7b208bb946/scratchpad/ckpt_d3_fix",
  "protocol": {
   "discovery_units": 64,
   "held_out_units": 33,
@@ -2089,100 +2089,73 @@
   "bootstrap_priority": "max(label share, unit share) of the discovery point estimate"
  },
  "phases": {
-  "coverage_rates_resumed": {
-   "seconds": 0.0
-  },
   "coverage": {
-   "seconds": 2.24,
-   "max_rss_mb": 543.07421875,
+   "seconds": 7.88,
+   "max_rss_mb": 580.16796875,
    "children_max_rss_mb": 0.0
-  },
-  "phase_sensitivity_resumed": {
-   "seconds": 0.0
   },
   "phase_sensitivity": {
-   "seconds": 0.0,
-   "max_rss_mb": 543.07421875,
+   "seconds": 4.94,
+   "max_rss_mb": 703.84765625,
    "children_max_rss_mb": 0.0
-  },
-  "point_resumed": {
-   "seconds": 0.0
   },
   "decompose_events_point": {
-   "seconds": 0.65,
-   "max_rss_mb": 910.15234375,
-   "children_max_rss_mb": 0.0
-  },
-  "deep_resumed": {
-   "seconds": 0.0
+   "seconds": 11.45,
+   "max_rss_mb": 952.59375,
+   "children_max_rss_mb": 893.78125
   },
   "decompose_events_discovery": {
-   "seconds": 0.06,
-   "max_rss_mb": 920.02734375,
-   "children_max_rss_mb": 0.0
-  },
-  "held_resumed": {
-   "seconds": 0.0
+   "seconds": 183.04,
+   "max_rss_mb": 960.84375,
+   "children_max_rss_mb": 977.30859375
   },
   "decompose_events_held_out": {
-   "seconds": 0.0,
-   "max_rss_mb": 920.90234375,
-   "children_max_rss_mb": 0.0
-  },
-  "aggregated_resumed": {
-   "seconds": 0.0
-  },
-  "aggregated_held_resumed": {
-   "seconds": 0.0
+   "seconds": 57.69,
+   "max_rss_mb": 961.46875,
+   "children_max_rss_mb": 983.55859375
   },
   "decompose_aggregated": {
-   "seconds": 0.05,
-   "max_rss_mb": 948.77734375,
-   "children_max_rss_mb": 0.0
+   "seconds": 418.41,
+   "max_rss_mb": 978.59375,
+   "children_max_rss_mb": 1104.48828125
   },
   "unit_profiles": {
-   "seconds": 13.69,
-   "max_rss_mb": 972.67578125,
-   "children_max_rss_mb": 0.0
+   "seconds": 11.78,
+   "max_rss_mb": 997.2109375,
+   "children_max_rss_mb": 1104.48828125
   },
   "recurrent_frequencies": {
-   "seconds": 2.69,
-   "max_rss_mb": 973.05078125,
-   "children_max_rss_mb": 0.0
+   "seconds": 1.94,
+   "max_rss_mb": 997.2109375,
+   "children_max_rss_mb": 1104.48828125
   },
   "label_deviations": {
-   "seconds": 13.23,
-   "max_rss_mb": 983.05078125,
-   "children_max_rss_mb": 0.0
+   "seconds": 10.71,
+   "max_rss_mb": 1006.4609375,
+   "children_max_rss_mb": 1104.48828125
   },
   "presence_exclusivity": {
-   "seconds": 1.29,
-   "max_rss_mb": 983.05078125,
-   "children_max_rss_mb": 0.0
-  },
-  "cancellation_resumed": {
-   "seconds": 0.0
+   "seconds": 0.64,
+   "max_rss_mb": 1006.4609375,
+   "children_max_rss_mb": 1104.48828125
   },
   "cancellation": {
-   "seconds": 0.19,
-   "max_rss_mb": 1035.05078125,
-   "children_max_rss_mb": 0.0
-  },
-  "contrasts_resumed": {
-   "seconds": 0.0
+   "seconds": 88.69,
+   "max_rss_mb": 1175.4296875,
+   "children_max_rss_mb": 1221.61328125
   },
   "contrasts_and_paths": {
-   "seconds": 0.0,
-   "max_rss_mb": 1035.67578125,
-   "children_max_rss_mb": 0.0
+   "seconds": 5.68,
+   "max_rss_mb": 1175.4296875,
+   "children_max_rss_mb": 1221.61328125
   },
   "harmonics": {
-   "seconds": 17.28,
-   "max_rss_mb": 1042.67578125,
-   "children_max_rss_mb": 0.0
+   "seconds": 15.47,
+   "max_rss_mb": 1175.4296875,
+   "children_max_rss_mb": 1221.61328125
   }
  },
- "total_seconds": 54.63,
+ "total_seconds": 821.75,
  "status": "DONE",
  "evidence_only_features": 3919,
  "events": {

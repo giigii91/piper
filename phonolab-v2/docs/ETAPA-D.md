@@ -551,6 +551,19 @@ Toate au teste de regresie în `tests/test_stage_d3.py`.
 6. **Performanță.** Proprietățile cu aceleași rânduri sunt grupate înainte de împărțirea în blocuri, ca să
    împartă proiectorul. Sămânța bootstrap depinde numai de nume, deci rezultatele sunt identice. Faza
    `aggregated_held` dura 1 915 s fără grupare.
+   Gruparea nu era însă cauza principală: cu ea faza dura tot 1 670 s. Măsurat separat, fiecare descriptor
+   costă ~1,5 s (116 s serial pentru toți 89).
+   **Cauza reală** era suprasolicitarea CPU: fiecare proces de lucru moștenea un OpenBLAS cu 4 fire, deci
+   4 procese × 4 fire pe 4 CPU.
+   **Remediere:** `limit_blas_threads` lasă un singur fir BLAS în fiecare proces de lucru. Se aplică prin
+   `ctypes` pe bibliotecile OpenBLAS / MKL din numpy și scipy și prin mediu pentru spawn (Windows).
+   Faza scade la 44 s. Rularea completă de la zero, cu checkpoint nou, dă 822 s în loc de 941 s, iar
+   toate cele 22 de ieșiri de rezultat sunt identice octet cu octet. Diferă numai timpii din `summary.json`.
+7. **Portabilitate Windows.** `stage_d.py` importa modulul `resource`, care există numai pe POSIX. Comanda
+   `stage-d` nu ar fi pornit deloc pe Windows. Memoria se măsoară acum cu `resource` acolo unde există,
+   altfel cu `psutil` (vârful working set). Copiii nu sunt măsurați pe Windows. Pe platformele fără
+   fork se folosește explicit spawn. Testele acoperă fork, spawn simulat și lipsa lui `resource`.
+   Rularea reală pe Windows nu a fost făcută aici.
 
 ### 13.2 Cele 36 de relații promițătoare din D1 sub bootstrap-ul pereche (`d1_compare.json`)
 
@@ -833,19 +846,19 @@ amplitudine–fază sunt în etapa E.
 
 ### 13.13 Timp de calcul și memorie (CPU, 4 procese, fără GPU)
 
-| fază | timp | memorie (proces principal / copii) |
+| fază (rulare completă de la zero, după remedierea BLAS, `run_stage_d3_blas_fix.log`) | timp | memorie (proces principal / copii) |
 |---|---|---|
-| acoperire pe stări și dimensiuni | 9,1 s | 580 MB |
-| sensibilitatea fazei (sintetic) | 5,6 s | 703 MB |
-| descompunere punctuală, 11 389 de proprietăți | 16,1 s | 949 / 914 MB |
-| bootstrap descoperire (1 500) | 238 s | 959 / 985 MB |
-| reținute (177 de evenimente) | 78 s | 959 / 986 MB |
-| agregați, descoperire (780) | 483 s | 977 / 1 085 MB |
-| agregați LABEL, reținute (89) | 1 915 s înainte de grupare (cu procese concurente) | 949 / 999 MB |
-| profiluri / frecvențe recurente / foneme / prezență | 12 / 2 / 11 / 0,7 s | 1 005 MB |
-| anulare (6 390 de relații + 40 reținute + audit λ) | 64 s | 1 170 / 1 219 MB |
-| contraste și căi | 6,7 s | 1 170 MB |
-| armonice (5 rezoluții × 2 moduri, 20 de runde nule) | 17 s | 1 043 MB |
+| acoperire pe stări și dimensiuni | 7,9 s | 580 MB |
+| sensibilitatea fazei (sintetic) | 4,9 s | 704 MB |
+| descompunere punctuală, 11 389 de proprietăți | 11,5 s | 953 / 894 MB |
+| bootstrap descoperire (1 500) | 183 s (înainte 238 s) | 961 / 977 MB |
+| reținute (177 de evenimente) | 58 s (înainte 78 s) | 961 / 984 MB |
+| agregați: descoperire (780) + LABEL reținute (89) | 418 s (înainte 483 s + 1 915 s) | 979 / 1 104 MB |
+| profiluri / frecvențe recurente / foneme / prezență | 12 / 2 / 11 / 0,6 s | 1 006 MB |
+| anulare (6 390 de relații + 40 reținute + audit λ) | 89 s | 1 175 / 1 222 MB |
+| contraste și căi | 5,7 s | 1 175 MB |
+| armonice (5 rezoluții × 2 moduri, 20 de runde nule) | 15 s | 1 175 MB |
+| **total, de la zero** | **822 s** (prima rulare: 941 s fără faza reținută a agregaților) | ≤ 1 175 / 1 222 MB |
 | **RESUME din checkpoint (totul reutilizat, armonicele recalculate)** | **55 s** | 1 043 MB |
 | comparația D1 (`d1_compare.py`) | 616 s | — |
 

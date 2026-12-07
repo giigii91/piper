@@ -9,7 +9,8 @@
     - Scorul este coada Poisson-binomială, cu p-valoare pe segment și test binomial + BH pe fonem.
   - **Histograma rapoartelor împărțea 2/1 la ±12,5 cenți.** Coșurile sunt acum centrate pe k/48 octavă.
   - **Calea nativă avea elemente duplicate** (internal ≡ isolated la 64 ms). Duplicatele sunt eliminate și marcate.
-  - **Descompunerea agregatelor pe unitățile reținute dura 1 915 s.** Măștile de prezență eterogene nu împărțeau proiectoarele. Proprietățile sunt acum grupate după amprenta măștii, cu rezultate identice.
+  - **Descompunerea agregatelor pe unitățile reținute dura 1 915 s.** Cauza reală era suprasolicitarea CPU: N procese × N fire OpenBLAS. Fiecare proces de lucru are acum un singur fir BLAS, iar faza durează 44 s. Rularea completă de la zero produce rezultate identice octet cu octet.
+  - **`stage-d` nu ar fi pornit pe Windows** din cauza lui `import resource` (numai POSIX). Memoria se măsoară acum cu `psutil` acolo unde `resource` lipsește, iar procesele folosesc explicit spawn. Testele acoperă fork și spawn; rularea pe Windows nu a fost făcută aici.
 - **Auditul D3:** `stage-d-audit --seeds 5 --calibration-sims 200` trece 110/110 verificări, fără eșecuri. Bootstrap-ul pereche, pe 200 de simulări per scenariu, respinge în 5,0 % din cazuri sub nul, 5,5 % cu AR, 5,0 % cu asimetrie, 4,0 % dezechilibrat, 4,5 % aproape de zero și 100 % cu efect real. Un CI lipsă nu este înlocuit niciodată de o estimare punctuală.
 - **Corpus (TRAIN, `UNVERIFIED`):**
   - 0 din 36 de relații promițătoare D1 supraviețuiesc;

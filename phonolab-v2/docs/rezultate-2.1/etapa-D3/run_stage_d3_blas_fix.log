@@ -1,0 +1,16 @@
+loaded (3170, 38718) 4607941 0.8
+coverage {'seconds': 7.88, 'max_rss_mb': 580.16796875, 'children_max_rss_mb': 0.0} 9
+phase_sensitivity {'seconds': 4.94, 'max_rss_mb': 703.84765625, 'children_max_rss_mb': 0.0} 14
+decompose_events_point {'seconds': 11.45, 'max_rss_mb': 952.59375, 'children_max_rss_mb': 893.78125} 25
+decompose_events_discovery {'seconds': 183.04, 'max_rss_mb': 960.84375, 'children_max_rss_mb': 977.30859375} 208
+decompose_events_held_out {'seconds': 57.69, 'max_rss_mb': 961.46875, 'children_max_rss_mb': 983.55859375} 266
+decompose_aggregated {'seconds': 418.41, 'max_rss_mb': 978.59375, 'children_max_rss_mb': 1104.48828125} 684
+unit_profiles {'seconds': 11.78, 'max_rss_mb': 997.2109375, 'children_max_rss_mb': 1104.48828125} 699
+recurrent_frequencies {'seconds': 1.94, 'max_rss_mb': 997.2109375, 'children_max_rss_mb': 1104.48828125} 701
+label_deviations {'seconds': 10.71, 'max_rss_mb': 1006.4609375, 'children_max_rss_mb': 1104.48828125} 712
+presence_exclusivity {'seconds': 0.64, 'max_rss_mb': 1006.4609375, 'children_max_rss_mb': 1104.48828125} 713
+cancellation_round1 {'relations': 6000} 740
+cancellation {'seconds': 88.69, 'max_rss_mb': 1175.4296875, 'children_max_rss_mb': 1221.61328125} 801
+contrasts_and_paths {'seconds': 5.68, 'max_rss_mb': 1175.4296875, 'children_max_rss_mb': 1221.61328125} 807
+harmonics {'seconds': 15.47, 'max_rss_mb': 1175.4296875, 'children_max_rss_mb': 1221.61328125} 823
+done DONE 821.75 ['cancellation_discovery.csv', 'cancellation_held_out.json', 'contrasts.json', 'coverage_family_unit.csv', 'coverage_feature_label.csv', 'coverage_feature_label_states.csv', 'coverage_rates.json', 'coverage_unit_kind.json', 'coverage_unit_label.csv', 'features_aggregated.csv', 'features_aggregated_held_out.csv', 'features_events.csv', 'features_events_held_out.csv', 'harmonics.json', 'labels.json', 'lambda_audit.json', 'modes.json', 'paths.json', 'phase_sensitivity.json', 'presence.json', 'recurrent.json', 'summary.json', 'unit_profiles.json']
