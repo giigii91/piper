@@ -14,10 +14,12 @@ For one phonetic interval in one mode (``internal`` / ``isolated`` / ``context``
   confirmed individual physical component unless ``confirmed_points == clean_points``. There is no limit on
   their number: the count is what the data, the resolution and the reliability give. Per component
   (:data:`COMPONENT_FIELDS`): median frequency / level with their *propagated* standard errors, frequency
-  and level slope / curvature (every clean point, standard errors inflated for the overlap of the windows),
-  first / last / level-maximum times with their physical time uncertainty (half a window), start / middle /
-  end thirds, rising / falling fractions and direction changes counted between *independent* windows (one
-  window apart) and only beyond the measurement uncertainty, span, phase coherence (circular mean of the
+  and level slope / curvature (D7: the GLS derivatives of the most informative measurable segment,
+  :func:`entry_dynamics`; never a fit across an interval that no measured window covers), first / last /
+  level-maximum times with their physical time uncertainty (half a window), start / middle / end thirds,
+  rising / falling fractions and direction changes counted between *independent* windows (one window
+  apart) of the same continuously measured piece and only beyond the measurement uncertainty, span, phase
+  coherence (circular mean of the
   phase advance left after removing the measured frequency: time-shift invariant), order crossings with
   the other components, and the dominance of the component in its band;
 * **trajectories** -- every clean point of every component (frame, time, frequency, level, phase at the
@@ -76,10 +78,10 @@ from .measurement import LOBE_HALF_WIDTH, MEASUREMENT_REVISION, MeasureConfig
 from .tracking import confirmed_mask, local_valid
 from .surfaces import (MODES, PRESENT, UNMEASURABLE, energy_spectrum, floor_energy, frame_centres,
                        select_frames, unresolved_coverage)
-from .trajectory import (DYNAMIC_FEATURES, PAIR_DYNAMIC_FEATURES, TRAJECTORY_REVISION, _design, shape_unit,
+from .trajectory import (DYNAMIC_FEATURES, PAIR_DYNAMIC_FEATURES, TRAJECTORY_REVISION, _design, piece_ids, shape_unit,
                          bartlett, component_dynamics, pair_dynamics)
 
-EVENTS_REVISION = "D6"
+EVENTS_REVISION = "D7"
 #: revision of the features derived from the stored events (:func:`segment_features`): part of the identity of
 #: an event set (analysis checkpoint), not of the measurement cache (no STFT is recomputed when it changes)
 FEATURES_REVISION = f"{EVENTS_REVISION}+{TRAJECTORY_REVISION}"
@@ -155,20 +157,23 @@ LRANK_PAIRS = None
 
 # ----------------------------------------------------------------------------------------- helpers
 
-def _fit(times: np.ndarray, values: np.ndarray, degree: int, inflation: float) -> tuple[float, float]:
-    """Slope (degree 1) or curvature (2 x the quadratic coefficient, degree 2) and its standard error,
-    inflated by ``inflation`` = sqrt(points / independent windows) for the overlap of consecutive windows."""
-    if len(times) < degree + 3 or np.ptp(times) <= 0:
-        return math.nan, math.nan
-    t = times - times.mean()
-    try:
-        coefficients, cov = np.polyfit(t, values, degree, cov=True)
-    except (np.linalg.LinAlgError, ValueError):
-        return math.nan, math.nan
-    index = -2 if degree == 1 else 0
-    scale = 1.0 if degree == 1 else 2.0
-    se = math.sqrt(max(float(cov[index, index]), 0.0)) * scale * inflation
-    return float(coefficients[index] * scale), se
+def _piece_scatter(times: np.ndarray, values: np.ndarray, piece: np.ndarray, n_eff: int) -> float:
+    """Residual scatter of quadratic fits *inside* each continuously measured piece with at least five points
+    (pooled over the pieces; never a fit across an unmeasured interval), as a standard error of the median
+    over ``n_eff`` independent windows; 0 when no piece allows it."""
+    total, dof = 0.0, 0
+    for p in np.unique(piece):
+        sel = piece == p
+        t, v = times[sel], values[sel]
+        if len(t) < 5 or np.ptp(t) <= 0:
+            continue
+        t0 = t - t.mean()
+        residual = v - np.polyval(np.polyfit(t0, v, 2), t0)
+        total += float(np.sum(residual ** 2))
+        dof += len(t) - 3
+    if dof <= 0:
+        return 0.0
+    return float(np.sqrt(total / dof / n_eff)) * math.sqrt(math.pi / 2)
 
 
 def _thirds(times: np.ndarray, values: np.ndarray) -> tuple[float, float, float]:
@@ -189,17 +194,30 @@ def _independent(frames: np.ndarray, step: int) -> np.ndarray:
     return np.asarray(chosen, dtype=np.int64)
 
 
-def _directions(values: np.ndarray, sd: np.ndarray, picked: np.ndarray) -> tuple[float, float, float]:
-    """Rising / falling fractions of the steps between independent windows and the direction changes;
-    a step counts only beyond twice its measurement uncertainty (else it is 'stable')."""
+def _directions(values: np.ndarray, sd: np.ndarray, picked: np.ndarray,
+                piece: np.ndarray | None = None) -> tuple[float, float, float]:
+    """Rising / falling fractions of the steps between independent windows of the same continuously measured
+    piece (``piece``: a step across an unmeasured interval is not a step) and the direction changes inside
+    the pieces; a step counts only beyond twice its measurement uncertainty (else no change is detected --
+    not a demonstrated stability)."""
     if len(picked) < 2:
         return math.nan, math.nan, math.nan
     step = np.diff(values[picked])
     limit = 2 * np.sqrt(sd[picked][1:] ** 2 + sd[picked][:-1] ** 2)
     sign = np.where(step > limit, 1, np.where(step < -limit, -1, 0))
-    signed = sign[sign != 0]
-    turns = float(np.sum(signed[1:] != signed[:-1])) if len(picked) >= 3 else math.nan
-    return float(np.mean(sign > 0)), float(np.mean(sign < 0)), turns
+    ids = np.zeros(len(picked), dtype=np.int64) if piece is None else np.asarray(piece)[picked]
+    inside = ids[1:] == ids[:-1]
+    if not inside.any():
+        return math.nan, math.nan, math.nan
+    turns, possible = 0, False
+    for p in np.unique(ids[1:][inside]):
+        own = sign[inside & (ids[1:] == p)]
+        if len(own) >= 2:
+            possible = True
+            signed = own[own != 0]
+            turns += int(np.sum(signed[1:] != signed[:-1]))
+    return (float(np.mean(sign[inside] > 0)), float(np.mean(sign[inside] < 0)),
+            float(turns) if possible else math.nan)
 
 
 def _wrap(x: np.ndarray) -> np.ndarray:
@@ -268,27 +286,25 @@ def _components(tracks, frames, checked, start_s, frame_times, *, lobe_hz: float
         sd_f, sd_l = _sd_points(snr, lobe_hz)
         picked = _independent(fr, step)
         n_eff = max(1, len(picked))
-        inflation = math.sqrt(n / n_eff)
         # standard error of the medians: per-point uncertainty over the independent windows, or the
-        # residual scatter of a quadratic fit when larger (irregular motion)
+        # residual scatter of quadratic fits inside the measured pieces when larger (irregular motion)
         se_f = float(np.sqrt(np.mean(sd_f ** 2) / n_eff)) * math.sqrt(math.pi / 2)
         se_l = float(np.sqrt(np.mean(sd_l ** 2) / n_eff)) * math.sqrt(math.pi / 2)
-        if n >= 5 and np.ptp(times) > 0:
-            t0 = times - times.mean()
-            for values, name in ((f, "f"), (level, "l")):
-                residual = values - np.polyval(np.polyfit(t0, values, 2), t0)
-                scatter = float(np.sqrt(np.sum(residual ** 2) / (n - 3) / n_eff)) * math.sqrt(math.pi / 2)
-                if name == "f":
-                    se_f = max(se_f, scatter)
-                else:
-                    se_l = max(se_l, scatter)
-        fs, fs_se = _fit(times, f, 1, inflation)
-        fc, fc_se = _fit(times, f, 2, inflation)
-        ls, ls_se = _fit(times, level, 1, inflation)
-        lc, lc_se = _fit(times, level, 2, inflation)
+        # continuously measured pieces (D7): no fit, step or direction change spans an interval that no
+        # measured window covers
+        piece = piece_ids(fr, step)
+        for values, name in ((f, "f"), (level, "l")):
+            scatter = _piece_scatter(times, values, piece, n_eff)
+            if name == "f":
+                se_f = max(se_f, scatter)
+            else:
+                se_l = max(se_l, scatter)
+        # slopes / curvatures: placeholders, always replaced by the GLS derivatives of the measurable segments
+        # (:func:`entry_dynamics` -> :func:`phonolab.trajectory.component_dynamics`) before any use
+        fs = fs_se = fc = fc_se = ls = ls_se = lc = lc_se = math.nan
         runs = np.split(np.arange(n), np.flatnonzero(np.diff(fr) != 1) + 1)
-        f_rise, f_fall, f_turn = _directions(f, sd_f, picked)
-        l_rise, l_fall, l_turn = _directions(level, sd_l, picked)
+        f_rise, f_fall, f_turn = _directions(f, sd_f, picked, piece)
+        l_rise, l_fall, l_turn = _directions(level, sd_l, picked, piece)
         position, residuals = _phase_residuals(fr, times, f, phase)
         coherence = float(abs(np.mean(np.exp(1j * residuals)))) if len(residuals) >= 3 else math.nan
         median_f = float(np.median(f))

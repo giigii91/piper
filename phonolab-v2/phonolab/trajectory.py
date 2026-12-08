@@ -30,18 +30,41 @@ observations. The covariance is inflated by the reduced chi-square of the whiten
 ``m`` in ``k .. k + EXTRA_DEGREES`` whose polynomial is adequate (reduced chi-square below the
 ``1 - ADEQUACY_ALPHA`` quantile) or, failing that, whose derivative is stable against degree ``m + 2``
 (Hausman: ``|d_{m+2} - d_m| <= 2 sqrt|var_{m+2} - var_m|``). When no degree qualifies, or the comparison
-degree cannot be fitted, the derivative is UNMEASURABLE (NaN). On real speech most components last 5-10 ms,
-so at 32-64 ms windows ``n_eff ~ 1``: their slopes are physically unmeasurable and are reported as such.
+degree cannot be fitted, the derivative is UNMEASURABLE (NaN) *by this estimator*, with the reason
+(``d{k}_lim``: 1 = information -- ``n_eff`` or the points of this resolution and span are not enough for the
+polynomial or its comparison degree; 2 = model -- every admissible degree is rejected and moves the
+derivative: the motion is more complex than a low polynomial over the whole span). Neither is a physical
+impossibility: a shorter window, another estimator or a subinterval may measure what this fit cannot. On
+real speech most components last 5-10 ms, so at 32-64 ms windows ``n_eff ~ 1``: their slopes are not
+measurable by the GLS estimator at those resolutions and are reported as such.
+
+**Measurable segments** (:func:`measurable_segments`, D6). Derivatives never span an interval that no
+measured window covers (:func:`pieces`). *Every* piece is researched, not only the longest; a piece whose
+slope fails for the *model* reason is halved in time, recursively, down to the subintervals where it is
+measurable (or that cannot hold a fit): each segment carries its start, duration, ``n_eff``, the
+derivatives of order 1-3 with standard errors and reasons, and its stability state.
+
+**Stability** (D6). Demonstrated stability and undetectable variation are kept apart: ``stab = 1`` the
+variation is demonstrated (``|d1| > 2 SE``), ``stab = 0`` stability is demonstrated *down to the bound*
+``|d1| + 2 SE`` (``*_ub``), ``stab`` missing = not decidable (the slope is not measurable: a variation may
+exist and stay undetected). In the shape events, ``stable`` intervals are those that consecutive small steps
+*decide* (:func:`_decided_runs`), and ``undec`` measures the steps that show neither a significant change
+nor demonstrated stability.
 
 **Correlation of two autocorrelated series** (:func:`bartlett`): the effective sample size of Bartlett
 (1946), ``n / (1 + 2 sum_k rho_x(k) rho_y(k))``, from the sample autocorrelations of both detrended series;
 the correlation is measurable only with ``n_B >= 4``.
 
-**Shape events** (:func:`shape_events`): steps between *independent* windows (one window apart) count only
-beyond twice their combined uncertainty; runs of equal direction give the rising / falling / stable
-intervals (durations, order, number of sub-events); a maximum (minimum) is a rising (falling) run followed by
-a falling (rising) one, located at the turning window; an inflection is a sign change of significant second
-differences. Each located event carries the time uncertainty of half a window.
+**Shape events** (:func:`shape_events`, :func:`shape_event_list`): computed separately on every
+continuously measured piece (no step, run, extremum or inflection spans an unmeasured interval). Steps
+between *independent* windows (one window apart) count only beyond twice their standard deviation (the
+overlap covariance of the two windows included); runs of equal direction give the rising / falling
+intervals; a maximum (minimum) is a rising (falling) run followed by a falling (rising) one, located at the
+turning window; an inflection is a sign change of significant *second divided differences* on the real
+window times, ``2 [(v2 - v1) / (t2 - t1) - (v1 - v0) / (t1 - t0)] / (t2 - t0)`` (the second derivative of
+the parabola through three windows; D5 used ``v2 - 2 v1 + v0``, which on a non-uniform grid -- a dropped
+window -- changes sign without any curvature), with the exact standard error under the overlap covariance.
+Each located event carries the time uncertainty of half a window.
 """
 
 from __future__ import annotations
@@ -52,7 +75,7 @@ from functools import lru_cache
 
 import numpy as np
 
-TRAJECTORY_REVISION = "D5"
+TRAJECTORY_REVISION = "D6"
 #: points used by the GLS fits: a quarter of a window apart
 GLS_STRIDE = 0.25
 #: grid of the window autocorrelations (lag as a fraction of the window)
@@ -65,6 +88,11 @@ RHO_F = 0.10
 ADEQUACY_ALPHA = 0.001
 #: highest extra polynomial degree tried for a derivative whose own-degree polynomial is rejected
 EXTRA_DEGREES = 2
+#: reasons a derivative is not measured by the GLS estimator (``d{k}_lim``; 0 = measured)
+LIMIT_INFORMATION, LIMIT_MODEL = 1, 2
+#: a subinterval is split further only if both halves keep at least this many points (a slope needs
+#: ``p + 2 = 4`` GLS points; fewer cannot hold a fit, so splitting stops there)
+MIN_SPLIT_POINTS = 4
 
 
 @lru_cache(maxsize=None)
@@ -239,20 +267,21 @@ def _stable_derivative(fits: dict, m: int, k: int) -> bool | None:
     return bool(abs(higher[f"d{k}"] - fit[f"d{k}"]) <= 2 * spread)
 
 
-def _polynomial_degree(fits: dict, k: int) -> int | None:
-    """Degree whose polynomial gives the k-th derivative (see :func:`derivatives`), or None."""
+def _polynomial_degree(fits: dict, k: int) -> tuple[int | None, int]:
+    """Degree whose polynomial gives the k-th derivative (see :func:`derivatives`) and 0, or None and the
+    reason (:data:`LIMIT_INFORMATION` / :data:`LIMIT_MODEL`)."""
     for m in range(k, k + EXTRA_DEGREES + 1):
         fit = fits.get(m)
         if fit is None:
-            return None
+            return None, LIMIT_INFORMATION             # not enough independent information for this degree
         if fit["adequate"]:
-            return m
+            return m, 0
         stable = _stable_derivative(fits, m, k)
         if stable is None:
-            return None                                # cannot tell motion from extra noise: not decidable
+            return None, LIMIT_INFORMATION             # cannot tell motion from extra noise: not decidable
         if stable:
-            return m                                   # the excess scatter does not move the derivative
-    return None
+            return m, 0                                # the excess scatter does not move the derivative
+    return None, LIMIT_MODEL                           # no low polynomial follows the motion over this span
 
 
 def derivatives(times, values, sd, frames, *, hop_s: float, window_s: float, window: str, kind: str,
@@ -264,17 +293,19 @@ def derivatives(times, values, sd, frames, *, hop_s: float, window_s: float, win
     motion -- and the standard error is inflated by the reduced chi-square). When
     the derivative changes with every degree up to k + EXTRA_DEGREES (a vibrato, a fast glide that no low
     polynomial follows) or the information for the higher degree is missing, the derivative is NaN
-    (UNMEASURABLE): there is no local derivative estimable from these points. Also ``n_eff`` and
-    ``d{k}_deg`` (the degree used)."""
+    (UNMEASURABLE by this estimator): no derivative is estimable from these points over this span. Also
+    ``n_eff``, ``d{k}_deg`` (the degree used) and ``d{k}_lim`` (0 measured, :data:`LIMIT_INFORMATION`,
+    :data:`LIMIT_MODEL`)."""
     fits = gls_fits(times, values, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind,
                     degrees=tuple(range(1, max_order + EXTRA_DEGREES + 3)))
     out = {"n_eff": fits["n_eff"]}
     for k in range(1, max_order + 1):
-        m = _polynomial_degree(fits, k)
+        m, reason = _polynomial_degree(fits, k)
         fit = fits.get(m) if m is not None else None
         out[f"d{k}"] = fit[f"d{k}"] if fit else math.nan
         out[f"d{k}_se"] = fit[f"d{k}_se"] if fit else math.nan
         out[f"d{k}_deg"] = float(m) if fit else math.nan
+        out[f"d{k}_lim"] = 0.0 if fit else float(reason or LIMIT_INFORMATION)
     return out
 
 
@@ -349,70 +380,181 @@ def _runs(sign: np.ndarray) -> list[tuple[int, int, int]]:
     return runs
 
 
-def shape_events(times: np.ndarray, values: np.ndarray, sd: np.ndarray, picked: np.ndarray) -> dict:
-    """Located events of one trajectory on its independent windows ``picked`` (see the module docstring).
-    Keys: ``nmax``, ``nmin``, ``ninf`` (counts), ``tmax``, ``tmin`` (times of the significant global
-    extremes), ``tinf`` (first inflection), ``dir1``, ``dirN`` (first / last significant direction),
-    ``up``, ``down``, ``stable`` (longest durations, s), ``sub`` (number of direction runs), ``first_turn``
-    (time of the first extremum), ``tmax_b`` / ``tmin_b`` (bounds of the extreme times: the plateau of
-    windows not distinguishable from the extreme plus half a window spacing). NaN = not measurable."""
+def piece_ids(frames: np.ndarray, window_frames: int) -> np.ndarray:
+    """Index of the continuously measurable piece (:func:`pieces`) of every point."""
+    frames = np.asarray(frames)
+    if not len(frames):
+        return np.zeros(0, dtype=np.int64)
+    return np.concatenate(([0], np.cumsum(np.diff(frames) > max(1, window_frames)))).astype(np.int64)
+
+
+def window_correlation(times: np.ndarray, window_s: float, window: str = "blackman-harris",
+                       kind: str = "level") -> np.ndarray:
+    """Error correlation of the measurements at ``times`` (the overlap model of :func:`gls_fits`; identity
+    without a window length)."""
+    times = np.asarray(times, dtype=float)
+    if window_s <= 0:
+        return np.eye(len(times))
+    lag = times[:, None] - times[None, :]
+    R = noise_correlation(lag, window_s, window, kind="level")
+    if kind == "frequency":
+        R = (1 - RHO_F) * noise_correlation(lag, window_s, window, kind="frequency") + RHO_F * R
+    return R
+
+
+def step_sd(s: np.ndarray, R: np.ndarray) -> np.ndarray:
+    """Standard deviation of the differences of consecutive values (correlation ``R`` included)."""
+    if len(s) < 2:
+        return np.zeros(0)
+    r = np.diagonal(R, 1)
+    return np.sqrt(np.maximum(s[1:] ** 2 + s[:-1] ** 2 - 2 * r * s[1:] * s[:-1], 0.0))
+
+
+def divided_second(t: np.ndarray, v: np.ndarray, s: np.ndarray, R: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Second divided differences of consecutive windows on their *real* times,
+    ``2 [(v2 - v1) / (t2 - t1) - (v1 - v0) / (t1 - t0)] / (t2 - t0)`` (the second derivative of the
+    parabola through the three windows; exact on any grid, uniform or not), and their standard errors
+    ``sqrt(c' D R D c)`` under the error correlation ``R``."""
+    t, v, s = (np.asarray(x, dtype=float) for x in (t, v, s))
+    if len(t) < 3:
+        return np.zeros(0), np.zeros(0)
+    h0, h1, H = t[1:-1] - t[:-2], t[2:] - t[1:-1], t[2:] - t[:-2]
+    c = np.stack([2 / (h0 * H), -2 / (h0 * h1), 2 / (h1 * H)], axis=1)
+    m = len(t) - 2
+    index = np.arange(m)
+    value = np.zeros(m)
+    var = np.zeros(m)
+    for a in range(3):
+        value += c[:, a] * v[index + a]
+        for b in range(3):
+            var += c[:, a] * c[:, b] * s[index + a] * s[index + b] * R[index + a, index + b]
+    return value, np.sqrt(np.maximum(var, 0.0))
+
+
+def _prepared(times, values, sd, picked, piece, window_s, window, kind):
+    """Independent windows ``picked`` with their correlation, split into continuously measured pieces
+    (positions into ``picked``), and half the window spacing inside the pieces."""
+    picked = np.asarray(picked, dtype=np.int64)
+    t, v, s = (np.asarray(x, dtype=float)[picked] for x in (times, values, sd))
+    R = window_correlation(t, window_s, window, kind)
+    if piece is None:
+        segments = [np.arange(len(picked))]
+    else:
+        ids = np.asarray(piece)[picked]
+        segments = np.split(np.arange(len(picked)), np.flatnonzero(np.diff(ids) != 0) + 1)
+    spacing = [d for seg in segments if len(seg) >= 2 for d in np.diff(t[seg])]
+    half = float(np.median(spacing)) / 2 if spacing else window_s / 2
+    return t, v, s, R, segments, half
+
+
+def shape_events(times: np.ndarray, values: np.ndarray, sd: np.ndarray, picked: np.ndarray, *, piece=None,
+                 window_s: float = 0.0, window: str = "blackman-harris", kind: str = "level") -> dict:
+    """Located events of one trajectory on its independent windows ``picked`` (see the module docstring),
+    computed inside every continuously measured piece (``piece``: :func:`piece_ids` of every point; nothing
+    spans an unmeasured interval). Keys: ``nmax``, ``nmin``, ``ninf`` (counts over all pieces), ``tmax``,
+    ``tmin`` (times of the significant global extremes: a comparison of values, not a derivative), ``tinf``
+    (first inflection), ``dir1``, ``dirN`` (first / last significant direction), ``up``, ``down`` (longest
+    significant rising / falling runs, s), ``stable`` (longest *demonstrated* stable interval, s),
+    ``undec`` (longest stretch of steps with neither a significant change nor demonstrated stability, s),
+    ``sub`` (number of direction runs), ``first_turn`` (time of the first extremum), ``tmax_b`` / ``tmin_b``
+    (bounds of the extreme times: the plateau of windows not distinguishable from the extreme plus half a
+    window spacing). NaN = not measurable."""
     nan = math.nan
     out = {k: nan for k in ("nmax", "nmin", "ninf", "tmax", "tmin", "tinf", "dir1", "dirN", "up", "down", "stable",
-                            "sub", "first_turn", "tmax_b", "tmin_b")}
-    picked = np.asarray(picked, dtype=np.int64)
-    if len(picked) < 2:
+                            "undec", "sub", "first_turn", "tmax_b", "tmin_b")}
+    if len(np.asarray(picked)) < 2:
         return out
-    t, v, s = np.asarray(times)[picked], np.asarray(values)[picked], np.asarray(sd)[picked]
-    step = np.diff(v)
-    limit = 2 * np.sqrt(s[1:] ** 2 + s[:-1] ** 2)
-    sign = np.where(step > limit, 1, np.where(step < -limit, -1, 0))
-    widths = np.diff(t)
-    runs = _runs(sign)
-    for key, target in (("up", 1), ("down", -1), ("stable", 0)):
-        lengths = [float(widths[a:b + 1].sum()) for sg, a, b in runs if sg == target]
-        out[key] = max(lengths) if lengths else 0.0
-    nonzero = [(sg, a, b) for sg, a, b in runs if sg != 0]
-    out["sub"] = float(len(nonzero))
-    if nonzero:
-        out["dir1"], out["dirN"] = float(nonzero[0][0]), float(nonzero[-1][0])
-    maxima, minima = [], []
-    for (s1, _, b1), (s2, a2, _) in zip(nonzero[:-1], nonzero[1:]):
-        if s1 == 1 and s2 == -1:
-            maxima.append(t[b1 + 1])               # the window between the rising and the falling step
-        elif s1 == -1 and s2 == 1:
-            minima.append(t[b1 + 1])
-    if len(picked) >= 3:
+    t, v, s, R, segments, half = _prepared(times, values, sd, picked, piece, window_s, window, kind)
+    longest = {"up": 0.0, "down": 0.0, "stable": 0.0, "undec": 0.0}
+    sub, directions, maxima, minima, inflections = 0, [], [], [], []
+    measured_steps, turns_possible, curvature_possible = False, False, False
+    for seg in segments:
+        if len(seg) < 2:
+            continue
+        measured_steps = True
+        ts, vs, ss, Rs = t[seg], v[seg], s[seg], R[np.ix_(seg, seg)]
+        step = np.diff(vs)
+        sigma = step_sd(ss, Rs)
+        sign = np.where(step > 2 * sigma, 1, np.where(step < -2 * sigma, -1, 0))
+        widths = np.diff(ts)
+        for sg, a, b in _runs(sign):
+            key = {1: "up", -1: "down"}.get(sg)
+            if key:
+                longest[key] = max(longest[key], float(widths[a:b + 1].sum()))
+        decided = _decided_steps(vs, ss, step, sigma)
+        for cls, a, b in _runs(decided):
+            if cls == 0:
+                longest["stable"] = max(longest["stable"], float(widths[a:b + 1].sum()))
+        for flag, a, b in _runs(((sign == 0) & (decided != 0)).astype(int)):
+            if flag == 1:
+                longest["undec"] = max(longest["undec"], float(widths[a:b + 1].sum()))
+        nonzero = [(sg, a, b) for sg, a, b in _runs(sign) if sg != 0]
+        sub += len(nonzero)
+        directions += [sg for sg, _, _ in nonzero]
+        if len(seg) >= 3:
+            turns_possible = True
+            for (s1, _, b1), (s2, _, _) in zip(nonzero[:-1], nonzero[1:]):
+                if s1 == 1 and s2 == -1:
+                    maxima.append(float(ts[b1 + 1]))       # the window between the rising and the falling step
+                elif s1 == -1 and s2 == 1:
+                    minima.append(float(ts[b1 + 1]))
+        if len(seg) >= 4:
+            curvature_possible = True
+            inflections += [item["t"] for item in _inflections(ts, vs, ss, Rs, half)]
+    if not measured_steps:
+        return out
+    out.update(longest)
+    out["sub"] = float(sub)
+    if directions:
+        out["dir1"], out["dirN"] = float(directions[0]), float(directions[-1])
+    if turns_possible:
         out["nmax"], out["nmin"] = float(len(maxima)), float(len(minima))
         turns = sorted(maxima + minima)
         if turns:
-            out["first_turn"] = float(turns[0])
-    # significant global extremes: the extreme window must differ from both ends beyond its uncertainty
+            out["first_turn"] = turns[0]
+    # significant global extremes: the extreme window must differ from the other extreme beyond its uncertainty
     i_max, i_min = int(np.argmax(v)), int(np.argmin(v))
     if v[i_max] - v[i_min] > 2 * math.hypot(s[i_max], s[i_min]):
         out["tmax"], out["tmin"] = float(t[i_max]), float(t[i_min])
         # time bound of an extreme: every window not distinguishable from it (a flat top is located only to
-        # within its plateau), plus the half window of the measurement itself
+        # within its plateau), plus half the window spacing of the measurement itself
         for key, i, near in (("tmax_b", i_max, v >= v[i_max] - 2 * np.hypot(s, s[i_max])),
                              ("tmin_b", i_min, v <= v[i_min] + 2 * np.hypot(s, s[i_min]))):
-            spread = float(np.max(np.abs(t[near] - t[i])))
-            out[key] = spread + (float(np.median(widths)) if len(widths) else 0.0) / 2
-    if len(picked) >= 4:
-        d2 = v[2:] - 2 * v[1:-1] + v[:-2]
-        lim2 = 2 * np.sqrt(s[2:] ** 2 + 4 * s[1:-1] ** 2 + s[:-2] ** 2)
-        curv = np.where(d2 > lim2, 1, np.where(d2 < -lim2, -1, 0))
-        signed = [(i, c) for i, c in enumerate(curv) if c != 0]
-        flips = [k for k in range(1, len(signed)) if signed[k][1] != signed[k - 1][1]]
-        out["ninf"] = float(len(flips))
-        if flips:
-            # D5: the change happens between the last window of the old sign and the first of the new one
-            k = flips[0]
-            out["tinf"] = float((t[signed[k - 1][0] + 1] + t[signed[k][0] + 1]) / 2)
+            out[key] = float(np.max(np.abs(t[near] - t[i]))) + half
+    if curvature_possible:
+        out["ninf"] = float(len(inflections))
+        if inflections:
+            out["tinf"] = float(min(inflections))
+    return out
+
+
+def _inflections(t: np.ndarray, v: np.ndarray, s: np.ndarray, R: np.ndarray, half: float) -> list[dict]:
+    """Inflections of one continuously measured piece: sign changes of significant second divided
+    differences (:func:`divided_second`). Located between the centre window of the last difference of one
+    sign and that of the first of the other (time bound: half that interval plus half a window spacing); the
+    rate there is the divided difference between those two windows, with its standard error."""
+    out = []
+    d2, se2 = divided_second(t, v, s, R)
+    curv = np.where(d2 > 2 * se2, 1, np.where(d2 < -2 * se2, -1, 0))
+    signed = [(i, c) for i, c in enumerate(curv) if c != 0]
+    for k in range(1, len(signed)):
+        if signed[k][1] != signed[k - 1][1]:
+            ia, ib = signed[k - 1][0] + 1, signed[k][0] + 1      # centre windows of the two differences
+            a, b = float(t[ia]), float(t[ib])
+            dt = b - a
+            rate = float((v[ib] - v[ia]) / dt) if dt > 0 else math.nan
+            var = s[ia] ** 2 + s[ib] ** 2 - 2 * R[ia, ib] * s[ia] * s[ib]
+            out.append({"t": (a + b) / 2, "t_se": (b - a) / 2 + half, "rate": rate,
+                        "rate_se": float(math.sqrt(max(var, 0.0)) / dt) if dt > 0 else math.nan})
     return out
 
 
 #: indexed shape properties (D5): ``<q><kind><k>_<field>`` with q a trajectory (``f``, ``L``, or a pair
-#: relation ``lr_`` / ``dL_`` / ``df_``), k = 1, 2, ... (every event present, no cap)
-SHAPE_INDEXED = re.compile(r"^(f|L|lr_|dL_|df_)(max|min|inf|run)(\d+)_(t|t_se|v|v_se|dir|dur|dur_se|rate|rate_se)$")
+#: relation ``lr_`` / ``dL_`` / ``df_``), k = 1, 2, ... (every event present, no cap). D6 adds ``seg``: the
+#: measurable segments (:func:`measurable_segments`) with their derivatives ``d1`` ... ``d3``, stability
+#: ``stab`` and the reason ``lim`` of an unmeasured slope (evidence)
+SHAPE_INDEXED = re.compile(r"^(f|L|lr_|dL_|df_)(max|min|inf|run|seg)(\d+)_"
+                           r"(t|t_se|v|v_se|dir|dur|dur_se|rate|rate_se|d1|d1_se|d2|d2_se|d3|d3_se|stab|lim)$")
 _VALUE_UNITS = {"f": ("Hz", "Hz/s"), "L": ("dB", "dB/s"), "lr_": ("1", "1/s"), "dL_": ("dB", "dB/s"),
                 "df_": ("Hz", "Hz/s")}
 
@@ -425,10 +567,15 @@ def shape_unit(prop: str) -> str | None:
     q, _, _, field = match.groups()
     if field in ("t", "t_se", "dur", "dur_se"):
         return "s"
-    if field == "dir":
+    if field in ("dir", "stab", "lim"):
         return "order"
     value, rate = _VALUE_UNITS[q]
-    return value if field in ("v", "v_se") else rate
+    if field in ("v", "v_se"):
+        return value
+    if field in ("d2", "d2_se", "d3", "d3_se"):
+        power = field[1]
+        return f"1/s^{power}" if value == "1" else f"{value}/s^{power}"
+    return rate
 
 
 #: a step decides its direction beyond this many standard deviations, and "stable" below RUN_STABLE_Z; in
@@ -442,22 +589,17 @@ RUN_IDENTITY_MARGIN = 2.0
 RUN_STABLE_STEPS = 3
 
 
-def _decided_runs(t: np.ndarray, v: np.ndarray, s: np.ndarray, step: np.ndarray, half: float) -> list[dict]:
-    """Rising / falling / stable intervals whose identity does not depend on the noise: an interval exists
-    only where at least one step decides its class (|z| > RUN_DECISIVE_Z + RUN_IDENTITY_MARGIN; stable: RUN_STABLE_STEPS
-    consecutive steps with |z| < RUN_STABLE_Z and a total change below it);
-    ambiguous steps never create or split an interval (decided cores of the same class around them are one
-    interval), they locate its boundaries: a boundary lies anywhere between the last decided step of one
-    interval and the first decided step of the next (time = middle, bound = half that zone + half a window).
-    The rate is the end-point slope of the decided core; its SE adds the largest change of that slope when
-    the ends move anywhere inside their zones or by half a window (the location of a window's value)."""
-    sigma = np.sqrt(s[1:] ** 2 + s[:-1] ** 2)
+def _decided_steps(v: np.ndarray, s: np.ndarray, step: np.ndarray, sigma: np.ndarray) -> np.ndarray:
+    """Class each step of one continuously measured piece decides: +1 / -1 (a change beyond
+    RUN_DECISIVE_Z + RUN_IDENTITY_MARGIN standard deviations), 0 (demonstrated stability: RUN_STABLE_STEPS
+    consecutive steps below RUN_STABLE_Z whose total change is also below it -- stable down to that bound),
+    9 (not decided: neither a change nor stability is demonstrated)."""
     with np.errstate(divide="ignore", invalid="ignore"):
         z = np.where(sigma > 0, step / sigma, np.sign(step) * np.inf)
     level = RUN_DECISIVE_Z + RUN_IDENTITY_MARGIN
     decided = np.where(z > level, 1, np.where(z < -level, -1, 9))
-    # the first / last step involves a window at the edge of the trajectory (partly outside what was measured,
-    # its SE the least reliable): it never decides an interval alone, only together with its neighbour
+    # the first / last step involves a window at the edge of the piece (partly outside what was measured, its
+    # SE the least reliable): it never decides an interval alone, only together with its neighbour
     if len(decided) > 1:
         for edge, inner in ((0, 1), (len(decided) - 1, len(decided) - 2)):
             if decided[edge] != 9 and decided[inner] != decided[edge]:
@@ -471,6 +613,21 @@ def _decided_runs(t: np.ndarray, v: np.ndarray, s: np.ndarray, step: np.ndarray,
         total = abs(v[b + 1] - v[a]) / max(math.hypot(s[b + 1], s[a]), 1e-300)
         if total < RUN_STABLE_Z:
             decided[a:b + 1] = 0
+    return decided
+
+
+def _decided_runs(t: np.ndarray, v: np.ndarray, s: np.ndarray, step: np.ndarray, half: float,
+                  sigma: np.ndarray | None = None) -> list[dict]:
+    """Rising / falling / stable intervals of one continuously measured piece whose identity does not depend
+    on the noise (:func:`_decided_steps`); ambiguous steps never create or split an interval (decided cores of
+    the same class around them are one interval), they locate its boundaries: a boundary lies anywhere
+    between the last decided step of one interval and the first decided step of the next (time = middle,
+    bound = half that zone + half a window); at the edge of the piece the interval is censored there.
+    The rate is the end-point slope of the decided core; its SE adds the largest change of that slope when
+    the ends move anywhere inside their zones or by half a window (the location of a window's value)."""
+    if sigma is None:
+        sigma = np.sqrt(s[1:] ** 2 + s[:-1] ** 2)
+    decided = _decided_steps(v, s, step, sigma)
     cores = []                                       # [class, first decided step, last decided step]
     for j in np.flatnonzero(decided != 9):
         if cores and cores[-1][0] == decided[j]:
@@ -478,8 +635,9 @@ def _decided_runs(t: np.ndarray, v: np.ndarray, s: np.ndarray, step: np.ndarray,
         else:
             cores.append([int(decided[j]), int(j), int(j)])
     out = []
+    index = {float(x): i for i, x in enumerate(t)}
     for k, (cls, j0, j1) in enumerate(cores):
-        # boundary zones: from the previous core's last decided step (or the trajectory start) to this core
+        # boundary zones: from the previous core's last decided step (or the piece start) to this core
         lo_start = float(t[cores[k - 1][2] + 1]) if k else float(t[0])
         hi_start = float(t[j0])
         lo_end = float(t[j1 + 1])
@@ -489,7 +647,6 @@ def _decided_runs(t: np.ndarray, v: np.ndarray, s: np.ndarray, step: np.ndarray,
         dt = float(t[j1 + 1] - t[j0])
         rate = float((v[j1 + 1] - v[j0]) / dt) if dt > 0 else math.nan
         rate_se = float(math.hypot(s[j1 + 1], s[j0]) / dt) if dt > 0 else math.nan
-        index = {float(x): i for i, x in enumerate(t)}
         moved = []
         for a in (lo_start, hi_start):
             for b in (lo_end, hi_end):
@@ -497,7 +654,7 @@ def _decided_runs(t: np.ndarray, v: np.ndarray, s: np.ndarray, step: np.ndarray,
                 if t[ib] > t[ia]:
                     moved.append(abs((v[ib] - v[ia]) / (t[ib] - t[ia]) - rate))
         # each end is a window, located only to half a window: on a curved trajectory the slope changes when
-        # the ends move inside it (interpolated between the independent windows)
+        # the ends move inside it (interpolated between the independent windows of this piece only)
         ta, tb = float(t[j0]), float(t[j1 + 1])
         for da in (-half, half):
             for db in (-half, half):
@@ -511,49 +668,46 @@ def _decided_runs(t: np.ndarray, v: np.ndarray, s: np.ndarray, step: np.ndarray,
     return out
 
 
-def shape_event_list(times: np.ndarray, values: np.ndarray, sd: np.ndarray, picked: np.ndarray) -> dict:
-    """Every located event of one trajectory on its independent windows ``picked`` (the same significance
-    rules as :func:`shape_events`, without keeping only the first / global ones): all maxima and minima
-    (time, value, time bound), all inflections, and every rising / falling / stable interval with its
-    start, end, duration and local rate (:func:`_decided_runs`: only intervals whose class a step decides,
-    boundaries located over their ambiguous zones). Searchable: nothing is summarised away."""
+def shape_event_list(times: np.ndarray, values: np.ndarray, sd: np.ndarray, picked: np.ndarray, *, piece=None,
+                     window_s: float = 0.0, window: str = "blackman-harris", kind: str = "level") -> dict:
+    """Every located event of one trajectory on its independent windows ``picked`` (the same rules as
+    :func:`shape_events`, without keeping only the first / global ones), piece by piece (``piece``: nothing
+    spans an unmeasured interval): all maxima and minima (time, value, time bound), all inflections (time,
+    rate at the inflection), and every rising / falling / stable interval with its start, end, duration and
+    local rate (:func:`_decided_runs`). Repeated events are all kept, in time order. Searchable: nothing is
+    summarised away."""
     out = {"max": [], "min": [], "inf": [], "run": []}
-    picked = np.asarray(picked, dtype=np.int64)
-    if len(picked) < 2:
+    if len(np.asarray(picked)) < 2:
         return out
-    t, v, s = np.asarray(times)[picked], np.asarray(values)[picked], np.asarray(sd)[picked]
-    step = np.diff(v)
-    limit = 2 * np.sqrt(s[1:] ** 2 + s[:-1] ** 2)
-    sign = np.where(step > limit, 1, np.where(step < -limit, -1, 0))
-    half = float(np.median(np.diff(t))) / 2
-    out["run"] = _decided_runs(t, v, s, step, half)
-    nonzero = [(sg, a, b) for sg, a, b in _runs(sign) if sg != 0]
-    if len(picked) >= 3:
-        for (s1, _, b1), (s2, _, _) in zip(nonzero[:-1], nonzero[1:]):
-            i = b1 + 1
-            kind = "max" if (s1, s2) == (1, -1) else "min" if (s1, s2) == (-1, 1) else None
-            if kind:
-                near = (v >= v[i] - 2 * np.hypot(s, s[i])) if kind == "max" else (v <= v[i] + 2 * np.hypot(s, s[i]))
-                # contiguous plateau of windows not distinguishable from the extreme (another extremum of
-                # the same height further away is a separate event, not part of this one's bound)
-                lo = hi = i
-                while lo > 0 and near[lo - 1]:
-                    lo -= 1
-                while hi < len(v) - 1 and near[hi + 1]:
-                    hi += 1
-                out[kind].append({"t": float(t[i]), "v": float(v[i]), "v_se": float(s[i]),
-                                  "t_se": float(max(t[i] - t[lo], t[hi] - t[i])) + half})
-    if len(picked) >= 4:
-        d2 = v[2:] - 2 * v[1:-1] + v[:-2]
-        lim2 = 2 * np.sqrt(s[2:] ** 2 + 4 * s[1:-1] ** 2 + s[:-2] ** 2)
-        curv = np.where(d2 > lim2, 1, np.where(d2 < -lim2, -1, 0))
-        signed = [(i, c) for i, c in enumerate(curv) if c != 0]
-        for k in range(1, len(signed)):
-            if signed[k][1] != signed[k - 1][1]:
-                # the change of curvature happens between the last window of one sign and the first of the
-                # other (curvature of window j is centred on window j + 1): located only to that interval
-                a, b = float(t[signed[k - 1][0] + 1]), float(t[signed[k][0] + 1])
-                out["inf"].append({"t": (a + b) / 2, "t_se": (b - a) / 2 + half})
+    t, v, s, R, segments, half = _prepared(times, values, sd, picked, piece, window_s, window, kind)
+    for seg in segments:
+        if len(seg) < 2:
+            continue
+        ts, vs, ss, Rs = t[seg], v[seg], s[seg], R[np.ix_(seg, seg)]
+        step = np.diff(vs)
+        sigma = step_sd(ss, Rs)
+        out["run"] += _decided_runs(ts, vs, ss, step, half, sigma)
+        sign = np.where(step > 2 * sigma, 1, np.where(step < -2 * sigma, -1, 0))
+        nonzero = [(sg, a, b) for sg, a, b in _runs(sign) if sg != 0]
+        if len(seg) >= 3:
+            for (s1, _, b1), (s2, _, _) in zip(nonzero[:-1], nonzero[1:]):
+                i = b1 + 1
+                kind_ = "max" if (s1, s2) == (1, -1) else "min" if (s1, s2) == (-1, 1) else None
+                if kind_:
+                    near = (vs >= vs[i] - 2 * np.hypot(ss, ss[i])) if kind_ == "max" else (vs <= vs[i] + 2 * np.hypot(ss, ss[i]))
+                    # contiguous plateau of windows not distinguishable from the extreme (another extremum of
+                    # the same height further away is a separate event, not part of this one's bound)
+                    lo = hi = i
+                    while lo > 0 and near[lo - 1]:
+                        lo -= 1
+                    while hi < len(vs) - 1 and near[hi + 1]:
+                        hi += 1
+                    out[kind_].append({"t": float(ts[i]), "v": float(vs[i]), "v_se": float(ss[i]),
+                                       "t_se": float(max(ts[i] - ts[lo], ts[hi] - ts[i])) + half})
+        if len(seg) >= 4:
+            out["inf"] += _inflections(ts, vs, ss, Rs, half)
+    for kind_ in out:
+        out[kind_].sort(key=lambda item: item["t"])
     return out
 
 
@@ -578,6 +732,80 @@ def pieces(frames: np.ndarray, window_frames: int) -> list[np.ndarray]:
         return []
     cut = np.flatnonzero(np.diff(frames) > max(1, window_frames)) + 1
     return [np.asarray(piece, dtype=np.int64) for piece in np.split(np.arange(len(frames)), cut)]
+
+
+def measurable_segments(times, values, sd, frames, *, hop_s: float, window_s: float,
+                        window: str = "blackman-harris", kind: str = "level", max_order: int = 3,
+                        piece=None) -> list[dict]:
+    """Every continuously measured piece of one trajectory (:func:`pieces`; nothing spans an unmeasured
+    interval) and, inside a piece whose slope no admissible polynomial describes as a whole
+    (:data:`LIMIT_MODEL`: the motion is more complex than a low polynomial over that span -- a limit of the
+    estimator, not of the information), its halves in time, recursively, down to the subintervals where the
+    slope is measurable or that cannot hold a fit (fewer than :data:`MIN_SPLIT_POINTS` points per half).
+    Every leaf is reported, measured or not, in time order: ``t``, ``t_end``, ``points``, ``n_eff``,
+    ``d1`` ... ``d{max_order}`` with ``_se`` / ``_deg`` / ``_lim`` (:func:`derivatives`) and ``stab``
+    (1 = variation demonstrated, ``|d1| > 2 SE``; 0 = stable down to the bound ``ub = |d1| + 2 SE``;
+    NaN = not decidable: the slope is not measured, so a variation may exist undetected)."""
+    times, values, sd, frames = (np.asarray(x, dtype=float) for x in (times, values, sd, frames))
+    if not len(times) or hop_s <= 0 or window_s <= 0:
+        return []
+    ids = piece if piece is not None else piece_ids(frames, max(1, int(round(window_s / hop_s))))
+    ids = np.asarray(ids)
+    out = []
+
+    def visit(idx: np.ndarray) -> None:
+        d = derivatives(times[idx], values[idx], sd[idx], frames[idx], hop_s=hop_s, window_s=window_s,
+                        window=window, kind=kind, max_order=max_order)
+        if d["d1_lim"] == LIMIT_MODEL and len(idx) >= 2 * MIN_SPLIT_POINTS:
+            middle = 0.5 * (times[idx[0]] + times[idx[-1]])
+            left, right = idx[times[idx] < middle], idx[times[idx] >= middle]
+            if len(left) >= MIN_SPLIT_POINTS and len(right) >= MIN_SPLIT_POINTS:
+                visit(left)
+                visit(right)
+                return
+        entry = {"t": float(times[idx[0]]), "t_end": float(times[idx[-1]]), "points": int(len(idx)), **d}
+        d1, se = d["d1"], d["d1_se"]
+        if math.isfinite(d1) and math.isfinite(se):
+            entry["stab"] = 1.0 if abs(d1) > 2 * se else 0.0
+            entry["ub"] = abs(d1) + 2 * se
+        else:
+            entry["stab"], entry["ub"] = math.nan, math.nan
+        out.append(entry)
+
+    for value in np.unique(ids):
+        visit(np.flatnonzero(ids == value))
+    out.sort(key=lambda item: item["t"])
+    return out
+
+
+def most_informative(segments: list[dict]) -> dict | None:
+    """The segment whose slope is measured with the most independent information (largest ``n_eff``); when
+    none is measured, the most informative one (its reasons explain why)."""
+    if not segments:
+        return None
+    measured = [item for item in segments if math.isfinite(item["d1"])]
+    pool = measured or segments
+    return max(pool, key=lambda item: (item["n_eff"] if math.isfinite(item["n_eff"]) else -1.0, item["points"]))
+
+
+def indexed_segment_features(q: str, segments: list[dict], origin: float, half: float,
+                             max_order: int = 3) -> dict[str, float]:
+    """Scalar features of :func:`measurable_segments` (names :data:`SHAPE_INDEXED`, kind ``seg``): start
+    (relative to ``origin``) and duration located to half a window, derivatives with standard errors,
+    stability and the reason of an unmeasured slope (``lim``: evidence)."""
+    out = {}
+    for k, item in enumerate(segments, 1):
+        base = f"{q}seg{k}_"
+        out[base + "t"] = item["t"] - origin
+        out[base + "t_se"] = half
+        out[base + "dur"] = item["t_end"] - item["t"]
+        out[base + "dur_se"] = math.hypot(half, half)
+        for order in range(1, max_order + 1):
+            out[base + f"d{order}"] = item.get(f"d{order}", math.nan)
+            out[base + f"d{order}_se"] = item.get(f"d{order}_se", math.nan)
+        out[base + "stab"] = item["stab"]
+        out[base + "lim"] = item["d1_lim"]
+    return out
 
 
 def interruptions(frames: np.ndarray, times: np.ndarray, hop_s: float) -> dict:
@@ -660,26 +888,51 @@ DYNAMIC_FEATURES = {
     "Ls": "dB/s", "Ls_se": "dB/s", "Lc": "dB/s^2", "Lc_se": "dB/s^2", "L3": "dB/s^3", "L3_se": "dB/s^3",
     "neff_count": "count",
     "fnmax": "count", "fnmin": "count", "fninf": "count", "tfmax": "s", "tfmin": "s", "tfinf": "s", "tfturn": "s",
-    "fdir1": "order", "fdirN": "order", "fup": "s", "fdown": "s", "fstable": "s", "fsub": "count",
+    "fdir1": "order", "fdirN": "order", "fup": "s", "fdown": "s", "fstable": "s", "fundec": "s", "fsub": "count",
     "Lnmax": "count", "Lnmin": "count", "Lninf": "count", "tLmax": "s", "tLmin": "s", "tLinf": "s", "tLturn": "s",
-    "Ldir1": "order", "LdirN": "order", "Lup": "s", "Ldown": "s", "Lstable": "s", "Lsub": "count",
+    "Ldir1": "order", "LdirN": "order", "Lup": "s", "Ldown": "s", "Lstable": "s", "Lundec": "s", "Lsub": "count",
     "tfmax_se": "s", "tfmin_se": "s", "tLmax_se": "s", "tLmin_se": "s", "tmax_se": "s",
     "ton_se": "s", "toff_se": "s",
     "gaps": "count", "gapmax": "s", "cover": "1",
     "pieces_count": "count", "fs_t": "s", "Ls_t": "s", "fs_ub": "Hz/s", "Ls_ub": "dB/s",
+    # D6: stability state of the most informative segment (1 variation shown, 0 stable down to *_ub, absent =
+    # not decidable), reason of an unmeasured slope (evidence: 1 information, 2 model), measured segments
+    "fstab": "order", "Lstab": "order", "fs_lim": "order", "Ls_lim": "order", "fnseg": "count", "Lnseg": "count",
     "phv": "1", "phj": "count", "tphj": "s", "apc": "1", "gd": "s", "gd_on": "s", "gd_off": "s", "gd_sd": "s",
 }
 _SHAPE_KEYS = {"nmax": "nmax", "nmin": "nmin", "ninf": "ninf", "tmax": "t{q}max", "tmin": "t{q}min",
                "tinf": "t{q}inf", "first_turn": "t{q}turn", "dir1": "dir1", "dirN": "dirN", "up": "up", "down": "down",
-               "stable": "stable", "sub": "sub", "tmax_b": "t{q}max_se", "tmin_b": "t{q}min_se"}
+               "stable": "stable", "undec": "undec", "sub": "sub", "tmax_b": "t{q}max_se", "tmin_b": "t{q}min_se"}
+
+
+def _segment_summary(out: dict, q: str, slope: str, segments: list[dict], origin: float,
+                     extra: tuple = ()) -> None:
+    """Top-level derivatives of one trajectory from its most informative segment (:func:`most_informative`):
+    ``{slope}`` / ``_se`` and the ``extra`` orders, the centre time ``{slope}_t``, the bound ``{slope}_ub``,
+    the stability ``{q}stab``, the reason ``{slope}_lim`` and the number of measured segments ``{q}nseg``."""
+    best = most_informative(segments)
+    out[f"{q}nseg"] = float(sum(1 for item in segments if math.isfinite(item["d1"])))
+    if best is None:
+        return
+    out[slope], out[f"{slope}_se"] = best["d1"], best["d1_se"]
+    for name, order in extra:
+        out[name], out[f"{name}_se"] = best.get(f"d{order}", math.nan), best.get(f"d{order}_se", math.nan)
+    out[f"{slope}_lim"] = best["d1_lim"]
+    if math.isfinite(best["d1"]):
+        out[f"{slope}_t"] = 0.5 * (best["t"] + best["t_end"]) - origin
+        out[f"{slope}_ub"] = best["ub"]
+        out[f"{q}stab"] = best["stab"]
 
 
 def component_dynamics(points: np.ndarray, *, lobe_hz: float, hop_s: float, window_s: float,
                        window: str = "blackman-harris") -> dict[str, float]:
     """Trajectory features of one component from its measured points (columns of
-    :data:`phonolab.events.TRAJECTORY_FIELDS`): GLS derivatives of order 1-3 of f(t) and L(t) with standard
-    errors (overlap covariance), the located shape events of both trajectories on independent windows, the
-    interruptions and the phase properties. NaN = UNMEASURABLE (never interpolated)."""
+    :data:`phonolab.events.TRAJECTORY_FIELDS`): GLS derivatives of order 1-3 of f(t) and L(t) on *every*
+    measurable segment (:func:`measurable_segments`: every piece, and the measurable subintervals of a piece
+    no low polynomial describes; indexed ``fseg<k>_*`` / ``Lseg<k>_*``), the top-level values from the most
+    informative segment, the stability states, the located shape events of both trajectories piece by piece
+    (repeated events all kept), the interruptions and the phase properties. NaN = UNMEASURABLE (never
+    interpolated, never across an unmeasured interval)."""
     from .events import _sd_points
 
     points = np.asarray(points, dtype=float)
@@ -691,30 +944,25 @@ def component_dynamics(points: np.ndarray, *, lobe_hz: float, hop_s: float, wind
     sd_f, sd_l = _sd_points(snr, lobe_hz)
     step = max(1, int(round(window_s / hop_s)))
     picked = stride_points(frames, step)
-    # derivatives only inside a continuously measurable piece (no fit across an unmeasured interval): the
-    # piece with the most information; its centre time is reported (non-uniform grid: real times)
-    parts = pieces(frames, step)
-    main = max(parts, key=len) if parts else np.arange(len(frames))
-    out["pieces_count"] = float(len(parts))
+    ids = piece_ids(frames, step)
+    out["pieces_count"] = float(ids[-1] + 1)
+    origin = float(times[0])
     for q, values, sd, kind in (("f", f, sd_f, "frequency"), ("L", level, sd_l, "level")):
-        d = derivatives(times[main], values[main], sd[main], frames[main], hop_s=hop_s, window_s=window_s,
-                        window=window, kind=kind)
-        for k, suffix in ((1, "s"), (2, "c"), (3, "3")):
-            out[f"{q}{suffix}"], out[f"{q}{suffix}_se"] = d[f"d{k}"], d[f"d{k}_se"]
-        if math.isfinite(d["d1"]):
-            out[f"{q}s_t"] = float(np.mean(times[main]) - times[0])
-            # demonstrated bound of the rate: |d1| + 2 SE (stability is shown only down to this bound;
-            # NaN = change not detectable because the slope is not measurable)
-            out[f"{q}s_ub"] = abs(d["d1"]) + 2 * d["d1_se"]
+        segments = measurable_segments(times, values, sd, frames, hop_s=hop_s, window_s=window_s, window=window,
+                                       kind=kind, piece=ids)
+        _segment_summary(out, q, f"{q}s", segments, origin, ((f"{q}c", 2), (f"{q}3", 3)))
         if q == "L":
-            out["neff_count"] = d["n_eff"]
-        shape = shape_events(times, values, sd, picked)
+            best = most_informative(segments)
+            out["neff_count"] = best["n_eff"] if best is not None else math.nan
+        out.update(indexed_segment_features(q, segments, origin, window_s / 2))
+        shape = shape_events(times, values, sd, picked, piece=ids, window_s=window_s, window=window, kind=kind)
         for key, pattern in _SHAPE_KEYS.items():
             name = pattern.format(q=q) if "{q}" in pattern else f"{q}{pattern}"
             out[name] = shape[key]
-        out.update(indexed_shape_features(q, shape_event_list(times, values, sd, picked), float(times[0])))
+        out.update(indexed_shape_features(q, shape_event_list(times, values, sd, picked, piece=ids,
+                                                               window_s=window_s, window=window, kind=kind), origin))
     # time of the level maximum of the table (``tmax``): located only to within the plateau of points not
-    # distinguishable from the maximum, plus the half window of the measurement
+    # distinguishable from the maximum, plus the half window of the measurement (a comparison of values)
     i = int(np.argmax(level))
     near = level >= level[i] - 2 * np.hypot(sd_l, sd_l[i])
     out["tmax_se"] = float(np.max(np.abs(times[near] - times[i]))) + window_s / 2
@@ -732,6 +980,10 @@ PAIR_DYNAMIC_FEATURES = {
     "lr_nmax": "count", "lr_nmin": "count", "lr_ninf": "count", "lr_tmax": "s", "lr_tmin": "s", "lr_stable": "s",
     "lr_up": "s", "lr_down": "s", "dL_nmax": "count", "dL_nmin": "count", "dL_tmax": "s", "dL_tmin": "s",
     "dL_stable": "s", "dL_up": "s", "dL_down": "s",
+    # D6: undecided stretches, stability states, reasons (evidence), measured segments of the relations
+    "lr_undec": "s", "dL_undec": "s", "lr_stab": "order", "df_stab": "order", "dL_stab": "order",
+    "lr_s_lim": "order", "df_s_lim": "order", "dL_s_lim": "order", "lr_s_ub": "1/s", "df_s_ub": "Hz/s",
+    "dL_s_ub": "dB/s", "lr_nseg": "count", "df_nseg": "count", "dL_nseg": "count",
     "fcor": "1", "fcof": "1", "fopp": "1", "Lcor": "1", "Lcof": "1", "Lopp": "1", "flag": "s", "ovl": "1",
     "rho_f": "1", "rho_L": "1",
 }
@@ -746,13 +998,16 @@ def _steps(values, sd, picked):
 def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float, window_s: float,
                   window: str = "blackman-harris") -> dict[str, float]:
     """Dynamic relations of two components on their *common* frames (``a``, ``b``: the points of both at the
-    same frames, columns of :data:`phonolab.events.TRAJECTORY_FIELDS`): standard errors of the mean relations
-    (exact under the overlap covariance), GLS slopes / curvatures of ``log(f_b / f_a)``, ``f_b - f_a`` and
-    ``L_b - L_a``, the located extremes and stable / rising / falling durations of the relations
-    (approach / separation), co-rising / co-falling / opposite steps between independent windows and the
-    frequency lag. The two components' errors are correlated with each other through the window spectrum
-    at their separation (:func:`pair_noise_correlation`, worst-case sign; D4 assumed independence); each is
-    correlated across overlapping frames (same covariance model as one component)."""
+    same frames, columns of :data:`phonolab.events.TRAJECTORY_FIELDS`), with the rules of one component
+    (D6): the common frames are split into continuously measured pieces (nothing spans an interval where
+    either component is not measured); standard errors of the mean relations (exact under the overlap
+    covariance); GLS slopes / curvatures of ``log(f_b / f_a)``, ``f_b - f_a`` and ``L_b - L_a`` on every
+    measurable segment (indexed ``lr_seg<k>_*`` ...; top-level from the most informative one, with its
+    stability state); the located extremes and stable / undecided / rising / falling durations of the
+    relations (approach / separation) piece by piece; co-rising / co-falling / opposite steps between
+    independent windows of the same piece and the frequency lag. The two components' errors are correlated
+    with each other through the window spectrum at their separation (:func:`pair_noise_correlation`,
+    worst-case sign); each is correlated across overlapping frames (same covariance model as one component)."""
     from .events import _sd_points
 
     out = {name: math.nan for name in PAIR_DYNAMIC_FEATURES}
@@ -778,31 +1033,38 @@ def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float,
     }
     step = max(1, int(round(window_s / hop_s)))
     picked = stride_points(frames, step)
+    ids = piece_ids(frames, step)
+    origin = float(times[0])
     for name, (values, sd, kind) in series.items():
+        # the mean is a comparison of measured values, not a derivative: every common point enters
         mean, se = mean_se(values, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind, spread=True)
         if name == "df":
             out["df"] = mean
         out[f"{name}_se"] = se
-        d = derivatives(times, values, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind,
-                        max_order=2)
-        out[f"{name}_s"], out[f"{name}_s_se"] = d["d1"], d["d1_se"]
+        segments = measurable_segments(times, values, sd, frames, hop_s=hop_s, window_s=window_s, window=window,
+                                       kind=kind, max_order=2, piece=ids)
+        extra = ((f"{name}_c", 2),) if name in ("lr", "dL") else ()
+        _segment_summary(out, f"{name}_", f"{name}_s", segments, origin, extra)
+        out.pop(f"{name}_s_t", None)
+        out.update(indexed_segment_features(f"{name}_", segments, origin, window_s / 2, max_order=2))
         if name in ("lr", "dL"):
-            out[f"{name}_c"], out[f"{name}_c_se"] = d["d2"], d["d2_se"]
-        if name in ("lr", "dL"):
-            shape = shape_events(times, values, sd, picked)
-            for key in ("nmax", "nmin", "tmax", "tmin", "stable", "up", "down") + (("ninf",) if name == "lr" else ()):
+            shape = shape_events(times, values, sd, picked, piece=ids, window_s=window_s, window=window, kind=kind)
+            for key in ("nmax", "nmin", "tmax", "tmin", "stable", "undec", "up", "down") + (("ninf",) if name == "lr" else ()):
                 out[f"{name}_{key}"] = shape[key]
         # the relation as a searchable trajectory of its own: every event, interval and local rate
-        out.update(indexed_shape_features(f"{name}_", shape_event_list(times, values, sd, picked), float(times[0])))
+        out.update(indexed_shape_features(f"{name}_", shape_event_list(times, values, sd, picked, piece=ids,
+                                                                       window_s=window_s, window=window, kind=kind),
+                                          origin))
     # approach (-1) / separation (+1) of the two frequencies: the slope of |log(f_b / f_a)| beyond twice its SE
     if math.isfinite(out["lr_s_se"]):
         slope = out["lr_s"] if np.mean(series["lr"][0]) >= 0 else -out["lr_s"]
         if abs(slope) > 2 * out["lr_s_se"]:
             out["appr"] = 1.0 if slope > 0 else -1.0
-    # co-rising / co-falling / opposite significant steps between independent windows
-    if len(picked) >= 4:
+    # co-rising / co-falling / opposite significant steps between independent windows of the same piece
+    inside = ids[picked][1:] == ids[picked][:-1] if len(picked) >= 2 else np.zeros(0, dtype=bool)
+    if int(inside.sum()) >= 3:
         for q, col, sa, sb in (("f", 3, sfa, sfb), ("L", 4, sla, slb)):
-            ga, gb = _steps(a[:, col], sa, picked), _steps(b[:, col], sb, picked)
+            ga, gb = _steps(a[:, col], sa, picked)[inside], _steps(b[:, col], sb, picked)[inside]
             out[f"{q}cor"] = float(np.mean((ga == 1) & (gb == 1)))
             out[f"{q}cof"] = float(np.mean((ga == -1) & (gb == -1)))
             out[f"{q}opp"] = float(np.mean(ga * gb == -1))
@@ -824,4 +1086,6 @@ def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float,
 __all__ = ["TRAJECTORY_REVISION", "RHO_F", "DYNAMIC_FEATURES", "PAIR_DYNAMIC_FEATURES", "noise_correlation", "gls",
            "gls_fits", "derivatives", "mean_se", "bartlett", "shape_events", "interruptions", "phase_properties",
            "stride_points", "component_dynamics", "pair_dynamics", "phase_steps", "shape_event_list",
-           "indexed_shape_features", "shape_unit", "SHAPE_INDEXED", "pieces", "pair_noise_correlation"]
+           "indexed_shape_features", "shape_unit", "SHAPE_INDEXED", "pieces", "pair_noise_correlation",
+           "piece_ids", "window_correlation", "step_sd", "divided_second", "measurable_segments", "most_informative",
+           "indexed_segment_features", "LIMIT_INFORMATION", "LIMIT_MODEL"]

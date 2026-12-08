@@ -53,7 +53,8 @@ from .trajectory import SHAPE_INDEXED
 UNITS = {"Hz": ((-1, 0), "ratio"), "s": ((1, 0), "ratio"), "dB": ((0, 1), "interval"), "Hz/s": ((-2, 0), "signed"),
          "Hz/s^2": ((-3, 0), "signed"), "Hz/s^3": ((-4, 0), "signed"), "dB/s": ((-1, 1), "signed"),
          "dB/s^2": ((-2, 1), "signed"), "dB/s^3": ((-3, 1), "signed"),
-         "1": ((0, 0), "signed"), "1/s": ((-1, 0), "signed"), "1/s^2": ((-2, 0), "signed"), "order": ((0, 0), "order"),
+         "1": ((0, 0), "signed"), "1/s": ((-1, 0), "signed"), "1/s^2": ((-2, 0), "signed"),
+         "1/s^3": ((-3, 0), "signed"), "order": ((0, 0), "order"),
          "count": ((0, 0), "ratio"),
          # stage C aggregated descriptors (units of their names; kHz = 1000 / s, an octave is dimensionless)
          "ms": ((1, 0), "ratio"), "1/ms": ((-1, 0), "signed"), "Hz/ms": ((-2, 0), "signed"),
@@ -111,9 +112,10 @@ def se_name(name: str) -> tuple[str | None, float]:
         return f"{name}_se", 1.0
     if prop in SE_OWN.get(info["kind"], ()):
         return f"{stem}:{prop}_se", 1.0
-    # indexed trajectory events (D5): time, value, duration and rate carry their own SE
+    # indexed trajectory events (D5) and measurable segments (D6): time, value, duration, rate and the
+    # derivatives of every order carry their own SE
     match = SHAPE_INDEXED.match(prop or "")
-    if match and match.group(4) in ("t", "v", "dur", "rate"):
+    if match and match.group(4) in ("t", "v", "dur", "rate", "d1", "d2", "d3"):
         return f"{stem}:{prop}_se", 1.0
     return None, 1.0
 
@@ -178,7 +180,8 @@ def generate(names: list[str]) -> list[dict]:
         indexed = defaultdict(dict)
         for prop, ranks in props.items():
             match = SHAPE_INDEXED.match(prop)
-            if match and match.group(4) == "t" and match.group(2) != "run":
+            # located events only: runs and measurable segments are intervals (their starts are boundaries)
+            if match and match.group(4) == "t" and match.group(2) not in ("run", "seg"):
                 indexed[(match.group(1), match.group(2), int(match.group(3)))] = ranks
         for (q, kind, idx), ranks in sorted(indexed.items()):
             prop = f"{q}{kind}{idx}_t"

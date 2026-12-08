@@ -66,7 +66,8 @@ from .surfaces import ABSENT, MODES, PRESENT, UNMEASURABLE
 STAGE_D_REVISION = "D4"
 #: share of TRAIN rows with a PRESENT value below which a property is LOW_COVERAGE (never "shared"/"stable")
 MIN_COVERAGE = 0.5
-EVIDENCE_TOKENS = ("coverage", "alive", "excluded", "unresolved", "padding", "reliab", "eligible", "_se", "_count")
+EVIDENCE_TOKENS = ("coverage", "alive", "excluded", "unresolved", "padding", "reliab", "eligible", "_se", "_count",
+                   "_lim")
 EVIDENCE_NAMES = ("track_count_change", "components", "frames")
 CONFIRMED_KINDS = ("confirmed", "person", "contributor", "client")
 
@@ -1666,8 +1667,9 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     # requirement 29: harmonic structure of the components (discovery rows), without an imposed f0
     start = time.time()
     pair_cols = {}
+    # every eligible resolution of the modes of the harmonic analysis (D6: not only internal:res64)
     for name in eventset.names:
-        if name.startswith("internal:res64:crank") and name.endswith(":lr"):
+        if re.match(r"^(internal|context):res\d+:crank\d+~\d+:lr$", name):
             lr, s_lr = eventset.column(name)
             item = {"lr": np.where((s_lr[rows] == PRESENT) & in_disc, lr[rows], np.nan)}
             for suffix in ("fco", "lr_s", "lr_s_se", "fcof", "fopp", "rsr", "rsr_se"):
@@ -1794,7 +1796,7 @@ def write_report(report: dict, output: str | Path) -> dict:
             "constants": (rs["analytic"] or {}).get("constants"),
             "empirical": {k: v for k, v in (rs["empirical"] or {}).items() if k not in ("rows", "lost_in_joint_configuration")},
             "coverage_by_duration": {k: {kk: v[kk] for kk in ("components", "median_span_ms", "slope_limit_ms",
-                                                              "physically_unmeasurable_slope_share", "slope_measured_share",
+                                                              "below_gls_limit_slope_share", "slope_measured_share",
                                                               "slope_measured_below_limit")}
                                      for k, v in rs["coverage_by_duration"].items()}}
     if "perturbation_sensitivity" in report:

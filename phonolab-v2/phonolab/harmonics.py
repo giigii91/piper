@@ -627,7 +627,9 @@ def co_evolution(pairs: dict) -> dict:
     """Co-evolution of component pairs whose mean ratio lies within 50 cents of an integer vs. more than 150
     cents from every integer. ``pairs[name]`` is ``(lr, fco)`` or a dict with ``lr`` and any of ``fco``
     (co-modulation), ``lr_s`` / ``lr_s_se`` (slope of the instantaneous log-ratio: a harmonic pair keeps it
-    stationary while both frequencies move), ``fcof`` / ``fopp`` (shares of co-directional / opposite
+    stationary while both frequencies move; D6 separates the pairs where a variation is demonstrated,
+    ``|lr_s| > 2 SE``, from those stable only *down to the bound* ``|lr_s| + 2 SE`` -- reported as its
+    median -- and an unmeasured slope counts in neither: it is not evidence of stability), ``fcof`` / ``fopp`` (shares of co-directional / opposite
     frequency steps on independent windows), ``rsr`` / ``rsr_se`` (ratio of the two slopes: 1 for a fixed
     ratio). Each statistic is reported with the number of pairs where it was measurable."""
     groups = {"near_integer": defaultdict(list), "far_from_integer": defaultdict(list)}
@@ -647,7 +649,9 @@ def co_evolution(pairs: dict) -> dict:
             if "lr_s" in item and "lr_s_se" in item:
                 v, e = np.asarray(item["lr_s"], dtype=float)[sel], np.asarray(item["lr_s_se"], dtype=float)[sel]
                 m = np.isfinite(v) & np.isfinite(e)
-                cell["lr_s_stationary"].extend((np.abs(v[m]) <= 2 * e[m]).tolist())
+                cell["lr_s_bounded"].extend((np.abs(v[m]) <= 2 * e[m]).tolist())
+                cell["lr_s_variation"].extend((np.abs(v[m]) > 2 * e[m]).tolist())
+                cell["lr_s_ub"].extend((np.abs(v[m]) + 2 * e[m])[np.abs(v[m]) <= 2 * e[m]].tolist())
             if "rsr" in item and "rsr_se" in item:
                 v, e = np.asarray(item["rsr"], dtype=float)[sel], np.asarray(item["rsr_se"], dtype=float)[sel]
                 m = np.isfinite(v) & np.isfinite(e)
@@ -658,9 +662,11 @@ def co_evolution(pairs: dict) -> dict:
         row = {"n": int(sum(cell["n"])), "fco_median": _median(cell["fco"]), "fco_n": len(cell["fco"])}
         for key in ("fcof", "fopp", "rsr"):
             row[f"{key}_median"], row[f"{key}_n"] = _median(cell[key]), len(cell[key])
-        for key in ("lr_s_stationary", "rsr_one"):
+        for key in ("lr_s_bounded", "lr_s_variation", "rsr_one"):
             row[f"{key}_share"] = float(np.mean(cell[key])) if cell[key] else None
             row[f"{key}_n"] = len(cell[key])
+        # the bound down to which the stable log-ratios are demonstrated stable (1/s)
+        row["lr_s_ub_median"] = _median(cell["lr_s_ub"])
         out[group] = row
     return out
 

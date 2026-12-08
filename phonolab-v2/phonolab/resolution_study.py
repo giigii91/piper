@@ -9,9 +9,13 @@ of a window apart). A polynomial description with ``p`` coefficients -- the leve
 only on ``lag / W``, ``T_min = c_k(w) W`` (up to the hop grid): the limit scales with the window. Two
 components ``Delta f`` apart are separated only beyond the main-lobe half width ``b(w) / W``. Both together:
 a quantity of order ``k`` of a component that lasts ``T`` next to another one ``Delta f`` away is measurable
-at *some* window only if ``T Delta f >= c_k(w) b(w)`` -- below that product it is **physically impossible**
-for every window length of that type (not a choice of the configuration), and the engine reports it as
-UNMEASURABLE.
+*by this estimator* (GLS polynomials on STFT points of one window type, overlap covariance) at some window
+length only if ``T Delta f >= c_k(w) b(w)``. Below that product the estimator has not the information it
+needs at any window length of that type, and the engine reports the quantity as UNMEASURABLE *by this
+estimator*. This is an estimator limit, not a universal physical impossibility: ``c_k`` comes from the
+polynomial order, the window autocorrelation and the quarter-window spacing of the GLS points; another
+window type, a parametric model of the signal, or the measurable subintervals of a trajectory
+(:func:`phonolab.trajectory.measurable_segments`) are not bound by it.
 
 **Empirical check** (:func:`empirical_coverage`). Gliding tone bursts of several durations are measured
 through the whole chain at windows from 2 to 240 ms and two window types; per burst and resolution: whether
@@ -19,8 +23,8 @@ the slope was measured, whether it is correct (within three of its standard erro
 whether the analytic limit predicted it measurable from the measured clean span.
 
 **Coverage of real components** (:func:`coverage_by_duration`). On the event set: per resolution and
-duration band, the share of components whose slope / curvature were measured and the share the analytic
-limit declares physically unmeasurable.
+duration band, the share of components whose slope / curvature were measured and the share below the
+analytic limit of the GLS estimator (not measurable by it at that resolution).
 """
 
 from __future__ import annotations
@@ -97,7 +101,7 @@ def analytic_limits(windows_s=WINDOWS_S, window_types=tuple(COSINE_WINDOWS), hop
             for k in orders:
                 # the constant on the finest hop of the longest window (closest to the continuum limit)
                 c = minimum_span(k, max(windows_s), 0.001, wt, kind) / max(windows_s)
-                constants[wt][f"{kind}:{ORDERS[k]}"] = {"c_windows": c, "b_bins": b, "impossible_below_T_df": c * b}
+                constants[wt][f"{kind}:{ORDERS[k]}"] = {"c_windows": c, "b_bins": b, "estimator_limit_T_df": c * b}
     return {"windows_ms": [w * 1000 for w in windows_s], "window_types": list(window_types), "hops": list(hops),
             "table": table, "constants": dict(constants)}
 
@@ -169,7 +173,7 @@ def empirical_coverage(durations_s=(0.01, 0.02, 0.04, 0.08, 0.16), windows_s=(0.
     alone = {f"{r['window']}:{r['burst_ms']:g}:{r['window_ms']:g}": r["found"] for r in rows}
     lost = sorted(k for k, v in alone.items() if v and not joint_found.get(k, False))
     return {"rows": rows, "slope_true_hz_per_s": slope_hz_per_s,
-            "measured_when_predicted_impossible": sum(1 for r in measured if not r["predicted_measurable"]),
+            "measured_below_estimator_limit": sum(1 for r in measured if not r["predicted_measurable"]),
             "predicted_possible": sum(1 for r in found if r["predicted_measurable"]),
             "predicted_possible_but_not_measured": sum(1 for r in found if r["predicted_measurable"] and not r["slope_measured"]),
             "measured": len(measured), "correct_among_measured": sum(1 for r in measured if r["slope_correct"]),
@@ -197,7 +201,8 @@ def _run_comparison(rows: list[dict], run_spans: dict) -> dict:
 def coverage_by_duration(eventset, rows: np.ndarray, mask: np.ndarray, *, hop_s: float = 0.001,
                          window: str = "blackman-harris", bands_ms=(1, 2, 4, 8, 16, 32, 64, 128, 256, 512)) -> dict:
     """Per mode:resolution and clean-span band: components, shares with a measured slope / curvature and the
-    share below the analytic limit of the slope (physically unmeasurable at that resolution)."""
+    share below the analytic limit of the slope of the GLS estimator (not measurable by it at that
+    resolution; an estimator limit, not a physical impossibility)."""
     stems = defaultdict(set)
     for name in eventset.names:
         m = _RES.match(name)
@@ -243,7 +248,7 @@ def coverage_by_duration(eventset, rows: np.ndarray, mask: np.ndarray, *, hop_s:
         out[f"{mode}:res{ms}"] = {"window_ms": ms, "components": int(len(span)),
                                   "median_span_ms": float(np.median(span) * 1000) if len(span) else None,
                                   "slope_limit_ms": limit[1] * 1000, "curvature_limit_ms": limit[2] * 1000,
-                                  "physically_unmeasurable_slope_share": float((span < limit[1]).mean()) if len(span) else None,
+                                  "below_gls_limit_slope_share": float((span < limit[1]).mean()) if len(span) else None,
                                   "slope_measured_share": float(has_s.mean()) if len(span) else None,
                                   "slope_measured_below_limit": int((has_s & (span < limit[1])).sum()),
                                   "by_span": table}
