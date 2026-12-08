@@ -55,13 +55,18 @@ From them, without discarding anything, every time-frequency coefficient gets:
                        closer than half a main lobe to 0 Hz or Nyquist, which overlaps its own mirror image;
   ``TRUNCATED``        the window extends before the start (or after the end) of the recording, where
                        zeros were supplied: the frame measures a truncated signal;
-  ``UNRESOLVED``       (tracks, across resolutions) a longer window demonstrates, inside this point's main
-                       lobe and window, a component that this resolution did not measure: the point is a
-                       mixture, not a component (:mod:`phonolab.crossres`, analysis by synthesis);
-  ``AMBIGUOUS``        (tracks, across resolutions) a longer window shows content this resolution did not
-                       describe, but its unmeasured content could account for it, or two components shown
-                       before are inferred to cross here: neither one component nor a mixture is
-                       demonstrated.
+  The two multiresolution flags below (:data:`CROSS_FLAGS`) are kept apart from the local flags, in a track
+  point's ``cross_flags`` (C7): a point with local ``flags == 0`` stays a valid local measurement.
+
+  ``UNRESOLVED``       (tracks, across resolutions) both this resolution and a longer window show two
+                       components inside this point's main lobe and window, and the point's sinusoid does
+                       not describe the lobe: the point is a mixture (:mod:`phonolab.crossres`);
+  ``AMBIGUOUS``        (tracks, across resolutions) a longer window shows content this point does not
+                       describe, but the data do not decide what it is: another measured component may
+                       account for it, only unreliable longer peaks show it, two components shown before
+                       are inferred to cross, or the same samples are several lines at the longer scale and
+                       one modulated component at this scale (both interpretations kept): the point is not
+                       confirmed as one individual component.
 
 Every flagged coefficient and peak also carries ``causes`` (bit mask, :data:`CAUSE_NAMES`) that separates
 *physical limits demonstrated* by the measurement (:data:`PHYSICAL_CAUSES`: below the noise of the
@@ -131,6 +136,10 @@ RESOLUTION_PRESETS = {
 
 BELOW_FLOOR, OUTSIDE_LOBE, IF_INCONSISTENT, NONSTATIONARY, INTERFERENCE, UNRESOLVED, TRUNCATED = 1, 2, 4, 8, 16, 32, 64
 AMBIGUOUS = 128
+#: Multiresolution flags (``phonolab.crossres``): they never enter a point's local ``flags`` but its
+#: ``cross_flags``; every other bit describes the local measurement.
+CROSS_FLAGS = UNRESOLVED | AMBIGUOUS
+LOCAL_FLAGS = BELOW_FLOOR | OUTSIDE_LOBE | IF_INCONSISTENT | NONSTATIONARY | INTERFERENCE | TRUNCATED
 FLAG_NAMES = {BELOW_FLOOR: "below_floor", OUTSIDE_LOBE: "outside_lobe", IF_INCONSISTENT: "if_inconsistent",
               NONSTATIONARY: "nonstationary", INTERFERENCE: "interference", UNRESOLVED: "unresolved",
               TRUNCATED: "truncated", AMBIGUOUS: "ambiguous"}
@@ -426,7 +435,7 @@ class MeasureConfig:
         return specs
 
 
-MEASUREMENT_REVISION = "C6"
+MEASUREMENT_REVISION = "C7"
 
 
 def _dirichlet(x: np.ndarray, size: int, sample_rate: int) -> np.ndarray:

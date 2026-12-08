@@ -6,7 +6,12 @@ For one phonetic interval in one mode (``internal`` / ``isolated`` / ``context``
 :mod:`phonolab.surfaces`) and every resolution:
 
 * **components** -- *every* trajectory with at least :data:`MIN_COMPONENT_POINTS` clean points inside the
-  interval's frames (clean = no flag at all, and the mixture check could run there). There is no limit on
+  interval's frames (clean = a valid *local* measurement: no flag of the point's own resolution, revision
+  D6). The multiresolution evidence (``cross_flags``: UNRESOLVED / AMBIGUOUS, or no longer frame could
+  check the point) does not remove a point: it is reported per component (``confirmed_points``: points the
+  longer resolutions confirm as one individual component) and makes the interval not ``complete`` and the
+  ``rank`` of the components above such a component uncertain. A component is a measured trajectory, not a
+  confirmed individual physical component unless ``confirmed_points == clean_points``. There is no limit on
   their number: the count is what the data, the resolution and the reliability give. Per component
   (:data:`COMPONENT_FIELDS`): median frequency / level with their *propagated* standard errors, frequency
   and level slope / curvature (every clean point, standard errors inflated for the overlap of the windows),
@@ -68,12 +73,13 @@ from typing import Mapping
 import numpy as np
 
 from .measurement import LOBE_HALF_WIDTH, MEASUREMENT_REVISION, MeasureConfig
+from .tracking import confirmed_mask, local_valid
 from .surfaces import (MODES, PRESENT, UNMEASURABLE, energy_spectrum, floor_energy, frame_centres,
                        select_frames, unresolved_coverage)
 from .trajectory import (DYNAMIC_FEATURES, PAIR_DYNAMIC_FEATURES, TRAJECTORY_REVISION, _design, shape_unit,
                          bartlett, component_dynamics, pair_dynamics)
 
-EVENTS_REVISION = "D5"
+EVENTS_REVISION = "D6"
 #: revision of the features derived from the stored events (:func:`segment_features`): part of the identity of
 #: an event set (analysis checkpoint), not of the measurement cache (no STFT is recomputed when it changes)
 FEATURES_REVISION = f"{EVENTS_REVISION}+{TRAJECTORY_REVISION}"
@@ -96,7 +102,7 @@ COMPONENT_FIELDS = ("frequency_hz", "frequency_se_hz", "level_db", "level_se_db"
                     "frequency_start_hz", "frequency_mid_hz", "frequency_end_hz", "level_start_db", "level_mid_db",
                     "level_end_db", "frequency_rise_fraction", "frequency_fall_fraction", "frequency_turns",
                     "level_rise_fraction", "level_fall_fraction", "level_turns", "span_fraction", "phase_coherence",
-                    "crossings", "band_dominance_db", "independent_windows", "time_se_s")
+                    "crossings", "band_dominance_db", "independent_windows", "time_se_s", "confirmed_points")
 CF = {name: i for i, name in enumerate(COMPONENT_FIELDS)}
 TRAJECTORY_FIELDS = ("component", "frame", "time_s", "frequency_hz", "level_db", "phase_rad", "snr_db", "group_delay_s")
 CLUSTER_FIELDS = ("frequency_hz", "clean_frames", "flagged_frames", "level_db")
@@ -225,22 +231,29 @@ def _band_index(frequency: float) -> int:
 # ----------------------------------------------------------------------------------------- components
 
 def _components(tracks, frames, checked, start_s, frame_times, *, lobe_hz: float, step: int, window_s: float,
-                duration_s: float, band_abs_db: np.ndarray) -> tuple[np.ndarray, np.ndarray, int]:
-    """Component table (sorted by median frequency), trajectories and the count of unclean points."""
+                duration_s: float, band_abs_db: np.ndarray) -> tuple[np.ndarray, np.ndarray, int, int]:
+    """Component table (sorted by median frequency), trajectories, the count of points that are not valid
+    local measurements (``unclean``) and the count of valid local points of the components that the longer
+    resolutions do not confirm as one individual component (``unconfirmed``: UNRESOLVED / AMBIGUOUS, or
+    not checked)."""
     selected = np.zeros(int(frames.max()) + 1, dtype=bool)
     verified = np.zeros_like(selected)
     selected[frames] = True
     verified[frames] = True if checked is None else np.asarray(checked, dtype=bool)
-    rows, paths, unclean = [], [], 0
+    rows, paths, unclean, unconfirmed = [], [], 0, 0
     for track in tracks:
         arrays = track["arrays"]
         frame = np.asarray(arrays["frame"])
         index = np.minimum(frame, frames.max())
         inside = (frame <= frames.max()) & selected[index]
-        mask = inside & (np.asarray(arrays["flags"]) == 0) & verified[index]
+        # valid local measurements stay researchable whatever the longer windows show (C7 / D6)
+        mask = inside & local_valid(arrays["flags"])
+        confirmed = mask & confirmed_mask(arrays) & verified[index]
         unclean += int((inside & ~mask).sum())
+        unconfirmed += int((mask & ~confirmed).sum())
         if mask.sum() < MIN_COMPONENT_POINTS:
             continue
+        n_confirmed = float(confirmed.sum())
         fr = frame[mask]
         f = np.asarray(arrays["frequency"], dtype=float)[mask]
         amp = np.asarray(arrays["amplitude"], dtype=float)[mask]
@@ -288,11 +301,11 @@ def _components(tracks, frames, checked, start_s, frame_times, *, lobe_hz: float
                      float(max(len(r) for r in runs)), *_thirds(times, f), *_thirds(times, level),
                      f_rise, f_fall, f_turn, l_rise, l_fall, l_turn,
                      float(np.ptp(times) / duration_s) if duration_s > 0 else math.nan, coherence,
-                     0.0, dominance, float(n_eff), window_s / 2])
+                     0.0, dominance, float(n_eff), window_s / 2, n_confirmed])
         paths.append(np.column_stack([np.full(n, len(rows) - 1, dtype=float), fr.astype(float), times, f, level, phase,
                                       snr, group_delay]))
     if not rows:
-        return np.zeros((0, len(COMPONENT_FIELDS))), np.zeros((0, len(TRAJECTORY_FIELDS))), unclean
+        return np.zeros((0, len(COMPONENT_FIELDS))), np.zeros((0, len(TRAJECTORY_FIELDS))), unclean, unconfirmed
     table = np.asarray(rows, dtype=float)
     order = np.argsort(table[:, 0], kind="stable")
     rename = np.empty(len(order), dtype=float)
@@ -302,7 +315,7 @@ def _components(tracks, frames, checked, start_s, frame_times, *, lobe_hz: float
     trajectory[:, 0] = rename[trajectory[:, 0].astype(int)]
     trajectory = trajectory[np.lexsort((trajectory[:, 1], trajectory[:, 0]))]
     table[:, CF["crossings"]] = _crossings(trajectory, len(table), lobe_hz)
-    return table, trajectory, unclean
+    return table, trajectory, unclean, unconfirmed
 
 
 def _split(trajectory: np.ndarray, count: int) -> list[np.ndarray]:
@@ -392,7 +405,8 @@ def _bands(resolution, frames, alive) -> tuple[np.ndarray, np.ndarray, np.ndarra
 
 
 def _empty_entry(entry: dict) -> dict:
-    entry.update(alive_fraction=0.0, complete=False, components=np.zeros((0, len(COMPONENT_FIELDS))),
+    entry.update(alive_fraction=0.0, complete=False, unconfirmed_points=0,
+                 components=np.zeros((0, len(COMPONENT_FIELDS))),
                  trajectories=np.zeros((0, len(TRAJECTORY_FIELDS))),
                  clusters=np.zeros((0, len(CLUSTER_FIELDS))), bands=np.full(len(BAND_EDGES) - 1, np.nan),
                  band_states=np.full(len(BAND_EDGES) - 1, UNMEASURABLE, dtype=np.int8),
@@ -427,7 +441,7 @@ def segment_events(analysis, description, start_s: float, end_s: float, mode: st
         frame_times = frame_centres(resolution)
         bands, band_states, band_abs, band_se = _bands(resolution, frames, alive)
         step = max(1, int(round(resolution.spec.size / resolution.spec.hop)))
-        components, trajectories, unclean = _components(
+        components, trajectories, unclean, unconfirmed = _components(
             result["tracks"], frames, checked, start_s, frame_times, lobe_hz=entry["lobe_hz"], step=step,
             window_s=entry["window_s"], duration_s=end_s - start_s, band_abs_db=band_abs)
         clusters = _clusters(peaks[index], frames, entry["lobe_hz"])
@@ -450,7 +464,8 @@ def segment_events(analysis, description, start_s: float, end_s: float, mode: st
         entry.update(alive_fraction=float(alive.mean()), components=components, trajectories=trajectories,
                      clusters=clusters, bands=bands, band_states=band_states, band_se=band_se,
                      flagged_fraction=flagged / max(int(chosen.sum()), 1) if chosen.any() else 0.0,
-                     complete=bool(alive.all() and flagged == 0 and unclean == 0),
+                     unconfirmed_points=int(unconfirmed),
+                     complete=bool(alive.all() and flagged == 0 and unclean == 0 and unconfirmed == 0),
                      transients=np.asarray(hits, dtype=float), regions=np.asarray(regions, dtype=float).reshape(-1, 4),
                      energy_db=float(10 * math.log10(max(float(energy[alive].mean()) if alive.any() else 0.0, 1e-300))))
         out["resolutions"].append(entry)
@@ -788,7 +803,11 @@ def selections(components: np.ndarray, doubtful: np.ndarray, lobe: float) -> dic
     out = {}
     count = len(components)
     out["crank"] = [(i, True) for i in range(count)]
-    out["rank"] = [(i, (not np.any(doubtful < components[i, 0] + lobe)) and components[i, CF["crossings"]] == 0)
+    # a component not confirmed as one individual component (some valid points UNRESOLVED / AMBIGUOUS /
+    # unchecked) at or below a component may be several: the rank above it is uncertain
+    mixed = components[:, CF["confirmed_points"]] < components[:, CF["clean_points"]] if count else np.zeros(0, bool)
+    out["rank"] = [(i, (not np.any(doubtful < components[i, 0] + lobe)) and components[i, CF["crossings"]] == 0
+                    and not np.any(mixed & (components[:, 0] < components[i, 0] + lobe)))
                    for i in range(count)]
     by_level = sorted(range(count), key=lambda i: (-components[i, CF["level_db"]], i))
     levels = []

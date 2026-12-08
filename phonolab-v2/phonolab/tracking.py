@@ -32,12 +32,30 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from .measurement import (BELOW_FLOOR, CAUSE_NAMES, ESTIMATOR_CAUSES, IF_INCONSISTENT, INTERFERENCE, LOBE_HALF_WIDTH,
-                          NONSTATIONARY, OUTSIDE_LOBE, PHYSICAL_CAUSES, POWER_TINY, TRUNCATED, UNRESOLVED,
-                          Analysis, MeasureConfig, Peaks, Resolution)
+from .measurement import (AMBIGUOUS, BELOW_FLOOR, CAUSE_NAMES, CROSS_FLAGS, ESTIMATOR_CAUSES, IF_INCONSISTENT,
+                          INTERFERENCE, LOBE_HALF_WIDTH, NONSTATIONARY, OUTSIDE_LOBE, PHYSICAL_CAUSES, POWER_TINY,
+                          TRUNCATED, UNRESOLVED, Analysis, MeasureConfig, Peaks, Resolution)
 
 EXCLUDED = INTERFERENCE | IF_INCONSISTENT | OUTSIDE_LOBE | BELOW_FLOOR
 MIN_RELATION_POINTS = 5
+
+
+def local_valid(flags) -> np.ndarray:
+    """Valid *local* measurements: no flag of the point's own resolution (the multiresolution flags,
+    kept in ``cross_flags``, do not enter). Such points stay usable for research -- fits, relations, stage D
+    -- whatever the longer windows show; they are not, by themselves, confirmed individual components."""
+    return (np.asarray(flags) & ~CROSS_FLAGS) == 0
+
+
+def confirmed_mask(arrays: dict) -> np.ndarray:
+    """Points that are valid local measurements *and* not shown by a longer resolution to be a mixture or
+    an undecided superposition (``cross_flags == 0``): confirmed individual components as far as the
+    configured resolutions can check. A point no longer frame could check (status ``unavailable``, or the
+    longest resolution) is not contradicted, but not checked either: the consumers that need the check
+    require its coverage as well (:func:`phonolab.surfaces.unresolved_coverage`)."""
+    flags = np.asarray(arrays["flags"])
+    cross = np.asarray(arrays.get("cross_flags", np.zeros(len(flags), dtype=np.int64)))
+    return local_valid(flags) & ((cross & CROSS_FLAGS) == 0)
 
 
 # ----------------------------------------------------------------------------------------- tracks
@@ -52,8 +70,9 @@ class Track:
     amplitudes: list = field(default_factory=list)
     phases: list = field(default_factory=list)
     snr_db: list = field(default_factory=list)
-    flags: list = field(default_factory=list)
+    flags: list = field(default_factory=list)   # local flags of the point's own resolution only
     cross: list = field(default_factory=list)   # packed cross-resolution statuses (phonolab.crossres.unpack)
+    cross_flags: list = field(default_factory=list)   # UNRESOLVED / AMBIGUOUS from the longer resolutions
     gap: int = 0
     ended: bool = False
     last_slope: float = 0.0   # Hz/s of the latest prediction line
@@ -72,6 +91,7 @@ class Track:
         self.snr_db.append(float(peaks.snr_db[row]))
         self.flags.append(int(peaks.flags[row]))
         self.cross.append(0)
+        self.cross_flags.append(0)
         self.gap = 0
 
     def arrays(self) -> dict:
@@ -79,7 +99,8 @@ class Track:
                 "time": np.asarray(self.times), "frequency": np.asarray(self.frequencies),
                 "amplitude": np.asarray(self.amplitudes), "phase": np.asarray(self.phases),
                 "snr_db": np.asarray(self.snr_db), "flags": np.asarray(self.flags, dtype=np.int64),
-                "cross": np.asarray(self.cross, dtype=np.int64)}
+                "cross": np.asarray(self.cross, dtype=np.int64),
+                "cross_flags": np.asarray(self.cross_flags, dtype=np.int64)}
 
     def clean_points(self, count: int) -> tuple[np.ndarray, np.ndarray]:
         """The newest ``count`` points that were clean when appended (the tracker's own view)."""
@@ -98,7 +119,8 @@ class Track:
         drop = min(len(self.frames), keep_from - self.base)
         if drop <= 0:
             return
-        for name in ("frames", "frame_times", "times", "frequencies", "amplitudes", "phases", "snr_db", "flags", "cross"):
+        for name in ("frames", "frame_times", "times", "frequencies", "amplitudes", "phases", "snr_db", "flags", "cross",
+                     "cross_flags"):
             del getattr(self, name)[:drop]
         self.base += drop
         self.clean_index = [index for index in self.clean_index if index >= self.base]
@@ -378,14 +400,15 @@ def _crossing(times: np.ndarray, values: np.ndarray, level: float, rising: bool)
 
 
 def trajectory_fits(data: dict, config: MeasureConfig, frames_per_window: float, *, causal: bool = False) -> dict:
-    """Per-point local quadratic fits of frequency and log amplitude over the clean points of one track.
+    """Per-point local quadratic fits of frequency and log amplitude over the locally valid points of one
+    track (:func:`local_valid`: the multiresolution status does not remove a point from its trajectory).
 
     Fit scale: at least one window length on each side (``fit_half_width``). Points closer than a window
     share most of their samples, so their errors are correlated; the least-squares standard errors are
     multiplied by sqrt(frames per window) (effective number of independent points = points / frames per
     window). Fits never span a gap. Deterministic: the stored track points regenerate them exactly."""
     count = len(data["frame"])
-    clean_index = np.flatnonzero(np.asarray(data["flags"]) == 0)
+    clean_index = np.flatnonzero(local_valid(data["flags"]))
     with np.errstate(divide="ignore"):
         level = 20 * np.log10(np.asarray(data["amplitude"], dtype=np.float64))
     keys = ("value", "slope", "curvature", "slope_se", "curvature_se")
@@ -420,8 +443,8 @@ def trajectory_fits(data: dict, config: MeasureConfig, frames_per_window: float,
 
 def phase_deviation(data: dict, config: MeasureConfig, half_width: int, bin_hz: float | None,
                     hop_s: float) -> tuple[np.ndarray, list[dict]]:
-    """Phase advance minus 2 pi x integrated frequency between consecutive clean points, and the jumps."""
-    clean_index = np.flatnonzero(np.asarray(data["flags"]) == 0)
+    """Phase advance minus 2 pi x integrated frequency between consecutive locally valid points, and the jumps."""
+    clean_index = np.flatnonzero(local_valid(data["flags"]))
     # phase deviation between consecutive clean points: phase advance minus 2 pi * integrated frequency.
     # Across a gap the mean frequency is the average of the medians of up to ``half_width`` clean points on
     # each side (exact for a linear trajectory, insensitive to the slightly perturbed points at the edge of
@@ -455,10 +478,17 @@ def phase_deviation(data: dict, config: MeasureConfig, half_width: int, bin_hz: 
 
 def descriptors(track: Track, config: MeasureConfig, hop_s: float, *, causal: bool = False,
                 resolution: Resolution | None = None) -> dict:
-    """Measured trajectory descriptors of one track (clean points only for fits)."""
+    """Measured trajectory descriptors of one track. Fits, onsets and phase use the locally valid points
+    (``clean_points``); ``confirmed_points`` counts those the longer resolutions also confirm as one
+    individual component, ``unresolved_points`` / ``ambiguous_points`` the others (C7: local quality and
+    multiresolution status are reported separately)."""
     data = track.arrays()
-    clean = data["flags"] == 0
+    clean = local_valid(data["flags"])
+    cross = np.asarray(data["cross_flags"])
     result = {"id": track.id, "points": int(len(data["frame"])), "clean_points": int(clean.sum()),
+              "confirmed_points": int(np.sum(confirmed_mask(data))),
+              "unresolved_points": int(np.sum(clean & ((cross & UNRESOLVED) != 0))),
+              "ambiguous_points": int(np.sum(clean & ((cross & UNRESOLVED) == 0) & ((cross & AMBIGUOUS) != 0))),
               "first_frame": int(data["frame"][0]), "last_frame": int(data["frame"][-1])}
     clean_index = np.flatnonzero(clean)
     frames_per_window = resolution.spec.size / resolution.spec.hop if resolution is not None else 1.0
@@ -529,16 +559,20 @@ def descriptors(track: Track, config: MeasureConfig, hop_s: float, *, causal: bo
 
 
 def relations(described: list[dict], hop_s: float) -> list[dict]:
-    """Pairwise relations on common clean frames; onset order only when separated beyond the uncertainty."""
+    """Pairwise relations on common locally valid frames (``confirmed_common_frames``: both points also
+    confirmed by the longer resolutions); onset order only when separated beyond the uncertainty."""
     output = []
     for i in range(len(described)):
         for j in range(i + 1, len(described)):
             a, b = described[i], described[j]
             fa, fb = a["arrays"], b["arrays"]
-            common, ia, ib = np.intersect1d(fa["frame"][fa["flags"] == 0], fb["frame"][fb["flags"] == 0], return_indices=True)
-            ia = np.flatnonzero(fa["flags"] == 0)[ia]
-            ib = np.flatnonzero(fb["flags"] == 0)[ib]
-            entry = {"a": a["id"], "b": b["id"], "common_frames": int(len(common))}
+            va, vb = local_valid(fa["flags"]), local_valid(fb["flags"])
+            common, ia, ib = np.intersect1d(fa["frame"][va], fb["frame"][vb], return_indices=True)
+            ia = np.flatnonzero(va)[ia]
+            ib = np.flatnonzero(vb)[ib]
+            both = confirmed_mask(fa)[ia] & confirmed_mask(fb)[ib]
+            entry = {"a": a["id"], "b": b["id"], "common_frames": int(len(common)),
+                     "confirmed_common_frames": int(both.sum())}
             if len(common) >= 2:
                 distance = fb["frequency"][ib] - fa["frequency"][ia]
                 ratio = fb["frequency"][ib] / fa["frequency"][ia]
@@ -903,7 +937,9 @@ def lobe_residual(resolution: Resolution, peaks: Peaks):
     spec, rate = resolution.spec, resolution.sample_rate
     residual = LobeResidual(spec, rate, window_values(spec, "float64"))
     shift = centre_shift(spec)
-    clean = peaks.take(np.flatnonzero(np.asarray(peaks.flags) == 0))
+    # a peak claims one sinusoid for its lobe only when it is a valid local measurement (a flagged peak
+    # claims nothing: its lobe is neither explained nor contradicted)
+    clean = peaks.take(np.flatnonzero(local_valid(peaks.flags)))
     clean = clean.take(np.argsort(clean.frame, kind="stable"))
     bounds = np.searchsorted(clean.frame, np.arange(len(resolution.times) + 1))
     for frame in range(len(resolution.times)):
@@ -916,13 +952,18 @@ def lobe_residual(resolution: Resolution, peaks: Peaks):
 
 
 def model_parameters(rows: Peaks, centre: int, rate: int) -> tuple[np.ndarray, np.ndarray]:
-    """Frequency at the window centre and chirp rate (0 where none was measured) of clean peaks."""
+    """Frequency at the window centre and chirp rate of valid peaks, for the *synthesis* of the lobe model.
+    Where no chirp rate was retained (the chirp model did not predict the neighbour coefficients better than
+    the stationary one, or the points do not spread) the data selected ``c = 0`` for that frame; this is the
+    synthesis model only, never evidence that the component is stationary (``LongFrame.stationary``)."""
     chirp = np.where(np.isfinite(rows.chirp_rate), rows.chirp_rate, 0.0)
     return rows.frequency - chirp * (rows.time - centre / rate), chirp
 
 
 def long_frames(resolution: Resolution, peaks: Peaks, merged: np.ndarray):
-    """Evidence of every frame of a longer resolution (:class:`phonolab.crossres.LongFrame`)."""
+    """Evidence of every frame of a longer resolution (:class:`phonolab.crossres.LongFrame`): the evidence
+    peaks (:func:`evidence_mask`) with their local validity (``clean``), and the frames of the half window
+    before each one (interval stationarity; past only, as in the causal engine)."""
     from .crossres import LongFrame, line_fit, resolution_bins
     from .fourier import window_values
 
@@ -954,9 +995,15 @@ def long_frames(resolution: Resolution, peaks: Peaks, merged: np.ndarray):
                                 rows.bin, X[frame, rows.bin], float(floor[frame]),
                                 merged_frequency[merged_bounds[frame]:merged_bounds[frame + 1]], lobe_hz,
                                 resolution.bin_hz, resolution.spec.size, rows.chirp_rate, rows.time * rate,
-                                _earlier(frames, centres, frame, back, resolution.spec.hop), rows.flags == 0,
-                                resolve_hz, single))
+                                resolution.spec.hop, _history_of(frames, centres, frame, back),
+                                local_valid(rows.flags), resolve_hz, single))
     return frames
+
+
+def _history_of(frames: list, centres: np.ndarray, frame: int, back: int):
+    """The frames (built before ``frame``) whose centres lie in ``[centre - back, centre)``, oldest first."""
+    first = int(np.searchsorted(centres[:frame], centres[frame] - back, side="left"))
+    return lambda: frames[first:frame]
 
 
 def _line_fit_later(window, X, frame, rate, rows, centre, floor, snr_db, lobe_bins, line_fit):
@@ -968,27 +1015,15 @@ def _line_fit_later(window, X, frame, rate, rows, centre, floor, snr_db, lobe_bi
     return compute
 
 
-def _earlier(frames: list, centres: np.ndarray, frame: int, back: int, hop: int):
-    """Clean peak frequencies of the frame (already built) nearest half a window before ``frame``, if within
-    half a hop of it."""
-    target = centres[frame] - back
-    k = int(np.searchsorted(centres[:frame], target))
-    best = None
-    for j in (k - 1, k):
-        if 0 <= j < frame and (best is None or abs(centres[j] - target) < abs(centres[best] - target)):
-            best = j
-    if best is None or abs(centres[best] - target) > hop // 2:
-        return None
-    return frames[best].frequency
-
-
 def mark_unresolved(analysis: Analysis, peaks: list[Peaks], trackers: list[Tracker]) -> int:
-    """Cross-resolution evidence of every track point (:mod:`phonolab.crossres`, revision C5): the points
-    where a longer resolution demonstrates a mixture get ``UNRESOLVED``; the points where it shows content
-    that could still come from what this resolution could not measure, or where two components shown before
-    are inferred to cross, get ``AMBIGUOUS``. Each point keeps the status found with every longer
-    resolution in ``track.cross``. Returns the number of ``UNRESOLVED`` points
-    (:func:`cross_resolution_evidence` returns every count)."""
+    """Cross-resolution evidence of every track point (:mod:`phonolab.crossres`, revision C7): the points
+    where both resolutions show two components inside the point's lobe get ``UNRESOLVED``; the points whose
+    longer-window content admits several physical interpretations (one modulated component or several
+    components), shows only unreliable peaks, or where two components shown before are inferred to cross,
+    get ``AMBIGUOUS``. These multiresolution flags go to ``track.cross_flags``, never to ``track.flags``
+    (the local measurement quality stays separate and researchable, :func:`local_valid`). Each point keeps
+    the status found with every longer resolution in ``track.cross``. Returns the number of ``UNRESOLVED``
+    points (:func:`cross_resolution_evidence` returns every count)."""
     return cross_resolution_evidence(analysis, peaks, trackers)["unresolved"]
 
 
@@ -1014,7 +1049,8 @@ def cross_resolution_evidence(analysis: Analysis, peaks: list[Peaks], trackers: 
         for track in trackers[index].tracks:
             centres = np.rint(np.asarray(track.frame_times) * rate).astype(np.int64) + shift
             centres_of[track.id] = centres
-            statuses[track.id] = [[crossres.NONE] * (count - index - 1) for _ in range(len(centres))]
+            # UNAVAILABLE until a longer frame is checked (no frame within half a hop: nothing is claimed)
+            statuses[track.id] = [[crossres.UNAVAILABLE] * (count - index - 1) for _ in range(len(centres))]
         for offset, target in enumerate(range(index + 1, count)):
             frames = longer[target]
             long_resolution = resolutions[target]
@@ -1028,10 +1064,11 @@ def cross_resolution_evidence(analysis: Analysis, peaks: list[Peaks], trackers: 
                     if frame_index < 0:
                         continue
                     status, _ = crossres.classify(model, frames[frame_index], track.frequencies[point], int(centre),
-                                                  snr_db, windows[target], spectra, frame_index, resolution.spec.hop,
-                                                  analysis.config.if_tolerance_bins)
+                                                  snr_db, windows[target], spectra, frame_index, resolution.spec.hop)
                     statuses[track.id][point][offset] = status
-                    if status == crossres.MIXTURE:
+                    # two components shown (demonstrated, or one of the admissible interpretations): a later
+                    # merged peak in the lobe may be their crossing
+                    if status in (crossres.MIXTURE, crossres.ALTERNATIVES):
                         mixtures.setdefault(track.id, []).append(int(centre))
         # crossings: a merged peak of the longer tracker inside the lobe, after a demonstrated mixture of the
         # same track within one longer window
@@ -1046,7 +1083,8 @@ def cross_resolution_evidence(analysis: Analysis, peaks: list[Peaks], trackers: 
                 centres = centres_of[track.id]
                 nearest = _nearest(long_centres, centres, resolutions[target].spec.hop // 2)
                 for point, (frame_index, centre) in enumerate(zip(nearest, centres)):
-                    if frame_index < 0 or statuses[track.id][point][offset] == crossres.MIXTURE:
+                    if frame_index < 0 or statuses[track.id][point][offset] in (crossres.MIXTURE,
+                                                                                 crossres.ALTERNATIVES):
                         continue
                     if not crossres.crossing(frames[frame_index], track.frequencies[point], model.lobe_hz):
                         continue
@@ -1060,12 +1098,11 @@ def cross_resolution_evidence(analysis: Analysis, peaks: list[Peaks], trackers: 
                 decisive = crossres.combined(found)
                 tally[crossres.STATUS_NAMES[decisive]] += 1
                 flag = crossres.flag_of(decisive)
-                if flag and not track.flags[point] & flag:
-                    track.flags[point] |= flag
-                    if flag == UNRESOLVED:
-                        totals["unresolved"] += 1
-                    else:
-                        totals["ambiguous"] += 1
+                track.cross_flags[point] = flag                 # separate from the local quality flags
+                if flag == UNRESOLVED:
+                    totals["unresolved"] += 1
+                elif flag:
+                    totals["ambiguous"] += 1
         totals["by_resolution"].append({"size": resolution.spec.size, "points_by_status": tally})
     return totals
 
@@ -1161,14 +1198,18 @@ def latency_report(config: MeasureConfig, sample_rate: int, timings: dict | None
         own = centre_to_end                           # a frame is known once its newest sample is
         base = {"resolution_samples": size, "hop_samples": hop, "alignment": config.alignment}
         per_frame = (timings or {}).get(size)
-        # multiresolution confirmation (C5): the nearest frame of every longer resolution (within its hop//2)
-        # and this resolution's lobe residual over that frame's window -- final once the last frame of this
-        # resolution overlapping it is in (newest sample of that frame). The local measurement of a point is
-        # final at ``own``; its UNRESOLVED / AMBIGUOUS flags, and so its clean status, at ``unresolved``
-        unresolved = own
+        # multiresolution confirmation (C7): the nearest frame of every longer resolution (within its hop//2),
+        # the frames of the half window before it (interval stationarity: past only) and this resolution's
+        # lobe residual over that frame's window -- final once the last frame of this resolution overlapping
+        # it is in (newest sample of that frame). The local measurement of a point, its validity and
+        # everything computed from the valid local points (fits, phase, onset, offset, pair moments) are
+        # final at ``own`` (causal engine); only ``cross`` / ``cross_flags`` (confirmed or not) at
+        # ``unresolved``
+        unresolved, confirm_past = own, past + 1
         for longer in specs[position + 1:]:
             last_long = longer.hop // 2 + longer.size - 1 - longer.size // 2
             unresolved = max(unresolved, last_long, last_long + size - 1)
+            confirm_past = max(confirm_past, longer.hop // 2 + longer.size)
         if causal:
             entries = [
                 ("complex_stft", past, own, True, "fixed"),
@@ -1178,18 +1219,21 @@ def latency_report(config: MeasureConfig, sample_rate: int, timings: dict | None
                 ("amplitude_phase", past, own, True, "fixed"),
                 ("peaks_and_flags", past + 1, own, True, "fixed"),
                 ("local_measurement_final", past + 1, own, True, "fixed"),
-                ("multiresolution_confirmation", past + 1, unresolved, True, "fixed"),
-                ("flag_unresolved", past + 1, unresolved, True, "fixed"),
+                ("multiresolution_confirmation", confirm_past, unresolved, True, "fixed"),
+                ("flag_unresolved", confirm_past, unresolved, True, "fixed"),
                 ("tracking_online", past + 1, own, True, "fixed"),
-                ("clean_point", past + 1, unresolved, True, "fixed"),
-                ("slope_curvature_causal_fit", past + 2 * half * hop, unresolved, True, "fixed"),
-                ("phase_deviation_after_gap", past, unresolved + half * hop, True, "fixed"),
-                ("onset_half_amplitude", past + 2 * lag * hop, unresolved + size, True, "fixed"),
-                ("offset_half_amplitude", past + size, unresolved + hop, True, "at_track_end"),
+                ("clean_point", past + 1, own, True, "fixed"),
+                ("confirmed_point", confirm_past, unresolved, True, "fixed"),
+                ("slope_curvature_causal_fit", past + 2 * half * hop, own, True, "fixed"),
+                ("phase_deviation_after_gap", past, own + half * hop, True, "fixed"),
+                ("onset_half_amplitude", past + 2 * lag * hop, own + size, True, "fixed"),
+                # the track summary (offset included) is handed out once every point is confirmed or not
+                ("offset_half_amplitude", past + size, max(own + hop, unresolved), True, "at_track_end"),
                 ("transient_time", past + 2 * lag * hop, own + lag * hop + 2 * size + max(20, lag) * hop, True, "fixed"),
                 ("distributed_region_frame", past, own, True, "fixed"),
                 ("region_trajectory_summary", past, own + hop, True, "at_track_end"),
-                ("relations_running_moments", past, unresolved, True, "fixed"),
+                ("relations_running_moments", past, own, True, "fixed"),
+                ("relations_confirmed_frames", confirm_past, unresolved, True, "fixed"),
                 ("relations_final", past, unresolved + hop, True, "at_track_end"),
             ]
         else:
@@ -1201,8 +1245,8 @@ def latency_report(config: MeasureConfig, sample_rate: int, timings: dict | None
                 ("amplitude_phase", past, own, True, "fixed"),
                 ("peaks_and_flags", past + 1, own, True, "fixed"),
                 ("local_measurement_final", past + 1, own, True, "fixed"),
-                ("multiresolution_confirmation", past + 1, unresolved, False, "fixed"),
-                ("flag_unresolved", past + 1, unresolved, False, "fixed"),
+                ("multiresolution_confirmation", confirm_past, unresolved, False, "fixed"),
+                ("flag_unresolved", confirm_past, unresolved, False, "fixed"),
                 ("tracking_online", past + 1, own, True, "fixed"),
                 ("slope_curvature_centred_fit", past + half * hop, own + half * hop, False, "fixed"),
                 ("onset_half_amplitude", past, own + size, False, "fixed"),

@@ -82,7 +82,9 @@ def _decode(value, arrays):
 
 # per-point quantities that are regenerated from the stored track points (deterministic), not stored
 _DERIVED = ("frequency", "amplitude", "phase_deviation")
-_NARROW = {"frame": np.int32, "flags": np.uint8, "snr_db": np.float32}
+_NARROW = {"frame": np.int32, "flags": np.uint8, "cross_flags": np.uint8, "snr_db": np.float32}
+#: integer point columns (bit fields and indices): restored as int64, never as floats
+_INTEGER = ("frame", "flags", "cross", "cross_flags")
 
 
 def compact(described: dict) -> dict:
@@ -118,7 +120,7 @@ def regenerate(stored: dict, config: MeasureConfig, sample_rate: int) -> dict:
         points, offsets = result.pop("points", {}), result.pop("offsets", np.zeros(1, np.int64))
         for index, track in enumerate(result["tracks"]):
             lower, upper = int(offsets[index]), int(offsets[index + 1])
-            arrays = {key: np.asarray(value[lower:upper], dtype=np.int64 if key in ("frame", "flags") else np.float64)
+            arrays = {key: np.asarray(value[lower:upper], dtype=np.int64 if key in _INTEGER else np.float64)
                       for key, value in points.items()}
             arrays["frame_time"] = arrays["frame"] * result["hop"] / sample_rate
             track["arrays"] = arrays
@@ -213,11 +215,14 @@ def summary_of(described: dict, seconds: float) -> dict:
         tracks = result["tracks"]
         rows.append({"size": result["size"], "tracks": len(tracks),
                      "tracks_5_clean_points": sum(1 for track in tracks if track["clean_points"] >= 5),
+                     # valid local measurements (C7); confirmed: also confirmed by the longer resolutions
                      "clean_points": int(sum(track["clean_points"] for track in tracks)),
+                     "confirmed_points": int(sum(track.get("confirmed_points", 0) for track in tracks)),
                      "points": int(sum(track["points"] for track in tracks)),
                      "transients": len(result["transients"]), "regions": len(result["regions"]),
                      "relations": len(result["relations"]), "events": len(result["events"])})
-    return {"seconds": seconds, "unresolved_points": described["unresolved_points"], "resolutions": rows}
+    return {"seconds": seconds, "unresolved_points": described["unresolved_points"],
+            "ambiguous_points": described.get("ambiguous_points", 0), "resolutions": rows}
 
 
 def measure_dataset(roots, results: str | Path, *, config: MeasureConfig | None = None, device: str = "cpu",

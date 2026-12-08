@@ -1,60 +1,76 @@
-"""Cross-resolution evidence of stage C (revision C5): when does a longer window demonstrate that a
-point of a shorter resolution is a mixture?
+"""Cross-resolution evidence of stage C (revision C7): what does a longer window demonstrate about a
+point of a shorter resolution?
 
-Why a new rule
---------------
-Up to revision C4 a point was ``UNRESOLVED`` as soon as a longer resolution showed two clean peaks inside
-the point's main lobe (counted over every longer frame within half a hop) or a merged peak of the longer
-tracker. Several peaks of a long window are not two components: a glide (frequency modulation) spreads
-over many reassigned peaks of a 128 / 240 ms window, amplitude modulation produces sidebands, a vibrato
-produces Bessel lines, two successive components (one ends, the other starts) both fall inside the long
-window, and two neighbouring frames repeat the same component (counted twice). The C4 rule flagged every
-point of a vibrato or an AM tone and most points of a fast glide (``tests/test_stage_c5.py``).
+Local quality and multiresolution evidence are separate
+-------------------------------------------------------
+A track point carries two independent descriptions (C7):
 
-The rule (lobe residual seen by the longer window)
---------------------------------------------------
-A clean peak of the shorter resolution ``S`` claims that the content of its main lobe, in its frame, is
-*one* sinusoid with the measured frequency, chirp rate, amplitude and phase. Its *lobe residual* is the
-part of the measured complex coefficients of the lobe that this sinusoid does not produce:
+* ``flags``: the quality of the *local* measurement at its own resolution (:mod:`phonolab.measurement`);
+  a point with ``flags == 0`` is a valid local measurement and stays usable for research (fits, relations,
+  stage D), whatever the longer windows show;
+* ``cross_flags`` (``UNRESOLVED`` / ``AMBIGUOUS``) and ``cross`` (the status found with every longer
+  resolution, :func:`unpack`): whether the point is *confirmed* as one individual physical component. A
+  locally valid point with ``cross_flags != 0`` is a measurement of the content of its lobe, not a confirmed
+  single component.
 
-    E_n(k) = X_n(k) - S_n(k),   k inside the main lobe of a clean peak of frame n (0 elsewhere),
+The lobe residual
+-----------------
+A locally valid peak of the shorter resolution ``S`` claims that the content of its main lobe, in its
+frame, is *one* sinusoid with the measured frequency, chirp rate, amplitude and phase. Its *lobe residual*
+is the part of the measured coefficients of the lobe that this sinusoid does not produce:
 
-``S_n`` the transform, with the same window, of the measured sinusoids of frame ``n``. Overlap-adding the
-residuals of every frame (the inverse STFT, :class:`LobeResidual`) gives a signal ``r(t)``: what the clean
-lobes of ``S`` contain beyond their single-sinusoid description. Content that ``S`` did not measure as a
-clean peak (flagged peaks, bins outside every clean lobe) is *not* in ``r``: it is not part of any clean
-measurement, so it can neither confirm nor contradict one. Modulations that ``S`` follows from frame to
-frame (glides, vibrato, slow AM) are in the sinusoids, not in ``r``; a second component inside a clean lobe
-is in ``r``.
+    E_n(k) = X_n(k) - S_n(k),   k inside the main lobe of a locally valid peak of frame n (0 elsewhere).
 
-For a point ``p`` (frequency ``f_p``, window centre ``c_p``) and a longer resolution ``L``, the longer
-frame whose centre is nearest to ``c_p`` (within half of its hop; one frame only: the same component in two
-neighbouring frames is never counted twice) is examined:
+Overlap-adding the residuals of every frame gives ``r(t)`` (:class:`LobeResidual`): what the valid lobes of
+``S`` contain beyond their single-sinusoid descriptions. Modulations that ``S`` follows from frame to frame
+(glides, vibrato, slow amplitude modulation) are in the sinusoids, not in ``r``. The synthesis uses the
+measured chirp rate, or ``c = 0`` where the chirp model did not predict the coefficients better than the
+stationary model (or the window is too short to see it): the data selected that model for the frame; it is
+never taken as evidence that the component is stationary.
 
-* ``Q``: clean peaks of that frame (:func:`phonolab.tracking.evidence_mask`) within ``S``'s main-lobe
-  half width of ``f_p``. ``|Q| = 0``: ``NONE``; ``|Q| = 1``: ``SINGLE`` (no second component shown).
-* ``|Q| >= 2``: ``R_q``, the transform of ``r`` with the longer window at the bin of each peak. A peak is
-  *explained* when ``R_q`` is not detectable: at least ``snr_db`` under the observed coefficient ``X_q``,
-  or under ``snr_db`` above the frame floor (the residual would not pass the peak criterion itself). All
-  explained: ``EXPLAINED`` -- the longer window's peaks are the spectral picture of modulations, sidelobes
-  or successive components that ``S`` measured.
-* an unexplained peak: the reassigned time of its residual ``t_R`` (energy centroid of ``r`` seen at that
-  bin). Outside ``p``'s window (``|t_R - c_p| > S / 2``): ``ELSEWHERE`` (unexplained content exists, but
-  not while ``p`` is measured). Inside, and ``p``'s frame has another clean peak whose lobe also covers the
-  frequency: ``AMBIGUOUS`` (the residual cannot be attributed to ``p``). Otherwise ``MIXTURE``: ``L`` shows,
-  inside ``p``'s lobe and window, a component that ``p``'s sinusoid does not describe -> ``UNRESOLVED``.
-* ``CROSSING``: the longer tracker merged two of its tracks inside ``p``'s lobe and the same track of ``S``
-  was a demonstrated ``MIXTURE`` within one longer window before ``p`` -> ``AMBIGUOUS``.
+Statuses of a point against the nearest frame of a longer resolution ``L``
+-------------------------------------------------------------------------
+``Q`` = the evidence peaks of that frame within ``S``'s lobe half width of the point; ``LongFrame.clean``
+says which of them are valid local measurements of ``L`` (no INTERFERENCE / TRUNCATED / ... flag).
 
-``MIXTURE`` sets ``UNRESOLVED``; ``AMBIGUOUS`` and ``CROSSING`` set ``AMBIGUOUS`` (not clean: neither one
-component nor a mixture is demonstrated); ``NONE``, ``SINGLE``, ``EXPLAINED``, ``ELSEWHERE`` leave the
-point's own flags unchanged. The status found with every longer resolution is kept, packed in ``cross``
-(:func:`unpack`): the local measurement, its local reliability and each resolution's evidence stay
-separate (local flags: ``flags & ~CROSS_FLAGS``).
+* ``UNAVAILABLE``: no frame of ``L`` at the same window centre (not checked); ``NONE``: ``|Q| = 0``;
+  ``SINGLE``: ``|Q| = 1``.
+* ``EXPLAINED``: the residual seen by ``L`` at every peak of ``Q`` is undetectable (:func:`tolerance`);
+  ``ELSEWHERE``: the unexplained residual lies outside the point's window (reassigned time of the residual).
+* Unexplained residual inside the point's window:
+
+  - only at peaks that ``L`` did not measure validly -> ``AMBIGUOUS`` (an unreliable peak is never decisive);
+  - another locally valid peak of ``S``'s frame inside the point's lobe -> ``MIXTURE``: *both* resolutions
+    show two components inside the point's lobe and window, and the residual shows that the point's sinusoid
+    does not describe it (``UNRESOLVED``);
+  - at the point's own line only -> ``OWN_LINE``: the point's own component changes within the longer window
+    (amplitude, phase, modulation beyond the linear model); a second component at the same line is not
+    resolvable by ``L``: nothing is demonstrated against one component;
+  - at distinct valid lines that another peak of ``S`` may account for -> ``AMBIGUOUS``;
+  - at distinct valid lines attributable to the point -> ``ALTERNATIVES``: the same samples are several
+    lines at the scale of ``L`` and one modulated component at the scale of ``S``. Symmetric lines do *not*
+    demonstrate a modulation and asymmetric lines do *not* demonstrate several components (simultaneous
+    amplitude and frequency modulation gives asymmetric side lines; a sum of lines is a modulated
+    component): both interpretations are kept (``AMBIGUOUS``, detail ``interpretations``).
+
+* Stationary lines: ``L`` resolves at least two lines inside the point's lobe that no other peak of ``S``
+  represents, each a valid local measurement, resolved (no other maximum closer than the -6 dB width), the
+  window's response to the measured sinusoids (:func:`line_fit`) and *stationary over the whole interval*:
+  present within one bin in every frame of ``L`` whose centre lies in the half window before (no gap, the
+  interval observed from its start), least-squares sweep over the window under one bin, and -- when a chirp
+  rate was measured -- a chirp sweep under one bin. A missing chirp estimate is not evidence of
+  stationarity: the interval test decides. Such lines -> ``ALTERNATIVES`` as well (a beating pair that ``S``
+  follows as amplitude modulation is the same signal).
+* ``CROSSING``: the longer tracker merged two of its tracks inside the point's lobe and the same track was
+  ``MIXTURE`` / ``ALTERNATIVES`` within one longer window before -> ``AMBIGUOUS``.
+
+``MIXTURE`` sets ``UNRESOLVED``; ``AMBIGUOUS``-type statuses (``ambiguous``, ``crossing``, ``alternatives``)
+set ``AMBIGUOUS``; the others set nothing. Both go to ``cross_flags``, never to the local ``flags``.
 
 The same code serves the offline analysis (:func:`phonolab.tracking.cross_resolution_evidence`) and the
-causal engine (:mod:`phonolab.causal`), which feeds the frames in time order and waits until the residual
-of the longer window is complete. Nothing imposes a periodicity, a fundamental frequency or formants.
+causal engine (:mod:`phonolab.causal`), which feeds the frames in time order, keeps the longer frames of the
+last half window for the interval test and waits until the residual of the longer window is complete.
+Nothing imposes a periodicity, a fundamental frequency or formants.
 """
 
 from __future__ import annotations
@@ -67,10 +83,15 @@ from functools import lru_cache
 
 from .measurement import AMBIGUOUS, LOBE_HALF_WIDTH, UNRESOLVED, cosine_window_response
 
-NONE, SINGLE, EXPLAINED, ELSEWHERE, UNCERTAIN, CROSSING, MIXTURE, MODULATION = range(8)
-STATUS_NAMES = ("none", "single", "explained", "elsewhere", "ambiguous", "crossing", "mixture", "modulation")
-BITS = 3
-CROSS_FLAGS = UNRESOLVED | AMBIGUOUS
+(NONE, SINGLE, EXPLAINED, ELSEWHERE, UNCERTAIN, CROSSING, MIXTURE, ALTERNATIVES, OWN_LINE,
+ UNAVAILABLE) = range(10)
+STATUS_NAMES = ("none", "single", "explained", "elsewhere", "ambiguous", "crossing", "mixture", "alternatives",
+                "own_line", "unavailable")
+BITS = 4
+#: the physical interpretations an ``ALTERNATIVES`` point keeps (the signal does not decide between them)
+INTERPRETATIONS = ("one_modulated_component", "several_components")
+#: decisive order of the statuses of one point over its longer resolutions
+_PRIORITY = (MIXTURE, CROSSING, UNCERTAIN, ALTERNATIVES)
 
 
 def pack(statuses) -> int:
@@ -86,18 +107,23 @@ def unpack(word: int, count: int) -> list[int]:
 
 
 def combined(statuses) -> int:
-    """The decisive status (``MIXTURE`` > ``CROSSING`` > ``AMBIGUOUS`` > the others)."""
+    """The decisive status (``MIXTURE`` > ``CROSSING`` > ``AMBIGUOUS`` > ``ALTERNATIVES`` > the others);
+    ``UNAVAILABLE`` only when no longer resolution could check the point."""
     statuses = list(statuses)
-    for status in (MIXTURE, CROSSING, UNCERTAIN):
+    for status in _PRIORITY:
         if status in statuses:
             return status
-    return max(statuses, default=NONE)
+    checked = [status for status in statuses if status != UNAVAILABLE]
+    if checked:
+        return max(checked)
+    return UNAVAILABLE if statuses else NONE
 
 
 def flag_of(status: int) -> int:
+    """The multiresolution flag (``cross_flags``) of a decisive status."""
     if status == MIXTURE:
         return UNRESOLVED
-    if status in (CROSSING, UNCERTAIN):
+    if status in (CROSSING, UNCERTAIN, ALTERNATIVES):
         return AMBIGUOUS
     return 0
 
@@ -261,23 +287,21 @@ def resolution_bins(window: str) -> float:
 
 
 class LongFrame:
-    """What one frame of a longer resolution contributes as evidence: its clean peaks with their
-    complex coefficients, its floor and the merged peaks of its tracker."""
+    """What one frame of a longer resolution contributes as evidence: its evidence peaks with their complex
+    coefficients and local validity (``clean``), its floor, the merged peaks of its tracker and access to the
+    frames of the half window before it (``history``, for the interval stationarity test)."""
 
     __slots__ = ("centre", "start", "frequency", "bins", "value", "floor", "merged", "lobe_hz", "bin_hz", "size",
-                 "chirp", "time", "persistent", "clean", "resolve_hz", "_single")
+                 "hop", "chirp", "time", "clean", "resolve_hz", "_single", "_history", "_stationary")
 
     def __init__(self, centre, start, frequency, bins, value, floor, merged, lobe_hz, bin_hz, size, chirp, time,
-                 earlier=None, clean=None, resolve_hz=None, single=None):
+                 hop=1, history=None, clean=None, resolve_hz=None, single=None):
         self.centre, self.start = int(centre), int(start)
         frequency = np.asarray(frequency, dtype=np.float64)
+        #: valid local measurements of the longer resolution (flags == 0); the other evidence peaks show
+        #: content but are never decisive evidence of a mixture
         self.clean = np.ones(len(frequency), dtype=bool) if clean is None else np.asarray(clean, dtype=bool)
-        # a peak is a persistent line when the frame half a window earlier (past only: the same rule offline
-        # and causal) has a clean peak within one bin of it
-        earlier = np.zeros(0) if earlier is None else np.asarray(earlier, dtype=np.float64)
-        self.persistent = (np.asarray([bool(np.any(np.abs(earlier - value) <= bin_hz)) for value in frequency], dtype=bool)
-                           if len(earlier) else np.zeros(len(frequency), dtype=bool))
-        self.size = int(size)
+        self.size, self.hop = int(size), max(1, int(hop))
         self.chirp = np.asarray(chirp, dtype=np.float64)      # measured chirp rate (Hz/s; NaN: none measured)
         self.time = np.asarray(time, dtype=np.float64)        # reassigned time (samples)
         self.lobe_hz = float(lobe_hz)                         # main-lobe half width of the longer window
@@ -286,19 +310,72 @@ class LongFrame:
         # the lobe of each peak is the response of the measured sinusoids (:func:`line_fit`; default: yes).
         # ``single`` may be a function computing it: evaluated once, when a decision first needs it
         self._single = np.ones(len(frequency), dtype=bool) if single is None else single
+        # ``history()``: the frames of this resolution whose centres lie in [centre - size // 2, centre),
+        # oldest first (past only: the same rule offline and causal); None: no history (not stationary)
+        self._history = history
+        self._stationary: dict[int, bool] = {}
         self.bin_hz = float(bin_hz)
-        self.frequency = np.asarray(frequency, dtype=np.float64)
+        self.frequency = frequency
         self.bins = np.asarray(bins, dtype=np.int64)
         self.value = np.asarray(value, dtype=np.complex128)
         self.floor = float(floor)
         self.merged = np.asarray(merged, dtype=np.float64)
-
 
     @property
     def single(self) -> np.ndarray:
         if callable(self._single):
             self._single = np.asarray(self._single(), dtype=bool)
         return self._single
+
+    def stationary(self, rows) -> np.ndarray:
+        """Interval stationarity of the peaks ``rows`` (evaluated once per peak, when a decision needs it)."""
+        out = np.zeros(len(rows), dtype=bool)
+        for position, row in enumerate(np.asarray(rows, dtype=np.int64).tolist()):
+            if row not in self._stationary:
+                self._stationary[row] = self._interval_stationary(row)
+            out[position] = self._stationary[row]
+        return out
+
+    def _interval_stationary(self, row: int) -> bool:
+        """A stationary line over the whole interval: a valid measurement here; when a chirp rate was
+        measured, its sweep over the window is under one bin; and in *every* frame whose centre lies in the
+        half window before (the interval observed from its start, no frame missing) a valid peak within one
+        bin of this frequency, the least-squares frequency slope over all those frames sweeping less than
+        one bin over the window. A missing chirp estimate counts for nothing: only the frames decide."""
+        if not self.clean[row]:
+            return False
+        frequency = float(self.frequency[row])
+        chirp = float(self.chirp[row]) if row < len(self.chirp) else float("nan")
+        rate = self.bin_hz * self.size
+        if np.isfinite(chirp) and abs(chirp) * self.size / rate > self.bin_hz:
+            return False
+        frames = self._history() if callable(self._history) else None
+        if not frames:
+            return False
+        first = self.centre - self.size // 2
+        times, values = [float(self.centre)], [frequency]
+        previous = self.centre
+        for frame in reversed(frames):                     # newest first: a gap ends the interval early
+            if frame.centre < first:
+                break
+            if previous - frame.centre > self.hop:         # a missing frame: the interval is not observed
+                return False
+            valid = frame.frequency[frame.clean]
+            if not len(valid):
+                return False
+            nearest = float(valid[np.argmin(np.abs(valid - frequency))])
+            if abs(nearest - frequency) > self.bin_hz:
+                return False
+            times.append(float(frame.centre))
+            values.append(nearest)
+            previous = frame.centre
+        if previous - first > self.hop:                    # the interval is not observed from its start
+            return False
+        t = np.asarray(times) - np.mean(times)
+        v = np.asarray(values)
+        spread = float(np.sum(t * t))
+        slope = float(np.sum(t * (v - v.mean())) / spread) if spread > 0 else 0.0     # Hz per sample
+        return abs(slope) * self.size <= self.bin_hz
 
 
 def residual_spectra(residual: LobeResidual, frame: LongFrame, window: np.ndarray) -> tuple[np.ndarray, ...]:
@@ -309,51 +386,45 @@ def residual_spectra(residual: LobeResidual, frame: LongFrame, window: np.ndarra
     return np.fft.rfft(segment), np.fft.rfft(np.arange(len(window)) * segment), np.fft.rfft(content)
 
 
-def stationary_lines(frame: LongFrame, near: np.ndarray, frequency: float, centre: int, support: float,
-                     others: np.ndarray, rate: int, lobe_hz: float) -> tuple[int | None, dict]:
-    """Second path: lines the longer window resolves as *stationary* inside the point's lobe: present, within
-    one bin, in the longer frame half a window earlier (a glide's ripple peaks move with the glide), no
-    measured chirp sweeping more than one bin over the window, energy centred within the point's window,
-    resolved: no other maximum of the longer frame closer than the window's two-component resolution
-    (:func:`resolution_bins`), and a line: its lobe is the window's response to the measured sinusoids
-    (:func:`line_fit`).
-
-    * a line within the longer main lobe of another peak of the shorter frame is *represented* there;
-    * ``MODULATION`` when the lines are placed symmetrically (within one longer bin) around one of them,
-      mirrors falling outside the point's lobe excepted: a carrier with side lines (amplitude modulation,
-      periodic frequency modulation) is one modulated component;
-    * ``MIXTURE`` when at least two lines remain that are not represented, or one besides the point's own
-      line, and the pattern is not symmetric: the longer window shows stationary components that the
-      point's window superposes (e.g. a beating pair that the shorter window follows as amplitude
-      modulation, or a second weaker component next to the point's line);
-    * ``None`` otherwise (fewer than two stationary lines, or a maximum inside the point's lobe that is not
-      a stationary line: this path says nothing)."""
-    duration = frame.size / rate
-    chirp = frame.chirp[near]
-    steady = frame.persistent[near] & ((~np.isfinite(chirp)) | (np.abs(chirp) * duration <= frame.bin_hz))
-    steady &= np.abs(frame.time[near] - centre) <= support
+def stationary_lines(frame: LongFrame, near: np.ndarray, frequency: float, others: np.ndarray,
+                     lobe_hz: float) -> tuple[bool, dict]:
+    """Does the longer window resolve, inside the point's lobe, at least two stationary lines that no other
+    peak of the shorter frame represents? Lines: valid local measurements of the longer resolution,
+    resolved (no other maximum of the longer frame closer than the window's two-component resolution,
+    :func:`resolution_bins`), stationary over the whole interval (:meth:`LongFrame.stationary`) and a line
+    (its lobe is the window's response to the measured sinusoids, :func:`line_fit`). Any maximum inside the
+    lobe that is not such a line: this path says nothing (the lobe residual decides). The symmetry of the
+    lines is reported (``pattern``) but decides nothing (see the module documentation)."""
+    steady = frame.clean[near].copy()
     # resolved: maxima closer than the -6 dB width are the interference pattern of lines the longer window
     # does not separate (e.g. the 6 Hz Bessel lines of a vibrato at 240 ms), not stationary lines
     for position, row in enumerate(near):
         gap = np.abs(np.delete(frame.frequency, row) - frame.frequency[row])
         if len(gap) and gap.min() < frame.resolve_hz:
             steady[position] = False
+    if np.count_nonzero(steady) < 2 or not np.all(steady):
+        return False, ({"not_lines": int(np.sum(~steady))} if np.count_nonzero(steady) >= 2 else {})
+    steady &= frame.stationary(near)
+    if np.count_nonzero(steady) < 2 or not np.all(steady):
+        return False, {"not_stationary": int(np.sum(~steady))}
     steady &= frame.single[near]
     lines = frame.frequency[near][steady]
-    if len(lines) < 2:
-        return None, {}
-    if not np.all(steady):
-        # the longer frame shows, inside the point's lobe, maxima that are not stationary lines (moving,
-        # unresolved or interference maxima): stationary lines do not explain that content, this path
-        # says nothing (the lobe residual decides)
-        return None, {"lines": lines.tolist(), "not_lines": int(np.sum(~steady))}
+    if len(lines) < 2 or not np.all(steady):
+        return False, {"lines": lines.tolist(), "not_lines": int(np.sum(~steady))}
     own = np.flatnonzero(np.abs(lines - frequency) <= frame.lobe_hz)
     own = int(own[np.argmin(np.abs(lines[own] - frequency))]) if len(own) else None
     represented = np.asarray([len(others) > 0 and bool(np.any(np.abs(others - line) <= frame.lobe_hz)) for line in lines])
     free = [k for k in range(len(lines)) if k != own and not represented[k]]
     detail = {"lines": lines.tolist(), "own_line": own, "unrepresented": len(free)}
     if not free or (own is None and len(free) < 2):
-        return None, detail
+        return False, detail
+    detail["pattern"] = "symmetric" if _symmetric(lines, frequency, frame.bin_hz, lobe_hz) else "asymmetric"
+    return True, detail
+
+
+def _symmetric(lines: np.ndarray, frequency: float, bin_hz: float, lobe_hz: float) -> bool:
+    """Lines placed symmetrically (within one bin) around one of them (mirrors outside the point's lobe
+    excepted). Descriptive only: symmetry does not demonstrate a modulation."""
     index = np.arange(len(lines))
     for middle in range(len(lines)):
         mirrors = 2 * lines[middle] - lines
@@ -361,114 +432,108 @@ def stationary_lines(frame: LongFrame, near: np.ndarray, frequency: float, centr
         for k in range(len(lines)):
             if k == middle:
                 continue
-            if np.any((np.abs(lines - mirrors[k]) <= frame.bin_hz) & (index != k) & (index != middle)):
+            if np.any((np.abs(lines - mirrors[k]) <= bin_hz) & (index != k) & (index != middle)):
                 pairs += 1
                 continue
-            if abs(mirrors[k] - frequency) > lobe_hz:      # the mirror lies outside the point's lobe
+            if abs(mirrors[k] - frequency) > lobe_hz:
                 continue
             ok = False
             break
-        if ok and pairs:                                    # at least one verified mirror pair
-            detail["symmetric_about"] = float(lines[middle])
-            return MODULATION, detail
-    return MIXTURE, detail
+        if ok and pairs:
+            return True
+    return False
 
 
 def classify(residual: LobeResidual, frame: LongFrame, frequency: float, centre: int, snr_db: float,
-             window: np.ndarray, spectra: dict | None = None, key=None, short_hop: int = 1,
-             if_tolerance_bins: float = 0.05) -> tuple[int, dict]:
+             window: np.ndarray, spectra: dict | None = None, key=None, short_hop: int = 1) -> tuple[int, dict]:
     """Status of one point (``frequency`` Hz, window centre ``centre`` samples) of the resolution of
-    ``residual`` against one longer frame. ``spectra``/``key``: memo of :func:`residual_spectra`.
-    ``if_tolerance_bins``: the frequency-consistency tolerance of a measurement (bins of the shorter
-    resolution) -- how close the point must be to the centre of a modulation pattern to measure it."""
-    on_centre = if_tolerance_bins * residual.bin_hz
+    ``residual`` against one longer frame (see the module documentation). ``spectra``/``key``: memo of
+    :func:`residual_spectra`."""
     near = np.flatnonzero(np.abs(frame.frequency - frequency) <= residual.lobe_hz)
     if len(near) == 0:
         return NONE, {}
     if len(near) == 1:
-        return SINGLE, {}
+        return SINGLE, {"valid": bool(frame.clean[near[0]])}
     if spectra is not None and key in spectra:
         transformed, weighted, content = spectra[key]
     else:
         transformed, weighted, content = residual_spectra(residual, frame, window)
         if spectra is not None:
             spectra[key] = (transformed, weighted, content)
+    # identity: the point's own peak is the peak of its frame at its frequency; the others are the other
+    # locally valid components the shorter resolution measured in the same frame
     others = residual.peaks_near(centre, max(1, short_hop // 2))
-    if len(others):                      # the peak of the point itself is the one nearest its frequency
+    if len(others):
         others = np.delete(others, int(np.argmin(np.abs(others - frequency))))
-    lines, line_detail = stationary_lines(frame, near, frequency, centre, residual.size / 2, others, residual.rate,
-                                          residual.lobe_hz)
     status, detail = _residual_status(residual, frame, near, transformed, weighted, content, frequency, centre,
-                                      snr_db, others, on_centre)
+                                      snr_db, others)
+    if status in (MIXTURE, UNCERTAIN):
+        return status, detail
+    lines, line_detail = stationary_lines(frame, near, frequency, others, residual.lobe_hz)
     detail.update(line_detail)
-    if lines == MIXTURE and status != MIXTURE:
+    if lines:
+        # several stationary lines at the longer scale, one (modulated) component at this scale: the same
+        # samples; the data do not decide
         detail["path"] = "stationary_lines"
-        return MIXTURE, detail
-    if status == MIXTURE:
-        detail["path"] = "lobe_residual"
-        return MIXTURE, detail
-    if status == UNCERTAIN:
-        return UNCERTAIN, detail
-    if lines == MODULATION:
-        # a modulated component: the point measures it when its frequency is the centre of the pattern.
-        # Off centre, the point lies between resolved lines: if its window's sinusoid explains the lobe
-        # (it follows the envelope) the data do not decide between one modulated component and a
-        # superposition of the resolved lines (e.g. neighbouring harmonics) -> ambiguous; otherwise mixture
-        if abs(detail["symmetric_about"] - frequency) <= on_centre:
-            return (MODULATION if status in (EXPLAINED, ELSEWHERE, MODULATION) else status), detail
-        detail["path"] = "stationary_lines_off_centre"
-        return (UNCERTAIN if status == EXPLAINED else MIXTURE), detail
+        detail["interpretations"] = list(INTERPRETATIONS)
+        return ALTERNATIVES, detail
     return status, detail
 
 
 def _residual_status(residual: LobeResidual, frame: LongFrame, near, transformed, weighted, content, frequency,
-                     centre, snr_db, others, on_centre) -> tuple[int, dict]:
+                     centre, snr_db, others) -> tuple[int, dict]:
     columns = frame.bins[near]
     values = transformed[columns]
-    # the residual is compared with what the clean lobes claim at the same bin (the same frames enter both)
+    # spectral residual: compared with what the valid lobes claim at the same bin (the same frames enter both)
     unexplained = np.abs(values) > tolerance(content[columns], frame.floor, snr_db)
     detail = {"peaks": int(len(near)), "unexplained": int(unexplained.sum())}
     if not unexplained.any():
         return EXPLAINED, detail
     rows = np.flatnonzero(unexplained)
+    # temporal localization: reassigned time (energy centroid) of the residual seen at each bin
     with np.errstate(invalid="ignore", divide="ignore"):
         when = frame.start + (weighted[columns[rows]] / values[rows]).real
     inside = np.abs(when - centre) <= residual.size / 2
     detail["residual_time"] = when.tolist()
     if not inside.any():
         return ELSEWHERE, detail
+    rows = rows[inside]
+    reliable = frame.clean[near][rows]
+    detail["unreliable_peaks"] = int(np.sum(~reliable))
+    if not reliable.any():
+        # only peaks the longer resolution did not measure validly: content is shown, nothing is demonstrated
+        detail["path"] = "unreliable_long_peaks"
+        return UNCERTAIN, detail
+    rows = rows[reliable]
+    gap = np.abs(others - frequency) if len(others) else np.zeros(0)
+    if np.any(gap <= residual.lobe_hz):
+        # both resolutions show two components inside the point's lobe and window, and the point's sinusoid
+        # does not describe the lobe: a mixture
+        detail["neighbour_inside_lobe"] = True
+        detail["path"] = "lobe_residual"
+        return MIXTURE, detail
     offsets = frame.frequency[near] - frequency
     # the point's own component at the longer resolution: the peak nearest its frequency, within the
     # longer main lobe; every other peak is a distinct line of the longer window
     nearest = int(np.argmin(np.abs(offsets)))
     carrier = nearest if abs(offsets[nearest]) <= frame.lobe_hz else None
-    distinct = np.asarray([row for row in rows[inside] if row != carrier], dtype=np.int64)
+    distinct = np.asarray([row for row in rows if row != carrier], dtype=np.int64)
     if not len(distinct):
-        # the residual lies at the point's own line. With another peak of the shorter resolution inside the
-        # point's main lobe, both resolutions show two components there (MIXTURE); with one whose lobe only
-        # overlaps, the residual may be that neighbour's leakage (AMBIGUOUS); otherwise the point's own
-        # component changes within the window (amplitude, phase): not a second component.
-        gap = np.abs(others - frequency) if len(others) else np.zeros(0)
-        if np.any(gap <= residual.lobe_hz):
-            detail["neighbour_inside_lobe"] = True
-            return MIXTURE, detail
         if np.any(gap <= 2 * residual.lobe_hz):
+            # the residual at the point's line may be the leakage of a neighbour whose lobe overlaps
             detail["neighbour_lobe_overlap"] = True
             return UNCERTAIN, detail
-        return MODULATION, detail
-    if carrier is not None and abs(offsets[carrier]) <= on_centre:
-        # lines placed symmetrically (within one bin of the longer window) around the carrier line, the
-        # point measuring the carrier: the spectrum of a modulation faster than this window follows -- the
-        # same signal as a carrier with two side components; mirror lines must be peaks other than the carrier
-        lines = frame.frequency[near] - frame.frequency[near][carrier]
-        mirrored = [np.any((np.abs(lines + lines[row]) <= frame.bin_hz) & (np.arange(len(lines)) != carrier)
-                           & (np.arange(len(lines)) != row)) for row in distinct]
-        if all(mirrored):
-            detail["symmetric"] = True
-            return MODULATION, detail
+        return OWN_LINE, detail
     attributable = [not np.any(np.abs(others - frame.frequency[near][row]) <= residual.lobe_hz) for row in distinct]
     detail["distinct"] = distinct.tolist()
-    return (MIXTURE if any(attributable) else UNCERTAIN), detail
+    if not any(attributable):
+        return UNCERTAIN, detail
+    lines = frame.frequency[near]
+    detail["pattern"] = "symmetric" if _symmetric(lines[np.concatenate(([carrier] if carrier is not None else [], distinct)).astype(np.int64)],
+                                                  frequency, frame.bin_hz, residual.lobe_hz) else "asymmetric"
+    detail["interpretations"] = list(INTERPRETATIONS)
+    detail["path"] = "lobe_residual"
+    return ALTERNATIVES, detail
 
 
 def crossing(frame: LongFrame, frequency: float, lobe_hz: float) -> bool:

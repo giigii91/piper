@@ -50,7 +50,7 @@ from functools import lru_cache
 import numpy as np
 
 from .measurement import LOBE_HALF_WIDTH, TRUNCATED, Analysis, Resolution, cosine_window_response
-from .tracking import region_frame
+from .tracking import confirmed_mask, local_valid, region_frame
 
 ABSENT, PRESENT, UNMEASURABLE, EXCLUDED = 0, 1, 2, 3
 STATE_NAMES = {ABSENT: "ABSENT", PRESENT: "PRESENT", UNMEASURABLE: "UNMEASURABLE", EXCLUDED: "EXCLUDED"}
@@ -61,7 +61,7 @@ MODES = ("internal", "context", "isolated")
 DEPENDENCY = {"internal": "INTERNAL", "isolated": "INTERIOR_ZERO_PADDED", "context": "CONTEXT_DEPENDENT"}
 #: octave band edges (Hz) for the relative-energy relations (generic, not phoneme specific)
 OCTAVE_EDGES = (0.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0)
-SURFACES_REVISION = "C6"
+SURFACES_REVISION = "C7"
 
 #: name -> (minimal number of frames, units, family)
 SURFACE_CATALOGUE = {
@@ -98,6 +98,9 @@ SURFACE_CATALOGUE = {
     "interruption_duration_ms": (2, "ms", "track continuity"),
     "track_coverage": (1, "fraction", "track continuity"),
     "unresolved_check_coverage": (1, "fraction", "tracks"),
+    # valid local track points (researchable) that the longer resolutions do not confirm as one individual
+    # component (UNRESOLVED / AMBIGUOUS / unchecked): evidence, reported instead of silently dropped (C7)
+    "unconfirmed_track_points": (1, "count", "tracks"),
     "transients": (1, "count", "transients"), "transient_coverage": (1, "fraction", "transients"),
 }
 SURFACE_DESCRIPTORS = {name: item[0] for name, item in SURFACE_CATALOGUE.items()}
@@ -404,8 +407,15 @@ def temporal_derivatives(energy: np.ndarray, power: np.ndarray, centres: np.ndar
 # ----------------------------------------------------------------------------------------- one resolution
 
 def _is_clean_peak(flags: np.ndarray) -> np.ndarray:
-    """A clean peak / track point: no reliability flag at all (the definition of ``phonolab.tracking``)."""
+    """A clean peak: no local reliability flag (peaks never carry the multiresolution flags)."""
     return np.asarray(flags) == 0
+
+
+def _is_confirmed_point(arrays: dict) -> np.ndarray:
+    """A confirmed track point: a valid local measurement that the longer resolutions also confirm as one
+    individual component (:func:`phonolab.tracking.confirmed_mask`; the track surfaces describe confirmed
+    components; the other valid local points are counted in ``unconfirmed_track_points``)."""
+    return confirmed_mask(arrays)
 
 
 def surface_descriptors(resolution: Resolution, frames: np.ndarray, *, tracks: list | None = None,
@@ -498,7 +508,7 @@ def surface_descriptors(resolution: Resolution, frames: np.ndarray, *, tracks: l
         put("peaks_per_frame", PRESENT, int(in_eligible.sum()) / int(eligible.sum()))
         peak_energy = float(np.sum(peaks.amplitude[in_eligible] ** 2)) / 2     # a sinusoid of amplitude A: A^2 / 2
         put("peak_energy_fraction", PRESENT, min(1.0, peak_energy / float(energy[eligible].sum())))
-    # tracks: clean points (flags == 0, as in phonolab.tracking) inside the frames
+    # tracks: confirmed points (valid local measurement, no UNRESOLVED / AMBIGUOUS, checked) inside the frames
     if tracks is not None:
         selected = np.zeros(int(frames.max()) + 1, dtype=bool)
         verified = np.zeros(int(frames.max()) + 1, dtype=bool)
@@ -506,7 +516,7 @@ def surface_descriptors(resolution: Resolution, frames: np.ndarray, *, tracks: l
         verified[frames] = True if checked is None else np.asarray(checked, dtype=bool)
         if checked is not None:
             put("unresolved_check_coverage", PRESENT, float(np.mean(checked)))
-        inside, unclean_points = [], 0
+        inside, unclean_points, unconfirmed_points = [], 0, 0
         hop_ms = resolution.spec.hop * 1000 / resolution.sample_rate
         position_of = np.full(int(frames.max()) + 1, -1, dtype=np.int64)
         position_of[frames] = np.arange(count)
@@ -520,8 +530,9 @@ def surface_descriptors(resolution: Resolution, frames: np.ndarray, *, tracks: l
             arrays = track["arrays"]
             frame_index = np.minimum(arrays["frame"], frames.max())
             in_frames = (arrays["frame"] <= frames.max()) & selected[frame_index]
-            mask = in_frames & _is_clean_peak(arrays["flags"]) & verified[frame_index]
+            mask = in_frames & _is_confirmed_point(arrays) & verified[frame_index]
             unclean_points += int((in_frames & ~mask).sum())
+            unconfirmed_points += int((in_frames & local_valid(arrays["flags"]) & ~mask).sum())
             unclean_frames[position_of[frame_index[in_frames & ~mask]]] = True
             if mask.any():
                 slope = np.asarray(track["frequency"]["slope_hz_per_s"])[mask]
@@ -544,6 +555,7 @@ def surface_descriptors(resolution: Resolution, frames: np.ndarray, *, tracks: l
                 spans += span
                 gaps += len(runs) - 1
                 gap_points += span - int(mask.sum())
+        put("unconfirmed_track_points", PRESENT, float(unconfirmed_points))
         # absence is evidenced only when every frame is above the floor and nothing flagged could hide it
         no_candidate = all_alive and candidates == 0
         fully_clean = all_alive and candidates == clean_count and unclean_points == 0
@@ -751,9 +763,9 @@ def cross_resolution(short: Resolution, long: Resolution, frames_short: np.ndarr
             found = 0
             for track in tracks:
                 arrays = track["arrays"]
-                if np.any(np.isin(arrays["frame"], frames) & _is_clean_peak(arrays["flags"])):
+                if np.any(np.isin(arrays["frame"], frames) & _is_confirmed_point(arrays)):
                     found += 1
-                if np.any(np.isin(arrays["frame"], frames) & ~_is_clean_peak(arrays["flags"])):
+                if np.any(np.isin(arrays["frame"], frames) & ~_is_confirmed_point(arrays)):
                     evidenced = False            # a flagged track point: the count is a lower bound only
             in_frames = np.isin(peaks.frame, frames)
             if np.any(in_frames & ~_is_clean_peak(peaks.flags)):

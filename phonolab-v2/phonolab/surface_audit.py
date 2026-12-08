@@ -184,7 +184,7 @@ def family_temporal(rows) -> None:
     fm_signal = 0.3 * np.cos(2 * np.pi * 1500 * t + deviation / fm * np.sin(2 * np.pi * fm * t))
     measured = measure_interval(fm_signal, RATE, 0, len(t), "internal", config)
     state, value = _get(measured, "internal:res16:track_slope_abs_hz_per_s")
-    from .tracking import describe, trajectory_fits
+    from .tracking import confirmed_mask, describe, trajectory_fits
 
     from .surfaces import unresolved_coverage
 
@@ -195,7 +195,8 @@ def family_temporal(rows) -> None:
     for track in describe(piece)["resolutions"][1]["tracks"]:
         arrays = track["arrays"]
         slope = np.asarray(track["frequency"]["slope_hz_per_s"])
-        usable = (arrays["flags"] == 0) & np.isfinite(slope) & checked[arrays["frame"]]
+        # audited against the truth on confirmed points only (valid locally, not UNRESOLVED / AMBIGUOUS)
+        usable = confirmed_mask(arrays) & np.isfinite(slope) & checked[arrays["frame"]]
         exact = dict(arrays)
         exact["frequency"] = 1500 + deviation * np.cos(2 * np.pi * fm * arrays["time"])
         truth_fit = trajectory_fits(exact, config, frames_per_window)["frequency"]["slope"]

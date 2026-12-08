@@ -14,7 +14,7 @@ from time import perf_counter
 import numpy as np
 
 from .measurement import LOBE_HALF_WIDTH, TRUNCATED, MeasureConfig, Peaks, analyze, reconstruction_error
-from .tracking import describe, latency_report
+from .tracking import confirmed_mask, describe, latency_report
 
 RATE = 16000
 
@@ -29,7 +29,7 @@ def _interior(times: np.ndarray, start: float, stop: float, margin: float) -> np
 
 def _clean(track: dict) -> dict:
     arrays = track["arrays"]
-    keep = arrays["flags"] == 0
+    keep = confirmed_mask(arrays)       # truth comparisons: confirmed individual components only
     return {key: value[keep] for key, value in arrays.items()}
 
 
@@ -107,7 +107,7 @@ def case_chirps(config: MeasureConfig) -> dict:
                 rows[name] = {"found": False}
                 continue
             arrays = track["arrays"]
-            keep = (arrays["flags"] == 0) & _interior(arrays["time"], 0, 0.6, margin)
+            keep = confirmed_mask(arrays) & _interior(arrays["time"], 0, 0.6, margin)
             slope = track["frequency"]["slope_hz_per_s"][keep]
             rows[name] = {"found": True,
                           "frequency_hz": _stats(arrays["frequency"][keep] - (f0 + c * arrays["time"][keep])),
@@ -144,7 +144,7 @@ def case_curvature(config: MeasureConfig) -> dict:
                 rows[name] = {"found": False}
                 continue
             arrays = track["arrays"]
-            keep = (arrays["flags"] == 0) & _interior(arrays["time"], 0, 0.6, margin)
+            keep = confirmed_mask(arrays) & _interior(arrays["time"], 0, 0.6, margin)
             tt = arrays["time"][keep]
             found = [time for time in track["frequency_inflections"] if margin < time < 0.6 - margin]
             expected = [time for time in inflections if margin < time < 0.6 - margin]
@@ -183,7 +183,7 @@ def case_amplitude(config: MeasureConfig) -> dict:
                 rows[name] = {"found": False}
                 continue
             arrays = track["arrays"]
-            keep = (arrays["flags"] == 0) & _interior(arrays["time"], 0, 0.6, margin)
+            keep = confirmed_mask(arrays) & _interior(arrays["time"], 0, 0.6, margin)
             tt = arrays["frame_time"][keep]
             rows[name] = {"found": True,
                           "amplitude_relative": _stats(arrays["amplitude"][keep] / truth(tt) - 1),

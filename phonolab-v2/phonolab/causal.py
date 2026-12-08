@@ -16,12 +16,17 @@ Physical time and availability
 
 Causal definitions (latency declared by ``available_s``)
 ---------------------------------------------------------
-* points and reliability flags: the point's own frame; the cross-resolution evidence (``UNRESOLVED``,
-  ``AMBIGUOUS``, :mod:`phonolab.crossres`) also needs, for every longer resolution, the frame nearest the
-  same window centre and the lobe residual of this resolution over that frame's window (latency: about
-  half the longest window plus this resolution's window; every point's ``available_s`` states it);
-* slope, curvature: causal quadratic fit over the newest ``2 * half_width + 1`` clean points of a gap-free
-  run (:func:`phonolab.tracking.causal_fit_point`);
+* points and local reliability flags (``flags``): the point's own frame (``local_available_s``). The local
+  measurement and everything derived from the locally valid points (fits, phase deviation, onset, offset,
+  pair moments) are computed as soon as the frame arrives: they never wait for the longer resolutions;
+* cross-resolution evidence (``cross``, ``cross_flags`` = ``UNRESOLVED`` / ``AMBIGUOUS``,
+  :mod:`phonolab.crossres`): for every longer resolution, the frame nearest the same window centre (with
+  the frames of the half window before it, for the interval stationarity test: past only) and the lobe
+  residual of this resolution over that frame's window (latency: about half the longest window plus this
+  resolution's window; ``available_s`` states it). It qualifies a point (confirmed individual component
+  or not) but never removes it from the local measurements;
+* slope, curvature: causal quadratic fit over the newest ``2 * half_width + 1`` locally valid points of a
+  gap-free run (:func:`phonolab.tracking.causal_fit_point`);
 * phase deviation: across a gap, the medians of up to ``half_width`` clean points on each side (latency:
   ``half_width`` points after the gap);
 * onset: half of the plateau, the plateau being the median clean amplitude during the first window
@@ -38,7 +43,8 @@ Memory
 ------
 ``keep_history=False`` keeps only what pending results still need: the frame rows of the newest few
 windows (and of tracks whose onset or offset is pending), the newest clean points of each active track,
-and the running moments of active pairs. Completed results are handed out through :meth:`CausalEngine.drain`.
+the evidence frames of the longer resolutions that unfinalized points can still use (plus half a window
+before them, for the interval stationarity test) and the running moments of active pairs. Completed results are handed out through :meth:`CausalEngine.drain`.
 """
 
 from __future__ import annotations
@@ -53,10 +59,11 @@ from . import crossres
 from .fourier import SpectralEngine, window_values
 from .measurement import LOBE_HALF_WIDTH, UNRESOLVED, Analysis, MeasureConfig, Peaks, Resolution, window_response
 from .tracking import (MIN_RELATION_POINTS, FrameStore, RegionLinker, _crossing, causal_fit_point, centre_shift,
-                       evidence_mask, fit_half_width, make_tracker, model_parameters, region_frame, region_summary,
-                       transient_at)
+                       evidence_mask, fit_half_width, local_valid, make_tracker, model_parameters, region_frame,
+                       region_summary, transient_at)
 
-POINT_COLUMNS = ("frame", "frame_time", "time", "frequency", "amplitude", "phase", "snr_db", "flags", "cross", "available_s",
+POINT_COLUMNS = ("frame", "frame_time", "time", "frequency", "amplitude", "phase", "snr_db", "flags", "cross",
+                 "cross_flags", "local_available_s", "available_s",
                  "level_db", "frequency_slope", "frequency_slope_se", "frequency_curvature", "frequency_curvature_se",
                  "amplitude_slope", "amplitude_slope_se", "amplitude_curvature", "phase_deviation")
 _QUANTITIES = ("frequency_distance_hz", "frequency_ratio", "amplitude_difference_db", "amplitude_ratio")
@@ -65,7 +72,9 @@ _QUANTITIES = ("frequency_distance_hz", "frequency_ratio", "amplitude_difference
 # ----------------------------------------------------------------------------------------- pair moments
 
 class _PairMoments:
-    """Running moments (Welford) of the relations of every pair of tracks that share clean frames."""
+    """Running moments (Welford) of the relations of every pair of tracks that share locally valid frames
+    (``n``), and the number of those frames where the longer resolutions confirm both points (``n_confirmed``,
+    added when the cross-resolution evidence is final)."""
 
     def __init__(self):
         self.slots: dict[tuple[int, int], int] = {}
@@ -75,7 +84,7 @@ class _PairMoments:
         self.data: dict[str, np.ndarray] = {}
         self._grow(64)
 
-    _FIELDS = (["n", "mean_t", "m2_t", "n2", "mean_da", "mean_db", "m2_da", "m2_db", "c_ab", "prev_a", "prev_b"]
+    _FIELDS = (["n", "n_confirmed", "mean_t", "m2_t", "n2", "mean_da", "mean_db", "m2_da", "m2_db", "c_ab", "prev_a", "prev_b"]
                + [f"{q}_{k}" for q in _QUANTITIES for k in ("mean", "m2", "c", "min", "max")])
 
     def _grow(self, capacity: int) -> None:
@@ -105,7 +114,7 @@ class _PairMoments:
         return slot
 
     def update(self, ids: list[int], frequencies: np.ndarray, amplitudes: np.ndarray, time: float) -> None:
-        """One frame: the clean points of all tracks (ids ascending = creation order)."""
+        """One frame: the locally valid points of all tracks (ids ascending = creation order)."""
         count = len(ids)
         if count < 2:
             return
@@ -145,11 +154,19 @@ class _PairMoments:
             d["c_ab"][s] += delta_a * (db - d["mean_db"][s])
         d["prev_a"][slots], d["prev_b"][slots] = fa, fb
 
+    def confirm(self, ids: list[int]) -> None:
+        """One frame whose cross-resolution evidence is final: the tracks whose point there is confirmed."""
+        for i, a in enumerate(ids):
+            for b in ids[i + 1:]:
+                slot = self.slots.get((min(a, b), max(a, b)))
+                if slot is not None:
+                    self.data["n_confirmed"][slot] += 1
+
     def entry(self, key: tuple[int, int]) -> dict:
         slot = self.slots[key]
         d = self.data
         n = int(d["n"][slot])
-        entry = {"a": key[0], "b": key[1], "common_frames": n}
+        entry = {"a": key[0], "b": key[1], "common_frames": n, "confirmed_common_frames": int(d["n_confirmed"][slot])}
         if n >= 2:
             for q in _QUANTITIES:
                 trend = float(d[f"{q}_c"][slot] / d["m2_t"][slot]) if n >= 3 and d["m2_t"][slot] > 0 else None
@@ -184,11 +201,15 @@ class _TrackState:
     def __init__(self, track_id: int, first_frame: int, half_width: int):
         self.id = track_id
         self.first_frame = first_frame
-        self.next_final = 0                  # absolute position of the next point to finalize
+        self.next_local = 0                  # absolute position of the next point to measure locally
+        self.next_final = 0                  # absolute position of the next point whose cross evidence is final
         self.columns = {name: [] for name in POINT_COLUMNS}
         self.column_base = 0                 # absolute position of columns[...][0]
         self.points = 0
-        self.clean = 0
+        self.clean = 0                       # locally valid points
+        self.confirmed = 0                   # locally valid and confirmed by the longer resolutions
+        self.unresolved = 0                  # locally valid, UNRESOLVED
+        self.ambiguous = 0                   # locally valid, AMBIGUOUS
         self.frequency_sum = 0.0
         self.last_frame = None
         self.last_available = 0
@@ -245,7 +266,6 @@ class _ResolutionState:
         #: evidence this resolution gives to shorter ones: one LongFrame per frame (window centre order)
         self.long_centres: list[int] = []
         self.long_frames: list[crossres.LongFrame] = []
-        self.recent: deque = deque()         # (centre, clean frequencies) of the last half window of frames
         self.spectra: dict = {}              # memo of residual transforms over this resolution's frames
         self.last_mixture: dict[int, int] = {}
         self.ambiguous = 0
@@ -278,7 +298,8 @@ class _ResolutionState:
         start = anchor - self.spec.offset
         floor = float(floor)
         if self.residual is not None:
-            clean = peaks.take(np.flatnonzero(np.asarray(peaks.flags) == 0))
+            # valid local measurements claim their lobes (as offline: :func:`phonolab.tracking.lobe_residual`)
+            clean = peaks.take(np.flatnonzero(local_valid(peaks.flags)))
             frequency, chirp = model_parameters(clean, centre, self.rate)
             self.residual.add_frame(start, spectrum, frequency, chirp, clean.amplitude, clean.phase, clean.bin,
                                     clean.frequency)
@@ -291,13 +312,11 @@ class _ResolutionState:
             self.long_frames.append(crossres.LongFrame(centre, start, measured.frequency, measured.bin,
                                                        np.asarray(spectrum)[measured.bin], floor, merged, self.lobe_hz,
                                                        self.bin_hz, self.spec.size, measured.chirp_rate,
-                                                       measured.time * self.rate, self._earlier(centre),
-                                                       measured.flags == 0,
+                                                       measured.time * self.rate, self.spec.hop,
+                                                       lambda c=centre: self._history(c),
+                                                       local_valid(measured.flags),
                                                        crossres.resolution_bins(self.spec.window) * self.bin_hz,
                                                        single))
-            self.recent.append((centre, np.asarray(measured.frequency, dtype=np.float64)))
-            while self.recent and self.recent[0][0] < centre - self.spec.size // 2 - self.spec.hop:
-                self.recent.popleft()
         appended = []
         active_ids = set()
         for track in tracker.active:
@@ -311,6 +330,15 @@ class _ResolutionState:
             self.states[track_id].ended_frame = frame
         self.previous_active = active_ids
         self.frame_points[frame] = appended
+        # local measurements: final at this frame's newest sample, whatever the longer resolutions show
+        valid_ids, valid_frequencies, valid_amplitudes = [], [], []
+        for track, position in sorted(appended, key=lambda item: item[0].id):
+            local = position - track.base
+            if self._add_point(self.states[track.id], track, position, anchor):
+                valid_ids.append(track.id)
+                valid_frequencies.append(track.frequencies[local])
+                valid_amplitudes.append(track.amplitudes[local])
+        self.pairs.update(valid_ids, np.asarray(valid_frequencies), np.asarray(valid_amplitudes), time)
         self.last_centre = centre
         # distributed regions of this frame (causal: this frame only)
         found = region_frame(power, frame, time, config=self.config, frequencies=self.frequencies, bin_hz=self.bin_hz,
@@ -320,17 +348,12 @@ class _ResolutionState:
         for order, track, known in self.linker.step(frame, found):
             self._emit_region(order, track, known)
 
-    def _earlier(self, centre: int):
-        """Clean peak frequencies of the frame nearest half a window before ``centre`` (as offline:
-        :func:`phonolab.tracking._earlier`)."""
-        target = centre - self.spec.size // 2
-        best = None
-        for item in self.recent:
-            if best is None or abs(item[0] - target) < abs(best[0] - target):
-                best = item
-        if best is None or abs(best[0] - target) > self.spec.hop // 2:
-            return None
-        return best[1]
+    def _history(self, centre: int) -> list:
+        """Evidence frames of this resolution whose centres lie in ``[centre - size // 2, centre)``, oldest
+        first (as offline: :func:`phonolab.tracking._history_of`; :meth:`_trim` keeps them)."""
+        lo = bisect.bisect_left(self.long_centres, centre - self.spec.size // 2)
+        hi = bisect.bisect_left(self.long_centres, centre)
+        return self.long_frames[lo:hi]
 
     def _emit_region(self, order: int, track: list[dict], known_frame: int) -> None:
         summary = region_summary(track)
@@ -397,71 +420,81 @@ class _ResolutionState:
         statuses = []
         for longer in self.engine.states[self.index + 1:]:
             frame = self._nearest_long(longer, centre)
-            if frame is None:
-                statuses.append(crossres.NONE)
+            if frame is None:                 # no longer frame at this centre: nothing is claimed
+                statuses.append(crossres.UNAVAILABLE)
                 continue
             status, _ = crossres.classify(self.residual, frame, frequency, centre, self.config.snr_db, longer.window64,
-                                          longer.spectra, (self.index, frame.centre), self.spec.hop,
-                                          self.config.if_tolerance_bins)
-            if status != crossres.MIXTURE and crossres.crossing(frame, frequency, self.lobe_hz):
+                                          longer.spectra, (self.index, frame.centre), self.spec.hop)
+            if (status not in (crossres.MIXTURE, crossres.ALTERNATIVES)
+                    and crossres.crossing(frame, frequency, self.lobe_hz)):
                 last = self.last_mixture.get(track_id)
                 if last is not None and last >= centre - longer.spec.size:
                     status = crossres.CROSSING
             statuses.append(status)
-        if crossres.MIXTURE in statuses:
+        if crossres.MIXTURE in statuses or crossres.ALTERNATIVES in statuses:
             self.last_mixture[track_id] = centre
         return statuses
 
     def finalize(self, frame: int) -> None:
+        """Cross-resolution evidence of the points of ``frame`` (their local values are already final):
+        ``cross``, ``cross_flags`` and ``available_s``. The local flags are never changed."""
         available = self.available_sample(frame)
         anchor = self.store.row("anchors", frame)
         centre = anchor + self.shift
-        clean_ids, clean_frequencies, clean_amplitudes = [], [], []
+        confirmed_ids = []
         for track, position in sorted(self.frame_points.pop(frame, []), key=lambda item: item[0].id):
             local = position - track.base
-            flags = track.flags[local]
-            frequency = track.frequencies[local]
+            state = self.states[track.id]
+            flag = 0
             if self.residual is not None:
-                statuses = self._cross_evidence(track.id, frequency, int(centre))
+                statuses = self._cross_evidence(track.id, track.frequencies[local], int(centre))
                 track.cross[local] = crossres.pack(statuses)
                 decisive = crossres.combined(statuses)
                 self.cross_tally[crossres.STATUS_NAMES[decisive]] += 1
                 flag = crossres.flag_of(decisive)
-                if flag and not flags & flag:
-                    flags |= flag
-                    track.flags[local] = flags
-                    if flag == UNRESOLVED:
-                        self.unresolved += 1
-                    else:
-                        self.ambiguous += 1
-            state = self.states[track.id]
-            self._add_point(state, track, position, flags, available)
-            if flags == 0:
-                clean_ids.append(track.id)
-                clean_frequencies.append(frequency)
-                clean_amplitudes.append(track.amplitudes[local])
-        self.pairs.update(clean_ids, np.asarray(clean_frequencies), np.asarray(clean_amplitudes), anchor / self.rate)
+                track.cross_flags[local] = flag
+                if flag == UNRESOLVED:
+                    self.unresolved += 1
+                elif flag:
+                    self.ambiguous += 1
+            state.column_set(position, "cross", track.cross[local])
+            state.column_set(position, "cross_flags", flag)
+            state.column_set(position, "available_s", available / self.rate)
+            if local_valid(track.flags[local]):
+                if flag == UNRESOLVED:
+                    state.unresolved += 1
+                elif flag:
+                    state.ambiguous += 1
+                else:
+                    state.confirmed += 1
+                    confirmed_ids.append(track.id)
+            state.next_final = position + 1
+            state.last_available = available
+        self.pairs.confirm(confirmed_ids)
         self.finalized = frame + 1
 
-    def _add_point(self, state: _TrackState, track, position: int, flags: int, available: int) -> None:
+    def _add_point(self, state: _TrackState, track, position: int, anchor: int) -> bool:
+        """Local measurement of one point (final at ``anchor``, its frame's newest sample); returns whether
+        it is locally valid. The cross-resolution columns are set by :meth:`finalize`."""
         local = position - track.base
         frame = track.frames[local]
         amplitude = track.amplitudes[local]
+        flags = track.flags[local]
+        available = anchor
         with np.errstate(divide="ignore"):
             level = float(20 * np.log10(amplitude))
         values = {"frame": frame, "frame_time": track.frame_times[local], "time": track.times[local],
                   "frequency": track.frequencies[local], "amplitude": amplitude, "phase": track.phases[local],
-                  "snr_db": track.snr_db[local], "flags": flags, "cross": track.cross[local],
-                  "available_s": available / self.rate, "level_db": level}
+                  "snr_db": track.snr_db[local], "flags": flags, "cross": 0, "cross_flags": 0,
+                  "local_available_s": available / self.rate, "level_db": level}
         for name in POINT_COLUMNS:
             state.columns[name].append(values.get(name, float("nan")))
-        state.next_final = position + 1
+        state.next_local = position + 1
         state.points += 1
         state.last_frame = frame
-        state.last_available = available
-        if flags != 0:
-            return
-        # ---- clean point: causal fits on the current gap-free run
+        if not local_valid(flags):
+            return False
+        # ---- locally valid point: causal fits on the current gap-free run
         state.clean += 1
         state.frequency_sum += values["frequency"]
         if state.run_frame is None or frame - state.run_frame != 1:
@@ -511,6 +544,7 @@ class _ResolutionState:
         state.offset_amplitudes.append((frame, amplitude, values["frequency"]))
         while state.offset_amplitudes and state.offset_amplitudes[0][0] < frame - self.window_frames:
             state.offset_amplitudes.popleft()
+        return True
 
     def _inflection(self, state: _TrackState, time: float, curvature: float, se: float) -> None:
         """Significant curvature of one sign, then significant curvature of the other sign within one run:
@@ -568,7 +602,8 @@ class _ResolutionState:
         if onset is None or state.onset_done:
             return
         limit = onset["edge"] + self.window_frames
-        by_time = self.finalized > limit or (self.engine.finished and self.finalized >= self.store.end)
+        # local values only: known once the frame ``limit`` is in (no cross-resolution latency)
+        by_time = self.store.end > limit or self.engine.finished
         if not (by_time or done):
             return
         plateau = float(np.median(onset["amplitudes"]))
@@ -576,7 +611,7 @@ class _ResolutionState:
         state.onset_value = self._envelope_crossing(rows, onset["column"], onset["frequency"], 0.5 * plateau, True)
         candidates = []
         if limit < self.store.end:
-            candidates.append(self.available_sample(limit))
+            candidates.append(int(self.store.row("anchors", limit)))
         elif self.engine.finished:
             candidates.append(self.engine.length - 1)
         if done or self._track_done(state):
@@ -640,6 +675,8 @@ class _ResolutionState:
         onset = state.onset_value
         available = max(offset_available, state.onset_available or 0, state.done_sample)
         summary = {"id": state.id, "points": state.points, "clean_points": state.clean,
+                   "confirmed_points": state.confirmed, "unresolved_points": state.unresolved,
+                   "ambiguous_points": state.ambiguous,
                    "first_frame": int(state.first_frame), "last_frame": int(state.last_frame),
                    "frequency_mean": state.frequency_sum / state.clean if state.clean else float("nan"),
                    "frequency_inflections": list(state.inflections), "fit_half_width_frames": self.half_width,
@@ -734,13 +771,15 @@ class _ResolutionState:
                 keep = min(keep, state.onset["rows_from"])
             elif not state.onset_done:
                 track = self.tracks[state.id]
-                next_frame = track.frames[state.next_final - track.base] if state.next_final < track.end else self.finalized
+                next_frame = (track.frames[state.next_local - track.base] if state.next_local < track.end
+                              else self.store.end)
                 keep = min(keep, max(self.first_frame, state.first_frame - self.span, next_frame - self.reach))
             if state.last_clean_frame is not None:
                 keep = min(keep, state.last_clean_frame)
         self.store.drop_before(keep)
         # evidence given to the shorter resolutions: the oldest unfinalized frame of a shorter resolution
-        # needs this resolution's frames from (its centre - half hop) on
+        # needs this resolution's frames from (its centre - half hop) on, and each of those frames the
+        # frames of the half window before it (interval stationarity, :meth:`_history`)
         oldest = math.inf
         for shorter in engine.states[:self.index]:
             if shorter.finalized < shorter.store.end:
@@ -748,7 +787,7 @@ class _ResolutionState:
             else:
                 oldest = min(oldest, shorter.last_centre + shorter.spec.hop)
         if oldest < math.inf:
-            cut = bisect.bisect_left(self.long_centres, oldest - self.spec.hop // 2)
+            cut = bisect.bisect_left(self.long_centres, oldest - self.spec.hop // 2 - self.spec.size // 2)
             if cut:
                 limit = self.long_centres[cut - 1]
                 del self.long_centres[:cut]
@@ -923,6 +962,8 @@ def _track_dict(summary: dict, columns: dict) -> dict:
               "snr_db": np.asarray(columns["snr_db"], dtype=np.float64),
               "flags": np.asarray(columns["flags"], dtype=np.int64),
               "cross": np.asarray(columns["cross"], dtype=np.int64),
+              "cross_flags": np.asarray(columns["cross_flags"], dtype=np.int64),
+              "local_available_s": np.asarray(columns["local_available_s"], dtype=np.float64),
               "available_s": np.asarray(columns["available_s"], dtype=np.float64)}
     item = {key: value for key, value in summary.items() if key != "frequency_mean"}
     item["frequency"] = {"mean": summary["frequency_mean"],
