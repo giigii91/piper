@@ -231,7 +231,7 @@ def family_surface(rows) -> None:
     level = -20 + a * tt ** 2 + b * ff ** 2 + c * tt * ff
     energy = 10 ** (level / 10)
     out = temporal_derivatives(energy, energy, times, np.ones(len(times) - 1, dtype=bool), np.ones(len(times), dtype=bool),
-                               frequencies, absolute_floor=1e-30, bin_hz=62.5)
+                               frequencies, artifact_floor=1e-30, bin_hz=62.5)
     _row(rows, "surface", "quadratic log-surface", "surface_mixed_db_per_s_khz", None, c,
          out["surface_mixed_db_per_s_khz"][1], PRESENT, bound=1e-6, kind="definition")
     expected_saddle = float((2 * a) * (2 * b) - c ** 2 < 0)
@@ -240,7 +240,7 @@ def family_surface(rows) -> None:
     consecutive = np.ones(len(times) - 1, dtype=bool)
     consecutive[5] = False                          # a missing frame between frames 5 and 6
     gapped = temporal_derivatives(energy, energy, times, consecutive, np.ones(len(times), dtype=bool), frequencies,
-                                  absolute_floor=1e-30, bin_hz=62.5)
+                                  artifact_floor=1e-30, bin_hz=62.5)
     _row(rows, "surface", "quadratic log-surface, one missing frame", "energy_slope_db_per_s (UNMEASURABLE expected)",
          None, 1.0, float("energy_slope_db_per_s" not in gapped), PRESENT, bound=0.0, kind="definition")
 

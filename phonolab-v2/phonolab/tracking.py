@@ -32,8 +32,8 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from .measurement import (BELOW_FLOOR, IF_INCONSISTENT, INTERFERENCE, LOBE_HALF_WIDTH, NONSTATIONARY,
-                          OUTSIDE_LOBE, TRUNCATED, UNRESOLVED,
+from .measurement import (BELOW_FLOOR, CAUSE_NAMES, ESTIMATOR_CAUSES, IF_INCONSISTENT, INTERFERENCE, LOBE_HALF_WIDTH,
+                          NONSTATIONARY, OUTSIDE_LOBE, PHYSICAL_CAUSES, POWER_TINY, TRUNCATED, UNRESOLVED,
                           Analysis, MeasureConfig, Peaks, Resolution)
 
 EXCLUDED = INTERFERENCE | IF_INCONSISTENT | OUTSIDE_LOBE | BELOW_FLOOR
@@ -144,6 +144,11 @@ class Tracker:
         self.tracks: list[Track] = []
         self.active: list[Track] = []
         self.rejected = 0
+        #: excluded peaks by cause (a peak counts under each of its causes): physical limits demonstrated
+        #: vs estimator limits -- the gaps a track has where it is not the component that is missing
+        self.rejected_by_cause = {name: 0 for name in CAUSE_NAMES.values()}
+        self.rejected_physical = 0       # at least one physical cause
+        self.rejected_estimator_only = 0  # only estimator causes
         self.merged = 0
         self.merged_points: list[tuple[float, float]] = []  # (frame time, frequency) of merged peaks
         self.created = 0   # track ids: creation order (stable when finished tracks are handed out)
@@ -156,8 +161,16 @@ class Tracker:
 
     def step(self, peaks: Peaks) -> None:
         """Process the peaks of exactly one frame (``peaks.frame`` all equal)."""
-        usable = np.flatnonzero((peaks.flags & EXCLUDED) == 0)
+        excluded = (peaks.flags & EXCLUDED) != 0
+        usable = np.flatnonzero(~excluded)
         self.rejected += len(peaks) - len(usable)
+        if excluded.any():
+            causes = peaks.causes[excluded]
+            for bit, name in CAUSE_NAMES.items():
+                self.rejected_by_cause[name] += int(np.count_nonzero(causes & bit))
+            physical = (causes & PHYSICAL_CAUSES) != 0
+            self.rejected_physical += int(np.count_nonzero(physical))
+            self.rejected_estimator_only += int(np.count_nonzero(~physical & ((causes & ESTIMATOR_CAUSES) != 0)))
         candidates = peaks.take(usable)
         assigned_tracks, assigned_peaks = set(), set()
         if len(candidates):
@@ -225,6 +238,11 @@ class Tracker:
         self.active = still
 
     _hop_s = 0.0
+
+    def rejection_summary(self) -> dict:
+        return {"total": int(self.rejected), "physical": int(self.rejected_physical),
+                "estimator_only": int(self.rejected_estimator_only),
+                "by_cause": {name: int(value) for name, value in self.rejected_by_cause.items()}}
 
     def run(self, peaks: Peaks, frame_count: int | None = None) -> list[Track]:
         """Step every frame in order. With ``frame_count`` the frames without any peak are stepped too
@@ -575,14 +593,15 @@ class FrameStore:
     the engine trims to the frames still needed (bounded memory). The transient and onset code reads the
     rows through the store, so both paths compute the same values from the same rows."""
 
-    def __init__(self, absolute_floor: float, lag: int, first_frame: int = 0):
-        self.absolute_floor, self.lag = absolute_floor, lag
+    def __init__(self, lag: int, first_frame: int = 0):
+        self.lag = lag
         self.first_frame = first_frame          # first frame of the record (flux is zero for the first lag frames)
         self.base = first_frame
         self.power: list = []
         self.magnitude: list = []
         self.time_shift: list = []
         self.level: list = []
+        self.artifact_floor: list = []
         self.times: list = []
         self.anchors: list = []
         self.energy: list = []
@@ -592,9 +611,13 @@ class FrameStore:
     def end(self) -> int:
         return self.base + len(self.times)
 
-    def append(self, anchor: int, time: float, power: np.ndarray, magnitude: np.ndarray, time_shift: np.ndarray) -> None:
+    def append(self, anchor: int, time: float, power: np.ndarray, magnitude: np.ndarray, time_shift: np.ndarray,
+               artifact_floor: float) -> None:
+        """One frame; ``artifact_floor``: the frame's format + precision floor (power not above it may be
+        an artifact), which also regularizes the logarithmic levels."""
         frame = self.end
-        level = 10 * np.log10(power + self.absolute_floor)
+        regular = max(float(artifact_floor), POWER_TINY)
+        level = 10 * np.log10(power + regular)
         flux = 0.0
         if frame - self.lag >= self.first_frame:
             flux = float(np.mean(np.maximum(level - self.level[frame - self.lag - self.base], 0.0)))
@@ -602,16 +625,17 @@ class FrameStore:
         self.magnitude.append(magnitude)
         self.time_shift.append(time_shift)
         self.level.append(level)
+        self.artifact_floor.append(float(artifact_floor))
         self.times.append(float(time))
         self.anchors.append(int(anchor))
-        self.energy.append(float(10 * np.log10(power.sum() + self.absolute_floor)))
+        self.energy.append(float(10 * np.log10(power.sum() + regular)))
         self.flux.append(flux)
 
     def drop_before(self, frame: int) -> None:
         drop = min(len(self.times), frame - self.base)
         if drop <= 0:
             return
-        for name in ("power", "magnitude", "time_shift", "level", "times", "anchors", "energy", "flux"):
+        for name in ("power", "magnitude", "time_shift", "level", "artifact_floor", "times", "anchors", "energy", "flux"):
             del getattr(self, name)[:drop]
         self.base += drop
 
@@ -627,11 +651,12 @@ class FrameStore:
 def store_from_resolution(resolution: Resolution) -> FrameStore:
     """All frames of one analysed record (offline)."""
     lag = max(1, resolution.spec.size // resolution.spec.hop)
-    store = FrameStore(resolution.absolute_floor, lag)
+    store = FrameStore(lag)
     magnitude = np.abs(resolution.X)
-    power, shift = resolution.power, resolution.time_shift
+    power, shift, artifact = resolution.power, resolution.time_shift, resolution.artifact_floor
     for frame in range(len(resolution.times)):
-        store.append(int(resolution.anchors[frame]), resolution.times[frame], power[frame], magnitude[frame], shift[frame])
+        store.append(int(resolution.anchors[frame]), resolution.times[frame], power[frame], magnitude[frame], shift[frame],
+                     float(artifact[frame]))
     return store
 
 
@@ -658,7 +683,7 @@ def transient_at(store: FrameStore, frame: int, *, config: MeasureConfig, freque
     best = None
     for candidate in range(frame - lag + 1, min(store.end, frame + lag + 1)):
         power = store.row("power", candidate)
-        new = (store.row("level", candidate) - before >= threshold) & (power > store.absolute_floor)
+        new = (store.row("level", candidate) - before >= threshold) & (power > store.row("artifact_floor", candidate))
         if new.sum() < 3:
             continue
         reassigned = store.row("times", candidate) + store.row("time_shift", candidate)[new]
@@ -702,12 +727,12 @@ def transients(resolution: Resolution) -> list[dict]:
 
 
 def region_frame(power: np.ndarray, frame: int, time: float, *, config: MeasureConfig, frequencies: np.ndarray,
-                 bin_hz: float, window: str, absolute_floor: float, smooth_bins: int = 2, gap_bins: int = 2) -> list[dict]:
+                 bin_hz: float, window: str, artifact_floor: float, smooth_bins: int = 2, gap_bins: int = 2) -> list[dict]:
     """Contiguous bands of one frame with energy wider than a few main lobes (distributed, not peaks).
-    Uses this frame only (causal)."""
+    Uses this frame only (causal). ``artifact_floor``: the frame's format + precision floor (per bin)."""
     kernel = np.ones(2 * smooth_bins + 1) / (2 * smooth_bins + 1)
     smoothed = np.convolve(power, kernel, mode="same")
-    floor = max(float(np.quantile(power, config.region_floor_quantile)), absolute_floor)
+    floor = max(float(np.quantile(power, config.region_floor_quantile)), float(artifact_floor), POWER_TINY)
     with np.errstate(divide="ignore"):
         mask = 10 * np.log10(smoothed / floor) >= config.region_snr_db
     minimum = config.min_region_lobes * 2 * LOBE_HALF_WIDTH[window]
@@ -753,7 +778,7 @@ def regions(resolution: Resolution, smooth_bins: int = 2, gap_bins: int = 2) -> 
     for frame in range(len(power)):
         found.extend(region_frame(power[frame], frame, resolution.times[frame], config=resolution.config,
                                   frequencies=resolution.frequencies, bin_hz=resolution.bin_hz,
-                                  window=resolution.spec.window, absolute_floor=resolution.absolute_floor,
+                                  window=resolution.spec.window, artifact_floor=float(resolution.artifact_floor[frame]),
                                   smooth_bins=smooth_bins, gap_bins=gap_bins))
     return found
 
@@ -1093,7 +1118,7 @@ def describe(analysis: Analysis, *, causal: bool | None = None) -> dict:
     output["unresolved_points"] = evidence["unresolved"]
     output["ambiguous_points"] = evidence["ambiguous"]
     output["cross_resolution"] = evidence["by_resolution"]
-    for resolution, tracks in zip(analysis.resolutions, all_tracks):
+    for resolution, tracks, tracker in zip(analysis.resolutions, all_tracks, trackers):
         described = [descriptors(track, analysis.config, resolution.spec.hop / analysis.sample_rate,
                                  resolution=resolution)
                      for track in tracks if track.flags.count(0) >= 1]
@@ -1101,7 +1126,8 @@ def describe(analysis: Analysis, *, causal: bool | None = None) -> dict:
             "size": resolution.spec.size, "hop": resolution.spec.hop, "seconds": resolution.spec.size / analysis.sample_rate,
             "tracks": described, "events": event_order(described),
             "relations": relations([item for item in described if item["clean_points"] >= MIN_RELATION_POINTS], hop_s),
-            "transients": transients(resolution), "regions": region_tracks(regions(resolution), hop_s)})
+            "transients": transients(resolution), "regions": region_tracks(regions(resolution), hop_s),
+            "rejected_peaks": tracker.rejection_summary()})
     return output
 
 

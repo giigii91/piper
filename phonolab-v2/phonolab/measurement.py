@@ -21,19 +21,38 @@ From them, without discarding anything, every time-frequency coefficient gets:
   ``W(nu, c)`` is the window response to a component whose frequency changes at the measured chirp rate
   ``c`` (``c = 0``, the ordinary window transform, unless the chirp model predicts the neighbour
   coefficients better than the stationary model);
-* a signal-to-floor ratio against a frame-local floor (a quantile of the frame's power, so the
-  measurement is causal: it never uses later frames);
+* a signal-to-floor ratio against a frame-local noise floor (a quantile of the frame's power, never
+  below the noise the sample format itself adds; causal: it never uses later frames);
+* format-adaptive floors (C6, replacing the universal -100 dBFS floor): from the samples of each frame's
+  own dependency ``[start - 1, start + size)`` the format is *measured* (exact 2-adic valuation of every
+  sample: a frame whose samples are integer multiples of ``Delta = 2^v`` spanning at most 32 bits is
+  fixed point -- PCM 8/16/24/32 at any gain that is a power of two --; otherwise floating point, float32
+  when every sample is float32-representable, else float64). The quantization (or rounding) error then
+  has a demonstrated bound ``|E_k| <= (Delta / 2) sum w`` (``u |x|_max sum w`` for floats, ``u`` the unit
+  roundoff); a dithered fixed-point frame (noise variance ``>= Delta^2 + Delta^2 / 12``, the Widrow
+  condition) has white quantization noise of variance ``Delta^2 / 12`` instead. The FFT rounding of the
+  engine precision adds ``u_e (log2 N + 1) sqrt(N sum w^2) |x|_max``. A coefficient whose power is not
+  above ``artifact_floor = (format bound + precision bound)^2`` may be entirely an artifact of the format
+  or of the computation (:attr:`Resolution.artifact_floor`); the same per-frame values are computed
+  offline and in streaming (they depend on the frame's samples only);
 * reliability flags (bit mask) that say why a value is not a measurement:
 
-  ``BELOW_FLOOR``      amplitude too close to zero (under the floor or the absolute floor);
+  ``BELOW_FLOOR``      amplitude too close to zero (under the noise floor by ``snr_db`` or not above the
+                       artifact floor of the format and of the computation);
   ``OUTSIDE_LOBE``     the reassigned frequency leaves the main lobe of the bin (leakage of another bin);
   ``IF_INCONSISTENT``  the two frequency estimates disagree (several components or noise in the lobe);
   ``NONSTATIONARY``    the energy centroid is far from the frame centre (onset, offset or transient);
   ``INTERFERENCE``     the reassigned points ``(t, f)`` of the central bins of a peak's lobe are not
-                       collinear (a single stationary or linearly modulated component gives
-                       collinear points; two components in one lobe, e.g. at a crossing, do not);
-                       also a component closer than half a main lobe to 0 Hz or Nyquist, which
-                       overlaps its own mirror image;
+                       collinear *beyond their measurement uncertainty*: a single component with
+                       log-linear amplitude and linear frequency modulation puts every reassigned point
+                       exactly on its instantaneous-frequency line, for any window; the covariance of
+                       the six coordinates is propagated exactly (first order) from the frame's noise
+                       variance, the format and precision bounds and the leakage of the other components,
+                       and the Mahalanobis distance ``D^2`` to the set of collinear configurations is
+                       tested against ``chi^2_1(1 - interference_alpha)`` (C6, replacing the fixed
+                       tolerance 0.002: a false alarm rate ``alpha`` per peak at every SNR, so weak
+                       components are no longer cut into fragments by their own noise); also a component
+                       closer than half a main lobe to 0 Hz or Nyquist, which overlaps its own mirror image;
   ``TRUNCATED``        the window extends before the start (or after the end) of the recording, where
                        zeros were supplied: the frame measures a truncated signal;
   ``UNRESOLVED``       (tracks, across resolutions) a longer window demonstrates, inside this point's main
@@ -43,6 +62,14 @@ From them, without discarding anything, every time-frequency coefficient gets:
                        describe, but its unmeasured content could account for it, or two components shown
                        before are inferred to cross here: neither one component nor a mixture is
                        demonstrated.
+
+Every flagged coefficient and peak also carries ``causes`` (bit mask, :data:`CAUSE_NAMES`) that separates
+*physical limits demonstrated* by the measurement (:data:`PHYSICAL_CAUSES`: below the noise of the
+recording, below the quantization bound of its format, overlap with the mirror image, non-collinearity
+demonstrated at level ``alpha``) from *limits of the estimator* (:data:`ESTIMATOR_CAUSES`: rounding of the
+computation, an untestable point, an estimator assumption not verified -- OUTSIDE_LOBE, IF_INCONSISTENT,
+NONSTATIONARY --, missing samples -- TRUNCATED). A peak rejected for an estimator limit is not evidence that
+the component is absent or mixed.
 
 A peak is placed at its reassigned time and frequency; the direction of the reassigned points gives
 a local chirp rate (Hz/s) when the window is long enough for the points to spread in time.
@@ -61,7 +88,7 @@ import hashlib
 import json
 import math
 from dataclasses import asdict, dataclass, field
-from functools import cached_property
+from functools import cached_property, lru_cache
 
 import numpy as np
 
@@ -83,8 +110,9 @@ LOBE_HALF_WIDTH = {"hann": 2.0, "hamming": 2.0, "blackman": 3.0, "blackman-harri
 #: Reliability thresholds of the flags. They are *not* research parameters: a configuration may only make
 #: them stricter than the audited defaults (+1: only larger values, -1: only smaller values), so that no
 #: search relaxes a flag to obtain more points.
-RELIABILITY_THRESHOLDS = {"snr_db": +1, "absolute_floor_dbfs": +1, "if_tolerance_bins": -1,
-                          "nonstationary_fraction": -1, "interference_tolerance": -1, "min_chirp_spread": +1}
+#: ``interference_alpha`` is the false-alarm rate of the INTERFERENCE test: a larger alpha flags more peaks.
+RELIABILITY_THRESHOLDS = {"snr_db": +1, "if_tolerance_bins": -1, "nonstationary_fraction": -1,
+                          "interference_alpha": +1, "min_chirp_spread": +1}
 #: Numerical settings (they change rounding, not what is measured).
 NUMERIC_SETTINGS = ("precision",)
 #: Researchable parameters: what is measured and how measurements are linked; free within their domain.
@@ -112,6 +140,209 @@ def flag_names(flags: int) -> list[str]:
     return [name for bit, name in FLAG_NAMES.items() if int(flags) & bit]
 
 
+#: Why a coefficient or peak is flagged (bit mask, independent of the flag bits). Physical limits are
+#: demonstrated by the data; estimator limits say only that this estimator cannot decide.
+CAUSE_NOISE = 1          # physical: under the noise floor of the recording by less than snr_db
+CAUSE_FORMAT = 2         # physical: not above the demonstrated quantization / rounding bound of the samples
+CAUSE_PRECISION = 4      # estimator: not above the rounding bound of the computation (or X = 0)
+CAUSE_IMAGE = 8          # physical: closer than half a main lobe to the component's own mirror image
+CAUSE_NONCOLLINEAR = 16  # physical: reassigned points not collinear, demonstrated at level interference_alpha
+CAUSE_UNTESTABLE = 32    # estimator: the collinearity test cannot be computed (non-finite points / covariance)
+CAUSE_MODEL = 64         # estimator: OUTSIDE_LOBE, IF_INCONSISTENT or NONSTATIONARY (assumption not verified)
+CAUSE_TRUNCATED = 128    # estimator: samples of the window do not exist (record or stream edge)
+CAUSE_NAMES = {CAUSE_NOISE: "noise", CAUSE_FORMAT: "format", CAUSE_PRECISION: "precision", CAUSE_IMAGE: "image",
+               CAUSE_NONCOLLINEAR: "noncollinear", CAUSE_UNTESTABLE: "untestable", CAUSE_MODEL: "model",
+               CAUSE_TRUNCATED: "truncated"}
+PHYSICAL_CAUSES = CAUSE_NOISE | CAUSE_FORMAT | CAUSE_IMAGE | CAUSE_NONCOLLINEAR
+ESTIMATOR_CAUSES = CAUSE_PRECISION | CAUSE_UNTESTABLE | CAUSE_MODEL | CAUSE_TRUNCATED
+
+
+def cause_names(causes: int) -> list[str]:
+    return [name for bit, name in CAUSE_NAMES.items() if int(causes) & bit]
+
+
+#: Smallest power that has a phase (ratios X_d / X_h exist above it).
+POWER_TINY = float(np.finfo(np.float64).tiny * 1e10)
+#: Unit roundoff (round to nearest) of the sample formats and of the engine precisions.
+UNIT_ROUNDOFF = {"float32": 2.0 ** -24, "float64": 2.0 ** -53}
+#: A frame is fixed point when its samples are integer multiples of 2^v with magnitudes below 2^32
+#: (every PCM container up to 32 bits, at any power-of-two gain).
+FIXED_POINT_BITS = 32
+_ZERO_VALUATION = 1 << 20    # an exact zero constrains no grid
+
+
+def chi2_1_quantile(alpha: float) -> float:
+    """Upper ``alpha`` point of chi-square with one degree of freedom: ``erfc(sqrt(q / 2)) = alpha``."""
+    low, high = 0.0, 1.0
+    while math.erfc(math.sqrt(high / 2)) > alpha:
+        high *= 2
+    for _ in range(200):
+        middle = (low + high) / 2
+        if math.erfc(math.sqrt(middle / 2)) > alpha:
+            low = middle
+        else:
+            high = middle
+    return high
+
+
+def sample_statistics(values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Per sample: exact 2-adic valuation ``v`` (``x = n 2^v``, ``n`` odd), float32 representability and
+    magnitude. Zeros get a valuation that constrains nothing; non-finite samples belong to no grid."""
+    x = np.asarray(values, dtype=np.float64)
+    finite = np.isfinite(x)
+    safe = np.where(finite, x, 0.0)
+    mantissa, exponent = np.frexp(safe)                       # |mantissa| in [0.5, 1)
+    integer = np.abs(np.ldexp(mantissa, 53)).astype(np.int64)  # exact: an integer in [2^52, 2^53)
+    lowest = (integer & -integer).astype(np.float64)          # lowest set bit, an exact power of two
+    trailing = np.where(integer > 0, np.frexp(np.where(integer > 0, lowest, 1.0))[1] - 1, 0)
+    valuation = np.where(safe != 0, exponent.astype(np.int64) - 53 + trailing, _ZERO_VALUATION)
+    valuation = np.where(finite, valuation, -_ZERO_VALUATION)
+    with np.errstate(over="ignore", invalid="ignore"):
+        single = finite & (safe.astype(np.float32).astype(np.float64) == safe)
+    magnitude = np.where(finite, np.abs(safe), np.inf)
+    return valuation, single, magnitude
+
+
+def frame_reduce(values: np.ndarray, starts: np.ndarray, width: int, reducer, neutral) -> np.ndarray:
+    """``reducer`` over ``values[s:s + width]`` for every ``s`` in ``starts`` (positions outside the array
+    hold ``neutral``): van Herk / Gil-Werman, two passes over blocks of ``width`` whatever the overlap."""
+    starts = np.asarray(starts, dtype=np.int64)
+    values = np.asarray(values)
+    if not len(starts):
+        return np.zeros(0, dtype=values.dtype)
+    low = min(0, int(starts.min()))
+    high = max(len(values), int(starts.max()) + width)
+    blocks = -(-(high - low) // width)
+    extended = np.full(blocks * width, neutral, dtype=values.dtype)
+    extended[-low:-low + len(values)] = values
+    grid = extended.reshape(blocks, width)
+    forward = reducer.accumulate(grid, axis=1).ravel()
+    backward = reducer.accumulate(grid[:, ::-1], axis=1)[:, ::-1].ravel()
+    first = starts - low
+    return reducer(backward[first], forward[first + width - 1])
+
+
+def frame_format(channels: np.ndarray, starts: np.ndarray, width: int) -> dict:
+    """Format of the samples ``[s, s + width)`` of every frame (``channels``: samples x channels; the
+    analysed signal is their mean). Per frame, for the mean signal:
+
+    ``bound_fixed``: bound of the quantization error of the fixed-point channels (``sum Delta_c / 2 / C``);
+    ``bound_float``: bound of the rounding error of the floating-point channels (``sum u_c peak_c / C``) and
+    of the channel mean (float64);
+    ``variance``: variance of that error when it is white (``Delta^2 / 12``, ``u^2 peak^2 / 3`` per channel);
+    ``grid``: ``sum Delta_c^2 / C^2`` (the Widrow dither condition compares the input noise with it);
+    ``peak``: largest magnitude of the analysed signal; ``fixed``: every non-silent channel is fixed point;
+    ``step``: the grid step of a single fixed-point channel (NaN otherwise)."""
+    count = channels.shape[1]
+    frames = len(starts)
+    out = {name: np.zeros(frames) for name in ("bound_fixed", "bound_float", "variance", "grid")}
+    fixed_all = np.ones(frames, dtype=bool)
+    step = np.full(frames, np.nan)
+    for channel in range(count):
+        valuation, single, magnitude = sample_statistics(channels[:, channel])
+        lowest = frame_reduce(valuation, starts, width, np.minimum, _ZERO_VALUATION)
+        peak = frame_reduce(magnitude, starts, width, np.maximum, 0.0)
+        float32 = frame_reduce(single.astype(np.int8), starts, width, np.minimum, 1).astype(bool)
+        silent = peak == 0
+        finite = np.isfinite(peak)
+        top = np.frexp(np.where(finite & ~silent, peak, 1.0))[1].astype(np.int64)   # peak < 2^top
+        fixed = finite & ~silent & (np.abs(lowest) < _ZERO_VALUATION) & (top - lowest <= FIXED_POINT_BITS)
+        delta = np.where(fixed, np.ldexp(1.0, np.where(fixed, lowest, 0).astype(np.int32)), 0.0)
+        roundoff = np.where(float32, UNIT_ROUNDOFF["float32"], UNIT_ROUNDOFF["float64"])
+        floating = ~fixed & ~silent
+        out["bound_fixed"] += delta / 2 / count
+        out["variance"] += np.where(fixed, delta ** 2 / 12, 0.0) / count ** 2
+        out["grid"] += delta ** 2 / count ** 2
+        with np.errstate(invalid="ignore"):
+            out["bound_float"] += np.where(floating, roundoff * peak, 0.0) / count
+            out["variance"] += np.where(floating, (roundoff * peak) ** 2 / 3, 0.0) / count ** 2
+        fixed_all &= fixed | silent
+        if count == 1:
+            step = np.where(fixed, delta, np.nan)
+    mono = channels.mean(axis=1) if count > 1 else channels[:, 0]
+    out["peak"] = frame_reduce(np.where(np.isfinite(mono), np.abs(mono), np.inf), starts, width, np.maximum, 0.0)
+    if count > 1:                         # the mean itself is rounded to float64
+        out["bound_float"] += UNIT_ROUNDOFF["float64"] * out["peak"]
+    out["fixed"] = fixed_all
+    out["step"] = step
+    return out
+
+
+@lru_cache(maxsize=64)
+def window_leakage(name: str, size: int) -> tuple[float, float]:
+    """``(lambda, g)`` of a generalized-cosine window, computed on a 16x oversampled grid: ``lambda`` the
+    largest ``|W(nu)| / W(0)`` beyond the main lobe (peak sidelobe), ``g = |W(B / 2)| / W(0)`` (worst
+    scalloping: a component's largest bin is at least ``g A sum w / 2``). The leakage of a component
+    outside the lobe into a bin is therefore at most ``lambda / g`` times that component's largest bin."""
+    lobe = LOBE_HALF_WIDTH[name]
+    nu = np.arange(int(lobe * 16), size // 2 * 16 + 1) / 16.0
+    centre = abs(cosine_window_response(name, size, size, np.zeros(1))[0])
+    sidelobe = float(np.max(np.abs(cosine_window_response(name, size, size, nu)))) if len(nu) else 0.0
+    half = abs(cosine_window_response(name, size, size, np.full(1, 0.5))[0])
+    return sidelobe / centre, float(half / centre)
+
+
+@lru_cache(maxsize=64)
+def _taper_spectra(name: str, size: int, offset: int, sample_rate: int) -> dict:
+    """``S_xy(D) = sum_m x[m] y[m] exp(-i 2 pi D m / N)`` of the taper pairs used by the covariance of the
+    reassigned coordinates (w: window, d: its time derivative, t: time-weighted window)."""
+    window, derivative, weighted = _cosine_tapers(name, size, offset, sample_rate, np.float64)
+    tapers = {"w": window, "d": derivative, "t": weighted}
+    return {a + b: np.fft.fft(tapers[a] * tapers[b])
+            for a, b in (("w", "w"), ("d", "w"), ("d", "d"), ("t", "w"), ("t", "t"), ("t", "d"))}
+
+
+def collinear_distance(dt: np.ndarray, df: np.ndarray, mtt: np.ndarray, mtf: np.ndarray, mff: np.ndarray,
+                       grid: int = 90, iterations: int = 40) -> np.ndarray:
+    """Mahalanobis distance from three points to the set of collinear configurations.
+
+    ``dt``, ``df`` (n x 2): differences of the time and frequency coordinates of the outer points from the
+    centre point; ``mtt``, ``mtf``, ``mff`` (n x 2 x 2): their covariance blocks. Three points lie on a line
+    of direction ``theta`` iff ``e(theta) = -sin(theta) dt + cos(theta) df = 0`` -- two linear constraints
+    on the coordinates --, so the squared distance to that set is ``e^T M(theta)^-1 e`` with
+    ``M = s^2 M_tt - s c (M_tf + M_tf^T) + c^2 M_ff``; the distance to the collinear manifold is its
+    minimum over ``theta`` (grid, then golden section). Under one linearly modulated component with
+    Gaussian errors it is chi-square with ``2 - 1 = 1`` degree of freedom. NaN where not computable."""
+    count = len(dt)
+    out = np.full(count, np.nan)
+    if not count:
+        return out
+    tf_sym = mtf + np.swapaxes(mtf, 1, 2)
+
+    def evaluate(rows, theta):
+        s, c = np.sin(theta), np.cos(theta)
+        e0 = -s * dt[rows, 0, None] + c * df[rows, 0, None]
+        e1 = -s * dt[rows, 1, None] + c * df[rows, 1, None]
+        m = [[s * s * mtt[rows, i, j, None] - s * c * tf_sym[rows, i, j, None] + c * c * mff[rows, i, j, None]
+              for j in range(2)] for i in range(2)]
+        determinant = m[0][0] * m[1][1] - m[0][1] * m[1][0]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            value = (e0 * e0 * m[1][1] - e0 * e1 * (m[0][1] + m[1][0]) + e1 * e1 * m[0][0]) / determinant
+        return np.where((determinant > 0) & np.isfinite(value), value, np.inf)
+
+    angles = np.arange(grid) * np.pi / grid
+    golden = (math.sqrt(5) - 1) / 2
+    for start in range(0, count, 2048):
+        rows = np.arange(start, min(count, start + 2048))
+        values = evaluate(rows, np.broadcast_to(angles, (len(rows), grid)))
+        best = angles[np.argmin(values, axis=1)]
+        low, high = best - np.pi / grid, best + np.pi / grid
+        x1, x2 = high - golden * (high - low), low + golden * (high - low)
+        f1, f2 = evaluate(rows, x1[:, None])[:, 0], evaluate(rows, x2[:, None])[:, 0]
+        for _ in range(iterations):
+            left = f1 <= f2                       # the minimum lies in [low, x2]
+            high = np.where(left, x2, high)
+            low = np.where(left, low, x1)
+            next1 = np.where(left, high - golden * (high - low), x2)
+            next2 = np.where(left, x1, low + golden * (high - low))
+            probe = evaluate(rows, np.where(left, next1, next2)[:, None])[:, 0]
+            f1, f2 = np.where(left, probe, f2), np.where(left, f1, probe)
+            x1, x2 = next1, next2
+        result = np.minimum(np.min(values, axis=1), np.minimum(f1, f2))
+        out[rows] = np.where(np.isfinite(result), result, np.nan)
+    return out
+
+
 @dataclass(frozen=True)
 class MeasureConfig:
     """Everything that determines a measurement (its :meth:`key` identifies stored results)."""
@@ -123,10 +354,10 @@ class MeasureConfig:
     precision: str = "float64"
     snr_db: float = 15.0
     floor_quantile: float = 0.5
-    absolute_floor_dbfs: float = -100.0
     if_tolerance_bins: float = 0.05
     nonstationary_fraction: float = 0.125
-    interference_tolerance: float = 0.002
+    #: false-alarm rate per peak of the INTERFERENCE (collinearity) test: D^2 > chi^2_1(1 - alpha)
+    interference_alpha: float = 1e-3
     min_chirp_spread: float = 0.02
     gate_bins: float = 1.5
     max_gap_frames: int = 4
@@ -156,6 +387,8 @@ class MeasureConfig:
                                  "reliability thresholds may only be made stricter")
         if self.precision not in ("float32", "float64") or not 0 < self.floor_quantile < 1:
             raise ValueError("precision float32/float64, floor_quantile in (0, 1)")
+        if not 0 < self.interference_alpha < 1:
+            raise ValueError("interference_alpha is a probability in (0, 1)")
         object.__setattr__(self, "resolutions_s", tuple(sorted(float(value) for value in self.resolutions_s)))
 
     def to_dict(self) -> dict:
@@ -193,7 +426,7 @@ class MeasureConfig:
         return specs
 
 
-MEASUREMENT_REVISION = "C5"
+MEASUREMENT_REVISION = "C6"
 
 
 def _dirichlet(x: np.ndarray, size: int, sample_rate: int) -> np.ndarray:
@@ -284,15 +517,18 @@ class Peaks:
     phase: np.ndarray
     snr_db: np.ndarray
     chirp_rate: np.ndarray
-    collinearity: np.ndarray
+    collinearity: np.ndarray       # descriptive only: RMS distance of the points from their own line
+    interference_d2: np.ndarray    # Mahalanobis distance to collinearity (chi^2_1 under one component; NaN: untestable)
     flags: np.ndarray
+    causes: np.ndarray             # CAUSE_* bits: physical limit demonstrated vs estimator limit
 
     FIELDS = ("frame", "bin", "frame_time", "time", "frequency", "frequency_lag", "amplitude", "phase", "snr_db",
-              "chirp_rate", "collinearity", "flags")
+              "chirp_rate", "collinearity", "interference_d2", "flags", "causes")
+    INTEGER_FIELDS = ("frame", "bin", "flags", "causes")
 
     @classmethod
     def empty(cls) -> "Peaks":
-        return cls(*(np.zeros(0, dtype=np.int64 if name in ("frame", "bin", "flags") else np.float64)
+        return cls(*(np.zeros(0, dtype=np.int64 if name in cls.INTEGER_FIELDS else np.float64)
                      for name in cls.FIELDS))
 
     @classmethod
@@ -324,9 +560,9 @@ class Resolution:
         restarted after lost audio): windows reaching before it are ``TRUNCATED``."""
         self.spec, self.sample_rate, self.config = spec, sample_rate, config
         self.record_start = int(record_start)
-        mono = np.asarray(samples, dtype=np.float64)
-        if mono.ndim > 1:
-            mono = mono.mean(axis=1)
+        channels = np.asarray(samples, dtype=np.float64)
+        channels = channels[:, None] if channels.ndim == 1 else channels
+        mono = channels.mean(axis=1) if channels.shape[1] > 1 else channels[:, 0]
         self.length = len(mono)
         self.origin = int(origin)
         #: one past the last sample that exists (absolute); ``length`` is the number of samples supplied
@@ -367,6 +603,9 @@ class Resolution:
         count = len(self.starts)
         self.Xd, self.Xt, self.Xp = transformed[:count], transformed[count:2 * count], transformed[2 * count:]
         engine.stats["fft_frames"] += 3 * count
+        # format of every frame's own samples (window and lag sample: [start - 1, start + size)); the same
+        # frame gives the same values offline and in streaming
+        self.sample_format = frame_format(channels, self.starts - origin - 1, spec.size + 1)
 
     # --------------------------------------------------------------------------------- per coefficient
     @property
@@ -379,8 +618,7 @@ class Resolution:
 
     @cached_property
     def _valid(self) -> np.ndarray:
-        tiny = np.finfo(np.float64).tiny * 1e10
-        return self.power > tiny
+        return self.power > POWER_TINY
 
     @cached_property
     def frequency(self) -> np.ndarray:
@@ -413,16 +651,66 @@ class Resolution:
         """Window centre minus anchor (seconds): 0 centred, -(size/2 - 1)/sr causal."""
         return (self.spec.size // 2 - self.spec.offset) / self.sample_rate
 
-    @cached_property
-    def floor(self) -> np.ndarray:
-        """Frame-local power floor (quantile over the frame's bins) and absolute floor; causal."""
-        relative = np.quantile(self.power, self.config.floor_quantile, axis=1)
-        return np.maximum(relative, self.absolute_floor)
+    @property
+    def window_energy(self) -> float:
+        """``sum w^2``: the per-bin power of unit-variance white noise."""
+        return float(np.sum(np.asarray(self.window, dtype=np.float64) ** 2))
+
+    @property
+    def quantile_factor(self) -> float:
+        """``-ln(1 - q)``: quantile ``q`` of the power of white noise, in units of its mean (exponential law)."""
+        return -math.log1p(-self.config.floor_quantile)
 
     @cached_property
-    def absolute_floor(self) -> float:
-        amplitude = 10 ** (self.config.absolute_floor_dbfs / 20)
-        return (amplitude * self.window_sum / 2) ** 2
+    def _floors(self) -> dict:
+        """Per-frame noise floor and the demonstrated bounds of the format and of the computation."""
+        fmt, energy, factor = self.sample_format, self.window_energy, self.quantile_factor
+        relative = np.quantile(self.power, self.config.floor_quantile, axis=1) if self.power.size else np.zeros(len(self.starts))
+        # Widrow: input noise of standard deviation >= Delta makes the quantization error white, independent,
+        # of variance Delta^2 / 12 -- it is then noise (inside the floor), not a deterministic artifact
+        observed_variance = relative / (factor * energy)
+        dithered = (fmt["grid"] > 0) & (observed_variance - fmt["variance"] >= fmt["grid"])
+        format_amplitude = (np.where(dithered, 0.0, fmt["bound_fixed"]) + fmt["bound_float"]) * self.window_sum
+        size = self.spec.size
+        precision_amplitude = (UNIT_ROUNDOFF[self.config.precision] * (math.log2(size) + 1)
+                               * math.sqrt(size * energy) * fmt["peak"])
+        noise = np.maximum(np.maximum(relative, fmt["variance"] * energy * factor), POWER_TINY)
+        return {"floor": noise, "format_floor": format_amplitude ** 2, "precision_floor": precision_amplitude ** 2,
+                "artifact_floor": (format_amplitude + precision_amplitude) ** 2, "dithered": dithered}
+
+    @property
+    def floor(self) -> np.ndarray:
+        """Frame-local noise floor (power): the ``floor_quantile`` of the frame's bins, never below the
+        same quantile of the white noise the format adds (``Delta^2 / 12`` or ``u^2 |x|^2 / 3`` per sample);
+        causal (this frame only)."""
+        return self._floors["floor"]
+
+    @property
+    def format_floor(self) -> np.ndarray:
+        """Per frame: ``((Delta / 2) sum w)^2`` (fixed point, not dithered) or ``(u |x|_max sum w)^2``
+        (floating point): power the quantization / rounding of the *stored samples* can produce in one bin.
+        A physical limit of the recording, demonstrated from its own samples."""
+        return self._floors["format_floor"]
+
+    @property
+    def precision_floor(self) -> np.ndarray:
+        """Per frame: rounding bound of the computed transform (engine precision): an estimator limit."""
+        return self._floors["precision_floor"]
+
+    @property
+    def artifact_floor(self) -> np.ndarray:
+        """Per frame: power not above it may be entirely format or computation artifact (triangle
+        inequality on the two amplitude bounds). Replaces the universal absolute floor."""
+        return self._floors["artifact_floor"]
+
+    @property
+    def dithered(self) -> np.ndarray:
+        return self._floors["dithered"]
+
+    @property
+    def noise_variance(self) -> np.ndarray:
+        """Per frame: variance of white sample noise that would give the noise floor."""
+        return self.floor / (self.quantile_factor * self.window_energy)
 
     @cached_property
     def snr_db(self) -> np.ndarray:
@@ -434,17 +722,26 @@ class Resolution:
         return window_response(self.window, self.sample_rate, offset_hz, chirp_rate, cosine=self.spec.window)
 
     @cached_property
-    def flags(self) -> np.ndarray:
-        """Reliability bit mask for every coefficient (0 = a measurement)."""
+    def _reliability(self) -> tuple[np.ndarray, np.ndarray]:
         config = self.config
         flags = np.zeros(self.X.shape, dtype=np.int64)
-        flags |= np.where((self.snr_db < config.snr_db) | (self.power <= self.absolute_floor) | ~self._valid, BELOW_FLOOR, 0)
+        causes = np.zeros(self.X.shape, dtype=np.int64)
+        power = self.power
+        noise = self.snr_db < config.snr_db
+        format_bound = self.format_floor[:, None]
+        under_format = (format_bound > 0) & ~(power > format_bound)
+        under_artifact = ~(power > self.artifact_floor[:, None])
+        flags |= np.where(noise | under_artifact | ~self._valid, BELOW_FLOOR, 0)
+        causes |= np.where(noise, CAUSE_NOISE, 0)
+        causes |= np.where(under_format, CAUSE_FORMAT, 0)
+        causes |= np.where((under_artifact & ~under_format) | ~self._valid, CAUSE_PRECISION, 0)
         with np.errstate(invalid="ignore"):
             outside = np.abs(self.frequency - self.frequencies[None, :]) > LOBE_HALF_WIDTH[self.spec.window] * self.bin_hz
             inconsistent = np.abs(self.frequency - self.frequency_lag) > config.if_tolerance_bins * self.bin_hz
             moving = (np.abs(self.time_shift - self.centre_offset)
                       > config.nonstationary_fraction * self.spec.size / self.sample_rate)
-        flags |= np.where(outside | ~np.isfinite(self.frequency), OUTSIDE_LOBE, 0)
+        outside = outside | ~np.isfinite(self.frequency)
+        flags |= np.where(outside, OUTSIDE_LOBE, 0)
         # a real component at f has a mirror image at -f (and sr - f): when the distance 2f (or
         # 2 (sr/2 - f)) is under one main-lobe half width, the image's main lobe covers the component's
         # bins -- two components in one lobe, whatever the other resolutions show
@@ -452,13 +749,27 @@ class Resolution:
         with np.errstate(invalid="ignore"):
             mirrored = (2 * self.frequency < lobe_hz) | (2 * (self.sample_rate / 2 - self.frequency) < lobe_hz)
         flags |= np.where(mirrored, INTERFERENCE, 0)
+        causes |= np.where(mirrored, CAUSE_IMAGE, 0)
         flags |= np.where(inconsistent, IF_INCONSISTENT, 0)
         flags |= np.where(moving, NONSTATIONARY, 0)
+        causes |= np.where(outside | inconsistent | moving, CAUSE_MODEL, 0)
         truncated = (self.starts < self.record_start) | (self.starts - 1 < self.record_start)
         if self.full_record:
             truncated |= self.starts + self.spec.size > self.length
         flags |= np.where(truncated[:, None], TRUNCATED, 0)
-        return flags
+        causes |= np.where(truncated[:, None], CAUSE_TRUNCATED, 0)
+        return flags, causes
+
+    @property
+    def flags(self) -> np.ndarray:
+        """Reliability bit mask for every coefficient (0 = a measurement)."""
+        return self._reliability[0]
+
+    @property
+    def causes(self) -> np.ndarray:
+        """``CAUSE_*`` bits of every coefficient: which flagged conditions are physical limits demonstrated
+        by the data and which are limits of the estimator (0 for an unflagged coefficient)."""
+        return self._reliability[1]
 
     # --------------------------------------------------------------------------------- peaks
     def peaks(self) -> Peaks:
@@ -466,7 +777,7 @@ class Resolution:
         power = self.power
         inner = np.zeros(power.shape, dtype=bool)
         inner[:, 1:-1] = (power[:, 1:-1] > power[:, :-2]) & (power[:, 1:-1] >= power[:, 2:])
-        candidate = inner & (self.snr_db >= self.config.snr_db) & (power > self.absolute_floor)
+        candidate = inner & (self.snr_db >= self.config.snr_db) & (power > self.artifact_floor[:, None])
         frame, column = np.nonzero(candidate)
         return self._peak_rows(frame, column)
 
@@ -492,7 +803,14 @@ class Resolution:
             chirp = direction[:, 1] * width / (direction[:, 0] * duration)
         spread = singular[:, 0] / np.sqrt(3)
         chirp = np.where(finite & (spread >= self.config.min_chirp_spread) & (np.abs(direction[:, 0]) > 1e-9), chirp, np.nan)
-        flags |= np.where(~(collinearity <= self.config.interference_tolerance), INTERFERENCE, 0)
+        # INTERFERENCE: collinearity tested against the propagated uncertainty of the six coordinates
+        distance = self._interference_d2(frame, column, frequency)
+        distance = np.where(finite, distance, np.nan)
+        noncollinear = distance > chi2_1_quantile(self.config.interference_alpha)
+        untestable = ~np.isfinite(distance)
+        flags |= np.where(noncollinear | untestable, INTERFERENCE, 0)
+        causes = (self.causes[frame, column] | np.where(noncollinear, CAUSE_NONCOLLINEAR, 0)
+                  | np.where(untestable, CAUSE_UNTESTABLE, 0))
         # amplitude and phase at the window centre: the measured chirp rate (when the point is a single
         # component) enters the response W(nu, c); the frequency at the centre is the reassigned frequency
         # moved back along the chirp from the reassigned time
@@ -529,7 +847,78 @@ class Resolution:
         return Peaks(frame.astype(np.int64), column.astype(np.int64), self.times[frame],
                      self.times[frame] + self.time_shift[frame, column], frequency,
                      self.frequency_lag[frame, column], amplitude, phase, self.snr_db[frame, column],
-                     chirp, collinearity, flags)
+                     chirp, collinearity, distance, flags, causes.astype(np.int64))
+
+    def _interference_d2(self, frame: np.ndarray, column: np.ndarray, frequency: np.ndarray) -> np.ndarray:
+        """Mahalanobis distance of the reassigned points of bins ``k-1, k, k+1`` to collinearity.
+
+        Covariance (first order, exact for the linear part): white sample noise ``n`` of variance ``s^2``
+        changes ``r_c = X_u(k_c) / X_h(k_c)`` (``u``: derivative taper for frequency, time-weighted taper
+        for time) by ``sum_m a_c[m] n[m]``, ``a_c = (u - r_c w) e^{-i 2 pi k_c m / N} / X_h(k_c)``. With
+        ``P_cd = sum a_c conj(b_d)`` and ``Q_cd = sum a_c b_d`` -- closed forms in the transforms
+        ``S_xy`` of taper products at ``k_c - k_d`` and ``k_c + k_d`` --, ``Cov(Re, Re) = s^2 Re(P + Q) / 2``,
+        ``Cov(Im, Im) = s^2 Re(P - Q) / 2``, ``Cov(Re_c, Im_d) = s^2 Im(Q - P) / 2``; time is ``Re(r) / T``,
+        frequency ``-Im(r) / (2 pi B)``. ``s^2`` = the frame's noise variance (from its floor) plus the
+        perturbations that are not noise, as an equivalent white variance with the same per-bin amplitude
+        ``eps`` on ``X_h`` (``eps^2 / sum w^2``): the format and precision bounds, the leakage of the
+        strongest component outside the lobe (at most ``lambda / g`` times its largest bin,
+        :func:`window_leakage`) and the exact leakage of the component's own mirror image."""
+        count = len(frame)
+        if not count:
+            return np.zeros(0)
+        size, columns = self.spec.size, self.X.shape[1]
+        spectra = _taper_spectra(self.spec.window, size, self.spec.offset, self.sample_rate)
+        index = np.clip(column[:, None] + np.array([-1, 0, 1])[None, :], 0, columns - 1)
+        rows = frame[:, None]
+        X = self.X[rows, index].astype(np.complex128)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ratio_f = self.Xd[rows, index].astype(np.complex128) / X
+            ratio_t = self.Xt[rows, index].astype(np.complex128) / X
+        offsets = np.arange(3)
+        difference = (offsets[:, None] - offsets[None, :]) % size
+        total = (index[:, :, None] + index[:, None, :]) % size
+        Xc, Xe = X[:, :, None], X[:, None, :]
+
+        def pq(uv, uw, wv, a, b):
+            ac, bd = a[:, :, None], b[:, None, :]
+            Suv, Suw, Swv, Sww = spectra[uv], spectra[uw], spectra[wv], spectra["ww"]
+            with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+                P = ((Suv[difference] - np.conj(bd) * Suw[difference] - ac * Swv[difference]
+                      + ac * np.conj(bd) * Sww[difference]) / (Xc * np.conj(Xe)))
+                Q = ((Suv[total] - bd * Suw[total] - ac * Swv[total] + ac * bd * Sww[total]) / (Xc * Xe))
+            return P, Q
+
+        duration, width = size / self.sample_rate, self.bin_hz
+        P, Q = pq("tt", "tw", "tw", ratio_t, ratio_t)
+        cov_tt = 0.5 * (P + Q).real / duration ** 2
+        P, Q = pq("dd", "dw", "dw", ratio_f, ratio_f)
+        cov_ff = 0.5 * (P - Q).real / (2 * np.pi * width) ** 2
+        P, Q = pq("td", "tw", "dw", ratio_t, ratio_f)
+        cov_tf = -0.5 * (Q - P).imag / (duration * 2 * np.pi * width)
+        # unit sample variance above; the per-peak variance below scales the distance
+        energy = self.window_energy
+        lobe = int(LOBE_HALF_WIDTH[self.spec.window])
+        unique, inverse = np.unique(frame, return_inverse=True)
+        power = self.power[unique]
+        left = np.maximum.accumulate(power, axis=1)
+        right = np.maximum.accumulate(power[:, ::-1], axis=1)[:, ::-1]
+        low, high = column - lobe - 1, column + lobe + 1
+        outside = np.maximum(np.where(low >= 0, left[inverse, np.clip(low, 0, columns - 1)], 0.0),
+                             np.where(high < columns, right[inverse, np.clip(high, 0, columns - 1)], 0.0))
+        sidelobe, scallop = window_leakage(self.spec.window, size)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            image = (np.abs(X[:, 1]) / np.abs(self.window_transform(self.frequencies[column] - frequency))
+                     * np.max(np.abs(self.window_transform(self.frequencies[index] + frequency[:, None])), axis=1))
+        eps = sidelobe / scallop * np.sqrt(outside) + image + np.sqrt(self.artifact_floor[frame])
+        variance = self.noise_variance[frame] + eps ** 2 / energy
+        D = np.array([[1.0, -1.0, 0.0], [0.0, -1.0, 1.0]])      # outer points minus the centre point
+        times = (self.times[rows] + self.time_shift[rows, index]) / duration
+        freqs = self.frequency[rows, index] / width
+        blocks = [np.einsum("ij,pjk,lk->pil", D, block, D) for block in (cov_tt, cov_tf, cov_ff)]
+        unit = collinear_distance(times @ D.T, freqs @ D.T, *blocks)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out = unit / variance
+        return np.where(np.isfinite(out) & (variance > 0), out, np.nan)
 
     # --------------------------------------------------------------------------------- reconstruction
     def istft(self) -> np.ndarray:

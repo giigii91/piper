@@ -375,7 +375,8 @@ def _bands(resolution, frames, alive) -> tuple[np.ndarray, np.ndarray, np.ndarra
     step = max(1, int(round(resolution.spec.size / resolution.spec.hop)))
     independent = max(1, len(_independent(np.asarray(frames)[alive], step)))
     lobe = LOBE_HALF_WIDTH[resolution.spec.window] * resolution.bin_hz
-    floor = floor_energy(resolution) / max(len(resolution.frequencies), 1)
+    # per-bin share of the mean (over the alive frames) of the frames' artifact floors
+    floor = float(np.mean(floor_energy(resolution, np.asarray(frames)[alive]))) / max(len(resolution.frequencies), 1)
     for j, (low, high) in enumerate(zip(BAND_EDGES[:-1], BAND_EDGES[1:])):
         if high - low < 2 * lobe or high > resolution.sample_rate / 2:
             continue                                   # narrower than the main lobe: not separable
@@ -420,7 +421,7 @@ def segment_events(analysis, description, start_s: float, end_s: float, mode: st
             out["resolutions"].append(_empty_entry(entry))
             continue
         energy = energy_spectrum(resolution, frames).sum(axis=1)
-        alive = energy > floor_energy(resolution)
+        alive = energy > floor_energy(resolution, frames)
         checked = unresolved_coverage(analysis, index, frames)
         result = description["resolutions"][index]
         frame_times = frame_centres(resolution)

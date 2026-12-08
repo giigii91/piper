@@ -224,8 +224,6 @@ class _ResolutionState:
         self.shift = centre_shift(spec)
         self.window = window_values(spec, config.precision)
         self.frequencies = np.fft.rfftfreq(spec.size, d=1 / rate)
-        amplitude = 10 ** (config.absolute_floor_dbfs / 20)
-        self.absolute_floor = (amplitude * float(np.sum(self.window)) / 2) ** 2
         self.frames_per_window = spec.size / spec.hop
         self.window_frames = int(math.ceil(self.frames_per_window))
         self.half_width = fit_half_width(config, self.frames_per_window)
@@ -235,7 +233,7 @@ class _ResolutionState:
         tolerance_hz = config.if_tolerance_bins * self.bin_hz
         self.longest_bridge = 1 / (8 * tolerance_hz) if tolerance_hz > 0 else (config.max_gap_frames + 1) * self.hop_s
         lag = max(1, spec.size // spec.hop)
-        self.store = FrameStore(self.absolute_floor, lag, first_frame)
+        self.store = FrameStore(lag, first_frame)
         self.first_frame = first_frame
         self.tracker = make_tracker(self.bin_hz, self.hop_s, config, spec.window)
         self.frame_points: dict[int, list] = {}
@@ -265,18 +263,20 @@ class _ResolutionState:
 
     # ------------------------------------------------------------------------------- ingest one frame
     def ingest(self, frame: int, anchor: int, peaks: Peaks, power: np.ndarray, magnitude: np.ndarray,
-               time_shift: np.ndarray, spectrum: np.ndarray) -> None:
+               time_shift: np.ndarray, spectrum: np.ndarray, floor: float, artifact_floor: float) -> None:
+        """One frame: its peaks, matrix rows, noise floor and artifact floor (both from
+        :class:`~phonolab.measurement.Resolution`, the same per-frame values offline and in streaming)."""
         if frame != self.store.end:
             raise ValueError(f"frames must arrive in order (expected {self.store.end}, got {frame})")
         time = anchor / self.rate
-        self.store.append(anchor, time, power, magnitude, time_shift)
+        self.store.append(anchor, time, power, magnitude, time_shift, artifact_floor)
         if self.engine.keep_history:
             self.peaks_kept.append(peaks)
         tracker = self.tracker
         tracker.step(peaks)
         centre = anchor + self.shift
         start = anchor - self.spec.offset
-        floor = max(float(np.quantile(power, self.config.floor_quantile)), self.absolute_floor)
+        floor = float(floor)
         if self.residual is not None:
             clean = peaks.take(np.flatnonzero(np.asarray(peaks.flags) == 0))
             frequency, chirp = model_parameters(clean, centre, self.rate)
@@ -314,7 +314,7 @@ class _ResolutionState:
         self.last_centre = centre
         # distributed regions of this frame (causal: this frame only)
         found = region_frame(power, frame, time, config=self.config, frequencies=self.frequencies, bin_hz=self.bin_hz,
-                             window=self.spec.window, absolute_floor=self.absolute_floor)
+                             window=self.spec.window, artifact_floor=float(artifact_floor))
         for item in found:
             self.engine._emit(self, "region_frames", {**item, "available_s": time})
         for order, track, known in self.linker.step(frame, found):
@@ -817,16 +817,19 @@ class CausalEngine:
             self.history.append(record)
 
     def ingest(self, index: int, frames: np.ndarray, anchors: np.ndarray, peaks: Peaks, power: np.ndarray,
-               magnitude: np.ndarray, time_shift: np.ndarray, spectrum: np.ndarray) -> None:
+               magnitude: np.ndarray, time_shift: np.ndarray, spectrum: np.ndarray, floor: np.ndarray,
+               artifact_floor: np.ndarray) -> None:
         """Frames (absolute indices, in order) of resolution ``index`` with their peaks and matrix rows
-        (``spectrum``: the complex coefficients)."""
+        (``spectrum``: the complex coefficients; ``floor`` / ``artifact_floor``: the per-frame noise floor
+        and format + precision floor of :class:`~phonolab.measurement.Resolution`)."""
         order = np.argsort(peaks.frame, kind="stable")
         peaks = peaks.take(order)
         bounds = np.searchsorted(peaks.frame, np.concatenate((frames, [frames[-1] + 1])) if len(frames) else frames)
         state = self.states[index]
         for row, frame in enumerate(frames):
             state.ingest(int(frame), int(anchors[row]), peaks.take(slice(bounds[row], bounds[row + 1])),
-                         power[row], magnitude[row], time_shift[row], spectrum[row])
+                         power[row], magnitude[row], time_shift[row], spectrum[row], floor[row],
+                         artifact_floor[row])
 
     def advance(self, received_samples: int | None = None) -> None:
         if received_samples is not None:
@@ -905,7 +908,8 @@ def assemble(records: list[dict], engine: CausalEngine) -> dict:
         output["resolutions"].append({"size": state.spec.size, "hop": state.spec.hop,
                                       "seconds": state.spec.size / engine.sample_rate, "tracks": tracks,
                                       "events": events, "relations": relations, "transients": transients,
-                                      "regions": regions})
+                                      "regions": regions,
+                                      "rejected_peaks": state.tracker.rejection_summary()})
     return output
 
 
@@ -943,7 +947,7 @@ def describe_causal(analysis: Analysis) -> dict:
     for index, resolution in enumerate(analysis.resolutions):
         frames = np.arange(len(resolution.times), dtype=np.int64)
         engine.ingest(index, frames, resolution.anchors, resolution.peaks(), resolution.power, np.abs(resolution.X),
-                      resolution.time_shift, resolution.X)
+                      resolution.time_shift, resolution.X, resolution.floor, resolution.artifact_floor)
     engine.finish(analysis.length)
     return engine.describe()
 
@@ -1014,7 +1018,7 @@ class StreamAnalyzer:
             peaks = resolution.peaks()
             peaks.frame = frames[peaks.frame]
             self.causal.ingest(index, frames, anchors, peaks, resolution.power, np.abs(resolution.X), resolution.time_shift,
-                               resolution.X)
+                               resolution.X, resolution.floor, resolution.artifact_floor)
             if self.keep:
                 self.peaks[index].append(peaks)
                 self.frame_rows[index].append((anchors, resolution.power, resolution))
@@ -1089,8 +1093,14 @@ class StreamFrames:
         bins = spec.size // 2 + 1
         self.anchors = np.arange(count, dtype=np.int64) * spec.hop
         self.power = np.zeros((count, bins))
-        for anchors, power, _ in rows:
+        #: per-frame artifact floor (format + precision) of the frames the stream measured; the empty rows
+        #: before the segment have no samples: nothing in them is above an infinite floor
+        self.artifact_floor = np.full(count, np.inf)
+        self.floor = np.full(count, np.inf)
+        for anchors, power, resolution in rows:
             self.power[anchors // spec.hop] = power
+            self.artifact_floor[anchors // spec.hop] = resolution.artifact_floor
+            self.floor[anchors // spec.hop] = resolution.floor
         reference = rows[0][2] if rows else None
         self.window = window_values(spec, np.dtype(stream.config.precision)) if reference is None else reference.window
         self.window_sum = float(np.sum(self.window))
@@ -1101,8 +1111,6 @@ class StreamFrames:
         self.record_stop = stream.received
         self._first = first
         self._peaks = Peaks.concatenate(stream.peaks[index]) if stream.peaks[index] else Peaks.empty()
-        amplitude = 10 ** (stream.config.absolute_floor_dbfs / 20)
-        self.absolute_floor = (amplitude * self.window_sum / 2) ** 2
         self.length = stream.received
 
     @property

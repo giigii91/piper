@@ -20,8 +20,8 @@ excitation) and on transformed copies (``TRANSFORMS``):
 
 Components are matched by frequency (nearest one-to-one within ``1 / window`` Hz), not by their index, so a
 component appearing or disappearing does not shift the comparison. Every signal carries a -45 dB noise floor
-(> 20 dB above the absolute floor of the measurement chain, -100 dBFS, under every gain: a floor closer to it
-makes the signal-to-floor ratio, hence every noise-referred property, depend on the gain)
+(far above the artifact floor of the measurement chain -- format + precision, per frame, C6; for these float64
+samples it is near -300 dB re the frame peak -- under every gain: a floor closer to it makes the signal-to-floor ratio, hence every noise-referred property, depend on the gain)
 and ``REPLICATES`` independent noise realisations of the base give the reproducibility of each feature: a
 transform moves a property only when the change exceeds both the diagnostic tolerance of its kind and the
 largest change between independent realisations (a change no larger than the measurement's own spread is not
@@ -64,8 +64,8 @@ CONDITION_TRANSFORMS = ("weak", "overlap")
 TRANSFORMS = RECORDING_TRANSFORMS + CHANNEL_TRANSFORMS + NOISE_TRANSFORMS + CONDITION_TRANSFORMS + ("resolution",)
 REPLICATES = 2
 FLOOR_DB = 45.0
-#: amplitude scale of the synthetic signals (peak ~ -1 dBFS): the noise floor stays > 20 dB above the absolute
-#: floor of the measurement chain (-100 dBFS) under every gain of the audit
+#: amplitude scale of the synthetic signals (peak ~ -1 dBFS): the noise floor stays far above the artifact
+#: floor of the measurement chain (format + precision, per frame) under every gain of the audit
 LEVEL = 3.0
 _NAME = re.compile(r"^(?P<mode>[^:]+):res(?P<res>\d+):crank(?P<sel>[\d~]+):(?P<prop>\w+)$")
 

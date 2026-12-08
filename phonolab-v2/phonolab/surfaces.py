@@ -11,9 +11,10 @@ Units
 Energies are mean squares of the signal (full scale = 1): the one-sided Parseval sum
 ``E = (|X_0|^2 + 2 sum_{0<k<N/2} |X_k|^2 + |X_{N/2}|^2) / (N sum w^2)`` (:func:`bin_weights`). A stationary
 sinusoid of amplitude ``A`` has ``E = A^2 / 2`` at every resolution and every window (up to the leakage
-of the window, known in closed form). The absolute floor of :class:`~phonolab.measurement.MeasureConfig`
-(a sinusoid of amplitude ``A_f``) is ``E_f = A_f^2 / 2`` in these units (:func:`floor_energy`); the raw
-per-bin floor (``Resolution.absolute_floor``) is only compared with raw ``|X_k|^2``.
+of the window, known in closed form). The per-frame artifact floor of the measurement (format +
+precision, ``Resolution.artifact_floor``, C6: it replaces the universal -100 dBFS floor) is, as the
+amplitude ``A_f`` of a sinusoid whose bin reaches it, ``E_f = A_f^2 / 2`` in these units
+(:func:`floor_energy`, one value per frame); the raw per-bin floor is only compared with raw ``|X_k|^2``.
 
 States
 ------
@@ -169,10 +170,14 @@ def energy_spectrum(resolution: Resolution, frames: np.ndarray) -> np.ndarray:
     return resolution.power[frames] * scale[None, :]
 
 
-def floor_energy(resolution: Resolution) -> float:
-    """Energy ``A_f^2 / 2`` of a sinusoid at the absolute floor (the same units as :func:`energy_spectrum`)."""
-    amplitude = 2 * np.sqrt(resolution.absolute_floor) / resolution.window_sum
-    return float(amplitude ** 2 / 2)
+def floor_energy(resolution: Resolution, frames: np.ndarray | None = None) -> np.ndarray:
+    """Per frame (``frames``, default all): energy ``A_f^2 / 2`` of a sinusoid whose bin is at the frame's
+    artifact floor (format + precision; the same units as :func:`energy_spectrum`)."""
+    floor = np.asarray(resolution.artifact_floor, dtype=np.float64)
+    if frames is not None:
+        floor = floor[np.asarray(frames, dtype=np.int64)]
+    amplitude = 2 * np.sqrt(floor) / resolution.window_sum
+    return amplitude ** 2 / 2
 
 
 @lru_cache(maxsize=64)
@@ -270,11 +275,12 @@ def _masked_slopes(x: np.ndarray, y: np.ndarray, mask: np.ndarray) -> np.ndarray
 
 
 def spectral_shape(mean_energy: np.ndarray, mean_power: np.ndarray, frequencies: np.ndarray, *,
-                   absolute_floor: float, floor_e: float, bin_hz: float, window: str, size: int) -> dict:
+                   artifact_floor: float, floor_e: float, bin_hz: float, window: str, size: int) -> dict:
     """Shape descriptors of one mean energy spectrum (pure function of the spectrum; see module units).
 
-    ``mean_power``: the same spectrum in raw ``|X|^2`` (compared with the raw per-bin ``absolute_floor``);
-    ``floor_e``: the absolute floor in energy units. Returns ``name -> (state, value)``."""
+    ``mean_power``: the same spectrum in raw ``|X|^2`` (compared with the raw per-bin ``artifact_floor``,
+    the mean of the frames' format + precision floors: the mean of the frames' artifacts is under it);
+    ``floor_e``: the same floor in energy units. Returns ``name -> (state, value)``."""
     out: dict[str, tuple[int, float]] = {}
     total = float(mean_energy.sum())
     if not total > floor_e:
@@ -288,7 +294,7 @@ def spectral_shape(mean_energy: np.ndarray, mean_power: np.ndarray, frequencies:
     nonzero = p > 0
     out["entropy"] = (PRESENT, float(-(p[nonzero] * np.log(p[nonzero])).sum() / np.log(len(p))))
     # bins above the raw floor: the only levels that are measurements (no clamped / artificial values)
-    measurable = mean_power > absolute_floor
+    measurable = mean_power > artifact_floor
     level = np.full(len(mean_energy), np.nan)
     level[measurable] = 10 * np.log10(mean_energy[measurable])
     if measurable.sum() >= 2:
@@ -331,16 +337,18 @@ def spectral_shape(mean_energy: np.ndarray, mean_power: np.ndarray, frequencies:
 
 
 def temporal_derivatives(energy: np.ndarray, power: np.ndarray, centres: np.ndarray, consecutive: np.ndarray,
-                         alive: np.ndarray, frequencies: np.ndarray, *, absolute_floor: float, bin_hz: float) -> dict:
+                         alive: np.ndarray, frequencies: np.ndarray, *, artifact_floor, bin_hz: float) -> dict:
     """Temporal, mixed and surface derivatives of the frames of one interval (pure function).
 
     ``energy``/``power``: per-bin energy and raw power of the frames (rows in time order); ``centres``: real
     window centres (s); ``consecutive[i]``: frames i and i+1 are one hop apart; ``alive``: frame energy
-    above the floor. Fits over the interval need every frame alive and no missing frame (otherwise the
+    above the floor; ``artifact_floor``: per-bin raw floor, a scalar or one value per frame (column). Fits over the interval need every frame alive and no missing frame (otherwise the
     energy in the gap is unknown: UNMEASURABLE); finite differences use only consecutive alive frames, with
     their real time step; the surface Hessian uses only 3x3 stencils of bins above the raw floor."""
     out: dict[str, tuple[int, float]] = {}
     count = len(energy)
+    floor_rows = np.asarray(artifact_floor, dtype=np.float64)
+    floor_rows = floor_rows.reshape(-1, 1) if floor_rows.ndim == 1 else floor_rows
     totals = energy.sum(axis=1)
     complete = bool(alive.all() and (count < 2 or consecutive.all()))
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -357,7 +365,7 @@ def temporal_derivatives(energy: np.ndarray, power: np.ndarray, centres: np.ndar
     if pairs.any():
         index = np.flatnonzero(pairs)
         step_ms = (centres[index + 1] - centres[index]) * 1000
-        measurable = power > absolute_floor
+        measurable = power > floor_rows
         both = measurable[index] & measurable[index + 1]
         with np.errstate(divide="ignore", invalid="ignore"):
             level = 10 * np.log10(energy)
@@ -375,7 +383,7 @@ def temporal_derivatives(energy: np.ndarray, power: np.ndarray, centres: np.ndar
         triple = consecutive[:-1] & consecutive[1:] & alive[:-2] & alive[1:-1] & alive[2:]
         rows = np.flatnonzero(triple) + 1
         if len(rows):
-            measurable = power > absolute_floor
+            measurable = power > floor_rows
             with np.errstate(divide="ignore", invalid="ignore"):
                 level = np.where(measurable, 10 * np.log10(energy), np.nan)
             dt = (centres[rows + 1] - centres[rows - 1])[:, None] / 2
@@ -430,22 +438,23 @@ def surface_descriptors(resolution: Resolution, frames: np.ndarray, *, tracks: l
     frequencies = resolution.frequencies
     energy = energy_spectrum(resolution, frames)
     power = resolution.power[frames]
-    floor_e = floor_energy(resolution)
+    floor_e = floor_energy(resolution, frames)
     alive = energy.sum(axis=1) > floor_e
+    artifact = np.asarray(resolution.artifact_floor, dtype=np.float64)[frames]
     put("alive_fraction", PRESENT, float(alive.mean()))
     if not alive.any():
         return Measured(names, values, states)         # below the absolute floor: nothing is measurable
     all_alive = bool(alive.all())
     # the mean spectrum over every selected frame (silent frames add their own tiny energy: no bias)
     for name, (state, value) in spectral_shape(energy.mean(axis=0), power.mean(axis=0), frequencies,
-                                               absolute_floor=resolution.absolute_floor, floor_e=floor_e,
+                                               artifact_floor=float(artifact.mean()), floor_e=float(floor_e.mean()),
                                                bin_hz=resolution.bin_hz, window=resolution.spec.window,
                                                size=resolution.spec.size).items():
         put(name, state, value)
     centres = frame_centres(resolution)[frames]
     consecutive = _consecutive(resolution, frames)
     for name, (state, value) in temporal_derivatives(energy, power, centres, consecutive, alive, frequencies,
-                                                     absolute_floor=resolution.absolute_floor,
+                                                     artifact_floor=artifact[:, None],
                                                      bin_hz=resolution.bin_hz).items():
         put(name, state, value)
     # distributed regions (phonolab.tracking.region_frame, raw power with the raw floor)
@@ -453,7 +462,7 @@ def surface_descriptors(resolution: Resolution, frames: np.ndarray, *, tracks: l
     for frame in frames[alive]:
         found = region_frame(resolution.power[frame], int(frame), 0.0, config=resolution.config,
                              frequencies=frequencies, bin_hz=resolution.bin_hz, window=resolution.spec.window,
-                             absolute_floor=resolution.absolute_floor)
+                             artifact_floor=float(resolution.artifact_floor[frame]))
         region_counts.append(len(found))
         region_energy.append(sum(10 ** (item["energy_db"] / 10) for item in found) / float(resolution.power[frame].sum()))
         bandwidths.extend(item["bandwidth_hz"] for item in found)
@@ -659,7 +668,7 @@ def cross_resolution(short: Resolution, long: Resolution, frames_short: np.ndarr
         return Measured(names, values, states, support)
     energy_s, energy_l = energy_spectrum(short, pair_short), energy_spectrum(long, pair_long)
     total_s, total_l = energy_s.sum(axis=1), energy_l.sum(axis=1)
-    alive = (total_s > floor_energy(short)) & (total_l > floor_energy(long))
+    alive = (total_s > floor_energy(short, pair_short)) & (total_l > floor_energy(long, pair_long))
     pair_short, pair_long = pair_short[alive], pair_long[alive]
     energy_s, energy_l, total_s, total_l = energy_s[alive], energy_l[alive], total_s[alive], total_l[alive]
     count = len(pair_short)
@@ -676,7 +685,7 @@ def cross_resolution(short: Resolution, long: Resolution, frames_short: np.ndarr
     slopes = []
     for resolution, energy, frames in ((short, energy_s, pair_short), (long, energy_l, pair_long)):
         positive = resolution.frequencies > 0
-        mask = (resolution.power[frames] > resolution.absolute_floor) & positive[None, :]
+        mask = (resolution.power[frames] > np.asarray(resolution.artifact_floor)[frames][:, None]) & positive[None, :]
         with np.errstate(divide="ignore"):
             level = np.where(mask, 10 * np.log10(energy), 0.0)
         slopes.append(_masked_slopes(np.log2(np.where(positive, resolution.frequencies, 1.0)), level, mask))
@@ -695,7 +704,7 @@ def cross_resolution(short: Resolution, long: Resolution, frames_short: np.ndarr
         index = np.flatnonzero(consecutive)
         fluxes = []
         for resolution, energy, frames in ((short, energy_s, pair_short), (long, energy_l, pair_long)):
-            measurable = resolution.power[frames] > resolution.absolute_floor
+            measurable = resolution.power[frames] > np.asarray(resolution.artifact_floor)[frames][:, None]
             common = measurable[index] & measurable[index + 1]
             with np.errstate(divide="ignore", invalid="ignore"):
                 level = 10 * np.log10(energy)
@@ -801,7 +810,7 @@ def interval_descriptors(analysis: Analysis, start_s: float, end_s: float, mode:
             history = (resolution.record_start / rate - start_s, resolution.record_stop / rate - start_s)
         else:
             history = (0.0, end_s - start_s)
-        row = (len(frames), int(np.sum(energy > floor_energy(resolution))), *dependency, *history)
+        row = (len(frames), int(np.sum(energy > floor_energy(resolution, frames))), *dependency, *history)
         support_names += [f"{label}:{name}" for name in SUPPORT_FIELDS]
         support += [float(value) for value in row]
     for index in range(len(analysis.resolutions) - 1):
