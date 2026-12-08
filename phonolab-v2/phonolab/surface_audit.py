@@ -176,36 +176,50 @@ def family_temporal(rows) -> None:
     _row(rows, "temporal", "quadratic chirp 800 + 4000 t^2", "centroid_slope_hz_per_s", 16, 2400.0, value, state,
          bound=30.0, note="least-squares slope of a parabola = slope at the mean time (frames symmetric)")
     # sinusoidal FM: f = 1500 + D cos(2 pi fm t), f' = -2 pi fm D sin(.); median |f'| over a uniform
-    # phase = 2 pi fm D cos(pi/4). The descriptor uses clean points with a finite slope only: the
-    # definition value is the median of the true |f'| at exactly those points
+    # phase = 2 pi fm D cos(pi/4). The descriptor is the median |slope| of the local quadratic least-squares
+    # fit (phonolab.tracking.trajectory_fits) over the clean points with a finite slope: its definition value
+    # is that same fit applied to the true f(t) at exactly those points (the fit over +- half_width points
+    # smooths the derivative of a sinusoidal trajectory: a property of the descriptor, reported separately)
     fm, deviation = 5.0, 100.0
     fm_signal = 0.3 * np.cos(2 * np.pi * 1500 * t + deviation / fm * np.sin(2 * np.pi * fm * t))
     measured = measure_interval(fm_signal, RATE, 0, len(t), "internal", config)
     state, value = _get(measured, "internal:res16:track_slope_abs_hz_per_s")
-    from .tracking import describe
+    from .tracking import describe, trajectory_fits
 
     from .surfaces import unresolved_coverage
 
     piece = analyze_interior(fm_signal, RATE, config)
     checked = unresolved_coverage(piece, 1, np.arange(len(piece.resolutions[1].anchors)))
-    true, fitted, points, total = [], [], 0, 0
+    frames_per_window = piece.resolutions[1].spec.size / piece.resolutions[1].spec.hop
+    true, fitted, fit_of_truth, points, total = [], [], [], 0, 0
     for track in describe(piece)["resolutions"][1]["tracks"]:
         arrays = track["arrays"]
         slope = np.asarray(track["frequency"]["slope_hz_per_s"])
         usable = (arrays["flags"] == 0) & np.isfinite(slope) & checked[arrays["frame"]]
+        exact = dict(arrays)
+        exact["frequency"] = 1500 + deviation * np.cos(2 * np.pi * fm * arrays["time"])
+        truth_fit = trajectory_fits(exact, config, frames_per_window)["frequency"]["slope"]
         true.append(-2 * np.pi * fm * deviation * np.sin(2 * np.pi * fm * arrays["time"][usable]))
+        fit_of_truth.append(truth_fit[usable])
         fitted.append(slope[usable])
         points += int(usable.sum())
         total += len(slope)
-    true, fitted = np.concatenate(true), np.concatenate(fitted)
-    _row(rows, "temporal", "FM 1500 +- 100 Hz at 5 Hz", "track_slope_abs_hz_per_s (definition: true |f'| at the used points)",
-         16, float(np.median(np.abs(true))), value, state, bound=60.0, kind="definition",
+    true, fitted, fit_of_truth = np.concatenate(true), np.concatenate(fitted), np.concatenate(fit_of_truth)
+    _row(rows, "temporal", "FM 1500 +- 100 Hz at 5 Hz",
+         "track_slope_abs_hz_per_s (definition: local quadratic fit of the true f(t) at the used points)",
+         16, float(np.median(np.abs(fit_of_truth))), value, state, bound=60.0, kind="definition",
          note=f"{points}/{total} track points clean with a slope")
-    _row(rows, "temporal", "FM 1500 +- 100 Hz at 5 Hz", "track slope: largest point error (Hz/s)", 16, 0.0,
+    _row(rows, "temporal", "FM 1500 +- 100 Hz at 5 Hz", "track slope: largest point error vs the fit of the truth (Hz/s)",
+         16, 0.0, float(np.max(np.abs(fitted - fit_of_truth))), PRESENT, bound=60.0, kind="definition")
+    _row(rows, "temporal", "FM 1500 +- 100 Hz at 5 Hz", "track slope: largest point error vs true f' (Hz/s)", 16, 0.0,
          float(np.max(np.abs(fitted - true))), PRESENT, bound=150.0, kind="physical")
+    _row(rows, "temporal", "FM 1500 +- 100 Hz at 5 Hz", "track_slope_abs_hz_per_s (true |f'| at the used points)", 16,
+         float(np.median(np.abs(true))), value, state,
+         note="median of the true |f'|: the local fit over +- half_width points smooths the derivative of a "
+              "sinusoidal trajectory (reported, not checked)")
     _row(rows, "temporal", "FM 1500 +- 100 Hz at 5 Hz", "track_slope_abs_hz_per_s", 16,
          2 * np.pi * fm * deviation * math.cos(math.pi / 4), value, state,
-         note="points near the largest slopes are flagged (UNRESOLVED at 64 ms: FM sidebands); median biased low")
+         note="median over a uniform phase; C5: the points of largest slope are clean (no FM-sideband mixture claim)")
 
 
 def family_surface(rows) -> None:

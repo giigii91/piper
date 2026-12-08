@@ -344,7 +344,18 @@ def case_phase(config: MeasureConfig) -> dict:
         spurious = len(jumps) - len(main)
         if main:
             detected = max(main, key=lambda item: abs(item["radians"]))
+            # analytic bound on the error: a bracketing point whose window holds a fraction m of its weight
+            # on the other side of the jump has its phase moved by at most asin(m |exp(iJ) - 1|)
+            window = np.asarray(resolution.window, dtype=np.float64)
+            masses = []
+            for point_s, after in ((detected["after_s"], True), (detected["before_s"], False)):
+                start = int(round(point_s * RATE)) - resolution.spec.offset
+                times = (start + np.arange(len(window))) / RATE
+                side = times >= jump_time if after else times < jump_time
+                masses.append(float(np.sum(window[side]) / np.sum(window)))
+            bound = float(sum(np.arcsin(min(1.0, m * 2 * abs(np.sin(jump / 2)))) for m in masses))
             out[resolution.spec.size] = {"detected": True, "magnitude_error_rad": detected["radians"] - jump,
+                                         "window_mass_across_jump": masses, "error_bound_rad": bound,
                                          "bracket_s": [detected["after_s"], detected["before_s"]],
                                          "jump_inside_bracket": detected["after_s"] <= jump_time <= detected["before_s"],
                                          "spurious_jumps": spurious}
@@ -706,8 +717,10 @@ def checks(results: dict) -> list[dict]:
     if "phase_change" in results:
         for size in sizes:
             row = results["phase_change"][size]
+            # bound: numerical (1e-9) plus the analytic effect of the window weight across the jump of the
+            # two bracketing points (0 when neither window reaches the jump)
             check(f"phase jump {size}: magnitude error (rad)", abs(row["magnitude_error_rad"]) if row["detected"] else None,
-                  1e-9 if size <= 128 else 0.01)
+                  1e-9 + row["error_bound_rad"] if row.get("detected") else 1e-9)
     if "multiresolution" in results:
         row = results["multiresolution"]
         check("same stationary component at 5 resolutions: frequency spread (Hz)", row["stationary_frequency_spread_hz"], 1e-3)

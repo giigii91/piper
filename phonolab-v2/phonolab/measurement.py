@@ -36,8 +36,13 @@ From them, without discarding anything, every time-frequency coefficient gets:
                        overlaps its own mirror image;
   ``TRUNCATED``        the window extends before the start (or after the end) of the recording, where
                        zeros were supplied: the frame measures a truncated signal;
-  ``UNRESOLVED``       (tracks, across resolutions) a longer window separates two components where this
-                       resolution sees one peak: the point is a mixture, not a component.
+  ``UNRESOLVED``       (tracks, across resolutions) a longer window demonstrates, inside this point's main
+                       lobe and window, a component that this resolution did not measure: the point is a
+                       mixture, not a component (:mod:`phonolab.crossres`, analysis by synthesis);
+  ``AMBIGUOUS``        (tracks, across resolutions) a longer window shows content this resolution did not
+                       describe, but its unmeasured content could account for it, or two components shown
+                       before are inferred to cross here: neither one component nor a mixture is
+                       demonstrated.
 
 A peak is placed at its reassigned time and frequency; the direction of the reassigned points gives
 a local chirp rate (Hz/s) when the window is long enough for the points to spread in time.
@@ -97,9 +102,10 @@ RESOLUTION_PRESETS = {
 }
 
 BELOW_FLOOR, OUTSIDE_LOBE, IF_INCONSISTENT, NONSTATIONARY, INTERFERENCE, UNRESOLVED, TRUNCATED = 1, 2, 4, 8, 16, 32, 64
+AMBIGUOUS = 128
 FLAG_NAMES = {BELOW_FLOOR: "below_floor", OUTSIDE_LOBE: "outside_lobe", IF_INCONSISTENT: "if_inconsistent",
               NONSTATIONARY: "nonstationary", INTERFERENCE: "interference", UNRESOLVED: "unresolved",
-              TRUNCATED: "truncated"}
+              TRUNCATED: "truncated", AMBIGUOUS: "ambiguous"}
 
 
 def flag_names(flags: int) -> list[str]:
@@ -187,7 +193,7 @@ class MeasureConfig:
         return specs
 
 
-MEASUREMENT_REVISION = "C4"
+MEASUREMENT_REVISION = "C5"
 
 
 def _dirichlet(x: np.ndarray, size: int, sample_rate: int) -> np.ndarray:

@@ -208,8 +208,12 @@ def test_phase_change(results):
     for size in SIZES:
         row = result[size]
         assert row["detected"] and row["jump_inside_bracket"] and row["spurious_jumps"] == 0, size
-        # <= 8 ms: the bracketing points are unperturbed; longer windows see the jump at their edges
-        assert abs(row["magnitude_error_rad"]) < (1e-9 if size <= 128 else 0.01), size
+        # the error is bounded by the numerical precision plus the analytic effect of the window weight the
+        # two bracketing points have across the jump (C5: a phase jump of one component is not a mixture, so
+        # the longer windows no longer remove the points next to it)
+        assert abs(row["magnitude_error_rad"]) < 1e-9 + row["error_bound_rad"], size
+        if size <= 128:
+            assert row["error_bound_rad"] < 1e-3, size     # <= 8 ms: only the far taper reaches the jump
 
 
 def test_same_structure_at_every_resolution(results):
@@ -332,7 +336,7 @@ def test_latency_report():
     assert stft["future_after_frame_samples"] == 0
     causal = latency_report(MeasureConfig(alignment="causal"), 16000)
     assert all(row["causal_feasible"] for row in causal)
-    local = {"complex_stft", "peaks_and_flags", "tracking_online", "distributed_region_frame"}
+    local = {"complex_stft", "peaks_and_flags", "local_measurement_final", "tracking_online", "distributed_region_frame"}
     assert all(row["future_after_frame_samples"] == 0 for row in causal if row["quantity"] in local)
 
 

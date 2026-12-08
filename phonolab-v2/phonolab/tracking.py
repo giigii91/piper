@@ -32,8 +32,8 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from .measurement import (BELOW_FLOOR, IF_INCONSISTENT, INTERFERENCE, LOBE_HALF_WIDTH, NONSTATIONARY, OUTSIDE_LOBE,
-                          TRUNCATED, UNRESOLVED,
+from .measurement import (BELOW_FLOOR, IF_INCONSISTENT, INTERFERENCE, LOBE_HALF_WIDTH, NONSTATIONARY,
+                          OUTSIDE_LOBE, TRUNCATED, UNRESOLVED,
                           Analysis, MeasureConfig, Peaks, Resolution)
 
 EXCLUDED = INTERFERENCE | IF_INCONSISTENT | OUTSIDE_LOBE | BELOW_FLOOR
@@ -53,6 +53,7 @@ class Track:
     phases: list = field(default_factory=list)
     snr_db: list = field(default_factory=list)
     flags: list = field(default_factory=list)
+    cross: list = field(default_factory=list)   # packed cross-resolution statuses (phonolab.crossres.unpack)
     gap: int = 0
     ended: bool = False
     last_slope: float = 0.0   # Hz/s of the latest prediction line
@@ -70,13 +71,15 @@ class Track:
         self.phases.append(float(peaks.phase[row]))
         self.snr_db.append(float(peaks.snr_db[row]))
         self.flags.append(int(peaks.flags[row]))
+        self.cross.append(0)
         self.gap = 0
 
     def arrays(self) -> dict:
         return {"frame": np.asarray(self.frames, dtype=np.int64), "frame_time": np.asarray(self.frame_times),
                 "time": np.asarray(self.times), "frequency": np.asarray(self.frequencies),
                 "amplitude": np.asarray(self.amplitudes), "phase": np.asarray(self.phases),
-                "snr_db": np.asarray(self.snr_db), "flags": np.asarray(self.flags, dtype=np.int64)}
+                "snr_db": np.asarray(self.snr_db), "flags": np.asarray(self.flags, dtype=np.int64),
+                "cross": np.asarray(self.cross, dtype=np.int64)}
 
     def clean_points(self, count: int) -> tuple[np.ndarray, np.ndarray]:
         """The newest ``count`` points that were clean when appended (the tracker's own view)."""
@@ -95,7 +98,7 @@ class Track:
         drop = min(len(self.frames), keep_from - self.base)
         if drop <= 0:
             return
-        for name in ("frames", "frame_times", "times", "frequencies", "amplitudes", "phases", "snr_db", "flags"):
+        for name in ("frames", "frame_times", "times", "frequencies", "amplitudes", "phases", "snr_db", "flags", "cross"):
             del getattr(self, name)[:drop]
         self.base += drop
         self.clean_index = [index for index in self.clean_index if index >= self.base]
@@ -867,49 +870,197 @@ def centre_shift(spec) -> int:
     return spec.size // 2 - spec.offset
 
 
-def mark_unresolved(analysis: Analysis, peaks: list[Peaks], trackers: list[Tracker]) -> int:
-    """Flag track points that are mixtures: at the same physical time (window centre) a longer resolution
-    shows two or more peaks within this resolution's main lobe, or its tracker merged two predicted tracks
-    there.
+def lobe_residual(resolution: Resolution, peaks: Peaks):
+    """Lobe residual of one resolution (:class:`phonolab.crossres.LobeResidual`), every frame in order."""
+    from .crossres import LobeResidual
+    from .fourier import window_values
 
-    A single peak flagged as interference at a longer resolution is *not* evidence of a mixture: a strongly
-    nonlinear frequency or amplitude modulation also bends the reassigned points of one component."""
-    marked = 0
+    spec, rate = resolution.spec, resolution.sample_rate
+    residual = LobeResidual(spec, rate, window_values(spec, "float64"))
+    shift = centre_shift(spec)
+    clean = peaks.take(np.flatnonzero(np.asarray(peaks.flags) == 0))
+    clean = clean.take(np.argsort(clean.frame, kind="stable"))
+    bounds = np.searchsorted(clean.frame, np.arange(len(resolution.times) + 1))
+    for frame in range(len(resolution.times)):
+        rows = clean.take(slice(bounds[frame], bounds[frame + 1]))
+        centre = int(resolution.anchors[frame]) + shift
+        frequency, chirp = model_parameters(rows, centre, rate)
+        residual.add_frame(int(resolution.starts[frame]), resolution.X[frame], frequency, chirp, rows.amplitude,
+                           rows.phase, rows.bin, rows.frequency)
+    return residual
+
+
+def model_parameters(rows: Peaks, centre: int, rate: int) -> tuple[np.ndarray, np.ndarray]:
+    """Frequency at the window centre and chirp rate (0 where none was measured) of clean peaks."""
+    chirp = np.where(np.isfinite(rows.chirp_rate), rows.chirp_rate, 0.0)
+    return rows.frequency - chirp * (rows.time - centre / rate), chirp
+
+
+def long_frames(resolution: Resolution, peaks: Peaks, merged: np.ndarray):
+    """Evidence of every frame of a longer resolution (:class:`phonolab.crossres.LongFrame`)."""
+    from .crossres import LongFrame, line_fit, resolution_bins
+    from .fourier import window_values
+
+    rate = resolution.sample_rate
+    shift = centre_shift(resolution.spec)
+    measured = peaks.take(np.flatnonzero(evidence_mask(peaks.flags)))
+    order = np.argsort(measured.frame, kind="stable")
+    measured = measured.take(order)
+    count = len(resolution.times)
+    bounds = np.searchsorted(measured.frame, np.arange(count + 1))
+    merged = np.asarray(merged, dtype=np.float64).reshape(-1, 2)
+    merged_frames = np.searchsorted(resolution.anchors, np.rint(merged[:, 0] * rate).astype(np.int64))
+    merged_order = np.argsort(merged_frames, kind="stable")
+    merged_frames, merged_frequency = merged_frames[merged_order], merged[merged_order, 1]
+    merged_bounds = np.searchsorted(merged_frames, np.arange(count + 1))
+    floor, X = resolution.floor, resolution.X
+    lobe_hz = LOBE_HALF_WIDTH[resolution.spec.window] * resolution.bin_hz
+    centres = resolution.anchors + shift
+    back = resolution.spec.size // 2
+    window = window_values(resolution.spec, "float64")
+    lobe_bins = int(LOBE_HALF_WIDTH[resolution.spec.window])
+    resolve_hz = resolution_bins(resolution.spec.window) * resolution.bin_hz
+    frames = []
+    for frame in range(count):
+        rows = measured.take(slice(bounds[frame], bounds[frame + 1]))
+        single = _line_fit_later(window, X, frame, rate, rows, int(centres[frame]), float(floor[frame]),
+                                 resolution.config.snr_db, lobe_bins, line_fit)
+        frames.append(LongFrame(int(resolution.anchors[frame]) + shift, int(resolution.starts[frame]), rows.frequency,
+                                rows.bin, X[frame, rows.bin], float(floor[frame]),
+                                merged_frequency[merged_bounds[frame]:merged_bounds[frame + 1]], lobe_hz,
+                                resolution.bin_hz, resolution.spec.size, rows.chirp_rate, rows.time * rate,
+                                _earlier(frames, centres, frame, back, resolution.spec.hop), rows.flags == 0,
+                                resolve_hz, single))
+    return frames
+
+
+def _line_fit_later(window, X, frame, rate, rows, centre, floor, snr_db, lobe_bins, line_fit):
+    """:func:`phonolab.crossres.line_fit` of one frame, evaluated only if a decision needs it."""
+    def compute():
+        frequency, chirp = model_parameters(rows, centre, rate)
+        return line_fit(window, X[frame], rate, frequency, chirp, rows.amplitude, rows.phase, rows.bin, floor,
+                        snr_db, lobe_bins)
+    return compute
+
+
+def _earlier(frames: list, centres: np.ndarray, frame: int, back: int, hop: int):
+    """Clean peak frequencies of the frame (already built) nearest half a window before ``frame``, if within
+    half a hop of it."""
+    target = centres[frame] - back
+    k = int(np.searchsorted(centres[:frame], target))
+    best = None
+    for j in (k - 1, k):
+        if 0 <= j < frame and (best is None or abs(centres[j] - target) < abs(centres[best] - target)):
+            best = j
+    if best is None or abs(centres[best] - target) > hop // 2:
+        return None
+    return frames[best].frequency
+
+
+def mark_unresolved(analysis: Analysis, peaks: list[Peaks], trackers: list[Tracker]) -> int:
+    """Cross-resolution evidence of every track point (:mod:`phonolab.crossres`, revision C5): the points
+    where a longer resolution demonstrates a mixture get ``UNRESOLVED``; the points where it shows content
+    that could still come from what this resolution could not measure, or where two components shown before
+    are inferred to cross, get ``AMBIGUOUS``. Each point keeps the status found with every longer
+    resolution in ``track.cross``. Returns the number of ``UNRESOLVED`` points
+    (:func:`cross_resolution_evidence` returns every count)."""
+    return cross_resolution_evidence(analysis, peaks, trackers)["unresolved"]
+
+
+def cross_resolution_evidence(analysis: Analysis, peaks: list[Peaks], trackers: list[Tracker]) -> dict:
+    from . import crossres
+    from .fourier import window_values
+
     rate = analysis.sample_rate
-    evidence = []
-    for found, tracker, resolution in zip(peaks, trackers, analysis.resolutions):
+    resolutions = analysis.resolutions
+    snr_db = analysis.config.snr_db
+    count = len(resolutions)
+    longer = [None] + [long_frames(resolution, found, tracker.merged_points)
+                       for resolution, found, tracker in zip(resolutions[1:], peaks[1:], trackers[1:])]
+    windows = [window_values(resolution.spec, "float64") for resolution in resolutions]
+    totals = {"unresolved": 0, "ambiguous": 0, "by_resolution": []}
+    for index in range(count - 1):
+        resolution = resolutions[index]
+        model = lobe_residual(resolution, peaks[index])
         shift = centre_shift(resolution.spec)
-        merged = np.asarray(tracker.merged_points).reshape(-1, 2)
-        measured = found.take(evidence_mask(found.flags))
-        evidence.append({"peaks": (np.rint(measured.frame_time * rate).astype(np.int64) + shift, measured.frequency),
-                         "merged": (np.rint(merged[:, 0] * rate).astype(np.int64) + shift, merged[:, 1])})
-    for index, resolution in enumerate(analysis.resolutions[:-1]):
-        width = LOBE_HALF_WIDTH[resolution.spec.window] * resolution.bin_hz
-        shift = centre_shift(resolution.spec)
+        statuses: dict[int, list[list[int]]] = {}
+        mixtures: dict[int, list[int]] = {}
+        centres_of: dict[int, np.ndarray] = {}
         for track in trackers[index].tracks:
             centres = np.rint(np.asarray(track.frame_times) * rate).astype(np.int64) + shift
-            frequencies = np.asarray(track.frequencies)
-            for longer, longer_resolution in zip(evidence[index + 1:], analysis.resolutions[index + 1:]):
-                half_hop = longer_resolution.spec.hop // 2
-                for kind, needed in (("peaks", 2), ("merged", 1)):
-                    where, values = longer[kind]
-                    if not len(where) or not len(centres):
+            centres_of[track.id] = centres
+            statuses[track.id] = [[crossres.NONE] * (count - index - 1) for _ in range(len(centres))]
+        for offset, target in enumerate(range(index + 1, count)):
+            frames = longer[target]
+            long_resolution = resolutions[target]
+            long_centres = np.asarray([frame.centre for frame in frames], dtype=np.int64)
+            half_hop = long_resolution.spec.hop // 2
+            spectra: dict = {}
+            for track in trackers[index].tracks:
+                centres = centres_of[track.id]
+                nearest = _nearest(long_centres, centres, half_hop)
+                for point, (frame_index, centre) in enumerate(zip(nearest, centres)):
+                    if frame_index < 0:
                         continue
-                    order = np.argsort(where, kind="stable")
-                    where, values = where[order], values[order]
-                    lower = np.searchsorted(where, centres - half_hop, side="left")
-                    upper = np.searchsorted(where, centres + half_hop, side="right")
-                    span = int((upper - lower).max())
-                    if span < needed:
+                    status, _ = crossres.classify(model, frames[frame_index], track.frequencies[point], int(centre),
+                                                  snr_db, windows[target], spectra, frame_index, resolution.spec.hop,
+                                                  analysis.config.if_tolerance_bins)
+                    statuses[track.id][point][offset] = status
+                    if status == crossres.MIXTURE:
+                        mixtures.setdefault(track.id, []).append(int(centre))
+        # crossings: a merged peak of the longer tracker inside the lobe, after a demonstrated mixture of the
+        # same track within one longer window
+        for offset, target in enumerate(range(index + 1, count)):
+            frames = longer[target]
+            long_centres = np.asarray([frame.centre for frame in frames], dtype=np.int64)
+            reach = resolutions[target].spec.size
+            for track in trackers[index].tracks:
+                earlier = sorted(mixtures.get(track.id, []))
+                if not earlier:
+                    continue
+                centres = centres_of[track.id]
+                nearest = _nearest(long_centres, centres, resolutions[target].spec.hop // 2)
+                for point, (frame_index, centre) in enumerate(zip(nearest, centres)):
+                    if frame_index < 0 or statuses[track.id][point][offset] == crossres.MIXTURE:
                         continue
-                    positions = lower[:, None] + np.arange(span)[None, :]
-                    inside = positions < upper[:, None]
-                    close = inside & (np.abs(values[np.minimum(positions, len(values) - 1)] - frequencies[:, None]) <= width)
-                    for point in np.flatnonzero(close.sum(axis=1) >= needed):
-                        if not track.flags[point] & UNRESOLVED:
-                            track.flags[point] |= UNRESOLVED
-                            marked += 1
-    return marked
+                    if not crossres.crossing(frames[frame_index], track.frequencies[point], model.lobe_hz):
+                        continue
+                    k = bisect_left_int(earlier, int(centre))
+                    if k > 0 and earlier[k - 1] >= centre - reach:
+                        statuses[track.id][point][offset] = crossres.CROSSING
+        tally = {name: 0 for name in crossres.STATUS_NAMES}
+        for track in trackers[index].tracks:
+            for point, found in enumerate(statuses[track.id]):
+                track.cross[point] = crossres.pack(found)
+                decisive = crossres.combined(found)
+                tally[crossres.STATUS_NAMES[decisive]] += 1
+                flag = crossres.flag_of(decisive)
+                if flag and not track.flags[point] & flag:
+                    track.flags[point] |= flag
+                    if flag == UNRESOLVED:
+                        totals["unresolved"] += 1
+                    else:
+                        totals["ambiguous"] += 1
+        totals["by_resolution"].append({"size": resolution.spec.size, "points_by_status": tally})
+    return totals
+
+
+def bisect_left_int(values: list[int], value: int) -> int:
+    import bisect
+
+    return bisect.bisect_left(values, value)
+
+
+def _nearest(centres: np.ndarray, targets: np.ndarray, half_hop: int) -> np.ndarray:
+    """Index of the frame whose centre is nearest each target (ties: the earlier frame), -1 when none is
+    within ``half_hop`` samples."""
+    if not len(centres):
+        return np.full(len(targets), -1, dtype=np.int64)
+    right = np.clip(np.searchsorted(centres, targets, side="left"), 0, len(centres) - 1)
+    left = np.clip(right - 1, 0, len(centres) - 1)
+    use_left = np.abs(centres[left] - targets) <= np.abs(centres[right] - targets)
+    chosen = np.where(use_left, left, right)
+    return np.where(np.abs(centres[chosen] - targets) <= half_hop, chosen, -1)
 
 
 def describe(analysis: Analysis, *, causal: bool | None = None) -> dict:
@@ -938,7 +1089,10 @@ def describe(analysis: Analysis, *, causal: bool | None = None) -> dict:
         tracker.run(peaks, len(resolution.times))
         trackers.append(tracker)
     all_tracks = [tracker.tracks for tracker in trackers]
-    output["unresolved_points"] = mark_unresolved(analysis, all_peaks, trackers)
+    evidence = cross_resolution_evidence(analysis, all_peaks, trackers)
+    output["unresolved_points"] = evidence["unresolved"]
+    output["ambiguous_points"] = evidence["ambiguous"]
+    output["cross_resolution"] = evidence["by_resolution"]
     for resolution, tracks in zip(analysis.resolutions, all_tracks):
         described = [descriptors(track, analysis.config, resolution.spec.hop / analysis.sample_rate,
                                  resolution=resolution)
@@ -971,9 +1125,8 @@ def latency_report(config: MeasureConfig, sample_rate: int, timings: dict | None
     """
     rows = []
     specs = config.specs(sample_rate)
-    longest = max(spec.size for spec in specs)
     causal = config.alignment == "causal"
-    for spec in specs:
+    for position, spec in enumerate(specs):
         size, hop = spec.size, spec.hop
         half = fit_half_width(config, size / hop)
         lag = max(1, size // hop)
@@ -982,10 +1135,14 @@ def latency_report(config: MeasureConfig, sample_rate: int, timings: dict | None
         own = centre_to_end                           # a frame is known once its newest sample is
         base = {"resolution_samples": size, "hop_samples": hop, "alignment": config.alignment}
         per_frame = (timings or {}).get(size)
-        # UNRESOLVED needs the longer resolutions at the same window centre (their hop//2 of tolerance);
-        # every clean point (and what is fitted on clean points) inherits that wait
-        longest_spec = max(specs, key=lambda item: item.size)
-        unresolved = max(own, longest - 1 - longest // 2 + longest_spec.hop // 2) if causal else own + longest // 2
+        # multiresolution confirmation (C5): the nearest frame of every longer resolution (within its hop//2)
+        # and this resolution's lobe residual over that frame's window -- final once the last frame of this
+        # resolution overlapping it is in (newest sample of that frame). The local measurement of a point is
+        # final at ``own``; its UNRESOLVED / AMBIGUOUS flags, and so its clean status, at ``unresolved``
+        unresolved = own
+        for longer in specs[position + 1:]:
+            last_long = longer.hop // 2 + longer.size - 1 - longer.size // 2
+            unresolved = max(unresolved, last_long, last_long + size - 1)
         if causal:
             entries = [
                 ("complex_stft", past, own, True, "fixed"),
@@ -994,6 +1151,8 @@ def latency_report(config: MeasureConfig, sample_rate: int, timings: dict | None
                 ("reassigned_time", past, own, True, "fixed"),
                 ("amplitude_phase", past, own, True, "fixed"),
                 ("peaks_and_flags", past + 1, own, True, "fixed"),
+                ("local_measurement_final", past + 1, own, True, "fixed"),
+                ("multiresolution_confirmation", past + 1, unresolved, True, "fixed"),
                 ("flag_unresolved", past + 1, unresolved, True, "fixed"),
                 ("tracking_online", past + 1, own, True, "fixed"),
                 ("clean_point", past + 1, unresolved, True, "fixed"),
@@ -1015,7 +1174,9 @@ def latency_report(config: MeasureConfig, sample_rate: int, timings: dict | None
                 ("reassigned_time", past, own, True, "fixed"),
                 ("amplitude_phase", past, own, True, "fixed"),
                 ("peaks_and_flags", past + 1, own, True, "fixed"),
-                ("flag_unresolved", past + 1, own + longest // 2, False, "fixed"),
+                ("local_measurement_final", past + 1, own, True, "fixed"),
+                ("multiresolution_confirmation", past + 1, unresolved, False, "fixed"),
+                ("flag_unresolved", past + 1, unresolved, False, "fixed"),
                 ("tracking_online", past + 1, own, True, "fixed"),
                 ("slope_curvature_centred_fit", past + half * hop, own + half * hop, False, "fixed"),
                 ("onset_half_amplitude", past, own + size, False, "fixed"),

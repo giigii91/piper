@@ -16,8 +16,10 @@ Physical time and availability
 
 Causal definitions (latency declared by ``available_s``)
 ---------------------------------------------------------
-* points and reliability flags: the point's own frame; ``UNRESOLVED`` also needs the longer resolutions at
-  the same window centre (latency: half the longest window);
+* points and reliability flags: the point's own frame; the cross-resolution evidence (``UNRESOLVED``,
+  ``AMBIGUOUS``, :mod:`phonolab.crossres`) also needs, for every longer resolution, the frame nearest the
+  same window centre and the lobe residual of this resolution over that frame's window (latency: about
+  half the longest window plus this resolution's window; every point's ``available_s`` states it);
 * slope, curvature: causal quadratic fit over the newest ``2 * half_width + 1`` clean points of a gap-free
   run (:func:`phonolab.tracking.causal_fit_point`);
 * phase deviation: across a gap, the medians of up to ``half_width`` clean points on each side (latency:
@@ -47,12 +49,14 @@ from collections import deque
 
 import numpy as np
 
+from . import crossres
 from .fourier import SpectralEngine, window_values
 from .measurement import LOBE_HALF_WIDTH, UNRESOLVED, Analysis, MeasureConfig, Peaks, Resolution, window_response
 from .tracking import (MIN_RELATION_POINTS, FrameStore, RegionLinker, _crossing, causal_fit_point, centre_shift,
-                       evidence_mask, fit_half_width, make_tracker, region_frame, region_summary, transient_at)
+                       evidence_mask, fit_half_width, make_tracker, model_parameters, region_frame, region_summary,
+                       transient_at)
 
-POINT_COLUMNS = ("frame", "frame_time", "time", "frequency", "amplitude", "phase", "snr_db", "flags", "available_s",
+POINT_COLUMNS = ("frame", "frame_time", "time", "frequency", "amplitude", "phase", "snr_db", "flags", "cross", "available_s",
                  "level_db", "frequency_slope", "frequency_slope_se", "frequency_curvature", "frequency_curvature_se",
                  "amplitude_slope", "amplitude_slope_se", "amplitude_curvature", "phase_deviation")
 _QUANTITIES = ("frequency_distance_hz", "frequency_ratio", "amplitude_difference_db", "amplitude_ratio")
@@ -236,10 +240,18 @@ class _ResolutionState:
         self.tracker = make_tracker(self.bin_hz, self.hop_s, config, spec.window)
         self.frame_points: dict[int, list] = {}
         self.last_centre = -math.inf
-        self.evidence_centres: list[int] = []
-        self.evidence_frequencies: list[np.ndarray] = []
-        self.merged_centres: list[int] = []
-        self.merged_frequencies: list[np.ndarray] = []
+        self.window64 = window_values(spec, "float64")
+        last = index == len(engine.specs) - 1
+        #: lobe residual of this resolution (evidence for its own points against longer resolutions)
+        self.residual = None if last else crossres.LobeResidual(spec, rate, self.window64)
+        #: evidence this resolution gives to shorter ones: one LongFrame per frame (window centre order)
+        self.long_centres: list[int] = []
+        self.long_frames: list[crossres.LongFrame] = []
+        self.recent: deque = deque()         # (centre, clean frequencies) of the last half window of frames
+        self.spectra: dict = {}              # memo of residual transforms over this resolution's frames
+        self.last_mixture: dict[int, int] = {}
+        self.ambiguous = 0
+        self.cross_tally = {name: 0 for name in crossres.STATUS_NAMES}
         self.finalized = first_frame
         self.tracks: dict[int, object] = {}
         self.states: dict[int, _TrackState] = {}
@@ -253,7 +265,7 @@ class _ResolutionState:
 
     # ------------------------------------------------------------------------------- ingest one frame
     def ingest(self, frame: int, anchor: int, peaks: Peaks, power: np.ndarray, magnitude: np.ndarray,
-               time_shift: np.ndarray) -> None:
+               time_shift: np.ndarray, spectrum: np.ndarray) -> None:
         if frame != self.store.end:
             raise ValueError(f"frames must arrive in order (expected {self.store.end}, got {frame})")
         time = anchor / self.rate
@@ -263,13 +275,29 @@ class _ResolutionState:
         tracker = self.tracker
         tracker.step(peaks)
         centre = anchor + self.shift
-        measured = evidence_mask(peaks.flags)
-        self.evidence_centres.append(centre)
-        self.evidence_frequencies.append(np.asarray(peaks.frequency[measured], dtype=np.float64))
-        merged = [frequency for _, frequency in tracker.merged_points]
+        start = anchor - self.spec.offset
+        floor = max(float(np.quantile(power, self.config.floor_quantile)), self.absolute_floor)
+        if self.residual is not None:
+            clean = peaks.take(np.flatnonzero(np.asarray(peaks.flags) == 0))
+            frequency, chirp = model_parameters(clean, centre, self.rate)
+            self.residual.add_frame(start, spectrum, frequency, chirp, clean.amplitude, clean.phase, clean.bin,
+                                    clean.frequency)
+        merged = np.asarray([frequency for _, frequency in tracker.merged_points], dtype=np.float64)
         tracker.merged_points.clear()
-        self.merged_centres.append(centre)
-        self.merged_frequencies.append(np.asarray(merged, dtype=np.float64))
+        if self.index > 0:
+            measured = peaks.take(np.flatnonzero(evidence_mask(peaks.flags)))
+            single = self._line_fit_later(measured, centre, np.array(spectrum, dtype=np.complex128), floor)
+            self.long_centres.append(centre)
+            self.long_frames.append(crossres.LongFrame(centre, start, measured.frequency, measured.bin,
+                                                       np.asarray(spectrum)[measured.bin], floor, merged, self.lobe_hz,
+                                                       self.bin_hz, self.spec.size, measured.chirp_rate,
+                                                       measured.time * self.rate, self._earlier(centre),
+                                                       measured.flags == 0,
+                                                       crossres.resolution_bins(self.spec.window) * self.bin_hz,
+                                                       single))
+            self.recent.append((centre, np.asarray(measured.frequency, dtype=np.float64)))
+            while self.recent and self.recent[0][0] < centre - self.spec.size // 2 - self.spec.hop:
+                self.recent.popleft()
         appended = []
         active_ids = set()
         for track in tracker.active:
@@ -292,6 +320,18 @@ class _ResolutionState:
         for order, track, known in self.linker.step(frame, found):
             self._emit_region(order, track, known)
 
+    def _earlier(self, centre: int):
+        """Clean peak frequencies of the frame nearest half a window before ``centre`` (as offline:
+        :func:`phonolab.tracking._earlier`)."""
+        target = centre - self.spec.size // 2
+        best = None
+        for item in self.recent:
+            if best is None or abs(item[0] - target) < abs(best[0] - target):
+                best = item
+        if best is None or abs(best[0] - target) > self.spec.hop // 2:
+            return None
+        return best[1]
+
     def _emit_region(self, order: int, track: list[dict], known_frame: int) -> None:
         summary = region_summary(track)
         anchor = self.store.row("anchors", known_frame) if self.store.base <= known_frame < self.store.end else None
@@ -299,14 +339,32 @@ class _ResolutionState:
             anchor = self.engine.length - 1
         self.engine._emit(self, "regions", {"order": order, **summary, "available_s": anchor / self.rate})
 
+    def _line_fit_later(self, measured: Peaks, centre: int, spectrum: np.ndarray, floor: float):
+        """:func:`phonolab.crossres.line_fit` of one longer frame, evaluated only if a decision needs it."""
+        def compute():
+            frequency, chirp = model_parameters(measured, centre, self.rate)
+            return crossres.line_fit(self.window64, spectrum, self.rate, frequency, chirp, measured.amplitude,
+                                     measured.phase, measured.bin, floor, self.config.snr_db,
+                                     int(LOBE_HALF_WIDTH[self.spec.window]))
+        return compute
+
     # ------------------------------------------------------------------------------- finalization
+    def _residual_frame_start(self, centre: int, longer: "_ResolutionState") -> int:
+        """Start of the last frame of this resolution that overlaps the window of the latest longer frame
+        that can be the nearest to ``centre`` (its lobe residual is final once that frame is in)."""
+        last_sample = centre + longer.spec.hop // 2 - longer.spec.size // 2 + longer.spec.size - 1
+        phase = (-self.spec.offset) % self.spec.hop
+        return last_sample - ((last_sample - phase) % self.spec.hop)
+
     def available_sample(self, frame: int) -> int:
-        """Newest sample that a point of ``frame`` depends on (own frame and cross-resolution evidence)."""
+        """Newest sample that a point of ``frame`` depends on (own frame and cross-resolution evidence: the
+        longer frames at the same window centre and this resolution's lobe residual over their windows)."""
         anchor = self.store.row("anchors", frame)
         centre = anchor + self.shift
         newest = anchor
         for longer in self.engine.states[self.index + 1:]:
-            newest = max(newest, centre + longer.spec.hop // 2 - longer.shift)
+            newest = max(newest, centre + longer.spec.hop // 2 - longer.shift,
+                         self._residual_frame_start(centre, longer) + self.spec.offset)
         if self.engine.finished:
             newest = min(newest, self.engine.length - 1)
         return int(newest)
@@ -315,13 +373,44 @@ class _ResolutionState:
         if self.engine.finished:
             return True
         centre = self.store.row("anchors", frame) + self.shift
-        return all(longer.last_centre >= centre + longer.spec.hop // 2 for longer in self.engine.states[self.index + 1:])
+        for longer in self.engine.states[self.index + 1:]:
+            if longer.last_centre < centre + longer.spec.hop // 2:
+                return False
+            if self.residual.final_to is None or self.residual.final_to < self._residual_frame_start(centre, longer):
+                return False
+        return True
 
-    def _evidence(self, centres: list[int], values: list[np.ndarray], centre: int, half_hop: int, frequency: float,
-                  width: float) -> int:
-        lower = bisect.bisect_left(centres, centre - half_hop)
-        upper = bisect.bisect_right(centres, centre + half_hop)
-        return sum(int(np.sum(np.abs(values[k] - frequency) <= width)) for k in range(lower, upper))
+    def _nearest_long(self, longer: "_ResolutionState", centre: int):
+        centres = longer.long_centres
+        if not centres:
+            return None
+        k = bisect.bisect_left(centres, centre)
+        best = None
+        for j in (k - 1, k):                  # ties: the earlier frame (as offline)
+            if 0 <= j < len(centres) and (best is None or abs(centres[j] - centre) < abs(centres[best] - centre)):
+                best = j
+        if abs(centres[best] - centre) > longer.spec.hop // 2:
+            return None
+        return longer.long_frames[best]
+
+    def _cross_evidence(self, track_id: int, frequency: float, centre: int) -> list[int]:
+        statuses = []
+        for longer in self.engine.states[self.index + 1:]:
+            frame = self._nearest_long(longer, centre)
+            if frame is None:
+                statuses.append(crossres.NONE)
+                continue
+            status, _ = crossres.classify(self.residual, frame, frequency, centre, self.config.snr_db, longer.window64,
+                                          longer.spectra, (self.index, frame.centre), self.spec.hop,
+                                          self.config.if_tolerance_bins)
+            if status != crossres.MIXTURE and crossres.crossing(frame, frequency, self.lobe_hz):
+                last = self.last_mixture.get(track_id)
+                if last is not None and last >= centre - longer.spec.size:
+                    status = crossres.CROSSING
+            statuses.append(status)
+        if crossres.MIXTURE in statuses:
+            self.last_mixture[track_id] = centre
+        return statuses
 
     def finalize(self, frame: int) -> None:
         available = self.available_sample(frame)
@@ -332,17 +421,19 @@ class _ResolutionState:
             local = position - track.base
             flags = track.flags[local]
             frequency = track.frequencies[local]
-            for longer in self.engine.states[self.index + 1:]:
-                half_hop = longer.spec.hop // 2
-                if (self._evidence(longer.evidence_centres, longer.evidence_frequencies, centre, half_hop, frequency,
-                                   self.lobe_hz) >= 2
-                        or self._evidence(longer.merged_centres, longer.merged_frequencies, centre, half_hop, frequency,
-                                          self.lobe_hz) >= 1):
-                    if not flags & UNRESOLVED:
-                        flags |= UNRESOLVED
-                        track.flags[local] = flags
+            if self.residual is not None:
+                statuses = self._cross_evidence(track.id, frequency, int(centre))
+                track.cross[local] = crossres.pack(statuses)
+                decisive = crossres.combined(statuses)
+                self.cross_tally[crossres.STATUS_NAMES[decisive]] += 1
+                flag = crossres.flag_of(decisive)
+                if flag and not flags & flag:
+                    flags |= flag
+                    track.flags[local] = flags
+                    if flag == UNRESOLVED:
                         self.unresolved += 1
-                    break
+                    else:
+                        self.ambiguous += 1
             state = self.states[track.id]
             self._add_point(state, track, position, flags, available)
             if flags == 0:
@@ -360,7 +451,8 @@ class _ResolutionState:
             level = float(20 * np.log10(amplitude))
         values = {"frame": frame, "frame_time": track.frame_times[local], "time": track.times[local],
                   "frequency": track.frequencies[local], "amplitude": amplitude, "phase": track.phases[local],
-                  "snr_db": track.snr_db[local], "flags": flags, "available_s": available / self.rate, "level_db": level}
+                  "snr_db": track.snr_db[local], "flags": flags, "cross": track.cross[local],
+                  "available_s": available / self.rate, "level_db": level}
         for name in POINT_COLUMNS:
             state.columns[name].append(values.get(name, float("nan")))
         state.next_final = position + 1
@@ -487,8 +579,10 @@ class _ResolutionState:
             candidates.append(self.available_sample(limit))
         elif self.engine.finished:
             candidates.append(self.engine.length - 1)
-        if done:
-            candidates.append(state.done_sample)
+        if done or self._track_done(state):
+            # the track is complete (all its points final): the onset is known at its completion, whichever
+            # of the two conditions the caller saw first (stream and offline call in different orders)
+            candidates.append(self._done_sample(state))
         state.onset_available = min(candidates) if candidates else state.done_sample
         state.onset_done = True
         state.onset = None
@@ -502,6 +596,14 @@ class _ResolutionState:
         ended = state.ended_frame is not None or self.engine.finished
         return ended and state.next_final == track.end
 
+    def _done_sample(self, state: _TrackState) -> int:
+        """Newest sample a complete track depends on: its end and the availability of its last point."""
+        if state.ended_frame is not None and state.ended_frame < self.store.end:
+            ended_sample = self.store.row("anchors", state.ended_frame)
+        else:
+            ended_sample = self.engine.length - 1
+        return max(ended_sample, state.last_available)
+
     def _offset_rows(self, state: _TrackState) -> range | None:
         if state.last_clean_frame is None:
             return None
@@ -514,11 +616,7 @@ class _ResolutionState:
             last = min(state.last_frame + self.span, state.last_clean_frame + self.reach)
             if self.store.end <= last:
                 return False
-        if state.ended_frame is not None and state.ended_frame < self.store.end:
-            ended_sample = self.store.row("anchors", state.ended_frame)
-        else:
-            ended_sample = self.engine.length - 1
-        state.done_sample = max(ended_sample, state.last_available)
+        state.done_sample = self._done_sample(state)
         self._try_onset(state, done=True)
         if state.onset_available is None:     # never had a clean point: no onset, known when the track ended
             state.onset_available = state.done_sample
@@ -641,8 +739,8 @@ class _ResolutionState:
             if state.last_clean_frame is not None:
                 keep = min(keep, state.last_clean_frame)
         self.store.drop_before(keep)
-        # evidence: the oldest unfinalized frame of the shorter resolutions needs centres down to
-        # (its centre - half hop)
+        # evidence given to the shorter resolutions: the oldest unfinalized frame of a shorter resolution
+        # needs this resolution's frames from (its centre - half hop) on
         oldest = math.inf
         for shorter in engine.states[:self.index]:
             if shorter.finalized < shorter.store.end:
@@ -650,17 +748,26 @@ class _ResolutionState:
             else:
                 oldest = min(oldest, shorter.last_centre + shorter.spec.hop)
         if oldest < math.inf:
-            cut = bisect.bisect_left(self.evidence_centres, oldest - self.spec.hop // 2)
+            cut = bisect.bisect_left(self.long_centres, oldest - self.spec.hop // 2)
             if cut:
-                del self.evidence_centres[:cut]
-                del self.evidence_frequencies[:cut]
-                del self.merged_centres[:cut]
-                del self.merged_frequencies[:cut]
+                limit = self.long_centres[cut - 1]
+                del self.long_centres[:cut]
+                del self.long_frames[:cut]
+                for key in [key for key in self.spectra if key[1] <= limit]:
+                    del self.spectra[key]
         elif self.index == 0:
-            self.evidence_centres.clear()
-            self.evidence_frequencies.clear()
-            self.merged_centres.clear()
-            self.merged_frequencies.clear()
+            self.long_centres.clear()
+            self.long_frames.clear()
+            self.spectra.clear()
+        # this resolution's lobe residual: from the window of the earliest longer frame an unfinalized
+        # point can use
+        if self.residual is not None:
+            if self.finalized < self.store.end:
+                first = self.store.row("anchors", self.finalized) + self.shift
+            else:
+                first = self.last_centre + self.spec.hop
+            reach = max(longer.spec.hop // 2 + longer.spec.size // 2 for longer in engine.states[self.index + 1:])
+            self.residual.trim(first - reach - self.spec.hop)
         if engine.keep_history:
             return
         for track_id, track in self.tracks.items():
@@ -673,7 +780,8 @@ class _ResolutionState:
         return {"rows": len(self.store.times), "tracks": len(self.tracks),
                 "track_points": sum(len(track.frames) for track in self.tracks.values()),
                 "final_columns": sum(len(state.columns["frame"]) for state in self.states.values()),
-                "pairs": self.pairs.active, "evidence_frames": len(self.evidence_centres),
+                "pairs": self.pairs.active, "evidence_frames": len(self.long_centres),
+                "residual_samples": 0 if self.residual is None else len(self.residual.numerator),
                 "pending_frames": len(self.frame_points), "done_info": len(self.done_info),
                 "tracker_tracks": len(self.tracker.tracks)}
 
@@ -709,15 +817,16 @@ class CausalEngine:
             self.history.append(record)
 
     def ingest(self, index: int, frames: np.ndarray, anchors: np.ndarray, peaks: Peaks, power: np.ndarray,
-               magnitude: np.ndarray, time_shift: np.ndarray) -> None:
-        """Frames (absolute indices, in order) of resolution ``index`` with their peaks and matrix rows."""
+               magnitude: np.ndarray, time_shift: np.ndarray, spectrum: np.ndarray) -> None:
+        """Frames (absolute indices, in order) of resolution ``index`` with their peaks and matrix rows
+        (``spectrum``: the complex coefficients)."""
         order = np.argsort(peaks.frame, kind="stable")
         peaks = peaks.take(order)
         bounds = np.searchsorted(peaks.frame, np.concatenate((frames, [frames[-1] + 1])) if len(frames) else frames)
         state = self.states[index]
         for row, frame in enumerate(frames):
             state.ingest(int(frame), int(anchors[row]), peaks.take(slice(bounds[row], bounds[row + 1])),
-                         power[row], magnitude[row], time_shift[row])
+                         power[row], magnitude[row], time_shift[row], spectrum[row])
 
     def advance(self, received_samples: int | None = None) -> None:
         if received_samples is not None:
@@ -744,6 +853,14 @@ class CausalEngine:
     def unresolved(self) -> int:
         return sum(state.unresolved for state in self.states)
 
+    @property
+    def ambiguous(self) -> int:
+        return sum(state.ambiguous for state in self.states)
+
+    def cross_resolution(self) -> list[dict]:
+        return [{"size": state.spec.size, "points_by_status": dict(state.cross_tally)}
+                for state in self.states[:-1]]
+
     def describe(self) -> dict:
         """The causal description in the structure of :func:`phonolab.tracking.describe` (needs the
         complete history: ``keep_history=True``)."""
@@ -755,7 +872,8 @@ class CausalEngine:
 def assemble(records: list[dict], engine: CausalEngine) -> dict:
     """Group emitted records (tracks with their point columns, events, relations, transients, regions) into
     the per-resolution structure of the offline description."""
-    output = {"resolutions": [], "unresolved_points": engine.unresolved, "causal": True}
+    output = {"resolutions": [], "unresolved_points": engine.unresolved, "ambiguous_points": engine.ambiguous,
+              "cross_resolution": engine.cross_resolution(), "causal": True}
     for state in engine.states:
         mine = [record for record in records if record["resolution"] == state.index]
         tracks = []
@@ -800,6 +918,7 @@ def _track_dict(summary: dict, columns: dict) -> dict:
               "phase": np.asarray(columns["phase"], dtype=np.float64),
               "snr_db": np.asarray(columns["snr_db"], dtype=np.float64),
               "flags": np.asarray(columns["flags"], dtype=np.int64),
+              "cross": np.asarray(columns["cross"], dtype=np.int64),
               "available_s": np.asarray(columns["available_s"], dtype=np.float64)}
     item = {key: value for key, value in summary.items() if key != "frequency_mean"}
     item["frequency"] = {"mean": summary["frequency_mean"],
@@ -824,7 +943,7 @@ def describe_causal(analysis: Analysis) -> dict:
     for index, resolution in enumerate(analysis.resolutions):
         frames = np.arange(len(resolution.times), dtype=np.int64)
         engine.ingest(index, frames, resolution.anchors, resolution.peaks(), resolution.power, np.abs(resolution.X),
-                      resolution.time_shift)
+                      resolution.time_shift, resolution.X)
     engine.finish(analysis.length)
     return engine.describe()
 
@@ -894,7 +1013,8 @@ class StreamAnalyzer:
                                     anchors=anchors, origin=self.origin, record_start=self.record_start)
             peaks = resolution.peaks()
             peaks.frame = frames[peaks.frame]
-            self.causal.ingest(index, frames, anchors, peaks, resolution.power, np.abs(resolution.X), resolution.time_shift)
+            self.causal.ingest(index, frames, anchors, peaks, resolution.power, np.abs(resolution.X), resolution.time_shift,
+                               resolution.X)
             if self.keep:
                 self.peaks[index].append(peaks)
                 self.frame_rows[index].append((anchors, resolution.power, resolution))
