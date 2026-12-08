@@ -41,6 +41,12 @@ per segment, and its absence (whisper, voiceless consonants, noise) is a result,
   the sieve on those values against a null that keeps the dependence between the subintervals (component-level
   draws shared by all the subintervals of a component); UNKNOWN subintervals kept, never crossed by a declared
   transition; distinct counts of appearances, disappearances, modifications and of the segments carrying them.
+  D11 (PAS 9): a subinterval's values come only from the frames where *all* its components are observed (real
+  intersection, internal gaps and successive observations excluded, nothing interpolated; UNKNOWN
+  ``no_common_support`` otherwise), with overlapping windows counted once and the component errors taken as
+  possibly correlated. The segment-level sieve above uses the representative value of each whole component:
+  it describes the segment's set of components and is *not* a claim of simultaneous periodicity -- only the
+  subinterval analysis makes that claim.
 * **Recurrent aperiodic components** (D4): components the sieve does not explain, in 1/6-octave bands; a
   label recurs in a band when its segments carry them more often than the same speaker's segments of other
   labels (paired sign test over units, BH).
@@ -146,13 +152,15 @@ def _tail(p: np.ndarray, hits: int) -> float:
     return float(dist[hits:].sum())
 
 
-def sieve_members(f: np.ndarray, se: np.ndarray) -> tuple[float, float, int, float, np.ndarray]:
+def sieve_members(f: np.ndarray, se: np.ndarray, *, correlated: bool = False) -> tuple[float, float, int, float, np.ndarray]:
     """(h, g, decided, score, order) of one segment (module docstring). For each candidate ``g`` the decided
     components and their chance-hit probabilities ``p_k = 2 tol_k / g``; ``score = -log10`` of the
     probability of at least the observed hits by chance (Poisson-binomial tail). The candidate with the
     largest score is kept. ``order`` (aligned with ``f``): harmonic number ``m`` of an explained component,
     0 = decided but not explained, -1 = undecided (window not informative, no uncertainty or absent). NaN
-    when no candidate decides at least two components."""
+    when no candidate decides at least two components. ``correlated`` (D11): the errors of the components may be
+    correlated (measured on the same frames, correlation not known) -- the tolerance adds the two SEs linearly
+    (the bound ``|rho| = 1``) instead of in quadrature."""
     order_out = np.full(len(f), -1, dtype=int)
     ok = np.isfinite(f) & (f > 0) & np.isfinite(se)
     index = np.flatnonzero(ok)
@@ -165,7 +173,7 @@ def sieve_members(f: np.ndarray, se: np.ndarray) -> tuple[float, float, int, flo
     for n in range(1, 5):
         g, sg = f[0] / n, se[0] / n
         m = np.round(f[1:] / g)
-        tol = 2 * np.hypot(se[1:], m * sg)
+        tol = 2 * ((se[1:] + m * sg) if correlated else np.hypot(se[1:], m * sg))
         chance = 2 * tol / g
         decided = (m >= 1) & (chance < INFORMATIVE)
         d = int(decided.sum())
@@ -390,12 +398,16 @@ SERIES_ORDERS = 8
 #: fields of the per-subinterval table of one segment and resolution (:func:`subinterval_table`): one row per
 #: (subinterval, spanned component); ``crank`` 0 marks a subinterval that no component spans
 SUBINTERVAL_FIELDS = ("sub", "lo", "hi", "crank", "f", "f_se", "L", "L_se", "points", "independent", "phc",
-                      "order", "plv", "plv_n")
+                      "order", "plv", "plv_n", "common")
 SF = {name: i for i, name in enumerate(SUBINTERVAL_FIELDS)}
 #: subinterval states (UNKNOWN keeps its reason; never dropped)
 SUBINTERVAL_STATES = ("HARMONIC", "NOT_HARMONIC", "UNKNOWN")
-UNKNOWN_REASONS = ("no_component", "unmeasured_component", "fewer_than_3_components", "no_null_for_k",
-                   "no_decided_candidate")
+UNKNOWN_REASONS = ("no_component", "no_common_support", "unmeasured_component", "fewer_than_3_components",
+                   "no_null_for_k", "no_decided_candidate")
+#: D11 (PAS 9): independent windows in which every spanned component of a subinterval is observed *at the same
+#: frames*, below which no simultaneous value exists (the effective values are then UNKNOWN, never assembled from
+#: components observed one after the other, never interpolated)
+COMMON_MIN_WINDOWS = 1
 
 
 def _z_bonferroni(tests: int, alpha: float = ALPHA) -> float:
@@ -406,16 +418,20 @@ def _z_bonferroni(tests: int, alpha: float = ALPHA) -> float:
     return float(norm.isf(alpha / (2 * max(int(tests), 1))))
 
 
-def _effective(part: np.ndarray, lo: float, hi: float, *, lobe_hz: float, step: int) -> dict | None:
+def _effective(part: np.ndarray, lo: float, hi: float, *, lobe_hz: float, step: int,
+               frames: np.ndarray | None = None) -> dict | None:
     """Effective values of one component inside ``[lo, hi)`` from its own trajectory points (D10): median
     frequency and level with the standard error over the independent windows of the subinterval (per-point
     calibrated uncertainty, or the spread of those windows about the median when larger -- motion left inside
     the subinterval is uncertainty of its effective value, never hidden), the coherence of the phase residuals
-    (absolute phase never enters) and the frames / phases for the phase locking. None: no point inside."""
+    (absolute phase never enters) and the frames / phases for the phase locking. None: no point inside.
+    ``frames`` (D11): only the points at these frames (the common support of the components compared)."""
     from .events import _independent, _phase_residuals, _sd_points
 
     t = part[:, 2]
     sel = (t >= lo) & (t < hi)
+    if frames is not None:
+        sel &= np.isin(part[:, 1].astype(np.int64), frames)
     if not sel.any():
         return None
     p = part[sel]
@@ -489,13 +505,20 @@ def subinterval_table(components: np.ndarray, parts: list, *, lobe_hz: float, wi
 
     Subintervals: the component spans ``[first, last + hop)`` give the boundaries (one constant set of spanned
     components each), refined where a spanned component changes its effective frequency (:func:`_refine`).
-    Per spanned component: effective frequency / level and their SE, points, independent windows, phase
-    coherence (:func:`_effective`); a spanned component without a point in the subinterval keeps NaN values
-    (unmeasured, never filled). With every spanned component measured and at least three: the sieve on the
-    effective values (harmonic order ``order``, the lowest member at ``n``) and the phase locking ``plv`` of each
-    explained member with the lowest explained one (:func:`_phase_locking`, ``plv_n`` independent frames). The
-    decision against the null is made in :func:`periodicity_subintervals`."""
-    from .events import CF
+    D11 (PAS 9): a component's span may have internal gaps and components may be observed one after the other
+    inside one subinterval, so the effective values come only from the *common support*: the frames at which
+    every spanned component has a point (their real intersection; ``common`` = its independent windows, at least
+    :data:`COMMON_MIN_WINDOWS`). Without it every value of the subinterval stays NaN (UNKNOWN
+    ``no_common_support``): no simultaneous periodicity is ever assembled from non-simultaneous measurements and
+    nothing is interpolated. Per spanned component on that support: effective frequency / level and their SE
+    (overlapping windows counted once: independent windows one window apart), points, independent windows,
+    phase coherence (:func:`_effective`). With at least three components: the sieve on the effective values with
+    the component errors taken as possibly correlated (same frames, correlation not known: linear tolerance,
+    ``sieve_members(correlated=True)``; harmonic order ``order``, the lowest member at ``n``) and the phase
+    locking ``plv`` of each explained member with the lowest explained one (:func:`_phase_locking` on the same
+    common frames, ``plv_n`` independent frames). The decision against the null is made in
+    :func:`periodicity_subintervals`."""
+    from .events import CF, _independent
 
     width = len(SUBINTERVAL_FIELDS)
     count = len(components)
@@ -514,13 +537,24 @@ def subinterval_table(components: np.ndarray, parts: list, *, lobe_hz: float, wi
         if not len(spanned):
             rows.append([j, lo, hi, 0] + [math.nan] * (width - 4))
             continue
-        eff = [_effective(parts[c], lo, hi, lobe_hz=lobe_hz, step=step) for c in spanned]
+        own = []
+        for c in spanned:
+            t = parts[c][:, 2]
+            own.append(np.unique(parts[c][(t >= lo) & (t < hi), 1].astype(np.int64)))
+        common = own[0]
+        for frames in own[1:]:
+            common = np.intersect1d(common, frames)
+        n_common = len(_independent(common, step)) if len(common) else 0
+        if n_common >= COMMON_MIN_WINDOWS:
+            eff = [_effective(parts[c], lo, hi, lobe_hz=lobe_hz, step=step, frames=common) for c in spanned]
+        else:
+            eff = [None] * len(spanned)                  # UNKNOWN: no simultaneous observation of all of them
         f = np.asarray([e["f"] if e else math.nan for e in eff])
         se = np.asarray([e["f_se"] if e else math.nan for e in eff])
         order = np.full(len(spanned), -1, dtype=int)
         plv, plv_n = np.full(len(spanned), math.nan), np.zeros(len(spanned))
         if len(spanned) >= 3 and all(e is not None for e in eff):
-            _, _, _, score, order = sieve_members(f, se)
+            _, _, _, score, order = sieve_members(f, se, correlated=True)
             explained = np.flatnonzero(order >= 1)
             if math.isfinite(score) and len(explained) >= 2:
                 ref = explained[np.argmin(f[explained])]
@@ -531,7 +565,7 @@ def subinterval_table(components: np.ndarray, parts: list, *, lobe_hz: float, wi
             e = eff[x] or {}
             rows.append([j, lo, hi, c + 1, e.get("f", math.nan), e.get("f_se", math.nan), e.get("L", math.nan),
                          e.get("L_se", math.nan), e.get("points", 0.0), e.get("independent", 0.0),
-                         e.get("phc", math.nan), float(order[x]), plv[x], plv_n[x]])
+                         e.get("phc", math.nan), float(order[x]), plv[x], plv_n[x], float(n_common)])
     return np.asarray(rows, dtype=float).reshape(-1, width)
 
 
@@ -613,7 +647,10 @@ def series_amplitudes(L: np.ndarray, L_se: np.ndarray, members: np.ndarray, harm
 
 def _segment_subintervals(table: np.ndarray) -> list[dict]:
     """The subintervals of one stored table (:func:`subinterval_table`), in time order."""
-    T = np.asarray(table, dtype=float).reshape(-1, len(SUBINTERVAL_FIELDS))
+    T = np.asarray(table, dtype=float)
+    if T.size % len(SUBINTERVAL_FIELDS):
+        raise ValueError("subinterval table of another layout (collected before D11: collect the events again)")
+    T = T.reshape(-1, len(SUBINTERVAL_FIELDS))
     out = []
     for j in np.unique(T[:, SF["sub"]]):
         R = T[T[:, SF["sub"]] == j]
@@ -621,14 +658,16 @@ def _segment_subintervals(table: np.ndarray) -> list[dict]:
         out.append({"lo": float(R[0, SF["lo"]]), "hi": float(R[0, SF["hi"]]),
                     "crank": comp[:, SF["crank"]].astype(int), "f": comp[:, SF["f"]], "se": comp[:, SF["f_se"]],
                     "L": comp[:, SF["L"]], "L_se": comp[:, SF["L_se"]], "plv": comp[:, SF["plv"]],
-                    "plv_n": comp[:, SF["plv_n"]]})
+                    "plv_n": comp[:, SF["plv_n"]],
+                    "common": float(comp[0, SF["common"]]) if len(comp) else 0.0})
     out.sort(key=lambda s: s["lo"])
     return out
 
 
 def _sieve_state(f: np.ndarray, se: np.ndarray) -> tuple[float, float, float, np.ndarray]:
-    """(score, g, SE of g, orders) of the sieve on effective values."""
-    _, g, _, score, order = sieve_members(f, se)
+    """(score, g, SE of g, orders) of the sieve on effective values (D11: components measured on the same
+    frames, errors possibly correlated -- the same rule in the observed values and in the null)."""
+    _, g, _, score, order = sieve_members(f, se, correlated=True)
     if not math.isfinite(score):
         return math.nan, math.nan, math.nan, order
     low = int(np.nanargmin(np.where(order >= 1, f, np.nan))) if np.any(order >= 1) else -1
@@ -641,6 +680,8 @@ def _measurable(sub: dict) -> str | None:
     k = len(sub["crank"])
     if k == 0:
         return "no_component"
+    if sub.get("common", 0.0) < COMMON_MIN_WINDOWS:
+        return "no_common_support"                       # D11: never assembled from successive observations
     if not np.all(np.isfinite(sub["f"]) & (sub["f"] > 0) & np.isfinite(sub["se"]) & (sub["se"] >= 0)):
         return "unmeasured_component"
     if k < 3:

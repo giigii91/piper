@@ -38,9 +38,16 @@ theirs) and the duration (when its uncertainty is given; the labelled interval i
 by definition and said so) are propagated too, added linearly to the measurement error (they are estimated
 on the same data: no independence assumed). Every denominator (the duration included) and every logarithm
 argument is checked against its own uncertainty (``|d| <= 2 se_d`` -> UNMEASURABLE, never a clipped
-epsilon); a row whose floating-point error bound ``gamma_8 sum |g_i x_i|`` (unit roundoff of float64, eight
-operations at most per operator) reaches its measurement error -- or, without one, its value -- is
-NUMERICALLY_ILL_CONDITIONED. :func:`stability` judges the *rows*: a row without a finite standard error is
+epsilon); a compound denominator (``x_1 + x_0`` of ``reldiff``, ``x_1 - x_0`` of ``distratio``) has the SE of a
+sum of two inputs under their effective covariance (D11: ``sqrt(s_i^2 + s_j^2 + 2 rho_ij s_i s_j)`` with the
+bound ``rho_ij`` of :func:`input_correlation`; 1 -- the conservative bound -- when the dependence is not known
+or both inputs come from one component). D11: the floating-point error bound ``gamma_8 sum |g_i x_i|`` (unit
+roundoff of float64, eight operations at most per operator) is *added* to the propagated SE (an upper bound
+whatever its correlation) and no row is removed for it; every row near zero gets one of four separate states
+(:data:`VALUE_STATES`): EXACT_ZERO (the operator's zero holds exactly on the stored inputs: an exact
+mathematical equality), NUMERICAL_CANCELLATION (the rounding bound reaches the value: zero within the
+arithmetic, kept with the rounding in its SE), NOT_DISTINGUISHABLE_FROM_ZERO (``|v| <= 2 se``) and
+UNCERTAINTY_UNDETERMINED (no SE: nothing can be said about its distance from zero). :func:`stability` judges the *rows*: a row without a finite standard error is
 UNDETERMINED, a row with an infinite one carries no information; a relation is MEASURABLE only when every
 row has a finite SE and the measurement variance (coefficient errors included) stays below the total
 variance; with some rows undetermined it is UNCERTAINTY_PARTIAL, with none known UNCERTAINTY_UNDETERMINED --
@@ -60,6 +67,7 @@ from itertools import combinations
 import numpy as np
 
 from .events import GROUP_EVENTS, _alt_base, _group_base, parse_feature, feature_units
+from .surfaces import ABSENT, EXCLUDED, PRESENT, UNMEASURABLE
 from .trajectory import SHAPE_INDEXED
 
 #: unit -> (dimension exponents (s, dB), scale): "ratio" (positive, true zero), "interval" (arbitrary
@@ -702,18 +710,113 @@ def dependence_group(name: str) -> str:
 class Columns(dict):
     """``name -> (values, present)`` with the measurement facts the names do not carry (D9): ``window``, the
     *effective* analysis window of the event set (``None`` = unknown: every correlation it would give is then
-    the worst case 1, never a default window)."""
+    the worst case 1, never a default window); D11 (PAS 9): ``states``, ``name -> int8`` per row, the four
+    states of :mod:`phonolab.surfaces` (PRESENT / ABSENT / UNMEASURABLE / EXCLUDED) kept through the whole flow
+    -- the boolean ``present`` alone cannot tell an absent event from an unmeasurable one."""
 
-    def __init__(self, *args, window: str | None = None, **kwargs):
+    def __init__(self, *args, window: str | None = None, states: dict | None = None, **kwargs):
         super().__init__(*args, **kwargs)
         self.window = window
+        self.states = dict(states or {})
 
     def __reduce__(self):
-        return (Columns, (dict(self),), {"window": self.window})
+        return (Columns, (dict(self),), {"window": self.window, "states": self.states})
+
+    def update(self, other=(), **kwargs):
+        super().update(other, **kwargs)
+        self.states.update(getattr(other, "states", {}))
+
+    def subset(self, names) -> "Columns":
+        """The columns ``names`` with their states and the window."""
+        names = [n for n in names if n in self]
+        return Columns({n: self[n] for n in names}, window=self.window,
+                       states={n: self.states[n] for n in names if n in self.states})
+
+    def put(self, name: str, values: np.ndarray, states: np.ndarray) -> None:
+        """Store a column from its values and its four-state codes (``present`` = PRESENT)."""
+        states = np.asarray(states, dtype=np.int8)
+        self[name] = (values, states == PRESENT)
+        self.states[name] = states
 
 
 def columns_window(columns) -> str | None:
     return getattr(columns, "window", None)
+
+
+def column_states(columns, name: str) -> np.ndarray:
+    """Four-state codes of one column (D11). A column stored without its states (a plain ``(values, present)``
+    pair) has PRESENT where present and UNMEASURABLE elsewhere: an absence is never inferred from a missing
+    value."""
+    stored = getattr(columns, "states", {}).get(name)
+    if stored is not None:
+        return np.asarray(stored, dtype=np.int8)
+    values, present = columns[name]
+    present = np.asarray(present, dtype=bool) & np.isfinite(np.asarray(values, dtype=float))
+    return np.where(present, PRESENT, UNMEASURABLE).astype(np.int8)
+
+
+#: D11: precedence of the input states for a row where a relation is not PRESENT -- an excluded input excludes
+#: the row; an absent input (a component that does not exist there) makes the relation absent; otherwise the
+#: relation is UNMEASURABLE there (an input unmeasurable, or every input present and the operator refused it:
+#: denominator / logarithm not distinguishable from zero, value not finite)
+STATE_PRECEDENCE = (EXCLUDED, ABSENT, UNMEASURABLE)
+
+
+def relation_states(relation: dict, columns, present: np.ndarray) -> np.ndarray:
+    """Four-state codes of a relation per row (D11, :data:`STATE_PRECEDENCE`): PRESENT where it was evaluated;
+    elsewhere EXCLUDED if any input is excluded, else ABSENT if any input is absent, else UNMEASURABLE."""
+    present = np.asarray(present, dtype=bool)
+    out = np.where(present, PRESENT, UNMEASURABLE).astype(np.int8)
+    inputs = [column_states(columns, name) for name in relation["inputs"] if name in columns]
+    if not inputs:
+        return out
+    stacked = np.vstack(inputs)
+    for code in STATE_PRECEDENCE[:2][::-1]:                  # ABSENT first, EXCLUDED overrides it
+        out[~present & np.any(stacked == code, axis=0)] = code
+    return out
+
+
+#: D11 (PAS 9, point 10): the fitted coefficients each operator's formula needs -- omitted, the formula would
+#: change implicitly (power -> a log ratio with lambda 1, interaction -> a raw product)
+COEFFICIENT_OPS = {"power": ("lambda",), "lin": ("lambda",), "interaction": ("medians",)}
+
+
+class CoefficientsMissing(ValueError):
+    """A relation evaluated without (or with other values of) the coefficients that define it."""
+
+
+def coefficient_arguments(item: dict) -> dict:
+    """The full definition of a fitted relation for :func:`evaluate`: ``lam``, ``lam_se``, ``medians``,
+    ``medians_se`` from the item. Raises :class:`CoefficientsMissing` when the operator needs a coefficient the
+    item does not carry (never a silent default)."""
+    for key in COEFFICIENT_OPS.get(item.get("op"), ()):
+        if item.get(key) is None:
+            raise CoefficientsMissing(f"{item.get('name')}: {item.get('op')} needs its fitted {key}")
+    return {"lam": item.get("lambda"), "lam_se": item.get("lambda_se"), "medians": item.get("medians"),
+            "medians_se": item.get("medians_se")}
+
+
+def evaluate_fitted(item: dict, columns: dict, duration: np.ndarray, *, with_uncertainty: bool = False,
+                    duration_se: np.ndarray | None = None):
+    """:func:`evaluate` of a fitted relation with every coefficient and its SE (D11): the same formula in
+    discovery, held-out, counterexamples, coefficient audits, perturbations, the rare path and on RESUME."""
+    return evaluate(item, columns, duration, with_uncertainty=with_uncertainty, duration_se=duration_se,
+                    **coefficient_arguments(item))
+
+
+def _check_coefficients(relation: dict, lam, lam_se, medians, medians_se) -> None:
+    """A relation that carries fitted coefficients must be evaluated with exactly those (D11)."""
+    def same(a, b) -> bool:
+        if a is None or b is None:
+            return a is None and b is None
+        a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+        return a.shape == b.shape and bool(np.all((a == b) | (np.isnan(a) & np.isnan(b))))
+
+    for key, given in (("lambda", lam), ("lambda_se", lam_se), ("medians", medians), ("medians_se", medians_se)):
+        stored = relation.get(key)
+        if stored is not None and not same(stored, given):
+            raise CoefficientsMissing(f"{relation.get('name')}: evaluated with {key}={given!r}, defined with "
+                                      f"{stored!r} (the formula would change implicitly)")
 
 
 _CORR_GRID = 2048
@@ -722,6 +825,30 @@ _CORR_GRID = 2048
 #: ``gamma_8 = 8 u / (1 - 8 u)`` of the rounding error relative to ``sum |g_i x_i|``
 UNIT_ROUNDOFF = float(np.finfo(np.float64).eps) / 2
 GAMMA_OPS = 8 * UNIT_ROUNDOFF / (1 - 8 * UNIT_ROUNDOFF)
+#: D11: state of every evaluated row with respect to zero (``extra["value_state"]`` codes 0..4; -1 not present).
+#: None of them removes the row: a zero may be exactly the relation under study
+VALUE_STATES = ("DISTINCT_FROM_ZERO", "EXACT_ZERO", "NUMERICAL_CANCELLATION", "NOT_DISTINGUISHABLE_FROM_ZERO",
+                "UNCERTAINTY_UNDETERMINED")
+
+
+def _exact_zero(op: str, xs: list, lam: float, medians, magnitude: np.ndarray) -> np.ndarray:
+    """Rows whose zero is exact on the stored inputs (D11): every term zero, or the operator's zero is an exact
+    floating-point identity -- a difference of equal numbers is exactly 0 and only then (IEEE 754: ``a - b == 0``
+    iff ``a == b``), ``log(x / x) = log(1) = 0`` exactly, ``0 / x = 0`` exactly. A zero reached through rounded
+    products / quotients (``lin`` with lambda != 1, ``relrate``, sums of four inputs) is not exact."""
+    exact = np.asarray(magnitude == 0)
+    if op in ("diff", "per_duration", "reldiff") or (op == "lin" and lam == 1.0):
+        exact = exact | (xs[1] == xs[0])
+    elif op in ("logratio",) or (op == "power" and lam == 1.0):
+        exact = exact | (xs[1] == xs[0])
+    elif op == "ratio":
+        exact = exact | (xs[1] == 0)
+    elif op == "distratio":
+        exact = exact | (xs[2] == xs[1])
+    elif op == "interaction":
+        m = medians or [0.0, 0.0]
+        exact = exact | (xs[0] == m[0]) | (xs[1] == m[1])
+    return exact
 
 
 @lru_cache(maxsize=None)
@@ -841,8 +968,12 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
     unknown, the SE is then undetermined; a coefficient not given is the fixed value 1 / 0, exact).
     ``duration_se``: per-row SE of the duration (``None``: the labelled interval in samples, exact by
     definition -- reported as such)."""
+    _check_coefficients(relation, lam, lam_se, medians, medians_se)
     if relation["op"] == "chain":
-        return _evaluate_chain(relation, columns, with_uncertainty)
+        out = _evaluate_chain(relation, columns, with_uncertainty)
+        if with_uncertainty:
+            out[2]["state"] = relation_states(relation, columns, out[1])
+        return out
     xs = [np.asarray(columns[name][0], dtype=float) for name in relation["inputs"]]
     present = np.logical_and.reduce([columns[name][1] for name in relation["inputs"]])
     ses = [_se_column(name, columns) for name in relation["inputs"]]
@@ -862,8 +993,13 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
     fitted_medians = medians is not None
 
     def combine(i, j):
-        """SE of a sum / difference of inputs i and j: quadrature if independent, |rho| = 1 bound otherwise."""
-        return known[i] + known[j] if groups[i] == groups[j] else np.hypot(known[i], known[j])
+        """SE of a sum / difference of inputs i and j (a compound denominator) under their effective covariance
+        (D11): ``sqrt(s_i^2 + s_j^2 + 2 rho s_i s_j)``, ``rho`` = 1 for one component (the same frames) and the
+        per-row bound of :func:`input_correlation` otherwise (itself 1 where the dependence is not known: the
+        conservative bound, the linear sum). Independence is never assumed."""
+        rho = (np.ones(len(xs[0])) if groups[i] == groups[j]
+               else input_correlation(relation["inputs"][i], relation["inputs"][j], columns, len(xs[0])))
+        return np.sqrt(known[i] ** 2 + known[j] ** 2 + 2 * rho * known[i] * known[j])
     lam = 1.0 if lam is None else lam
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         if op == "diff":
@@ -978,21 +1114,41 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
             present = present & ~singular
         magnitude = sum(np.abs(g * x) for g, x in zip(grads, xs))
         condition = magnitude / np.abs(value)
-        # D9: floating-point conditioning -- the rounding error bound reaches the measurement error (or, with
-        # no known error, the value itself: no correct significant digit)
-        rounding = GAMMA_OPS * magnitude
+        # D11 (PAS 9): the floating-point error bound is part of the uncertainty (added linearly: an upper bound
+        # whatever its correlation with the measurement error); no row is removed for it -- a zero may be the
+        # relation itself. The four states near zero are kept apart (:data:`VALUE_STATES`)
+        rounding = np.where(np.isfinite(magnitude), GAMMA_OPS * magnitude, np.inf)
         known_meas = np.isfinite(se_measurement) & (se_measurement > 0)
-        ill = present & np.isfinite(value) & np.where(known_meas, rounding >= se_measurement, rounding >= np.abs(value))
-        reasons["NUMERICALLY_ILL_CONDITIONED"] += int(ill.sum())
-        present = present & ~ill
+        dominated = present & known_meas & (rounding >= se_measurement)
+        reasons["ROUNDING_DOMINATES_MEASUREMENT_ERROR"] += int(dominated.sum())
+        se_measurement = se_measurement + rounding
+        se = se + rounding
+        exact = present & (value == 0) & _exact_zero(op, xs, lam, medians, magnitude)
+        cancel = present & np.isfinite(value) & ~exact & (rounding >= np.abs(value))
+        undetermined = present & ~exact & ~cancel & ~np.isfinite(se)
+        near = present & ~exact & ~cancel & ~undetermined & (np.abs(value) <= 2 * se)
+        value_state = np.full(len(value), -1, dtype=np.int8)
+        value_state[present] = 0
+        for code, mask in ((1, exact), (2, cancel), (3, near), (4, undetermined)):
+            value_state[mask] = code
     finite = np.isfinite(value)
     reasons["NOT_FINITE"] += int((present & ~finite).sum())
     present = present & finite
+    value_state[~present] = -1
     values = np.where(present, value, np.nan)
     if not with_uncertainty:
         return values, present
     se_rows = np.where(present, se, np.nan)
-    return values, present, {"se": se_rows, "se_measurement": np.where(present, se_measurement, np.nan),
+    return values, present, {"se": se_rows, "value_state": value_state,
+                             "value_states": {VALUE_STATES[k]: int(np.sum(value_state == k))
+                                              for k in range(len(VALUE_STATES))},
+                             "state": relation_states(relation, columns, present),
+                             "coefficients_used": {"lambda": None if op not in ("lin", "power") else lam,
+                                                   "lambda_source": None if op not in ("lin", "power") else
+                                                   ("GIVEN" if fitted_lambda else "FIXED_1"),
+                                                   "medians_source": None if op != "interaction" else
+                                                   ("GIVEN" if fitted_medians else "FIXED_0")},
+                             "se_measurement": np.where(present, se_measurement, np.nan),
                              "se_independent": np.where(present, independent, np.nan),
                              "dependent_inputs": dependent or rho_max > 0, "input_rho_max": rho_max,
                              "propagated": propagated, "reasons": dict(reasons),
@@ -1023,6 +1179,10 @@ def stability(values: np.ndarray, present: np.ndarray, extra: dict, rows: np.nda
     take = present & rows
     out = {"rows": int(take.sum()), "refused": extra["reasons"], "uncertainty_propagated": extra["propagated"],
            "duration_uncertainty": extra.get("duration_uncertainty")}
+    if extra.get("value_state") is not None:
+        # D11: the rows near zero by state (exact equality / numerical cancellation / not distinct / undetermined)
+        state = np.asarray(extra["value_state"])[take]
+        out["value_states"] = {VALUE_STATES[k]: int(np.sum(state == k)) for k in range(len(VALUE_STATES))}
     if take.sum() < 3:
         out["status"] = "INSUFFICIENT"
         return out
@@ -1168,6 +1328,7 @@ def fingerprint(values: np.ndarray, present: np.ndarray) -> str | None:
 
 
 __all__ = ["UNITS", "OPERATORS", "NOT_GENERATED", "EXTREME_Z", "generate", "evaluate", "stability", "Columns",
-           "columns_window", "acoustic_class", "ACOUSTIC_CLASSES", "UNIT_ROUNDOFF", "GAMMA_OPS",
+           "columns_window", "column_states", "relation_states", "STATE_PRECEDENCE", "COEFFICIENT_OPS",
+           "CoefficientsMissing", "coefficient_arguments", "evaluate_fitted", "VALUE_STATES", "acoustic_class", "ACOUSTIC_CLASSES", "UNIT_ROUNDOFF", "GAMMA_OPS",
            "extreme_audit", "ambiguity", "fingerprint", "se_name", "scale_of", "EVENT_TIMES", "chain_events",
            "canonical_chain", "chain_relation", "ChainSpace", "lazy_families", "lazy_coverage"]

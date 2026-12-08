@@ -93,14 +93,16 @@ from .trajectory import (DYNAMIC_FEATURES, PAIR_DYNAMIC_FEATURES, TRAJECTORY_REV
                          bartlett, chi2_limit, component_dynamics, derivatives, pair_dynamics, pair_noise_correlation,
                          pair_series, relation_trajectory, stride_points)
 
-EVENTS_REVISION = "D8"
+#: D9 (PAS 9): events of measurement revision C8 (format bound kept under noise) -- new keys, a new producer record
+EVENTS_REVISION = "D9"
 #: revision of the features derived from the stored events (:func:`segment_features`): part of the identity of
 #: an event set (analysis checkpoint), not of the measurement cache (no STFT is recomputed when it changes)
 #: (S9: censoring flags ``ton_lim`` / ``toff_lim`` for the event chains, complete-level group order with a
 #: persistent registry; S10: effective window required, ``fspan_se`` / ``Lmed_se``; S11: per-subinterval tables
-#: of effective values for the periodicity, :func:`phonolab.harmonics.subinterval_table`; the stored
-#: measurements are unchanged)
-FEATURES_REVISION = f"{EVENTS_REVISION}+{TRAJECTORY_REVISION}+S11"
+#: of effective values for the periodicity, :func:`phonolab.harmonics.subinterval_table`; S12 (D11, PAS 9): the
+#: per-subinterval values come only from the common support of the spanned components -- new ``common`` field;
+#: the stored measurements are unchanged)
+FEATURES_REVISION = f"{EVENTS_REVISION}+{TRAJECTORY_REVISION}+S12"
 #: clean points inside the interval for a trajectory to count as a component
 MIN_COMPONENT_POINTS = 3
 #: independent windows (one window apart) needed for correlations / lags between trajectories
@@ -1957,14 +1959,51 @@ class GroupLedger:
     examined group (segment key, resolution, member components), and per segment, resolution and selector the
     inclusive cursor of :func:`group_candidates` (the number of groups of its budget-independent order
     already examined and stored). A later run starts at least at the cursor and continues the same order;
-    nothing examined is recomputed or dropped. Keyed by :data:`FEATURES_REVISION` (the code that computed it)."""
+    nothing examined is recomputed or dropped. Keyed by :data:`FEATURES_REVISION` (the code that computed it).
+
+    D11 (PAS 9): one group target per collection (:meth:`plan` / :meth:`begin` / :meth:`finish`): the same
+    budget after an interrupted collection resumes at the pending target -- every segment of one event set is
+    examined with the same target, never a mix of the interrupted larger budget and the requested one; a later
+    smaller budget keeps the largest completed target (nothing reached is dropped)."""
 
     def __init__(self, path: str | Path):
         self.connection = sqlite3.connect(str(path))
+        self.connection.execute("CREATE TABLE IF NOT EXISTS operations (revision TEXT, key TEXT, value TEXT, "
+                                "PRIMARY KEY (revision, key))")
         self.connection.execute("CREATE TABLE IF NOT EXISTS groups (revision TEXT, key TEXT, scope TEXT, members TEXT, "
                                 "item TEXT, PRIMARY KEY (revision, key, scope, members))")
         self.connection.execute("CREATE TABLE IF NOT EXISTS cursors (revision TEXT, key TEXT, scope TEXT, cursor INTEGER, "
                                 "PRIMARY KEY (revision, key, scope))")
+
+    def _op(self, key: str):
+        row = self.connection.execute("SELECT value FROM operations WHERE revision = ? AND key = ?",
+                                      (FEATURES_REVISION, key)).fetchone()
+        return None if row is None else json.loads(row[0])
+
+    def _set_op(self, **values) -> None:
+        with self.connection:
+            self.connection.executemany("INSERT OR REPLACE INTO operations VALUES (?, ?, ?)",
+                                        [(FEATURES_REVISION, k, json.dumps(v)) for k, v in values.items()])
+
+    def plan(self, budget: int | None) -> dict:
+        """Group target of one collection (pure): RESUME_INTERRUPTED (a pending collection: its target),
+        otherwise ``max(budget, largest completed target)`` (ALREADY_COMPLETED when equal to it)."""
+        budget = GROUP_BUDGET if budget is None else int(budget)
+        pending, completed = self._op("pending"), self._op("completed")
+        if pending is not None:
+            return {"mode": "RESUME_INTERRUPTED", "target": max(int(pending["target"]), budget), "budget": budget}
+        best = int(completed["target"]) if completed is not None else 0
+        target = max(budget, best)
+        return {"mode": "ALREADY_COMPLETED" if completed is not None and target == best else "NEW_BUDGET",
+                "target": target, "budget": budget}
+
+    def begin(self, plan: dict) -> None:
+        self._set_op(pending={"target": plan["target"], "budget": plan["budget"]})
+
+    def finish(self, plan: dict) -> None:
+        completed = self._op("completed")
+        best = max(int(plan["target"]), int(completed["target"]) if completed is not None else 0)
+        self._set_op(pending=None, completed={"target": best, "budget": plan["budget"]})
 
     def cursor(self, key: str, scope: str) -> int:
         row = self.connection.execute("SELECT cursor FROM cursors WHERE revision = ? AND key = ? AND scope = ?",

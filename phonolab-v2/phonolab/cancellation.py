@@ -50,12 +50,16 @@ def split_units(units, held_out_fraction: float = 1 / 3, salt: str = "stage-d") 
     return discovery, held
 
 
-from .grammar import (acoustic_class, ambiguity, evaluate as _evaluate_typed, extreme_audit, fingerprint,  # noqa: E402
-                      generate, stability)
+from .grammar import (acoustic_class, ambiguity, evaluate as _evaluate_typed, evaluate_fitted,  # noqa: E402
+                      extreme_audit, fingerprint, generate, stability)
 
 
 def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | None = None, **kwargs):
-    """Values and PRESENT mask of one relation (see :func:`phonolab.grammar.evaluate`)."""
+    """Values and PRESENT mask of one relation (see :func:`phonolab.grammar.evaluate`). D11: a relation that
+    carries fitted coefficients is evaluated with all of them and their SEs (the stored ones; another value is
+    refused by :func:`phonolab.grammar.evaluate`, never a silent change of the formula)."""
+    if lam is None and relation.get("lambda") is not None:
+        lam = relation["lambda"]
     if "medians" not in kwargs and relation.get("medians") is not None:
         kwargs["medians"] = relation["medians"]
     # D9: the standard errors of the fitted coefficients travel with the relation
@@ -357,9 +361,7 @@ def confirm(columns: dict, design: Design, selected: list[dict], *, held_out: se
     in_held = np.isin(design.unit, list(held_out))
     evaluated, finals = [], []
     for item in selected:
-        values, present, extra = evaluate(item, columns, design.duration, item.get("lambda"), medians=item.get("medians"),
-                                          lam_se=item.get("lambda_se"), medians_se=item.get("medians_se"),
-                                          with_uncertainty=True)
+        values, present, extra = evaluate_fitted(item, columns, design.duration, with_uncertainty=True)
         names_in = cancelled_inputs(item)
         entry = {k: item.get(k) for k in ("name", "op", "inputs", "family", "lambda", "lambda_se", "medians",
                                           "medians_se", "path", "acoustic_class")}

@@ -39,7 +39,7 @@ import numpy as np
 from . import __version__
 from .dataset import load_dataset
 from .fourier import SpectralEngine
-from .measurement import MEASUREMENT_REVISION, MeasureConfig, analyze
+from .measurement import DITHER_STATUS, FORMAT_INTERPRETATION, MEASUREMENT_REVISION, MeasureConfig, analyze
 from .tracking import describe, phase_deviation, trajectory_fits
 
 DATABASE = "measurements.sqlite"
@@ -333,6 +333,9 @@ def measure_dataset(roots, results: str | Path, *, config: MeasureConfig | None 
         "config": config.to_dict(), "config_key": config.key(), "version": __version__,
         "measurement_revision": MEASUREMENT_REVISION, "database": str(results / DATABASE),
         "matrices_on_disk": False,
+        # PAS 9: the per-frame format is the grid of the decoded samples (never the confirmed original
+        # format); the Widrow condition is observed, never proven, and removes no bound
+        "sample_format": {**FORMAT_INTERPRETATION, "dither": DITHER_STATUS},
     }
     (results / "measure-report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     return report

@@ -12,12 +12,20 @@ exploratory path for them; it never confirms anything.
   are summarised first, never counted as independent); the test is the exact two-sided sign test over units.
   Nothing is assumed about the distribution, and no unit effect can create a difference (each unit is compared
   with itself).
-* **Floor (exact, not a tuning choice).** With ``n`` units the smallest two-sided p-value of the sign test is
-  ``2^(1-n)``: below :data:`RARE_MIN_UNITS` (6 for alpha 0.05) no data can reach the level, so a label or a
-  property with fewer compared units is NOT_TESTABLE (reported, never hidden).
+* **States (D11, PAS 9).** The four states PRESENT / ABSENT / UNMEASURABLE / EXCLUDED are kept: the presence
+  rate of one side of a unit is PRESENT / (PRESENT + ABSENT) -- UNMEASURABLE and EXCLUDED rows are outside its
+  denominator (an unmeasurable row is not an absence) and are counted per side; a unit side without any
+  decided row gives no presence difference (``units_undecided``).
+* **Tiers (D11).** Kept apart: *research* (the property / relation is admitted and evaluated: present in at
+  least one row of the compared units, on either side -- a property characterised by its absence at the label
+  is admitted), *descriptive estimate* (at least one compared unit: the Hodges-Lehmann estimate and the counts),
+  *statistical test* (at least :data:`RARE_MIN_UNITS` non-tied units: with ``n`` units the smallest two-sided
+  p-value of the sign test is ``2^(1-n)``, below 6 no data can reach 0.05 -- an exact floor, not a tuning
+  choice) and *final confirmation* (never here, unchanged). A label or property below the statistical floor is
+  evaluated and reported as INSUFFICIENT_EVIDENCE, never dropped.
 * **Scope.** Every property of a rare label (fewer than ``min_units`` discovery units), eligible or not, and
   every property excluded by the global ``min_units`` eligibility for every label -- not only the properties
-  the decomposition selected.
+  the decomposition selected; no minimum of PRESENT units of the label is required.
 * **Multiplicity.** BH over every test of one label (presence and value of every property / relation).
 * **Held-out.** The candidates are re-tested on held-out units (exploratory replication). The final
   confirmation criteria are not relaxed: the rare path never sets a CONFIRMED status; a candidate keeps
@@ -32,8 +40,12 @@ from collections import defaultdict
 
 import numpy as np
 
+from .surfaces import ABSENT, EXCLUDED, PRESENT, UNMEASURABLE
+
 ALPHA = 0.05
-RARE_REVISION = "R1"
+RARE_REVISION = "R2"
+#: D11: the eligibility tiers of the rare path (module docstring), weakest first
+TIERS = ("RESEARCH", "DESCRIPTIVE", "STATISTICAL", "FINAL_CONFIRMATION")
 
 
 def exact_sign_floor(alpha: float = ALPHA) -> int:
@@ -103,14 +115,44 @@ class LabelUnits:
                 self.pairs.append((u, a, b))
 
 
-def contrast(values: np.ndarray, present: np.ndarray, groups: LabelUnits) -> dict:
-    """Within-unit paired contrast of one property (or relation) for one label (module docstring)."""
+def as_states(values: np.ndarray, states: np.ndarray) -> np.ndarray:
+    """Four-state codes of a column (D11). A boolean mask has no absences: PRESENT where true (and finite),
+    UNMEASURABLE elsewhere -- an absence is never inferred. A PRESENT row without a finite value is UNMEASURABLE."""
     values = np.asarray(values, dtype=float)
-    present = np.asarray(present, dtype=bool) & np.isfinite(values)
+    states = np.asarray(states)
+    if states.dtype == bool:
+        return np.where(states & np.isfinite(values), PRESENT, UNMEASURABLE).astype(np.int8)
+    out = states.astype(np.int8).copy()
+    out[(out == PRESENT) & ~np.isfinite(values)] = UNMEASURABLE
+    return out
+
+
+def _state_counts(states: np.ndarray) -> dict:
+    return {name: int(np.sum(states == code)) for name, code in
+            (("PRESENT", PRESENT), ("ABSENT", ABSENT), ("UNMEASURABLE", UNMEASURABLE), ("EXCLUDED", EXCLUDED))}
+
+
+def contrast(values: np.ndarray, states: np.ndarray, groups: LabelUnits) -> dict:
+    """Within-unit paired contrast of one property (or relation) for one label (module docstring). ``states``:
+    the four-state codes of every row (a boolean mask is read by :func:`as_states`)."""
+    values = np.asarray(values, dtype=float)
+    states = as_states(values, states)
+    present = states == PRESENT
+    decided = present | (states == ABSENT)
     units_present = sum(1 for a in groups.label_rows.values() if present[a].any())
+    units_absent = sum(1 for a in groups.label_rows.values() if decided[a].any() and not present[a].any())
     pres_d, val_d, scales = [], [], []
+    undecided = present_any = 0
+    label_side, other_side = [], []
     for _, a, b in groups.pairs:
-        pres_d.append(float(present[a].mean() - present[b].mean()))
+        label_side.append(states[a])
+        other_side.append(states[b])
+        present_any += int(present[a].any() or present[b].any())
+        da, db = int(decided[a].sum()), int(decided[b].sum())
+        if da and db:
+            pres_d.append(float(present[a].sum() / da - present[b].sum() / db))
+        else:
+            undecided += 1                               # no absence / presence decided on one side
         pa, pb = a[present[a]], b[present[b]]
         if len(pa) and len(pb):
             val_d.append(float(np.median(values[pa]) - np.median(values[pb])))
@@ -119,20 +161,43 @@ def contrast(values: np.ndarray, present: np.ndarray, groups: LabelUnits) -> dic
     pres_d, val_d = np.asarray(pres_d), np.asarray(val_d)
     scale = float(np.median(scales)) if scales else math.nan
     out = {"label_units": len(groups.label_units), "compared_units": len(groups.pairs),
-           "units_present": int(units_present)}
+           "units_present": int(units_present), "units_absent": int(units_absent),
+           "compared_units_present_any": int(present_any),
+           "states": {"label": _state_counts(np.concatenate(label_side)) if label_side else _state_counts(states[:0]),
+                      "other": _state_counts(np.concatenate(other_side)) if other_side else _state_counts(states[:0])},
+           "presence_rule": "PRESENT / (PRESENT + ABSENT) per side of each unit; UNMEASURABLE and EXCLUDED rows "
+                            "outside the denominator"}
     for key, d in (("presence", pres_d), ("value", val_d)):
         pos, neg = int(np.sum(d > 0)), int(np.sum(d < 0))
         testable = pos + neg >= RARE_MIN_UNITS
         item = {"units": int(len(d)), "positive": pos, "negative": neg, "testable": bool(testable),
+                "tier": "STATISTICAL" if testable else ("DESCRIPTIVE" if len(d) else "RESEARCH"),
                 "p": sign_p(pos, neg) if testable else math.nan,
                 "estimate": _hodges_lehmann(d) if len(d) else math.nan}
+        if key == "presence":
+            item["units_undecided"] = int(undecided)
         if key == "value":
             item["scaled_estimate"] = (item["estimate"] / scale if math.isfinite(scale) and scale > 0
                                        and math.isfinite(item["estimate"]) else math.nan)
         out[key] = item
     ps = [out[k]["p"] for k in ("presence", "value") if math.isfinite(out[k]["p"])]
     out["p_min"] = min(ps) if ps else math.nan
+    out["tier"] = max((out[k]["tier"] for k in ("presence", "value")), key=TIERS.index)
     return out
+
+
+def units_with_presence(eventset, rows: np.ndarray, unit: np.ndarray, row_mask: np.ndarray) -> np.ndarray:
+    """Per event feature: distinct units with a PRESENT entry among the ``row_mask`` rows (local to ``rows``),
+    from the sparse entries (D11 admission of the rare path: any label of the compared units)."""
+    row_of = np.full(len(eventset.meta), -1, dtype=np.int64)
+    row_of[np.asarray(rows)] = np.arange(len(rows))
+    local = row_of[eventset.rows]
+    keep = (eventset.states == PRESENT) & np.isfinite(eventset.values) & (local >= 0)
+    keep[keep] &= np.asarray(row_mask, dtype=bool)[local[keep]]
+    codes = np.unique(np.asarray(unit, dtype=str), return_inverse=True)[1]
+    width = int(codes.max()) + 1 if len(codes) else 1
+    pairs = np.unique(eventset.cols[keep].astype(np.int64) * width + codes[local[keep]])
+    return np.bincount((pairs // width).astype(np.int64), minlength=len(eventset.names))
 
 
 def rare_labels(unit: np.ndarray, label: np.ndarray, mask: np.ndarray, min_units: int) -> dict:
@@ -147,8 +212,6 @@ def label_presence(eventset, rows: np.ndarray, unit: np.ndarray, label: np.ndarr
                    labels: list[str]) -> dict:
     """Per label, per event feature: distinct units of ``mask`` rows with a PRESENT entry of that label (from
     the sparse entries, without building any dense column)."""
-    from .surfaces import PRESENT
-
     row_of = np.full(len(eventset.meta), -1, dtype=np.int64)
     row_of[np.asarray(rows)] = np.arange(len(rows))
     local = row_of[eventset.rows]
@@ -168,7 +231,9 @@ def label_presence(eventset, rows: np.ndarray, unit: np.ndarray, label: np.ndarr
 
 def select_candidates(items: dict, alpha: float = ALPHA) -> list[str]:
     """BH over every presence and value test of one label (``items``: name -> :func:`contrast`); the names with
-    a q-value below ``alpha`` (sets ``q_presence`` / ``q_value`` / ``status`` on each item)."""
+    a q-value below ``alpha`` (sets ``q_presence`` / ``q_value`` / ``status`` on each item). D11 statuses:
+    RARE_EXPLORATORY_CANDIDATE, NOT_SIGNIFICANT (statistical tier), INSUFFICIENT_EVIDENCE (descriptive tier
+    only: an estimate, no test can reach the level), NO_COMPARABLE_UNITS (research tier: nothing to compare)."""
     names = sorted(items)
     p = np.asarray([items[n][k]["p"] for n in names for k in ("presence", "value")], dtype=float)
     q = bh(p)
@@ -179,7 +244,9 @@ def select_candidates(items: dict, alpha: float = ALPHA) -> list[str]:
                                                        None if not math.isfinite(qv) else float(qv))
         testable = items[n]["presence"]["testable"] or items[n]["value"]["testable"]
         hit = (math.isfinite(qp) and qp < alpha) or (math.isfinite(qv) and qv < alpha)
-        items[n]["status"] = "RARE_EXPLORATORY_CANDIDATE" if hit else ("NOT_SIGNIFICANT" if testable else "NOT_TESTABLE")
+        descriptive = items[n]["presence"]["units"] or items[n]["value"]["units"]
+        items[n]["status"] = ("RARE_EXPLORATORY_CANDIDATE" if hit else "NOT_SIGNIFICANT" if testable
+                              else "INSUFFICIENT_EVIDENCE" if descriptive else "NO_COMPARABLE_UNITS")
         if hit:
             out.append(n)
     return out
@@ -200,5 +267,5 @@ def replication(discovery: dict, held: dict, held_label_units: int, min_units: i
                     "and the standard held-out analysis (criteria not relaxed)"}
 
 
-__all__ = ["RARE_MIN_UNITS", "RARE_REVISION", "exact_sign_floor", "sign_p", "bh", "LabelUnits", "contrast",
-           "rare_labels", "label_presence", "select_candidates", "replication"]
+__all__ = ["RARE_MIN_UNITS", "RARE_REVISION", "TIERS", "exact_sign_floor", "sign_p", "bh", "LabelUnits", "as_states",
+           "contrast", "rare_labels", "label_presence", "units_with_presence", "select_candidates", "replication"]

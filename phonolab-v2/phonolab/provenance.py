@@ -11,6 +11,12 @@
   producing code is refused (the entries are then not demonstrably compatible: the revision must change,
   which changes every key). Entries whose producing code is unchanged stay usable -- nothing compatible is
   recomputed.
+
+D11 (PAS 9): a fingerprint is the full SHA-256 (64 lowercase hex digits, :func:`valid_fingerprint`); every
+comparison is exact (:func:`compare_fingerprint`) -- an empty, truncated or malformed value is INVALID, never a
+prefix that matches everything. Verified provenance and assumed compatibility are kept apart: the entries a
+cache held when its producer was first recorded were written by code nobody recorded -- their status stays
+COMPATIBLE_ASSUMED (reported, never VERIFIED); a cache recorded empty is VERIFIED from then on.
 """
 
 from __future__ import annotations
@@ -28,6 +34,28 @@ _IMPORT = re.compile(r"^\s*(?:from\s+(?:\.|phonolab\.?)([\w.]*)\s+import\s+([^#\
 
 class ProducerChanged(RuntimeError):
     """The code producing a cached revision changed without a new revision."""
+
+
+_FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
+#: D11: statuses of a stored fingerprint against the current one
+FINGERPRINT_STATUSES = ("VERIFIED", "CHANGED", "INVALID_STORED", "NOT_RECORDED")
+
+
+def valid_fingerprint(value) -> bool:
+    """A full SHA-256 hex digest (64 lowercase hex digits); anything else (empty, truncated, other) is invalid."""
+    return isinstance(value, str) and bool(_FINGERPRINT.match(value))
+
+
+def compare_fingerprint(stored, current: str) -> str:
+    """Exact comparison of a stored fingerprint with the current one (D11): VERIFIED (equal), CHANGED,
+    INVALID_STORED (malformed, empty or truncated: never accepted) or NOT_RECORDED (``None``)."""
+    if not valid_fingerprint(current):
+        raise ValueError(f"invalid current fingerprint {current!r}")
+    if stored is None:
+        return "NOT_RECORDED"
+    if not valid_fingerprint(stored):
+        return "INVALID_STORED"
+    return "VERIFIED" if stored == current else "CHANGED"
 
 
 def module_closure(modules: Sequence[str]) -> list[str]:
@@ -100,22 +128,44 @@ def producer_fingerprint(roots: Sequence[tuple[str, str]], local: Sequence[str],
 
 def check_producer(connection, revision: str, code: str, entries: int) -> dict:
     """Guard of a measurement cache (module docstring). ``connection``: the cache's SQLite connection;
-    ``revision``: the revision that is part of every key; ``code``: :func:`producer_fingerprint`;
-    ``entries``: stored entries (for the report). Raises :class:`ProducerChanged` on a mismatch."""
+    ``revision``: the revision that is part of every key; ``code``: :func:`producer_fingerprint` (64 hex);
+    ``entries``: stored entries. Raises :class:`ProducerChanged` on a changed or malformed stored fingerprint.
+
+    Returns ``status`` VERIFIED (recorded while the cache held no entry of the revision: every entry was
+    written by this code) or COMPATIBLE_ASSUMED (the cache already held entries when the producer was first
+    recorded -- PAS 8 records included, whose entry count was not kept: their compatibility rests on the
+    revision only), the full ``code`` and the counts."""
+    if not valid_fingerprint(code):
+        raise ValueError(f"invalid producer fingerprint {code!r}")
     connection.execute("CREATE TABLE IF NOT EXISTS producer (revision TEXT PRIMARY KEY, code TEXT)")
-    row = connection.execute("SELECT code FROM producer WHERE revision = ?", (revision,)).fetchone()
+    connection.execute("CREATE TABLE IF NOT EXISTS producer_v2 (revision TEXT PRIMARY KEY, code TEXT, "
+                       "recorded_status TEXT, entries_at_record INTEGER)")
+    row = connection.execute("SELECT code, recorded_status, entries_at_record FROM producer_v2 WHERE revision = ?",
+                             (revision,)).fetchone()
     if row is None:
-        with connection:
-            connection.execute("INSERT INTO producer VALUES (?, ?)", (revision, code))
-        # entries written before the guard existed: their compatibility rests on the revision (and on the
-        # static check of the producing code since that revision, docs/pasi/PAS-8.md)
-        return {"status": "RECORDED" if not entries else "RECORDED_WITH_EARLIER_ENTRIES", "revision": revision,
-                "code": code[:16], "entries": int(entries)}
-    if row[0] != code:
-        raise ProducerChanged(f"the code producing the cached revision {revision} changed ({row[0][:16]} -> "
-                              f"{code[:16]}): its entries are not demonstrably compatible -- change the revision "
-                              "(new keys) or use another cache")
-    return {"status": "VERIFIED", "revision": revision, "code": code[:16], "entries": int(entries)}
+        legacy = connection.execute("SELECT code FROM producer WHERE revision = ?", (revision,)).fetchone()
+        if legacy is not None:
+            # PAS 8 record: the entries already present then were not counted -- assumed, never verified
+            row = (legacy[0], "COMPATIBLE_ASSUMED", None)
+        else:
+            row = (code, "VERIFIED" if not entries else "COMPATIBLE_ASSUMED", int(entries))
+            with connection:
+                connection.execute("INSERT INTO producer VALUES (?, ?)", (revision, code))
+        status = compare_fingerprint(row[0], code)
+        if status == "VERIFIED":
+            with connection:
+                connection.execute("INSERT OR IGNORE INTO producer_v2 VALUES (?, ?, ?, ?)", (revision, *row))
+    else:
+        status = compare_fingerprint(row[0], code)
+    if status != "VERIFIED":
+        raise ProducerChanged(f"the code producing the cached revision {revision} does not match its record "
+                              f"({status}: {str(row[0])[:16]!r} -> {code[:16]}): its entries are not demonstrably "
+                              "compatible -- change the revision (new keys) or use another cache")
+    return {"status": row[1], "revision": revision, "code": code, "entries": int(entries),
+            "entries_at_record": row[2],
+            "rule": "VERIFIED: every entry written by this code; COMPATIBLE_ASSUMED: entries older than the record "
+                    "(compatibility by revision, not verified)"}
 
 
-__all__ = ["ProducerChanged", "module_closure", "reached", "producer_fingerprint", "check_producer"]
+__all__ = ["ProducerChanged", "FINGERPRINT_STATUSES", "valid_fingerprint", "compare_fingerprint", "module_closure",
+           "reached", "producer_fingerprint", "check_producer"]

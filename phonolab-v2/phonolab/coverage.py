@@ -136,6 +136,8 @@ def _rates(counts: np.ndarray, units: int | None, rule: CoverageRule) -> dict:
     if n:
         out.update(present_rate=p / n, absent_rate=a / n, measurable_rate=(p + a) / n, unmeasurable_rate=u / n,
                    excluded_rate=e / n)
+        # D11: the presence rate among the decided rows (an UNMEASURABLE / EXCLUDED row is not an absence)
+        out["presence_rate_decided"] = p / (p + a) if p + a else None
     if units is not None:
         out["present_units"] = units
         out["covered"] = bool(n and p / n >= rule.min_rate and p >= rule.min_rows and units >= rule.min_units)

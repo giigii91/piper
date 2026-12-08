@@ -41,6 +41,7 @@ import numpy as np
 from scipy.stats import t as t_dist
 
 from .decompose import EFFECT_SIZE
+from .surfaces import ABSENT, EXCLUDED, PRESENT
 
 D_MIN = 2 * math.sqrt(EFFECT_SIZE / (1 - EFFECT_SIZE))
 
@@ -261,8 +262,11 @@ def exclusivity(columns: dict, names: list[str], design, mask: np.ndarray, *, mi
     * ``ovl`` -- overlap coefficient of the two distributions (sum of the minima of their shares over
       equal-count bins of the pooled values; 1 = identical, 0 = disjoint);
     * the RIVAL class -- the other label whose distribution overlaps the label's most (pairwise OVL);
-    * ``measurable`` -- the share of the label's rows where the property was measured (UNMEASURABLE rows are
-      a property of the sound, reported, never imputed), against the other labels' share.
+    * D11 (PAS 9), the four states kept apart: ``measurable`` -- the share of the label's non-EXCLUDED rows
+      where the property's state was *decided* (PRESENT or ABSENT; UNMEASURABLE rows are a property of the sound,
+      reported, never imputed, and never counted as absences), against the other labels' share; ``presence`` --
+      PRESENT / (PRESENT + ABSENT), the same for the rival; a column stored without states has no ABSENT rows
+      (:func:`phonolab.grammar.column_states`).
 
     The ``top`` properties of each label by potential get a unit bootstrap interval of the AUC (units
     resampled with replacement). Labels with fewer than ``min_units`` units are kept and flagged RARE (their
@@ -279,11 +283,17 @@ def exclusivity(columns: dict, names: list[str], design, mask: np.ndarray, *, mi
     per_label = defaultdict(list)
     measurability = defaultdict(list)
     centred_of = {}
+    from .grammar import column_states
+
     for name in names:
         values, present = columns[name]
         v, ok = values[mask], present[mask] & np.isfinite(values[mask])
         if ok.sum() < 10:
             continue
+        st = column_states(columns, name)[mask]
+        decided_of = np.bincount(lab_idx[(st == PRESENT) | (st == ABSENT)], minlength=L)
+        present_of = np.bincount(lab_idx[st == PRESENT], minlength=L)
+        eligible_of = np.bincount(lab_idx[st != EXCLUDED], minlength=L)
         M, sd = cell_means(v, ok, unit, label, labels, units)
         if not math.isfinite(sd) or sd <= 0:
             continue
@@ -299,14 +309,23 @@ def exclusivity(columns: dict, names: list[str], design, mask: np.ndarray, *, mi
         H = _histograms(z, g, L)
         overlap = np.minimum(H[:, None, :], H[None, :, :]).sum(axis=2)
         counts = np.bincount(g, minlength=L)
-        rows_of = np.bincount(lab_idx, minlength=L)
-        measured_of = np.bincount(lab_idx[ok], minlength=L)
         centred_of[name] = (z, g, unit_idx[ok][good])
+
+        def share(num, den, j=None):
+            if j is None:
+                return float(num.sum() / den.sum()) if den.sum() else math.nan
+            if j < 0:
+                return math.nan
+            return float(num[j] / den[j]) if den[j] else math.nan
+
+        def rest_share(num, den, j):
+            d = den.sum() - den[j]
+            return float((num.sum() - num[j]) / d) if d else math.nan
+
         for j in range(L):
-            own = measured_of[j] / rows_of[j] if rows_of[j] else math.nan
-            other_rows = rows_of.sum() - rows_of[j]
-            other = (measured_of.sum() - measured_of[j]) / other_rows if other_rows else math.nan
-            measurability[labels[j]].append((name, float(own), float(other)))
+            own = share(decided_of, eligible_of, j)
+            other = rest_share(decided_of, eligible_of, j)
+            measurability[labels[j]].append((name, own, other))
             if counts[j] < 2 or counts.sum() - counts[j] < 2:
                 continue
             a, b = z[g == j], z[g != j]
@@ -320,7 +339,12 @@ def exclusivity(columns: dict, names: list[str], design, mask: np.ndarray, *, mi
                 "feature": name, "auc": auc, "potential": abs(2 * auc - 1), "ovl": ovl,
                 "rival": labels[rival] if rival is not None else None,
                 "rival_ovl": float(overlap[j, rival]) if rival is not None else None,
-                "rows": int(counts[j]), "measurable": float(own), "measurable_other": float(other),
+                "rival_presence": share(present_of, decided_of, rival) if rival is not None else None,
+                "rows": int(counts[j]), "measurable": own, "measurable_other": other,
+                "presence": share(present_of, decided_of, j), "presence_other": rest_share(present_of, decided_of, j),
+                "unmeasurable_rows": int(eligible_of[j] - decided_of[j]),
+                "basis": "auc / ovl / rival on the PRESENT values; measurable = decided / non-excluded; presence = "
+                         "PRESENT / decided",
                 "recording_sensitive": bool(sensitive and _sensitive(name, sensitive))})
     out = {}
     label_units = {lab: len(set(unit[label == lab].tolist())) for lab in labels}
@@ -419,21 +443,64 @@ def complementary_cover(sep: dict, n_pairs: int, *, sensitive: set | None = None
             "complementary_gain": len(covered) - best_single}
 
 
+def _common_pair_tests(columns: dict, features: list[str], design, mask: np.ndarray, labels: list[str],
+                       min_units: int) -> dict:
+    """D11: within-unit contrasts of several properties on a *common* universe -- for every label pair, the
+    held-out units where every property has both labels measured; each property tested on exactly those units
+    (same units, same pairs, same t test as :func:`contrasts`). Pairs with fewer than ``min_units`` common units
+    (or a property without a within-cell SD) are outside the universe."""
+    unit, label = design.unit[mask], design.label[mask]
+    units = sorted(set(unit.tolist()))
+    iu = np.triu_indices(len(labels), 1)
+    Z = []
+    for name in features:
+        values, present = columns[name]
+        M, sd = cell_means(values[mask], present[mask], unit, label, list(labels), units)
+        Z.append(M / sd if math.isfinite(sd) and sd > 0 else np.full_like(M, np.nan))
+    Z = np.stack(Z)                                                   # S x U x L
+    D = Z[:, :, iu[0]] - Z[:, :, iu[1]]                               # S x U x P
+    common = np.all(np.isfinite(D), axis=0)                           # U x P
+    n = common.sum(axis=0)
+    universe = n >= min_units
+    S, P = D.shape[0], D.shape[2]
+    mean, p, lower = np.full((S, P), np.nan), np.full((S, P), np.nan), np.zeros((S, P))
+    for k in np.flatnonzero(universe):
+        rows = common[:, k]
+        d = D[:, rows, k]                                             # S x n
+        m = d.mean(axis=1)
+        se = d.std(axis=1, ddof=1) / math.sqrt(n[k])
+        with np.errstate(invalid="ignore", divide="ignore"):
+            tstat = m / se
+        pk = 2 * t_dist.sf(np.abs(tstat), n[k] - 1)
+        pk = np.where(se == 0, np.where(m != 0, 0.0, 1.0), pk)
+        mean[:, k], p[:, k] = m, pk
+        lower[:, k] = np.maximum(np.abs(m) - t_dist.ppf(0.975, n[k] - 1) * np.where(se > 0, se, 0.0), 0.0)
+    return {"pairs": [(labels[i], labels[j]) for i, j in zip(*iu)], "universe": universe, "units": n,
+            "mean": mean, "p": p, "lower_abs": lower, "held_out_units": len(units)}
+
+
 def verify_cover(columns: dict, cover: dict | None, design, mask: np.ndarray, *, labels: list[str] | None,
                  min_units: int = 5, alpha: float = 0.05) -> dict:
     """Held-out check of the complementary cover (D10, requirement 24; exploratory, see the protocol).
 
-    For every step of the discovery cover, every pair it added is re-tested on the ``mask`` rows (held-out) with
-    the same within-unit contrast and the same rule (BH over every step x pair test, ``|d|`` lower bound >=
-    :data:`D_MIN`) and must keep its discovery direction. The complementarity itself is re-judged: the pairs the
-    steps separate together on held-out against the best single step on held-out (over every pair). Nothing is
-    selected on held-out."""
+    Two questions, kept apart (D11, PAS 9):
+
+    * **reproduction** -- every pair a step added on discovery is re-tested on the ``mask`` rows (held-out) with
+      the same within-unit contrast and rule (BH over these step x added-pair tests, ``|d|`` lower bound >=
+      :data:`D_MIN`) and must keep its discovery direction;
+    * **complementarity** -- the union of the steps and the best single step are judged on *one* universe: the
+      label pairs testable for every step on the same held-out units (:func:`_common_pair_tests`: per pair, the
+      units where every step's property has both labels), one BH family over every step x universe pair, the
+      same :data:`D_MIN` criterion; gain = pairs separated by the union minus those of the best single step.
+
+    Nothing is selected on held-out: the steps (and the best-single candidates) are the discovery cover's."""
     steps = (cover or {}).get("steps") or []
     if not steps or not labels:
         return {"status": "NO_COVER", "steps": []}
     unit, label = design.unit[mask], design.label[mask]
     units = sorted(set(unit.tolist()))
     index = {lab: j for j, lab in enumerate(labels)}
+    # reproduction of the pairs each step added (own BH family)
     tests, per_step = [], []
     for step in steps:
         values, present = columns[step["feature"]]
@@ -444,11 +511,8 @@ def verify_cover(columns: dict, cover: dict | None, design, mask: np.ndarray, *,
             p = math.nan if c is None or a is None or b is None else float(c["p"][a, b])
             tests.append(p)
     passed = _bh_mask(np.asarray(tests, dtype=float), alpha) if tests else np.zeros(0, dtype=bool)
-    out, k, union, best_single = [], 0, set(), 0
-    iu = np.triu_indices(len(labels), 1)
-    all_tests = np.vstack([c["p"][iu] if c is not None else np.full(len(iu[0]), np.nan) for c in per_step])
-    all_pass = _bh_mask(all_tests, alpha)
-    for s, (step, c) in enumerate(zip(steps, per_step)):
+    out, k, reproduced = [], 0, set()
+    for step, c in zip(steps, per_step):
         replicated, opposite, untestable = [], 0, 0
         for item in step.get("pairs_added_pairs") or []:
             a, b = (index.get(x) for x in item["pair"])
@@ -462,19 +526,40 @@ def verify_cover(columns: dict, cover: dict | None, design, mask: np.ndarray, *,
                 replicated.append(tuple(item["pair"]))
             elif ok and np.sign(d) != np.sign(item["d"]):
                 opposite += 1
-        union |= set(replicated)
-        if c is not None:
-            alone = int(np.sum(all_pass[s] & (c["lower_abs"][iu] >= D_MIN)))
-            best_single = max(best_single, alone)
+        reproduced |= set(replicated)
         out.append({"feature": step["feature"], "pairs_added": len(step.get("pairs_added_pairs") or []),
                     "replicated_held_out": len(replicated), "opposite_direction": opposite, "untestable": untestable})
-    gain = len(union) - best_single
-    return {"status": "COMPLEMENTARY_REPLICATED_HELD_OUT" if union and gain > 0 else
-            ("NOT_TESTABLE_HELD_OUT" if not any(math.isfinite(p) for p in tests) else "COMPLEMENTARITY_NOT_REPLICATED"),
-            "steps": out, "pairs_replicated": len(union), "best_single_step_held_out": best_single,
+    # complementarity on one universe (same pairs, units, BH family and criterion for the union and every step)
+    common = _common_pair_tests(columns, [s["feature"] for s in steps], design, mask, list(labels), min_units)
+    universe = common["universe"]
+    P = np.where(universe[None, :], common["p"], np.nan)
+    separated = _bh_mask(P, alpha) & (common["lower_abs"] >= D_MIN) & universe[None, :]
+    alone = separated.sum(axis=1)
+    union = int(np.any(separated, axis=0).sum())
+    best_single = int(alone.max()) if len(alone) else 0
+    for item, count in zip(out, alone):
+        item["separated_alone_common_universe"] = int(count)
+    gain = union - best_single
+    testable = bool(universe.any())
+    return {"status": ("NOT_TESTABLE_HELD_OUT" if not testable else
+                       "COMPLEMENTARY_REPLICATED_HELD_OUT" if union and gain > 0 else "COMPLEMENTARITY_NOT_REPLICATED"),
+            "steps": out,
+            "reproduction": {"pairs_reproduced": len(reproduced), "tests": len(tests),
+                             "testable": int(sum(1 for p in tests if math.isfinite(p))),
+                             "rule": "pairs added on discovery, re-tested on held-out: BH over these tests, D_MIN, "
+                                     "discovery direction kept"},
+            "complementarity": {"universe_pairs": int(universe.sum()), "pairs_total": len(common["pairs"]),
+                                "union_separated": union, "best_single_step": best_single,
+                                "best_single_feature": steps[int(np.argmax(alone))]["feature"] if len(alone) and best_single else None,
+                                "gain": gain, "bh_tests": int(np.isfinite(P).sum()),
+                                "min_common_units": int(common["units"][universe].min()) if testable else None,
+                                "rule": "one universe (pairs testable for every step on the same held-out units), one "
+                                        "BH family over steps x universe pairs, |d| lower bound >= D_MIN for the "
+                                        "union and for every single step"},
+            "pairs_replicated": len(reproduced), "best_single_step_held_out": best_single,
             "complementary_gain_held_out": gain, "held_out_units": len(units),
-            "rule": "same contrast and BH / D_MIN rule on held-out rows, discovery direction kept; complementarity = "
-                    "pairs separated together minus the best single step (held-out), nothing selected on held-out"}
+            "rule": "reproduction of the discovery pairs and held-out complementarity kept apart; nothing selected "
+                    "on held-out"}
 
 
 def paths(results: dict, cancellation: dict | None, contrast: dict | None, *, sensitive: set | None = None,

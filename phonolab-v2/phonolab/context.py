@@ -178,7 +178,10 @@ def _mono(audio) -> np.ndarray:
 
 def pcm_identity(audio) -> dict:
     """Acoustic identity of decoded audio: SHA-256 of the PCM (the integers when the file holds integers,
-    otherwise the float samples), sample rate, length, channels, encoding."""
+    otherwise the float samples), sample rate, length, channels, encoding. ``encoding`` is the container format
+    declared by the header of the file read (e.g. a WAV written from a transcoded source), never a confirmed
+    original recording format; the per-frame sample grid is measured separately
+    (:data:`phonolab.measurement.FORMAT_INTERPRETATION`)."""
     data = audio.pcm if getattr(audio, "pcm", None) is not None else np.asarray(audio.samples)
     data = np.ascontiguousarray(data)
     digest = hashlib.sha256()
@@ -606,6 +609,7 @@ def measure_context(corpus: ContextCorpus, cache: str | Path, *, config: Measure
     check_inputs(all_names or [])
     provenance = {"measurement": MEASUREMENT_REVISION, "surfaces": SURFACES_REVISION, "context": CONTEXT_REVISION,
                   "config": config.to_dict(), "modes": list(modes), "producer": producer.get("code"),
+                  "producer_check": producer.get("status"),
                   "sources": {name: identities[name] for name in names_sorted if name in identities}}
     return ContextTable(all_names or [], np.asarray(values), np.asarray(states, dtype=np.int8), meta,
                         support_names or [], np.asarray(support), dict(stats), provenance=provenance)
@@ -645,16 +649,22 @@ def verify_provenance(table: "ContextTable", segments: Mapping[str, Mapping] | N
     changed = {k: [prov.get(k), v] for k, v in current.items() if prov.get(k) != v}
     if changed:
         return {**out, "status": "REVISION_CHANGED", "revisions": changed}
-    # D10: the code that produced the measurements (absent in tables written before D10: NOT_RECORDED, their
-    # compatibility rests on the revisions)
-    code = measure_producer()
-    out["producer"] = "NOT_RECORDED" if not prov.get("producer") else (
-        "VERIFIED" if code.startswith(str(prov["producer"])) else "CHANGED")
-    if out["producer"] == "CHANGED":
-        return {**out, "status": "PRODUCER_CHANGED"}
+    # D10 / D11: the code that produced the measurements -- the full fingerprint, compared exactly; an empty,
+    # truncated or malformed value is INVALID_STORED (refused); a table without it (written before D10) is
+    # NOT_RECORDED: its compatibility rests on the revisions only -> COMPATIBLE_ASSUMED, never VERIFIED
+    from .provenance import compare_fingerprint
+
+    out["producer"] = compare_fingerprint(prov.get("producer"), measure_producer())
+    if out["producer"] in ("CHANGED", "INVALID_STORED"):
+        return {**out, "status": "PRODUCER_" + out["producer"]}
+    out["producer_check"] = prov.get("producer_check")
     config = MeasureConfig.from_dict(prov["config"])
     sources = prov.get("sources") or {}
-    bad_identity = sorted(name for name, identity in sources.items() if any(k not in identity for k in IDENTITY_KEYS))
+    from .provenance import valid_fingerprint
+
+    # D11: a PCM hash must be a full SHA-256 (an empty / truncated one would match an empty row field)
+    bad_identity = sorted(name for name, identity in sources.items() if any(k not in identity for k in IDENTITY_KEYS)
+                          or not valid_fingerprint(identity.get("pcm_sha256")))
     if bad_identity:
         return {**out, "status": "MISSING_KEYS", "identity_keys_missing": bad_identity[:20]}
     modes = list(prov["modes"])
@@ -691,6 +701,9 @@ def verify_provenance(table: "ContextTable", segments: Mapping[str, Mapping] | N
         if out[reason]:
             out["status"] = reason.upper()
             break
+    if out["status"] == "VERIFIED" and (out["producer"] != "VERIFIED" or prov.get("producer_check") != "VERIFIED"):
+        # D11: the rows match, but the producing code of the cached measurements is not verified
+        out["status"] = "COMPATIBLE_ASSUMED"
     return out
 
 

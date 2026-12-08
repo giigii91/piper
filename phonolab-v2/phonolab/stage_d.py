@@ -46,7 +46,7 @@ from scipy.stats import binomtest, spearmanr
 
 from itertools import combinations, islice
 
-from .cancellation import (CONFIRMED_STATUSES, confirm, discover, evaluate, rank_normal, select, split_units,
+from .cancellation import (CONFIRMED_STATUSES, confirm, discover, rank_normal, select, split_units,
                            _unit_effects)
 from .contrasts import analyze_contrasts, paths, verify_cover
 from .coverage import CoverageRule, coverage_tables, selection_summary
@@ -59,13 +59,15 @@ from .dataset import read_audio
 from .decompose import EFFECT_SIZE, UNIT_LABEL, Design, classify, decompose
 from .events import (EVENTS_REVISION, FEATURES_REVISION, EventCache, GroupLedger, entry_window, events_key,
                      events_producer, measure_events, parse_feature, segment_features)
-from .grammar import NOT_GENERATED, ChainSpace, Columns, _se_column, generate, lazy_families, se_name
+from .grammar import (COEFFICIENT_OPS, NOT_GENERATED, ChainSpace, Columns, _se_column, column_states,
+                      evaluate_fitted, generate, lazy_families, se_name)
 from .grammar import stability as numeric_stability
 from .grammar import inventory as grammar_inventory
 from .measurement import MEASUREMENT_REVISION, MeasureConfig, analyze as analyze_signal
 from .profiles import ProfileStore, recurrent_frequencies
-from .provenance import module_closure
-from .rare import (RARE_MIN_UNITS, RARE_REVISION, LabelUnits, contrast, label_presence, rare_labels, replication,
+from .provenance import compare_fingerprint, module_closure, valid_fingerprint
+from .rare import (RARE_MIN_UNITS, RARE_REVISION, TIERS, LabelUnits, contrast, label_presence, rare_labels,
+                   replication, units_with_presence,
                    select_candidates)
 from .surfaces import ABSENT, MODES, PRESENT, UNMEASURABLE
 
@@ -320,6 +322,32 @@ class EventBuilder:
                         cat(3, np.int8), meta, clusters, stats, subintervals)
 
 
+def _dataset_digest(sources: dict, segments: list[dict], splits: Sequence[str], max_sources: int | None) -> str:
+    """D11: SHA-256 of the dataset an event set describes -- the PCM identity of every selected source and the
+    metadata of every selected segment (labels, intervals, units, partitions, every metadata field)."""
+    clean = [{k: v for k, v in item.items() if k != "event_keys"} for item in segments]
+    blob = json.dumps({"sources": {n: {k: sources[n][k] for k in SOURCE_IDENTITY_KEYS} for n in sorted(sources)},
+                       "segments": sorted(clean, key=lambda m: json.dumps(m, sort_keys=True, default=str)),
+                       "splits": sorted(set(splits)), "max_sources": max_sources}, sort_keys=True, default=str)
+    return hashlib.sha256(blob.encode()).hexdigest()
+
+
+def dataset_identity(corpus: ContextCorpus, *, splits: Sequence[str] = ("train",), max_sources: int | None = None) -> dict:
+    """Identity of the dataset :func:`collect_events` would collect (D11): the PCM of every selected source is
+    read and hashed (:func:`phonolab.context.pcm_identity`), the segments' metadata taken from the corpus; the
+    digest is the one stored as ``stats["dataset_digest"]`` (:func:`_dataset_digest`)."""
+    grouped = {name: items for name, items in corpus.by_source().items() if items[0].split in set(splits)}
+    names = sorted(grouped)[:max_sources] if max_sources else sorted(grouped)
+    sources = {}
+    segments = []
+    for name in names:
+        identity = pcm_identity(read_audio(corpus.sources[name]))
+        sources[name] = {k: identity[k] for k in SOURCE_IDENTITY_KEYS}
+        segments += [segment.metadata() for segment in grouped[name]]
+    return {"digest": _dataset_digest(sources, segments, splits, max_sources), "sources": len(names),
+            "segments": len(segments)}
+
+
 def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureConfig | None = None,
                    splits: Sequence[str] = ("train",), modes: Sequence[str] = MODES, workers: int = 1,
                    max_sources: int | None = None, progress: Callable | None = None,
@@ -336,6 +364,10 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
     # D8 (requirement 33): persistent registry of the multicomponent groups, next to the event cache (cursor
     # per segment, resolution and selector; a later run continues the same order, nothing is recomputed)
     group_ledger = GroupLedger(Path(cache).with_suffix(".groups.sqlite"))
+    # D11: one group target for the whole collection (resume of an interrupted collection = the same target)
+    group_plan = group_ledger.plan(group_budget)
+    group_ledger.begin(group_plan)
+    group_target = group_plan["target"]
     grouped = {name: items for name, items in corpus.by_source().items() if items[0].split in set(splits)}
     names_sorted = sorted(grouped)[:max_sources] if max_sources else sorted(grouped)
     tasks, keys, identities = [], {}, {}
@@ -383,7 +415,7 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
             for mode in modes:
                 events = store.get(keys[(segment.file, mode)])
                 tables: dict = {}
-                row.update(segment_features(events, group_budget=group_budget, group_ledger=group_ledger,
+                row.update(segment_features(events, group_budget=group_target, group_ledger=group_ledger,
                                             key=keys[(segment.file, mode)], subintervals=tables))
                 for res, table in tables.items():
                     sub_tables[(mode, res)][builder.count] = table
@@ -396,6 +428,7 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
             item["event_keys"] = {mode: keys[(segment.file, mode)] for mode in modes}
             meta.append(item)
     store.close()
+    group_ledger.finish(group_plan)
     group_ledger.close()
     stats["sources"] = len(names_sorted)
     stats["events_revision"] = EVENTS_REVISION
@@ -406,14 +439,17 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
     # every stored event key can be recomputed (:func:`eventset_provenance`)
     stats.update({"config": config.to_dict(), "config_key": config.key(), "measurement_revision": MEASUREMENT_REVISION,
                   "producer": producer["code"], "producer_check": producer["status"], "modes": list(modes),
-                  "splits": sorted(set(splits)), "group_budget": group_budget, "max_sources": max_sources,
-                  "source_identities": identities})
+                  "splits": sorted(set(splits)), "group_budget": group_budget, "group_target": group_target,
+                  "group_operation": group_plan["mode"], "max_sources": max_sources,
+                  "source_identities": identities,
+                  "dataset_digest": _dataset_digest(identities, meta, splits, max_sources)})
     return builder.finish(meta, dict(clusters), dict(stats), dict(sub_tables))
 
 
 #: D10: keys of the event-set statistics and of every row needed to verify its provenance
 EVENT_STATS_KEYS = ("config", "config_key", "measurement_revision", "events_revision", "features_revision", "producer",
-                    "modes", "source_identities", "group_budget")
+                    "producer_check", "modes", "source_identities", "group_budget", "dataset_digest", "splits",
+                    "max_sources")
 EVENT_ROW_KEYS = ("segment_id", "label", "split", "unit", "source", "start", "stop", "sample_rate", "source_pcm_sha256",
                   "segment_pcm_sha256", "event_keys")
 SOURCE_IDENTITY_KEYS = ("pcm_sha256", "sample_rate", "length", "channels", "channel_used")
@@ -444,13 +480,21 @@ def eventset_provenance(eventset: "EventSet") -> dict:
     changed = {k: [stats.get(k), v] for k, v in current.items() if stats.get(k) != v}
     if changed:
         return {**out, "status": "REVISION_CHANGED", "revisions": changed}
-    if not events_producer().startswith(str(stats["producer"])):
-        return {**out, "status": "PRODUCER_CHANGED"}
+    # D11: the full fingerprint, compared exactly (an empty / truncated value is never a match)
+    producer = compare_fingerprint(stats["producer"], events_producer())
+    if producer != "VERIFIED":
+        return {**out, "status": "PRODUCER_CHANGED" if producer == "CHANGED" else "PRODUCER_" + producer,
+                "producer": producer}
+    if stats.get("producer_check") != "VERIFIED":
+        # the cached events predate the producer record: their compatibility is assumed, not verified
+        out["status_if_rows_verified"] = "COMPATIBLE_ASSUMED"
     config = MeasureConfig.from_dict(stats["config"])
     if config.key() != stats["config_key"]:
         return {**out, "status": "CONFIG_MISMATCH"}
     sources = stats["source_identities"] or {}
-    bad = sorted(n for n, identity in sources.items() if any(k not in identity for k in SOURCE_IDENTITY_KEYS))
+    # D11: a PCM hash must be a full SHA-256 (an empty / truncated one would match an empty row field)
+    bad = sorted(n for n, identity in sources.items() if any(k not in identity for k in SOURCE_IDENTITY_KEYS)
+                 or not valid_fingerprint(identity.get("pcm_sha256")))
     if bad:
         return {**out, "status": "MISSING_KEYS", "identity_keys_missing": bad[:20]}
     modes = list(stats["modes"])
@@ -477,6 +521,14 @@ def eventset_provenance(eventset: "EventSet") -> dict:
         if out[reason]:
             out["status"] = reason.upper()
             break
+    # D11: the stored dataset digest must be the one of the stored sources and rows (labels, intervals, units,
+    # partitions, metadata)
+    if out["status"] == "VERIFIED" and _dataset_digest(sources, eventset.meta, stats["splits"],
+                                                       stats["max_sources"]) != stats["dataset_digest"]:
+        out["status"] = "DATASET_DIGEST_MISMATCH"
+    if out["status"] == "VERIFIED" and out.pop("status_if_rows_verified", None):
+        out["status"] = "COMPATIBLE_ASSUMED"
+    out["producer_check"] = stats.get("producer_check")
     return out
 
 
@@ -896,7 +948,8 @@ def family_summary(results: dict, *, by_family: bool = False) -> dict:
 def presence_exclusivity(eventset: "EventSet", names: list[str], design: Design, keep: np.ndarray, mask: np.ndarray, *,
                          min_evidence: int = 5, top: int = 10) -> dict:
     """Per label: properties whose *presence* is specific to it (discovery rows only). Evidence = PRESENT or
-    ABSENT (UNMEASURABLE is not evidence of absence). Presence rate in the label vs every other label with
+    ABSENT (UNMEASURABLE is not evidence of absence; D11: EXCLUDED is no evidence either -- the measurement was
+    structurally impossible there). Presence rate in the label vs every other label with
     enough evidence; two-sided binomial test of the label's presences against the pooled rate of the other
     labels, BH over the properties of each label."""
     rows_all = np.flatnonzero(keep)
@@ -908,7 +961,7 @@ def presence_exclusivity(eventset: "EventSet", names: list[str], design: Design,
         values, states = eventset.column(name)
         s = states[rows_all][mask]
         lab = labels[mask]
-        evidence = s != UNMEASURABLE
+        evidence = (s == PRESENT) | (s == ABSENT)       # D11: neither UNMEASURABLE nor EXCLUDED
         if not (s == ABSENT).any():
             continue
         rates = {}
@@ -1017,7 +1070,7 @@ LAZY_QUOTA = 32
 
 
 def _chain_search(space: ChainSpace, label_share: dict, evaluate_all: Callable, done: dict, *, ledger, budget: int,
-                  advance: int, min_units: int, step: int) -> dict:
+                  advance: int, min_units: int, step: int, request: str = "") -> dict:
     """Progressive event chains (D8, requirements 4 and 33), without a top-k cut and without a fixed budget that
     abandons chains for good.
 
@@ -1043,9 +1096,12 @@ def _chain_search(space: ChainSpace, label_share: dict, evaluate_all: Callable, 
             nodes[seed["id"]] = seed
             dirty.add(seed["id"])
     spent = int(ledger.state("chain_cursor", 0) or 0) if ledger is not None else 0
+    plan = None
     if ledger is not None:
-        target = ledger.target(budget, advance, prefix="chain_")
-        ledger.set_state(chain_pending_target=target)
+        # D11: resume / re-run / continuation told apart (:meth:`RelationLedger.plan`), pending stored first
+        plan = ledger.plan(budget, advance, prefix="chain_", request=request)
+        target = plan["target"]
+        ledger.begin(plan)
     else:
         target = budget + max(int(advance), 0)
     heap = [(n["served"], -n["priority"], n["id"]) for n in nodes.values() if not n["exhausted"]]
@@ -1107,10 +1163,11 @@ def _chain_search(space: ChainSpace, label_share: dict, evaluate_all: Callable, 
             ledger.set_state(chain_cursor=spent + fresh)
         dirty.clear()
     if ledger is not None:
-        ledger.set_state(chain_cursor=spent + fresh, chain_pending_target=0)
+        ledger.finish(plan, spent + fresh)
     open_nodes = [n for n in nodes.values() if not n["exhausted"]]
     by_length = Counter(len(n["tokens"]) for n in nodes.values() if n["tokens"] is not None)
     return {"budget": int(budget), "advance": int(advance), "target": target, "cursor_before": spent,
+            "operation": None if plan is None else plan["mode"], "request": None if plan is None else plan["request"],
             "cursor": spent + fresh, "evaluated_this_search": fresh, "reused_without_budget": reused,
             "pruned_below_min_units": pruned, "rounds": rounds, "stems": len(space.tokens),
             "events_by_stem_max": max((len(v) for v in space.tokens.values()), default=0),
@@ -1127,7 +1184,7 @@ def _chain_search(space: ChainSpace, label_share: dict, evaluate_all: Callable, 
 
 
 def _lazy_search(families: dict, label_share: dict, evaluate_all: Callable, done: dict, seen: set, *, ledger,
-                 budget: int, advance: int, step: int) -> dict:
+                 budget: int, advance: int, step: int, request: str = "") -> dict:
     """The lazy relation families of :func:`phonolab.grammar.lazy_families` (D8, requirement 10), served
     round-robin (the family drawn the fewest times first, then by name), ``LAZY_QUOTA`` candidates per serve
     from each family's persistent stream position; a relation already evaluated costs no budget. Per-family
@@ -1139,9 +1196,11 @@ def _lazy_search(families: dict, label_share: dict, evaluate_all: Callable, done
     served = {f: int(v) for f, v in (state("lazy_served", {}) or {}).items()}
     exhausted = set(state("lazy_exhausted", []) or []) & set(families)
     spent = int(state("lazy_cursor", 0) or 0)
+    plan = None
     if ledger is not None:
-        target = ledger.target(budget, advance, prefix="lazy_")
-        ledger.set_state(lazy_pending_target=target)
+        plan = ledger.plan(budget, advance, prefix="lazy_", request=request)      # D11 (see _chain_search)
+        target = plan["target"]
+        ledger.begin(plan)
     else:
         target = budget + max(int(advance), 0)
     heap = [(served.get(f, 0), f) for f in sorted(families) if f not in exhausted]
@@ -1184,8 +1243,9 @@ def _lazy_search(families: dict, label_share: dict, evaluate_all: Callable, done
         if not batch and not heap:
             break
     if ledger is not None:
-        ledger.set_state(lazy_cursor=spent + fresh, lazy_pending_target=0)
+        ledger.finish(plan, spent + fresh)
     return {"budget": int(budget), "advance": int(advance), "target": target, "cursor_before": spent,
+            "operation": None if plan is None else plan["mode"], "request": None if plan is None else plan["request"],
             "cursor": spent + fresh, "evaluated_this_search": fresh, "reused_without_budget": reused,
             "rounds": rounds,
             "families": {f: {"stream_position": cursors.get(f, 0), "served": served.get(f, 0),
@@ -1202,7 +1262,8 @@ class _LazyColumns(Columns):
     lazily, so only the columns a relation actually reads are built)."""
 
     def __init__(self, eventset: "EventSet", rows: np.ndarray, base: dict | None = None):
-        super().__init__(base or {}, window=(eventset.stats or {}).get("window"))
+        super().__init__(base or {}, window=(eventset.stats or {}).get("window"),
+                         states=getattr(base, "states", None))
         self._eventset, self._rows = eventset, rows
 
     def __contains__(self, name) -> bool:
@@ -1214,6 +1275,7 @@ class _LazyColumns(Columns):
         values, states = self._eventset.column(name)
         item = (values[self._rows], states[self._rows] == PRESENT)
         dict.__setitem__(self, name, item)
+        self.states[name] = states[self._rows]           # D11: the four states travel with the column
         return item
 
     def get(self, name, default=None):
@@ -1239,39 +1301,71 @@ def property_acoustics(names: list[str], columns: dict, masks: dict) -> dict:
     return out
 
 
+def _rare_coefficients(relation: dict, columns: dict, design: Design, mask: np.ndarray) -> dict | None:
+    """Coefficients of a relation of the rare path fitted on ``mask`` (the discovery rows of the label's compared
+    units, D11); ``None`` when the operator needs none. ``status`` COEFFICIENT_NOT_IDENTIFIABLE when the data do
+    not identify them (fewer than 5 units / no spread for lambda, no PRESENT row for a median): the relation is
+    then kept in that state, without an estimate -- never evaluated with a fixed default (another formula)."""
+    from .cancellation import fit_coefficients
+
+    if relation["op"] not in COEFFICIENT_OPS:
+        return None
+    coefficients = fit_coefficients(relation, columns, design, mask)
+    if relation["op"] in ("power", "lin"):
+        ok = bool(coefficients.get("lambda_fitted"))
+    else:
+        ok = all(bool(np.any(columns[n][1] & mask & np.isfinite(columns[n][0]))) for n in relation["inputs"])
+    return {**coefficients, "status": "FITTED" if ok else "COEFFICIENT_NOT_IDENTIFIABLE"}
+
+
 def _rare_relations(label: str, pool: list[str], columns: dict, design: Design, disc: "LabelUnits",
                     held: "LabelUnits", in_disc: np.ndarray, *, ledger, budget: int, chain_budget: int, advance: int,
-                    shares: dict, min_units: int, phase: dict, step: int = 256) -> dict:
-    """Relations of the rare path for one label (D10): the lazy families, the eager grammar without fitted
-    coefficients (their coefficients would be fitted on fewer units than the decomposition needs) and the event
-    chains over ``pool`` (properties of the label, groups of k >= 3 components included), each relation scored by
-    the within-unit contrast of the label (:func:`phonolab.rare.contrast`). Persistent per label (own ledger
-    code: relations, cursors, chain frontier): a larger budget or ``advance`` continues every stream. The chain
-    frontier is pruned exactly at :data:`phonolab.rare.RARE_MIN_UNITS` units of the label (an extension is
-    present only where the chain is; below that no sign test can reach the level)."""
+                    shares: dict, min_units: int, phase: dict, statistical: bool, request: str = "",
+                    step: int = 256) -> dict:
+    """Relations of the rare path for one label (D10 / D11): the lazy families, the eager grammar (D11: with
+    ``power`` / ``lin`` / ``interaction`` -- their coefficients fitted on the discovery rows of the label's
+    compared units, :func:`_rare_coefficients`; not identifiable -> COEFFICIENT_NOT_IDENTIFIABLE, no estimate) and
+    the event chains over ``pool``, each relation scored by the within-unit contrast of the label
+    (:func:`phonolab.rare.contrast`, four states propagated through the relation). Persistent per label (own
+    ledger code: relations, cursors, chain frontier, D11 operations): a larger budget or ``advance`` continues
+    every stream, the same request resumes at the same target. The chain frontier is pruned exactly on the
+    compared units where the chain is PRESENT on either side (an extension is present only where the chain is):
+    below :data:`phonolab.rare.RARE_MIN_UNITS` of them no sign test can reach the level (statistical tier), below
+    one nothing can be estimated (descriptive tier, ``statistical`` False)."""
     from .grammar import acoustic_class, stability
 
     done = ledger.evaluated() if ledger is not None else {}
+    fit_rows = in_disc & np.isin(design.unit, [u for u, _, _ in disc.pairs])
 
     def score(relation: dict) -> dict:
         item = {"name": relation["name"], "op": relation["op"], "family": relation["family"],
                 "inputs": list(relation["inputs"]), "stem": relation.get("stem"), "tokens": relation.get("tokens"),
-                "label": label, "relation": relation}
+                "label": label}
         classes = sorted({phase[n.rsplit(":", 1)[-1]]["class"] for n in relation["inputs"] if n.rsplit(":", 1)[-1] in phase})
         if classes:
             item["phase_classes"] = classes
         try:
-            values, present, extra = evaluate(relation, columns, design.duration, with_uncertainty=True)
+            coefficients = _rare_coefficients(relation, columns, design, fit_rows)
+            fitted = relation if coefficients is None else {**relation, **{k: coefficients.get(k) for k in (
+                "lambda", "lambda_se", "medians", "medians_se")}}
+            item["relation"] = fitted
+            if coefficients is not None:
+                item["coefficients"] = coefficients
+                if coefficients["status"] != "FITTED":
+                    item.update(status="COEFFICIENT_NOT_IDENTIFIABLE", units=0, label_share=0.0, p_min=math.nan)
+                    return item
+            values, present, extra = evaluate_fitted(fitted, columns, design.duration, with_uncertainty=True)
         except (KeyError, ValueError, ZeroDivisionError, FloatingPointError) as exc:
             item.update(status="UNEVALUABLE", reason=f"{type(exc).__name__}: {exc}", units=0, label_share=0.0,
                         p_min=math.nan)
             return item
-        c = contrast(values, present, disc)
-        item.update(rare=c, units=c["units_present"], p_min=c["p_min"],
+        c = contrast(values, extra["state"], disc)
+        item.update(rare=c, units=c["compared_units_present_any"], p_min=c["p_min"],
                     label_share=(-math.log10(c["p_min"]) if math.isfinite(c["p_min"]) and c["p_min"] > 0 else 0.0))
         numeric = stability(values, present, extra, in_disc)
         item["acoustic_class"] = acoustic_class(numeric)
         item["stability_status"] = numeric.get("status")
+        item["value_states"] = extra.get("value_states")
         return item
 
     def evaluate_all(batch: list[dict]) -> list[dict]:
@@ -1288,35 +1382,42 @@ def _rare_relations(label: str, pool: list[str], columns: dict, design: Design, 
     def eager_stream():
         nonlocal eager
         if eager is None:
-            eager = [r for r in generate(pool) if r["op"] not in ("power", "lin")]
+            eager = generate(pool)                       # D11: every operator, fitted coefficients included
         return iter(eager)
 
-    families["rare: eager grammar without fitted coefficients"] = eager_stream
+    families["rare: eager grammar"] = eager_stream
     space = ChainSpace([n for n in pool])
     chains = _chain_search(space, shares, evaluate_all, done, ledger=ledger, budget=chain_budget, advance=advance,
-                           min_units=RARE_MIN_UNITS, step=step)
+                           min_units=RARE_MIN_UNITS if statistical else 1, step=step, request=request)
     lazy = _lazy_search(families, shares, evaluate_all, done, set(), ledger=ledger, budget=budget, advance=advance,
-                        step=step)
-    items = {n: it for n, it in done.items() if it.get("label") == label and "rare" in it}
+                        step=step, request=request)
+    items = {n: it for n, it in done.items() if it.get("label") == label and "rare" in it
+             and it.get("kind", "relation") == "relation"}
     chosen = select_candidates({n: it["rare"] for n, it in items.items()})
     out = []
     for name in sorted(chosen, key=lambda n: (items[n]["rare"]["p_min"], n)):
         it = items[name]
-        values, present = evaluate(it["relation"], columns, design.duration)
-        rep = replication(it["rare"], contrast(values, present, held), len(held.label_units), min_units)
+        # D11: the held-out re-test uses the definition fitted on discovery (every coefficient and its SE)
+        values, _, extra = evaluate_fitted(it["relation"], columns, design.duration, with_uncertainty=True)
+        rep = replication(it["rare"], contrast(values, extra["state"], held), len(held.label_units), min_units)
         out.append({k: v for k, v in it.items() if k != "relation"} | rep)
-    return {"evaluated": len(items), "unevaluable": sum(1 for it in done.values() if it.get("status") == "UNEVALUABLE"),
+    labelled = [it for it in done.values() if it.get("label") == label and it.get("kind", "relation") == "relation"]
+    return {"evaluated": len(items),
+            "unevaluable": sum(1 for it in labelled if it.get("status") == "UNEVALUABLE"),
+            "coefficient_not_identifiable": sum(1 for it in labelled if it.get("status") == "COEFFICIENT_NOT_IDENTIFIABLE"),
             "by_status": dict(Counter(it["rare"]["status"] for it in items.values()).most_common()),
+            "by_tier": dict(Counter(it["rare"]["tier"] for it in items.values()).most_common()),
             "by_family": dict(Counter(it["family"] for it in items.values()).most_common()),
             "by_acoustic_class": dict(Counter(it.get("acoustic_class") for it in items.values()).most_common()),
             "candidates": out, "chain_search": chains, "lazy_search": lazy}
 
 
-def _rare_history(ledger, props: list[dict], relations: list[dict]) -> dict:
+def _rare_history(ledger, props: list[dict], relations: list[dict], identity: dict) -> dict:
     """D10 (requirement 33): append-only history of the exploratory candidates of one label (properties and
     relations, with their held-out replication). A candidate of an earlier search that is not one now keeps its
     earlier record, reported with ``current_validity`` :data:`HISTORICAL_VALIDITY` (its BH decision belongs to
-    that search)."""
+    that search). D11 (PAS 9): the history is the label's own (the ledger's scope), separated by kind, search
+    identity (``identity``: the targets and the tested names of this search) and code revision; append-only."""
     stamp = time.time()
     records = ([{"name": p["feature"], "kind": "property", "status": p.get("status"), "p_min": p.get("p_min"),
                  "same_direction": p.get("same_direction"), "final_confirmation": p.get("final_confirmation"),
@@ -1326,34 +1427,45 @@ def _rare_history(ledger, props: list[dict], relations: list[dict]) -> dict:
                    "final_confirmation": c.get("final_confirmation"), "saved": stamp} for c in relations])
     if ledger is None:
         return {"search": 1, "earlier_candidates_not_current": [], "persistent": False}
-    search = int(ledger.state("rare_searches", 0) or 0) + 1
-    earlier = ledger.history("rare_candidates")
-    ledger.record_history(search, "rare_candidates", records)
-    ledger.set_state(rare_searches=search)
+    identity = {**identity, "candidates": sorted(r["name"] for r in records)}
+    earlier = ledger.history("rare_candidates", exclude=ledger.search_id("rare_candidates", identity))
+    recorded = ledger.record_history("rare_candidates", records, identity)
+    search = recorded["search"]
     current = {r["name"] for r in records}
     by_name = defaultdict(list)
     for rec in earlier:
         by_name[rec["name"]].append(rec)
-    previous = [{"name": name, "searches": [r["search"] for r in recs], "last_status": recs[-1].get("status"),
+    previous = [{"name": name, "searches": [r["search"] for r in recs], "revisions": sorted({r["revision"] for r in recs}),
+                 "last_status": recs[-1].get("status"), "code_current": recs[-1].get("code_current"),
                  "last_final_confirmation": recs[-1].get("final_confirmation"), "current_validity": HISTORICAL_VALIDITY}
                 for name, recs in sorted(by_name.items()) if name not in current]
-    return {"search": search, "earlier_searches": len({r["search"] for r in earlier}),
+    return {"search": search, "search_id": recorded["search_id"], "recorded_now": recorded["new"],
+            "scope": ledger.scope, "revision": ledger.revision,
+            "earlier_searches": len({r["search_id"] for r in earlier}),
+            "earlier_searches_other_revision": len({r["search_id"] for r in earlier if not r["code_current"]}),
             "earlier_candidates_not_current": previous, "persistent": True}
 
 
 def _rare_path(eventset: "EventSet", rows: np.ndarray, design: Design, in_disc: np.ndarray, in_held: np.ndarray, *,
                candidates: list[str], eligible: set, min_units: int, ledger_of: Callable, budget: int,
-               chain_budget: int, advance: int, phase: dict, sensitive: set, top: int = 200) -> dict:
+               chain_budget: int, property_budget: int, advance: int, phase: dict, sensitive: set,
+               request: str = "", top: int = 200) -> dict:
     """Exploratory path of the rare phonemes (D10, requirement 13; :mod:`phonolab.rare`).
 
     Scope: every property of every *rare* label (fewer than ``min_units`` discovery units), eligible or not, and
-    for every label the properties the global eligibility (``min_units`` discovery units) excluded; a property
-    enters for a label when :data:`phonolab.rare.RARE_MIN_UNITS` discovery units of the label carry it. Each is
-    tested within units (presence and value, exact sign test, BH per label); the candidates are re-tested on
-    held-out units. Relations: lazy families, eager grammar without fitted coefficients and event chains over the
-    label's pool, persistent per label (:func:`_rare_relations`). Recording-sensitive phase properties stay in
-    the pools (compensating relations) and are flagged. Nothing here is confirmed: the final criteria are not
-    relaxed (:func:`phonolab.rare.replication`)."""
+    for every label the properties the global eligibility (``min_units`` discovery units) excluded. D11 (PAS 9):
+    a property is admitted for a label when it is PRESENT in at least one discovery row of the label's compared
+    units, on either side (a property characterised by its *absence* at the label is admitted; no minimum of
+    PRESENT units of the label); the admitted properties are evaluated in a deterministic order (units carrying
+    them, then units of the label carrying them, then name) up to a per-label property budget with a persistent
+    cursor and the D11 operations (``prop_``: resume / re-run / continuation). Labels with fewer than
+    :data:`phonolab.rare.RARE_MIN_UNITS` compared units are evaluated too (descriptive tier: estimates, the
+    verdict INSUFFICIENT_EVIDENCE); a label without any compared unit is NO_COMPARED_UNITS (research tier
+    only). Each property is tested within units (presence with the four states, value; exact sign test, BH per
+    label); the candidates are re-tested on held-out units. Relations: lazy families, the eager grammar with its
+    fitted coefficients and event chains over the evaluated properties, persistent per label
+    (:func:`_rare_relations`). Recording-sensitive phase properties stay in the pools and are flagged. Nothing
+    here is confirmed: the final criteria are not relaxed (:func:`phonolab.rare.replication`)."""
     unit, label = design.unit, design.label
     rare = rare_labels(unit, label, in_disc, min_units)
     labels = sorted(set(label[in_disc].tolist()))
@@ -1365,66 +1477,116 @@ def _rare_path(eventset: "EventSet", rows: np.ndarray, design: Design, in_disc: 
         if re.search(r":g(pending|truncated)_(rank|crank)_count$", name):
             v, st = eventset.column(name)
             group_left.append((name.rsplit(":", 1)[-1], np.where(st[rows] == PRESENT, v[rows], np.nan)))
-    out = {"revision": RARE_REVISION, "exact_floor_units": RARE_MIN_UNITS, "min_units": min_units,
-           "rare_labels": rare, "labels": {},
-           "rule": f"a property enters for a label when >= {RARE_MIN_UNITS} discovery units of the label carry it "
-                   f"(2^(1-n) < 0.05 needs n >= {RARE_MIN_UNITS}); rare labels: every property; other labels: the "
-                   f"properties excluded by the global eligibility (< {min_units} units)"}
+    out = {"revision": RARE_REVISION, "exact_floor_units": RARE_MIN_UNITS, "min_units": min_units, "tiers": list(TIERS),
+           "rare_labels": rare, "labels": {}, "property_budget": int(property_budget),
+           "rule": f"a property is admitted for a label when it is PRESENT in >= 1 discovery row of the label's "
+                   f"compared units (either side: absence at the label admitted); statistical tier from "
+                   f"{RARE_MIN_UNITS} non-tied units (2^(1-n) < 0.05 needs n >= {RARE_MIN_UNITS}), descriptive "
+                   f"below (INSUFFICIENT_EVIDENCE); rare labels: every property; other labels: the properties "
+                   f"excluded by the global eligibility (< {min_units} units); final confirmation never here"}
     for lab in labels:
         is_rare = lab in rare
-        floor = counts[lab]
-        pool = [n for n in candidates if floor[position[n]] >= RARE_MIN_UNITS and (is_rare or n not in eligible)]
+        own = counts[lab]
         disc = LabelUnits(unit, label, in_disc, lab)
         held = LabelUnits(unit, label, in_held, lab)
+        statistical = len(disc.pairs) >= RARE_MIN_UNITS
         entry = {"rare": is_rare, "discovery_units": len(disc.label_units), "compared_units": len(disc.pairs),
-                 "held_out_units": len(held.label_units), "pool": len(pool)}
-        if len(disc.pairs) < RARE_MIN_UNITS:
-            entry["status"] = "NOT_TESTABLE_BELOW_EXACT_FLOOR"
+                 "held_out_units": len(held.label_units),
+                 "tier_reachable": "STATISTICAL" if statistical else ("DESCRIPTIVE" if disc.pairs else "RESEARCH")}
+        if not disc.pairs:
+            entry["status"] = "NO_COMPARED_UNITS"        # no unit carries the label and another label
             out["labels"][lab] = entry
             continue
-        if not pool:
+        compared_rows = np.zeros(len(unit), dtype=bool)
+        for _, a, b in disc.pairs:
+            compared_rows[a] = True
+            compared_rows[b] = True
+        present_any = units_with_presence(eventset, rows, unit, compared_rows)
+        scope = [n for n in candidates if is_rare or n not in eligible]
+        admitted = sorted((n for n in scope if present_any[position[n]] >= 1),
+                          key=lambda n: (-int(present_any[position[n]]), -int(own[position[n]]), n))
+        entry.update(pool_scope=len(scope), pool_admitted=len(admitted),
+                     admitted_absent_at_label=sum(1 for n in admitted if own[position[n]] == 0))
+        if not admitted:
             entry["status"] = "NO_PROPERTY_IN_SCOPE"
             out["labels"][lab] = entry
             continue
-        items = {}
-        for name in pool:
-            values, present = columns[name]
-            items[name] = contrast(values, present, disc)
-        chosen = select_candidates(items)
-        shares = {n: (-math.log10(it["p_min"]) if math.isfinite(it["p_min"]) and it["p_min"] > 0 else 0.0)
-                  for n, it in items.items()}
-        props = []
-        for name in sorted(chosen, key=lambda n: (items[n]["p_min"], n)):
-            values, present = columns[name]
-            rep = replication(items[name], contrast(values, present, held), len(held.label_units), min_units)
-            props.append({"feature": name, "eligible_globally": name in eligible,
-                          "phase_class": (phase.get(name.rsplit(":", 1)[-1]) or {}).get("class"),
-                          "recording_sensitive": name.rsplit(":", 1)[-1] in sensitive, **items[name], **rep})
-        entry.update(status="SCANNED", properties_tested=len(items),
-                     properties_by_status=dict(Counter(it["status"] for it in items.values()).most_common()),
-                     candidates=props[:top], candidates_total=len(props))
-        # groups of k >= 3 components: how many the persistent group registry left unexamined in these segments
-        sel = in_disc & (label == lab)
-        left = Counter()
-        for suffix, v in group_left:
-            left[suffix] += float(np.nansum(v[sel]))
-        entry["groups_left_by_registry"] = dict(left)
-        # relations of the label's pool (support columns are read on demand)
         ledger = ledger_of(lab)
         try:
+            done = ledger.evaluated() if ledger is not None else {}
+            plan = None
+            if ledger is not None:
+                plan = ledger.plan(property_budget, advance, prefix="prop_", request=request)
+                ledger.begin(plan)
+                target = plan["target"]
+            else:
+                target = property_budget + max(int(advance), 0)
+            pool = admitted[:target]
+            items, fresh = {}, []
+            for name in pool:
+                key = f"property:{name}"
+                if key in done:
+                    items[name] = done[key]["rare"]
+                    continue
+                values, _ = columns[name]
+                items[name] = contrast(values, column_states(columns, name), disc)
+                fresh.append({"name": key, "kind": "property", "feature": name, "label": lab, "rare": items[name]})
+                if ledger is not None and len(fresh) >= 256:
+                    ledger.add(fresh)                    # committed before the cursor moves
+                    fresh = []
+            if ledger is not None:
+                if fresh:
+                    ledger.add(fresh)
+                ledger.finish(plan, len(pool))
+            chosen = select_candidates(items)
+            shares = {n: (-math.log10(it["p_min"]) if math.isfinite(it["p_min"]) and it["p_min"] > 0 else 0.0)
+                      for n, it in items.items()}
+            props = []
+            for name in sorted(chosen, key=lambda n: (items[n]["p_min"], n)):
+                values, _ = columns[name]
+                rep = replication(items[name], contrast(values, column_states(columns, name), held),
+                                  len(held.label_units), min_units)
+                props.append({"feature": name, "eligible_globally": name in eligible,
+                              "label_units_present": int(own[position[name]]),
+                              "phase_class": (phase.get(name.rsplit(":", 1)[-1]) or {}).get("class"),
+                              "recording_sensitive": name.rsplit(":", 1)[-1] in sensitive, **items[name], **rep})
+            entry.update(status="SCANNED" if statistical else "SCANNED_DESCRIPTIVE_ONLY",
+                         properties_tested=len(items),
+                         properties_by_status=dict(Counter(it["status"] for it in items.values()).most_common()),
+                         properties_by_tier=dict(Counter(it["tier"] for it in items.values()).most_common()),
+                         property_search={"budget": int(property_budget), "target": int(target), "cursor": len(pool),
+                                          "admitted": len(admitted), "remaining": len(admitted) - len(pool),
+                                          "complete": len(pool) >= len(admitted),
+                                          "operation": None if plan is None else plan["mode"]},
+                         candidates=props[:top], candidates_total=len(props))
+            # groups of k >= 3 components: how many the persistent group registry left unexamined here
+            sel = in_disc & (label == lab)
+            left = Counter()
+            for suffix, v in group_left:
+                left[suffix] += float(np.nansum(v[sel]))
+            entry["groups_left_by_registry"] = dict(left)
+            # relations of the label's evaluated properties (support columns are read on demand)
             entry["relations"] = _rare_relations(lab, pool, columns, design, disc, held, in_disc, ledger=ledger,
                                                  budget=budget, chain_budget=chain_budget, advance=advance,
-                                                 shares=shares, min_units=min_units, phase=phase)
-            entry["history"] = _rare_history(ledger, props, entry["relations"].get("candidates") or [])
+                                                 shares=shares, min_units=min_units, phase=phase,
+                                                 statistical=statistical, request=request)
+            rel = entry["relations"]
+            entry["history"] = _rare_history(ledger, props, rel.get("candidates") or [], {
+                "targets": {"properties": int(target), "lazy": rel["lazy_search"]["target"],
+                            "chains": rel["chain_search"]["target"]},
+                "tested": hashlib.sha256("\n".join(sorted(items)).encode()).hexdigest()})
         finally:
             if ledger is not None:
                 ledger.close()
         out["labels"][lab] = entry
         for name in [n for n in list(dict.keys(columns))]:
             dict.__delitem__(columns, name)              # bounded memory: one label's columns at a time
+            columns.states.pop(name, None)
     out["summary"] = {
         "labels_scanned": sum(1 for e in out["labels"].values() if e.get("status") == "SCANNED"),
-        "labels_not_testable": sorted(k for k, e in out["labels"].items() if e.get("status") == "NOT_TESTABLE_BELOW_EXACT_FLOOR"),
+        "labels_descriptive_only": sorted(k for k, e in out["labels"].items()
+                                          if e.get("status") == "SCANNED_DESCRIPTIVE_ONLY"),
+        "labels_no_compared_units": sorted(k for k, e in out["labels"].items() if e.get("status") == "NO_COMPARED_UNITS"),
         "property_candidates": sum(e.get("candidates_total", 0) for e in out["labels"].values()),
         "relation_candidates": sum(len((e.get("relations") or {}).get("candidates", [])) for e in out["labels"].values()),
         "confirmed": 0, "confirmation": "never by the rare path (criteria not relaxed)"}
@@ -1447,8 +1609,8 @@ def selection_history(earlier: list[dict], evaluated: list[dict], scored: list[d
     by_name = defaultdict(list)
     for record in earlier:
         by_name[record["name"]].append(record)
-    keep = ("search", "status", "verdict", "evidence", "confirmation_p", "confirmation_bh", "top", "selected",
-            "independence", "code_current", "saved")
+    keep = ("search", "search_id", "revision", "status", "verdict", "evidence", "confirmation_p", "confirmation_bh",
+            "top", "selected", "independence", "code_current", "legacy", "saved")
     for entry in evaluated:
         past = [{k: r.get(k) for k in keep} for r in by_name.get(entry["name"], [])]
         entry["history"] = past
@@ -1467,7 +1629,7 @@ def selection_history(earlier: list[dict], evaluated: list[dict], scored: list[d
                          "ever_confirmed": any(r.get("status") in CONFIRMED_STATUSES for r in records),
                          "discovery_status_now": status_now.get(name, "NOT_EVALUATED_IN_THIS_SEARCH"),
                          "current_validity": HISTORICAL_VALIDITY})
-    searches = sorted({(r["code_current"], r["search"]) for r in earlier})
+    searches = sorted({(r["code_current"], r.get("search_id") or r["search"]) for r in earlier})
     return {"search": search, "earlier_searches": len(searches),
             "earlier_searches_other_code": sum(1 for same, _ in searches if not same),
             "selected_now_with_history": sum(1 for e in evaluated if e["history"]),
@@ -1487,7 +1649,7 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
                  lambda_bootstrap: int = 200,
                  ledger: "RelationLedger | None" = None, schedule_block: int | None = None,
                  chain_budget: int = 2000, advance: int = 0, chain_advance: int | None = None,
-                 lazy_budget: int = 4000, lazy_advance: int | None = None) -> dict:
+                 lazy_budget: int = 4000, lazy_advance: int | None = None, request: str = "") -> dict:
     """Cancellation search (see :mod:`phonolab.cancellation`): typed relations (:mod:`phonolab.grammar`),
     prioritised on discovery units, at most ``budget`` evaluated (a share ``exploration`` drawn at random from
     the lower priorities so no region stays unexplored), event chains searched progressively over a persistent
@@ -1521,11 +1683,15 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
     schedule_digest = hashlib.sha256("\n".join(r["name"] for r in order).encode()).hexdigest()[:16]
     previous = None
     if ledger is not None:
-        previous = {"cursor": ledger.state("cursor", 0), "pending_target": ledger.state("pending_target"),
+        previous = {"cursor": ledger.state("cursor", 0), "pending": ledger.state("pending"),
+                    "pending_target": ledger.state("pending_target"),
                     "searches": ledger.state("searches", 0), "schedule_digest": ledger.state("schedule_digest")}
-        target = ledger.target(budget, advance)
-        ledger.set_state(pending_target=target)
+        # D11: the operation (resume of an interrupted request = the same target) is planned and stored first
+        plan = ledger.plan(budget, advance, request=request)
+        target = plan["target"]
+        ledger.begin(plan)
     else:
+        plan = None
         target = budget + max(int(advance), 0)
     known = {r["name"] for r in order if r["name"] in done}
     chosen, fresh = [], 0
@@ -1569,13 +1735,13 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
     step = max(32 * max(workers, 1), 256)
     space = ChainSpace([n for n in columns if not n.startswith("aggregated:")])
     chain_report = _chain_search(space, label_share, evaluate_all, done, ledger=ledger, budget=chain_budget,
-                                 advance=chain_advance, min_units=min_units, step=step)
+                                 advance=chain_advance, min_units=min_units, step=step, request=request)
     if progress:
         progress("cancellation_chains", {"evaluated": chain_report["evaluated_this_search"],
                                          "frontier_open": chain_report["frontier_open"]})
     families_lazy = lazy_families(names)
     lazy_report = _lazy_search(families_lazy, label_share, evaluate_all, done, seen_names, ledger=ledger,
-                               budget=lazy_budget, advance=lazy_advance, step=step)
+                               budget=lazy_budget, advance=lazy_advance, step=step, request=request)
     if progress:
         progress("cancellation_lazy", {"evaluated": lazy_report["evaluated_this_search"]})
     # every chain and lazy relation evaluated so far (this search and the previous ones of the ledger)
@@ -1629,7 +1795,7 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
     in_held = np.isin(design.unit, list(held_out))
     for entry in confirmed["evaluated"]:
         # counterexamples: held-out units with the most extreme unit effect left in the relation
-        values, present = evaluate(entry, columns, design.duration, entry.get("lambda"))
+        values, present = evaluate_fitted(entry, columns, design.duration)      # D11: every coefficient + SE
         effects_left = _unit_effects(np.where(present, values, 0.0), present & in_held, design)
         if len(effects_left) >= 3:
             e = np.asarray(list(effects_left.values()))
@@ -1657,7 +1823,6 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
     # selection (another top, budget or schedule) never removes the earlier evidence; the historical status of a
     # relation is reported apart from its current statistical validity (a BH decision holds for the selection
     # it was made in)
-    search_no = int(previous["searches"] or 0) + 1 if previous is not None else 1
     stamp = time.time()
     held_records = [{"name": e["name"], "status": e.get("status"), "verdict": e.get("verdict"),
                      "evidence": e.get("evidence"),
@@ -1667,11 +1832,26 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
                      "schedule_digest": schedule_digest, "saved": stamp} for e in confirmed["evaluated"]]
     discovery_records = [{"name": s["name"], "status": s["status"], "path": s.get("path"), "family": s.get("family"),
                           "saved": stamp} for s in scored]
-    earlier = ledger.history("held_out") if ledger is not None else []
+    # D11 (PAS 9): the identity of this statistical selection -- the schedule, the three targets, top, the
+    # independence statement and the selected names; the same selection recorded again adds nothing
+    targets_now = {"relations": target, "chains": chain_report["target"], "lazy": lazy_report["target"]}
+    held_identity = {"schedule_digest": schedule_digest, "targets": targets_now, "top": top,
+                     "independence": independence,
+                     "selected": hashlib.sha256("\n".join(sorted(s["name"] for s in selected)).encode()).hexdigest()}
+    discovery_identity = {"schedule_digest": schedule_digest, "targets": targets_now,
+                          "evaluated": hashlib.sha256("\n".join(sorted(s["name"] for s in scored)).encode()).hexdigest()}
     if ledger is not None:
-        ledger.record_history(search_no, "held_out", held_records)
-        ledger.record_history(search_no, "discovery", discovery_records)
+        sid = ledger.search_id("held_out", held_identity)
+        earlier = ledger.history("held_out", exclude=sid)
+        recorded = ledger.record_history("held_out", held_records, held_identity)
+        ledger.record_history("discovery", discovery_records, discovery_identity)
+        search_no = recorded["search"]
+    else:
+        earlier, recorded, search_no = [], None, 1
     confirmed["history"] = selection_history(earlier, confirmed["evaluated"], scored, search_no)
+    confirmed["history"]["search_identity"] = {"identity": held_identity, "recorded": recorded,
+                                               "scope": None if ledger is None else ledger.scope,
+                                               "revision": None if ledger is None else ledger.revision}
     evaluated = Counter(item["family"] for item in scored)
     # generated on demand (D8): the lazy families up to their stream positions, the chains reached so far
     for family in families_lazy:
@@ -1717,8 +1897,8 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
             next_position.setdefault(r["family"], position)
     reached = len(chosen)
     if ledger is not None:
-        ledger.set_state(cursor=max(reached, int(previous["cursor"] or 0)), pending_target=0,
-                         searches=int(previous["searches"] or 0) + 1, schedule_digest=schedule_digest)
+        ledger.finish(plan, reached)
+        ledger.set_state(searches=int(previous["searches"] or 0) + 1, schedule_digest=schedule_digest)
     continuations = {f: int(math.ceil((p - reached + 1) / block)) for f, p in next_position.items()}
     confirmed["ledger"] = {"generated_by_family": dict(generated), "evaluated_by_family": dict(evaluated),
                            "not_evaluated_by_family": {f: len(not_evaluated.get(f, [])) for f in generated},
@@ -1739,6 +1919,8 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
                            "grammar_inventory": grammar_inventory(names, relations),
                            "resume": {"cursor": reached, "target": target, "remaining": len(rest), "schedule_block": block,
                                       "advance": int(advance), "previous": previous,
+                                      "operation": None if plan is None else plan["mode"],
+                                      "request": None if plan is None else plan["request"],
                                       "schedule_digest": schedule_digest,
                                       "schedule_unchanged": None if previous is None or previous["schedule_digest"] is None
                                       else previous["schedule_digest"] == schedule_digest,
@@ -1747,7 +1929,9 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
                                       "continuations_to_reach_family": continuations,
                                       "families_completely_evaluated": sorted(set(generated) - set(next_position)),
                                       "rule": "persistent cursor: a later search never goes below the position already "
-                                              "reached (nor below an interrupted search's target); --continue-search N "
+                                              "reached (nor below an interrupted search's target); the same request "
+                                              "(budget, advance, --search-request) resumes an interrupted search at the "
+                                              "same target and re-runs a completed one without new work; --continue-search N "
                                               "evaluates the next N relations of the same deterministic schedule; "
                                               "relations already in the ledger are never evaluated again; every family "
                                               "has a finite position (no permanent abandonment)"},
@@ -1960,7 +2144,7 @@ class Checkpoint:
         if self.directory is None:
             return None
         return RelationLedger(self.directory / f"{self.key}-{name}.sqlite",
-                              self.code(phase) + (f"|{scope}" if scope else ""))
+                              self.code(phase) + (f"|{scope}" if scope else ""), revision=self.code(phase), scope=scope)
 
 
 class RelationLedger:
@@ -1972,13 +2156,23 @@ class RelationLedger:
     and the target of a search in progress: a later search never goes back below them (a smaller budget does
     not drop what was reached), ``advance`` continues the schedule by that many more relations, and every
     relation has a finite position in the schedule -- no family is abandoned, it is reached after a known
-    number of continuations (reported per family)."""
+    number of continuations (reported per family).
 
-    def __init__(self, path: str | Path, code: str):
+    D11 (PAS 9): every search operation has an explicit *request* -- (budget, advance, request id) -- and a
+    persistent state per search (``prefix``): :meth:`plan` (pure) tells apart resuming an interrupted request
+    (the same request finds its pending target: the same target, idempotent), re-running a completed request
+    (its target again: nothing new is evaluated), continuing a completed search (``advance`` beyond the
+    cursor) and a new budget; :meth:`begin` / :meth:`finish` store the pending operation and the completed one
+    with the cursor. The history (:meth:`record_history`) is separated by scope (label), kind, search identity
+    and code revision, truly append-only (a recorded row is never replaced)."""
+
+    def __init__(self, path: str | Path, code: str, *, revision: str | None = None, scope: str = ""):
         import sqlite3
 
         self.path = Path(path)
         self.code = code
+        self.revision = revision if revision is not None else code.split("|", 1)[0]
+        self.scope = scope
         self.connection = sqlite3.connect(self.path)
         self.connection.execute("CREATE TABLE IF NOT EXISTS relations (code TEXT, name TEXT, item BLOB, "
                                 "PRIMARY KEY (code, name))")
@@ -1989,26 +2183,75 @@ class RelationLedger:
         # D10 (requirement 33): what every search selected and concluded; rows are only added, never deleted
         self.connection.execute("CREATE TABLE IF NOT EXISTS history (code TEXT, search INTEGER, kind TEXT, name TEXT, "
                                 "item BLOB, PRIMARY KEY (code, search, kind, name))")
+        # D11 (PAS 9): history separated by scope (label), kind, search identity and revision; INSERT OR IGNORE
+        self.connection.execute("CREATE TABLE IF NOT EXISTS history_v2 (scope TEXT, kind TEXT, search_id TEXT, "
+                                "revision TEXT, search INTEGER, name TEXT, item BLOB, "
+                                "PRIMARY KEY (scope, kind, search_id, name))")
+        self.connection.execute("CREATE TABLE IF NOT EXISTS searches (scope TEXT, kind TEXT, search_id TEXT, "
+                                "revision TEXT, search INTEGER, identity TEXT, saved REAL, "
+                                "PRIMARY KEY (scope, kind, search_id))")
 
-    def record_history(self, search: int, kind: str, items: list[dict]) -> None:
-        """History of one search (``kind``: ``held_out`` -- every selected relation and its held-out verdict --
-        or ``discovery`` -- the discovery status of every evaluated relation). Earlier searches are kept."""
-        if not items:
-            return
+    def search_id(self, kind: str, identity: dict) -> str:
+        """Identity of one search of ``kind`` (D11): digest of the scope, the code revision and ``identity`` --
+        what selects its results (schedule digest, targets, top, the selected names...)."""
+        blob = json.dumps({"scope": self.scope, "revision": self.revision, "kind": kind, "identity": identity},
+                          sort_keys=True, default=str)
+        return hashlib.sha256(blob.encode()).hexdigest()[:24]
+
+    def record_history(self, kind: str, items: list[dict], identity: dict) -> dict:
+        """Append the records of one search (``kind``: ``held_out`` -- every selected relation and its held-out
+        verdict --, ``discovery``, ``rare_candidates``...) under its identity (:meth:`search_id`). Append-only:
+        the same search recorded again (a re-run, a resume) adds nothing and replaces nothing; another search
+        gets the next number of its scope and kind. Returns ``search`` (number), ``search_id``, ``new``."""
+        sid = self.search_id(kind, identity)
+        row = self.connection.execute("SELECT search FROM searches WHERE scope = ? AND kind = ? AND search_id = ?",
+                                      (self.scope, kind, sid)).fetchone()
+        new = row is None
+        if new:
+            last = self.connection.execute("SELECT MAX(search) FROM searches WHERE scope = ? AND kind = ?",
+                                           (self.scope, kind)).fetchone()[0]
+            legacy = [r for r in self._legacy(kind)]
+            number = max(int(last or 0), max((r["search"] for r in legacy), default=0)) + 1
+        else:
+            number = int(row[0])
         with self.connection:
+            if new:
+                self.connection.execute("INSERT OR IGNORE INTO searches VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                        (self.scope, kind, sid, self.revision, number,
+                                         json.dumps(identity, sort_keys=True, default=str), time.time()))
             self.connection.executemany(
-                "INSERT OR REPLACE INTO history VALUES (?, ?, ?, ?, ?)",
-                [(self.code, int(search), kind, item["name"],
+                "INSERT OR IGNORE INTO history_v2 VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [(self.scope, kind, sid, self.revision, number, item["name"],
                   zlib.compress(json.dumps(item, sort_keys=True, default=str).encode())) for item in items])
+        return {"search": number, "search_id": sid, "new": new}
 
-    def history(self, kind: str | None = None) -> list[dict]:
-        """Every recorded search of this file (every code revision: ``code_current`` says whether the row was
-        produced by the current code), oldest first."""
+    def _legacy(self, kind: str | None) -> list[dict]:
+        """Rows of the PAS 8 ``history`` table of *this scope* (its code is ``revision|scope``; read-only)."""
         rows = self.connection.execute("SELECT code, search, kind, name, item FROM history"
                                        + (" WHERE kind = ?" if kind else ""), (kind,) if kind else ()).fetchall()
-        out = [{**json.loads(zlib.decompress(blob)), "code_current": code == self.code, "search": int(search),
-                "kind": k, "name": name} for code, search, k, name, blob in rows]
-        return sorted(out, key=lambda item: (float(item.get("saved") or 0.0), item["search"], item["name"]))
+        out = []
+        for code, search, k, name, blob in rows:
+            revision, _, scope = code.partition("|")
+            if scope != self.scope:
+                continue                                 # another label's search: never mixed in
+            out.append({**json.loads(zlib.decompress(blob)), "revision": revision,
+                        "code_current": revision == self.revision, "search": int(search),
+                        "search_id": f"legacy:{revision[:12]}:{search}", "kind": k, "name": name, "legacy": True})
+        return out
+
+    def history(self, kind: str | None = None, *, exclude: str | None = None) -> list[dict]:
+        """Every recorded search of *this scope* (label) and ``kind``, every code revision (``code_current``:
+        produced by the current revision), oldest first; ``exclude``: a search id left out (the current one)."""
+        query = "SELECT kind, search_id, revision, search, name, item FROM history_v2 WHERE scope = ?"
+        args: tuple = (self.scope,)
+        if kind:
+            query, args = query + " AND kind = ?", args + (kind,)
+        out = [{**json.loads(zlib.decompress(blob)), "revision": revision, "code_current": revision == self.revision,
+                "search": int(search), "search_id": sid, "kind": k, "name": name}
+               for k, sid, revision, search, name, blob in self.connection.execute(query, args).fetchall()
+               if sid != exclude]
+        out += self._legacy(kind)
+        return sorted(out, key=lambda item: (item["search"], float(item.get("saved") or 0.0), item["name"]))
 
     def state(self, key: str, default=None):
         row = self.connection.execute("SELECT value FROM state WHERE code = ? AND key = ?", (self.code, key)).fetchone()
@@ -2019,13 +2262,54 @@ class RelationLedger:
             self.connection.executemany("INSERT OR REPLACE INTO state VALUES (?, ?, ?)",
                                         [(self.code, k, json.dumps(v, sort_keys=True)) for k, v in values.items()])
 
-    def target(self, budget: int, advance: int = 0, prefix: str = "") -> int:
-        """Schedule position this search must reach: never below the persistent cursor nor below the target
-        of an interrupted search; ``advance`` more relations beyond them. ``prefix`` names the search
-        (``""`` the relation schedule, ``"chain_"`` the chain frontier, ``"lazy_"`` the lazy families)."""
-        base = max(int(budget), int(self.state(f"{prefix}cursor", 0) or 0),
-                   int(self.state(f"{prefix}pending_target", 0) or 0))
-        return base + max(int(advance), 0)
+    def plan(self, budget: int, advance: int = 0, prefix: str = "", request: str = "") -> dict:
+        """Target of one search operation (pure: nothing is written). ``prefix`` names the search (``""`` the
+        relation schedule, ``"chain_"`` the chain frontier, ``"lazy_"`` the lazy families, ``"prop_"`` the rare
+        path's properties); the request is ``(budget, advance, request)``:
+
+        * RESUME_INTERRUPTED -- the pending operation has this request: its target, unchanged (idempotent);
+        * ALREADY_COMPLETED -- the last completed operation has this request and none is pending: its target
+          (a re-run evaluates nothing new);
+        * otherwise ``max(budget, cursor) + advance`` (CONTINUE_COMPLETED with ``advance``, NEW_BUDGET above the
+          cursor, AT_CURSOR otherwise), never below a pending target (NEW_REQUEST_OVER_INTERRUPTED: the
+          interrupted operation is completed first). A target never goes below the cursor."""
+        cursor = int(self.state(f"{prefix}cursor", 0) or 0)
+        pending = self.state(f"{prefix}pending")
+        legacy = int(self.state(f"{prefix}pending_target", 0) or 0)
+        if pending is None and legacy:
+            pending = {"request": None, "target": legacy, "cursor_at_start": None}   # PAS 8 ledger: request unknown
+        last = self.state(f"{prefix}last")
+        req = [int(budget), max(int(advance), 0), str(request)]
+        out = {"prefix": prefix, "request": req, "cursor": cursor, "pending": pending, "last": last}
+        if pending is not None and pending.get("request") == req:
+            return {**out, "mode": "RESUME_INTERRUPTED", "target": max(int(pending["target"]), cursor)}
+        if pending is None and last is not None and last.get("request") == req:
+            return {**out, "mode": "ALREADY_COMPLETED", "target": max(int(last["target"]), cursor)}
+        target = max(req[0], cursor) + req[1]
+        mode = "CONTINUE_COMPLETED" if req[1] else ("NEW_BUDGET" if req[0] > cursor else "AT_CURSOR")
+        if pending is not None:
+            target, mode = max(target, int(pending["target"])), "NEW_REQUEST_OVER_INTERRUPTED"
+        return {**out, "mode": mode, "target": target}
+
+    def begin(self, plan: dict) -> None:
+        """Store the operation as pending (before any evaluation); a resumed one keeps its start cursor."""
+        pending = plan.get("pending") or {}
+        start = pending.get("cursor_at_start") if plan["mode"] == "RESUME_INTERRUPTED" else plan["cursor"]
+        self.set_state(**{f"{plan['prefix']}pending": {"request": plan["request"], "target": plan["target"],
+                                                       "cursor_at_start": start, "mode": plan["mode"]},
+                          f"{plan['prefix']}pending_target": 0})
+
+    def finish(self, plan: dict, cursor: int) -> None:
+        """Completed: the cursor (never moved back), no pending operation, the completed request kept."""
+        cursor = max(int(cursor), int(self.state(f"{plan['prefix']}cursor", 0) or 0))
+        self.set_state(**{f"{plan['prefix']}cursor": cursor, f"{plan['prefix']}pending": None,
+                          f"{plan['prefix']}pending_target": 0,
+                          f"{plan['prefix']}last": {"request": plan["request"], "target": plan["target"],
+                                                    "cursor": cursor, "mode": plan["mode"]}})
+
+    def target(self, budget: int, advance: int = 0, prefix: str = "", request: str = "") -> int:
+        """The target of :meth:`plan`."""
+        return int(self.plan(budget, advance, prefix, request)["target"])
 
     def frontier(self) -> dict:
         """The persisted chain frontier (D8): node id -> node (stem, tokens, priority, serves, cursor)."""
@@ -2062,7 +2346,8 @@ class RelationLedger:
 
 
 ANALYSIS_DEFAULTS = {"bootstrap_budget": 1500, "relation_budget": 6000, "exploration": 0.1, "held_out_features": 200,
-                     "chain_budget": 2000, "lazy_budget": 4000, "rare_budget": 1000, "rare_chain_budget": 500}
+                     "chain_budget": 2000, "lazy_budget": 4000, "rare_budget": 1000, "rare_chain_budget": 500,
+                     "rare_property_budget": 20000}
 #: the held-out units of the D1 run (e0d6401) were seen and the method was changed afterwards
 HELD_OUT_INDEPENDENCE = ("COMPROMISED: these held-out units were seen in the D1 analysis (e0d6401) before the method "
                          "was changed; they are not an independent confirmation (a one-time validation on unused "
@@ -2074,7 +2359,7 @@ def _columns(eventset: EventSet, names: list[str], rows: np.ndarray) -> dict:
     out = Columns(window=(eventset.stats or {}).get("window"))
     for name in names:
         values, states = eventset.column(name)
-        out[name] = (values[rows], states[rows] == PRESENT)
+        out.put(name, values[rows], states[rows])        # D11: PRESENT / ABSENT / UNMEASURABLE / EXCLUDED kept
     return out
 
 
@@ -2086,7 +2371,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
             held_out_features: int | None = None, held_out_independence: str = HELD_OUT_INDEPENDENCE,
             checkpoint: str | Path | None = None, coverage_rule: "CoverageRule | None" = None,
             harmonic_rounds: int = 20, synthetic_audits: bool = True, rare_budget: int | None = None,
-            rare_chain_budget: int | None = None, provenance: str = "report") -> dict:
+            rare_chain_budget: int | None = None, provenance: str = "report", rare_property_budget: int | None = None,
+            search_request: str = "") -> dict:
     """Every stage D analysis of the TRAIN event features (see the module docstring).
 
     Protocol: the units are split into discovery / held-out *first*; every selection (eligibility, budgets,
@@ -2098,12 +2384,15 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     off, and the report then says SKIPPED (no phase property is then known to be recording-sensitive).
 
     ``provenance`` (D10, requirement 16): ``"report"`` records :func:`eventset_provenance` in the report and in
-    the checkpoint material; ``"require"`` (the CLI) refuses an event set whose provenance is not VERIFIED (an
+    the checkpoint material; ``"require"`` (the CLI) refuses an event set whose provenance is not VERIFIED,
+    ``"require_or_assumed"`` (D11, CLI ``--accept-assumed-cache``) also accepts COMPATIBLE_ASSUMED -- cached
+    events older than the producer record, reported as such in the report and the checkpoint material (an
     event set built in memory by a unit test has none)."""
-    if provenance not in ("report", "require"):
-        raise StageDError(f"provenance must be 'report' or 'require', not {provenance!r}")
+    if provenance not in ("report", "require", "require_or_assumed"):
+        raise StageDError(f"provenance must be 'report', 'require' or 'require_or_assumed', not {provenance!r}")
     events_provenance = eventset_provenance(eventset)
-    if provenance == "require" and events_provenance["status"] != "VERIFIED":
+    accepted = ("VERIFIED", "COMPATIBLE_ASSUMED") if provenance == "require_or_assumed" else ("VERIFIED",)
+    if provenance != "report" and events_provenance["status"] not in accepted:
         raise StageDError(f"event set provenance {events_provenance['status']}: collect the events again "
                           f"({json.dumps(events_provenance, sort_keys=True, default=str)})")
     clock, phases = time.time(), {}
@@ -2115,6 +2404,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     lazy_budget = ANALYSIS_DEFAULTS["lazy_budget"] if lazy_budget is None else lazy_budget
     rare_budget = ANALYSIS_DEFAULTS["rare_budget"] if rare_budget is None else rare_budget
     rare_chain_budget = ANALYSIS_DEFAULTS["rare_chain_budget"] if rare_chain_budget is None else rare_chain_budget
+    rare_property_budget = (ANALYSIS_DEFAULTS["rare_property_budget"] if rare_property_budget is None
+                            else rare_property_budget)
 
     def phase(name, start):
         phases[name] = {"seconds": round(time.time() - start, 2), **_usage()}
@@ -2164,7 +2455,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
               "bootstrap": bootstrap, "test_bootstrap": test_bootstrap, "bootstrap_budget": bootstrap_budget,
               "relation_budget": relation_budget, "relation_advance": int(relation_advance), "exploration": exploration,
               "chain_budget": chain_budget, "lazy_budget": lazy_budget, "rare_budget": rare_budget,
-              "rare_chain_budget": rare_chain_budget,
+              "rare_chain_budget": rare_chain_budget, "rare_property_budget": rare_property_budget,
+              "search_request": search_request,
               "checkpoint": None if checkpoint is None else str(checkpoint), "checkpoint_key": store.key,
               "features_revision": (eventset.stats or {}).get("features_revision"),
               "events_provenance": events_provenance}
@@ -2340,8 +2632,10 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
         else:
             take = np.asarray([index[s] for s in ids])
             agg_names = [name for name in context_table.names if not is_evidence(name)]
-            agg_columns = {name: (context_table.values[take, j], context_table.states[take, j] == PRESENT)
-                           for j, name in enumerate(context_table.names) if name in set(agg_names)}
+            agg_columns = Columns()                      # D11: stage C states (EXCLUDED included) kept
+            for j, name in enumerate(context_table.names):
+                if name in set(agg_names):
+                    agg_columns.put(name, context_table.values[take, j], context_table.states[take, j])
             agg_results = cached("aggregated", lambda: decompose_features(
                 agg_columns, design, agg_names, unit_mode=unit_mode, bootstrap=bootstrap, test_bootstrap=test_bootstrap,
                 min_units=min_units, workers=workers, seed=seed, mask=in_disc),
@@ -2405,7 +2699,7 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
         for n, (values, present) in agg_columns.items():
             if len(set(design.unit[present & in_disc].tolist())) >= min_units:
                 prefixed = f"aggregated:{n}"
-                columns[prefixed] = (values, present)
+                columns.put(prefixed, values, column_states(agg_columns, n))
                 cancel_names.append(prefixed)
                 if (agg_results_all.get(n) or {}).get("status") == "ESTIMATED":
                     shares[prefixed] = _label_share(agg_results_all[n])
@@ -2413,9 +2707,13 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
         relation_ledger = store.ledger()
         try:
             # every search continues from its own persistent cursor; the checkpoint key holds all three targets
-            targets = [(relation_ledger.target(b, relation_advance, prefix) if relation_ledger is not None
-                        else b + max(int(relation_advance), 0))
-                       for b, prefix in ((relation_budget, ""), (chain_budget, "chain_"), (lazy_budget, "lazy_"))]
+            # D11: planned (pure), the same values the searches will begin with; an interrupted request resumes
+            # at its own target (the same phase name), a completed one is reused
+            plans = [(relation_ledger.plan(b, relation_advance, prefix, search_request) if relation_ledger is not None
+                      else {"target": b + max(int(relation_advance), 0), "mode": None})
+                     for b, prefix in ((relation_budget, ""), (chain_budget, "chain_"), (lazy_budget, "lazy_"))]
+            targets = [int(p["target"]) for p in plans]
+            report["search_operations"] = {k: p["mode"] for k, p in zip(("relations", "chains", "lazy"), plans)}
             report["cancellation"] = cached("cancellation-t{}-c{}-l{}".format(*targets), lambda: cancellation(
                 columns, design, cancel_names, unit_mode=unit_mode, top=top, bootstrap=bootstrap,
                 test_bootstrap=test_bootstrap, min_units=min_units, workers=workers, seed=seed, discovery=discovery,
@@ -2423,7 +2721,7 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
                 independence=held_out_independence, progress=progress, sensitive=sensitive, phase=phase_of,
                 ledger=relation_ledger,
                 schedule_block=ANALYSIS_DEFAULTS["relation_budget"], advance=relation_advance,
-                chain_budget=chain_budget, lazy_budget=lazy_budget),
+                chain_budget=chain_budget, lazy_budget=lazy_budget, request=search_request),
                 inputs={"names": cancel_names, "shares": shares, "sensitive": sorted(sensitive),
                         "phase": {k: v["class"] for k, v in phase_of.items()}, "synthetic_audits": synthetic_audits,
                         "held_out_independence": held_out_independence, "targets": targets, "top": top},
@@ -2434,8 +2732,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
                 relation_ledger.close()
         phase("cancellation", start)
     # D10 (requirement 13): exploratory path of the rare phonemes -- every property of a rare label and every
-    # property excluded by the global eligibility, tested within units; relations (lazy, eager without fitted
-    # coefficients, chains, groups) persistent per label; never confirmed (criteria not relaxed)
+    # property excluded by the global eligibility, tested within units; relations (lazy, eager with fitted
+    # coefficients -- D11 --, chains, groups) persistent per label; never confirmed (criteria not relaxed)
     start = time.time()
     rare_scope = sorted(set(design.label[in_disc].tolist()))
     budgets = (rare_budget, rare_chain_budget) if cancel else (0, 0)
@@ -2444,32 +2742,35 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     for lab in rare_scope:
         probe = store.ledger("rare", phase="rare", scope=lab)
         if probe is None:
-            targets.append((budgets[0] + rare_advance, budgets[1] + rare_advance))
+            targets.append((budgets[0] + rare_advance, budgets[1] + rare_advance,
+                            rare_property_budget + rare_advance))
             continue
         try:
-            targets.append((probe.target(budgets[0], rare_advance, prefix="lazy_"),
-                            probe.target(budgets[1], rare_advance, prefix="chain_")))
+            targets.append((probe.target(budgets[0], rare_advance, "lazy_", search_request),
+                            probe.target(budgets[1], rare_advance, "chain_", search_request),
+                            probe.target(rare_property_budget, rare_advance, "prop_", search_request)))
         finally:
             probe.close()
     rare_key = hashlib.sha256(json.dumps(targets).encode()).hexdigest()[:12]
     report["rare"] = cached(f"rare-{rare_key}", lambda: _rare_path(
         eventset, rows, design, in_disc, in_held, candidates=candidates, eligible=set(eligible), min_units=min_units,
         ledger_of=lambda lab: store.ledger("rare", phase="rare", scope=lab), budget=budgets[0],
-        chain_budget=budgets[1], advance=rare_advance, phase=phase_of, sensitive=sensitive),
+        chain_budget=budgets[1], property_budget=rare_property_budget, advance=rare_advance, phase=phase_of,
+        sensitive=sensitive, request=search_request),
         inputs={"candidates": candidates, "eligible": eligible, "sensitive": sorted(sensitive),
                 "phase": {k: v["class"] for k, v in phase_of.items()}, "synthetic_audits": synthetic_audits,
-                "targets": targets, "budgets": budgets},
+                "targets": targets, "budgets": budgets, "property_budget": rare_property_budget},
         depends=(("phase_sensitivity",) if synthetic_audits else ()))
     phase("rare_path", start)
     # requirements 24, 28: contrasts between phonemes (discovery), complementary cover, the three paths
     start = time.time()
-    contrast_columns = {n: columns[n] for n in covered}
+    contrast_columns = columns.subset(covered)
     contrast_names = list(covered)
     agg_feats = (report.get("aggregated") or {}).get("features") or {}
     if agg_feats:
         for n, r in agg_feats.items():
             if r.get("class") not in ("LOW_COVERAGE", "INSUFFICIENT") and n in agg_columns:
-                contrast_columns[f"aggregated:{n}"] = agg_columns[n]
+                contrast_columns.put(f"aggregated:{n}", agg_columns[n][0], column_states(agg_columns, n))
                 contrast_names.append(f"aggregated:{n}")
     shares_all = {**{n: deep_results[n] for n in covered}, **{f"aggregated:{n}": r for n, r in agg_feats.items()}}
     report["contrasts"] = cached("contrasts", lambda: analyze_contrasts(contrast_columns, contrast_names, design, in_disc,
@@ -2490,7 +2791,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     acoustic_columns = _LazyColumns(eventset, rows, base=contrast_columns)
     for n in acoustic_names:
         if n.startswith("aggregated:") and n[len("aggregated:"):] in agg_columns:
-            acoustic_columns[n] = agg_columns[n[len("aggregated:"):]]
+            acoustic_columns.put(n, agg_columns[n[len("aggregated:"):]][0],
+                                 column_states(agg_columns, n[len("aggregated:"):]))
     report["path_acoustics"] = property_acoustics(acoustic_names, acoustic_columns,
                                                   {"discovery": in_disc, "held_out": in_held})
     report["paths"] = paths(all_results, report.get("cancellation"), report["contrasts"], sensitive=sensitive,

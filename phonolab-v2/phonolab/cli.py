@@ -449,6 +449,14 @@ def parser():
                          help="relații (familii leneșe + gramatica fără coeficienți) evaluate pe eticheta rară (cale exploratorie)")
     stage_d.add_argument("--rare-chain-budget", type=int, default=None,
                          help="lanțuri de evenimente evaluate pe eticheta rară (frontieră persistentă)")
+    stage_d.add_argument("--rare-property-budget", type=int, default=None,
+                         help="proprietăți evaluate pe etichetă pe calea rară (cursor persistent; implicit 20000)")
+    stage_d.add_argument("--search-request", default="", metavar="ID",
+                         help="identitatea cererii de căutare: aceeași cerere (bugete, --continue-search, ID) reia o "
+                              "căutare întreruptă la aceeași țintă și nu reface una terminată; alt ID = cerere nouă")
+    stage_d.add_argument("--accept-assumed-cache", action="store_true",
+                         help="acceptă evenimente din cache-uri anterioare înregistrării producătorului "
+                              "(COMPATIBLE_ASSUMED, raportat ca atare; implicit numai VERIFIED)")
 
     stage_d_audit = commands.add_parser("stage-d-audit", help="etapa D: auditul matematic pe efecte sintetice cunoscute")
     stage_d_audit.add_argument("--output", type=Path, required=True)
@@ -863,16 +871,20 @@ def main(argv=None):
             from .measurement import MeasureConfig
             from .coverage import CoverageRule
             from .stage_d import (HELD_OUT_INDEPENDENCE, EventSet, analyze as analyze_stage_d, collect_events,
-                                  eventset_provenance, write_report as write_stage_d)
+                                  dataset_identity, eventset_provenance, write_report as write_stage_d)
             modes = tuple(args.mode or ("internal", "context", "isolated"))
             config = MeasureConfig.from_dict(args.config)
             eventset, stale = None, "--recollect" if args.recollect else None
+            accepted = ("VERIFIED", "COMPATIBLE_ASSUMED") if args.accept_assumed_cache else ("VERIFIED",)
+            corpus = load_context(args.dataset) if args.dataset else None
+            dataset_check = {"status": "NOT_CHECKED", "reason": "no --dataset: the event table's own provenance only"}
             if args.events.exists() and not args.recollect:
                 eventset = EventSet.load(args.events)
                 # D10 (requirement 16): an event table is reused only when its provenance is verified and it was
-                # derived with the requested configuration, modes, sources and group budget
+                # derived with the requested configuration, modes, sources and group budget; D11: and from the
+                # requested dataset (PCM of every source, segments, labels, metadata, partitions)
                 prov, stats = eventset_provenance(eventset), eventset.stats or {}
-                if prov["status"] != "VERIFIED":
+                if prov["status"] not in accepted:
                     stale = f"provenance {prov['status']}"
                 elif stats.get("config_key") != config.key():
                     stale = "configuration differs"
@@ -882,6 +894,12 @@ def main(argv=None):
                     stale = "max-sources differs"
                 elif stats.get("group_budget") != args.group_budget:
                     stale = "group budget differs"
+                elif corpus is not None:
+                    identity = dataset_identity(corpus, max_sources=args.max_sources)
+                    dataset_check = {"status": "VERIFIED" if identity["digest"] == stats.get("dataset_digest")
+                                     else "DATASET_DIFFERS", **identity}
+                    if dataset_check["status"] != "VERIFIED":
+                        stale = "dataset differs (PCM, segments, labels, metadata or partitions)"
                 if stale:
                     eventset = None
             if eventset is None:
@@ -890,12 +908,13 @@ def main(argv=None):
                                      + (f" ({args.events}: {stale})" if stale else ""))
                 if stale:
                     print(f"{args.events}: {stale} -> collected again from the event cache", file=sys.stderr)
-                eventset = collect_events(load_context(args.dataset), args.event_cache, config=config, modes=modes,
+                eventset = collect_events(corpus, args.event_cache, config=config, modes=modes,
                                           workers=args.workers, max_sources=args.max_sources,
                                           group_budget=args.group_budget,
                                           progress=lambda done, total: print(f"{done}/{total}", file=sys.stderr))
                 args.events.parent.mkdir(parents=True, exist_ok=True)
                 eventset.save(args.events)
+                dataset_check = {"status": "COLLECTED_FROM_DATASET", "digest": (eventset.stats or {}).get("dataset_digest")}
             independence = args.held_out_independence or HELD_OUT_INDEPENDENCE
             if not (independence.startswith("COMPROMISED:") or (independence.startswith("INDEPENDENT:")
                                                                  and independence.split(":", 1)[1].strip())):
@@ -908,13 +927,16 @@ def main(argv=None):
                                      relation_budget=args.relation_budget, exploration=args.exploration,
                                      relation_advance=args.continue_search, chain_budget=args.chain_budget,
                                      lazy_budget=args.lazy_budget, held_out_independence=independence,
-                                     synthetic_audits=not args.no_synthetic_audits, provenance="require",
+                                     synthetic_audits=not args.no_synthetic_audits,
+                                     provenance="require_or_assumed" if args.accept_assumed_cache else "require",
+                                     rare_property_budget=args.rare_property_budget, search_request=args.search_request,
                                      held_out_features=args.held_out_features, checkpoint=args.checkpoint,
                                      coverage_rule=CoverageRule(args.coverage_min_rate, args.coverage_min_rows,
                                                                 args.coverage_min_units),
                                      harmonic_rounds=args.harmonic_rounds, rare_budget=args.rare_budget,
                                      rare_chain_budget=args.rare_chain_budget,
                                      progress=lambda name, info: print(f"{name}: {info}", file=sys.stderr))
+            report["dataset_check"] = dataset_check
             paths = write_stage_d(report, args.output)
             _print({"output": str(args.output), "status": report["status"], "evidence": report["evidence"],
                     "rows": report["rows"], "files": sorted(paths)})

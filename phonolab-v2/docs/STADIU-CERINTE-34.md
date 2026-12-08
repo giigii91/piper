@@ -225,3 +225,39 @@ IMPLEMENTAT-STATIC, fără teste.
 * 34 este ÎN CURS.
 
 Etapa D **nu este aprobată**.
+
+## Starea după pasul 9 (D11, C8; NEAPROBATĂ, netestată)
+
+Pasul 9 a remediat defectele găsite la verificarea independentă a pașilor 1–8. A fost **exclusiv implementare și verificare statică** (`py_compile`, `pyflakes`, importuri, `grep`, scanare AST). Nu s-au scris și nu s-au rulat teste, audituri, benchmark-uri, TRAIN, VALIDATION sau TEST. Nicio cerință nu trece la INTEGRAL. Detaliile sunt în `docs/pasi/PAS-9.md`.
+
+| # | Cerința | Punct PAS 9 | Starea | Ce s-a schimbat | Ce lipsește |
+|---|---|---|---|---|---|
+| 6 | Suprafața spectrală | 9 | IMPLEMENTAT-STATIC | amprente comparate exact (64 hex, `compare_fingerprint`), hash-uri PCM validate (`context.verify_provenance`) | teste |
+| 10 | Gramatica | 3, 10 | IMPLEMENTAT-STATIC | stările PRESENT / ABSENT / UNMEASURABLE / EXCLUDED în `Columns` și în relații (`relation_states`); orice evaluare primește coeficienții și SE-urile lor (`evaluate_fitted`, `_check_coefficients`) | teste |
+| 11 | Stabilitatea numerică | 2 | IMPLEMENTAT-STATIC | `VALUE_STATES` (zero exact / anulare numerică / incertitudine nedeterminată / nedistingibil de zero); rotunjirea este adăugată la SE, niciun rând nu este eliminat | teste |
+| 13 | Exclusivitate / foneme rare | 3, 4 | IMPLEMENTAT-STATIC | numitorii prezenței pe rândurile decise; niveluri RESEARCH / DESCRIPTIVE / STATISTICAL / FINAL_CONFIRMATION; mai puțin de 6 unități → INSUFFICIENT_EVIDENCE; proprietăți prin absență; power / lin ajustate (COEFFICIENT_NOT_IDENTIFIABLE); confirmarea finală nerelaxată | teste |
+| 16 | RESUME / checkpoint | 6, 9 | IMPLEMENTAT-STATIC | ținte idempotente (`plan` / `begin` / `finish`) pentru relații, lanțuri, familii leneșe, grupuri și calea rară; VERIFIED separat de COMPATIBLE_ASSUMED (`producer_v2`); C8 / D9 → cache-uri noi | teste; o nouă măsurare |
+| 24 | Trei căi | 7 | IMPLEMENTAT-STATIC | `verify_cover`: univers, unități, BH și criterii comune reuniunii și celei mai bune proprietăți; reproducerea separată; nicio selecție pe held-out | teste |
+| 25 | λ | 10 | IMPLEMENTAT-STATIC | λ / medianele și SE-urile lor sunt obligatorii la evaluare; perturbarea nu mai folosește λ implicit | teste |
+| 26 | Erori dependente | 1, 8 | IMPLEMENTAT-STATIC | numitorii compuși sub covarianța efectivă (ρ din `input_correlation`, altfel 1); sita armonică cu erori corelate | teste |
+| 27 | Acoperirea | 3 | IMPLEMENTAT-STATIC | `presence_rate_decided` | teste |
+| 28 | Contraste | 7 | IMPLEMENTAT-STATIC | `_common_pair_tests`, `separated_alone_common_universe` | teste |
+| 29 | Armonice | 8 | IMPLEMENTAT-STATIC | suport temporal comun (intersecția cadrelor), UNKNOWN `no_common_support`, fără interpolare, câmpul `common` | teste |
+| 31 | Protocolul strict | 9 | IMPLEMENTAT-STATIC | identitatea datasetului verificată în CLI (`dataset_identity`, `report["dataset_check"]`); `--accept-assumed-cache` este explicit | teste |
+| 33 | Căutare progresivă | 5, 6 | IMPLEMENTAT-STATIC | istoric `history_v2` append-only pe etichetă / tip / identitate / revizie / selecție; `--search-request`, `--rare-property-budget` | teste |
+| 19 | Teste sintetice | — | **PARȚIAL** | neschimbat: testele nu au fost actualizate sau rulate | PASUL 10 |
+| 20 | Documentul | — | **PARȚIAL** | `PAS-9.md` și acest registru | `ETAPA-D.md` nu descrie D6–D11 |
+| 34 | Ordinea | — | **ÎN CURS** | implementarea PAS 9 este încheiată | PASUL 10: teste și regresii pentru toate defectele PAS 9 |
+
+**Etapa C (punctul 11):**
+* Zgomotul nu mai este tratat automat drept dither independent: limita deterministă a formatului se păstrează, iar condiția Widrow este doar raportată (`DITHER_STATUS = NOT_PROVEN`).
+* Formatul dedus este gridul eșantioanelor decodate, nu formatul original confirmat (`FORMAT_INTERPRETATION`).
+* `MEASUREMENT_REVISION` este C8, iar `EVENTS_REVISION` este D9.
+* Starea este IMPLEMENTAT-STATIC, fără teste.
+
+**Rezumat:**
+* Celelalte cerințe păstrează starea de după pașii 1–8.
+* Sunt 21 de cerințe IMPLEMENTAT-STATIC, 8 INTEGRAL (5, 12, 15, 17, 21, 22, 23, 32; 12 numai pe date sintetice), 2 aparțin etapelor ulterioare (14, 18), 2 sunt PARȚIAL (19, 20), iar 34 este ÎN CURS.
+* Nicio validare experimentală nu este afirmată.
+
+Etapele C și D **nu sunt aprobate**.

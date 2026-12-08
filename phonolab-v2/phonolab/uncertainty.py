@@ -39,7 +39,7 @@ import numpy as np
 from scipy.stats import chi2
 
 from .events import feature_units, measure_events, parse_feature, segment_features
-from .grammar import Columns, evaluate, generate, se_name
+from .grammar import Columns, evaluate, evaluate_fitted, generate, se_name
 from .measurement import MeasureConfig
 from .trajectory import SHAPE_INDEXED
 
@@ -244,6 +244,7 @@ def perturbation_sensitivity(sr: int = 16000, seconds: float = 0.3, resolutions=
     rng = np.random.default_rng(seed)
     config = MeasureConfig(resolutions_s=tuple(resolutions))
     features, relation_items, unstable = [], [], []
+    coefficient_skipped = Counter()
     for kind in signals:
         clean = _signal(kind, sr, seconds)
         sd_noise = np.std(clean) * 10 ** (-snr_db / 20)
@@ -303,7 +304,22 @@ def perturbation_sensitivity(sr: int = 16000, seconds: float = 0.3, resolutions=
         for relation in generated:
             if not all(i in columns for i in relation["inputs"]):
                 continue
-            values, present, extra = evaluate(relation, columns, duration, with_uncertainty=True)
+            if relation["op"] in ("power", "lin"):
+                # D11: lambda is a slope over independent units; the realizations of one segment do not
+                # identify it, and lambda = 1 would silently be another operator (logratio / diff, tested apart)
+                coefficient_skipped["COEFFICIENT_NOT_IDENTIFIABLE_IN_PERTURBATION"] += 1
+                continue
+            if relation["op"] == "interaction":
+                # the medians are constants of the definition here (fixed over the realizations, their own SE
+                # 0): the audit compares the *measurement* error with the spread, both of one segment
+                take = np.logical_and.reduce([columns[i][1] for i in relation["inputs"]])
+                if not take.any():
+                    continue
+                fitted = {**relation, "medians": [float(np.median(columns[i][0][take])) for i in relation["inputs"]],
+                          "medians_se": [0.0, 0.0]}
+                values, present, extra = evaluate_fitted(fitted, columns, duration, with_uncertainty=True)
+            else:
+                values, present, extra = evaluate(relation, columns, duration, with_uncertainty=True)
             n = int(present.sum())
             if n < realizations - 2:
                 continue
@@ -323,6 +339,7 @@ def perturbation_sensitivity(sr: int = 16000, seconds: float = 0.3, resolutions=
             "features": {"compared": sum(verdicts.values()), **{k.lower(): v for k, v in verdicts.items()},
                          "per_family": _summarise(features)},
             "relations": {"evaluated": len(relation_items), "compared": sum(rel_verdicts.values()),
+                          "not_evaluated": dict(coefficient_skipped),
                           **{k.lower(): v for k, v in rel_verdicts.items()}, "per_family": _summarise(relation_items)},
             **({"items": features + relation_items} if details else {})}
 

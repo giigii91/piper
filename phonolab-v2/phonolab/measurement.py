@@ -29,8 +29,14 @@ From them, without discarding anything, every time-frequency coefficient gets:
   fixed point -- PCM 8/16/24/32 at any gain that is a power of two --; otherwise floating point, float32
   when every sample is float32-representable, else float64). The quantization (or rounding) error then
   has a demonstrated bound ``|E_k| <= (Delta / 2) sum w`` (``u |x|_max sum w`` for floats, ``u`` the unit
-  roundoff); a dithered fixed-point frame (noise variance ``>= Delta^2 + Delta^2 / 12``, the Widrow
-  condition) has white quantization noise of variance ``Delta^2 / 12`` instead. The FFT rounding of the
+  roundoff). PAS 9: this bound is kept whatever noise the frame holds -- the Widrow condition (noise
+  variance ``>= Delta^2 + Delta^2 / 12``) is only *observed* (:attr:`Resolution.dither_condition_observed`),
+  it does not prove that the noise was an independent dither added before quantization (noise added after
+  it, correlated or signal-dependent noise satisfy it as well), so it never removes the deterministic
+  bound (:data:`DITHER_STATUS`). What is measured is the grid of the *decoded* samples of each frame
+  (:data:`FORMAT_INTERPRETATION`): one grid is compatible with several original formats (a 16-bit grid is
+  also a 24-bit file with zero low bits, or a file scaled by a power of two; a float32 frame may hold a
+  converted integer file), so it is never reported as the confirmed original format. The FFT rounding of the
   engine precision adds ``u_e (log2 N + 1) sqrt(N sum w^2) |x|_max``. A coefficient whose power is not
   above ``artifact_floor = (format bound + precision bound)^2`` may be entirely an artifact of the format
   or of the computation (:attr:`Resolution.artifact_floor`); the same per-frame values are computed
@@ -231,8 +237,25 @@ def frame_reduce(values: np.ndarray, starts: np.ndarray, width: int, reducer, ne
     return reducer(backward[first], forward[first + width - 1])
 
 
+#: PAS 9: what :func:`frame_format` measures -- the grid of the decoded samples, not the original format
+FORMAT_INTERPRETATION = {
+    "basis": "DECODED_SAMPLE_GRID",
+    "original_format": "NOT_CONFIRMED",
+    "rule": "the 2-adic valuation and the float32 representability of the decoded samples of each frame; one "
+            "grid is compatible with several original formats (bit depth with zero low bits, power-of-two gain, "
+            "integer samples stored as float), so the original container or recording format is never inferred "
+            "from it"}
+#: PAS 9: the Widrow condition is observed, never proven -- the deterministic format bound is always kept
+DITHER_STATUS = {
+    "condition": "observed noise variance - white format variance >= sum Delta_c^2 / C^2 (Widrow)",
+    "status": "NOT_PROVEN",
+    "effect": "none: the bound (Delta / 2) sum w is kept; the existence of noise is not evidence of an independent "
+              "dither added before quantization"}
+
+
 def frame_format(channels: np.ndarray, starts: np.ndarray, width: int) -> dict:
-    """Format of the samples ``[s, s + width)`` of every frame (``channels``: samples x channels; the
+    """Format of the samples ``[s, s + width)`` of every frame -- the grid of the *decoded* samples
+    (:data:`FORMAT_INTERPRETATION`), not the confirmed original format (``channels``: samples x channels; the
     analysed signal is their mean). Per frame, for the mean signal:
 
     ``bound_fixed``: bound of the quantization error of the fixed-point channels (``sum Delta_c / 2 / C``);
@@ -435,7 +458,9 @@ class MeasureConfig:
         return specs
 
 
-MEASUREMENT_REVISION = "C7"
+#: C8 (PAS 9): the deterministic format bound is kept whatever the noise (the Widrow condition is reported as
+#: observed, never proven): every cached measurement of C7 must be remeasured
+MEASUREMENT_REVISION = "C8"
 
 
 def _dirichlet(x: np.ndarray, size: int, sample_rate: int) -> np.ndarray:
@@ -675,17 +700,20 @@ class Resolution:
         """Per-frame noise floor and the demonstrated bounds of the format and of the computation."""
         fmt, energy, factor = self.sample_format, self.window_energy, self.quantile_factor
         relative = np.quantile(self.power, self.config.floor_quantile, axis=1) if self.power.size else np.zeros(len(self.starts))
-        # Widrow: input noise of standard deviation >= Delta makes the quantization error white, independent,
-        # of variance Delta^2 / 12 -- it is then noise (inside the floor), not a deterministic artifact
+        # Widrow: an *independent* dither of standard deviation >= Delta added before quantization would make
+        # the error white of variance Delta^2 / 12. The samples cannot show that the observed noise is such a
+        # dither (it may follow the quantization, be correlated or depend on the signal): the condition is only
+        # reported, the deterministic bound is always kept (PAS 9, DITHER_STATUS)
         observed_variance = relative / (factor * energy)
-        dithered = (fmt["grid"] > 0) & (observed_variance - fmt["variance"] >= fmt["grid"])
-        format_amplitude = (np.where(dithered, 0.0, fmt["bound_fixed"]) + fmt["bound_float"]) * self.window_sum
+        dither_observed = (fmt["grid"] > 0) & (observed_variance - fmt["variance"] >= fmt["grid"])
+        format_amplitude = (fmt["bound_fixed"] + fmt["bound_float"]) * self.window_sum
         size = self.spec.size
         precision_amplitude = (UNIT_ROUNDOFF[self.config.precision] * (math.log2(size) + 1)
                                * math.sqrt(size * energy) * fmt["peak"])
         noise = np.maximum(np.maximum(relative, fmt["variance"] * energy * factor), POWER_TINY)
         return {"floor": noise, "format_floor": format_amplitude ** 2, "precision_floor": precision_amplitude ** 2,
-                "artifact_floor": (format_amplitude + precision_amplitude) ** 2, "dithered": dithered}
+                "artifact_floor": (format_amplitude + precision_amplitude) ** 2,
+                "dither_condition_observed": dither_observed}
 
     @property
     def floor(self) -> np.ndarray:
@@ -696,7 +724,7 @@ class Resolution:
 
     @property
     def format_floor(self) -> np.ndarray:
-        """Per frame: ``((Delta / 2) sum w)^2`` (fixed point, not dithered) or ``(u |x|_max sum w)^2``
+        """Per frame: ``((Delta / 2) sum w)^2`` (fixed point, whatever the noise: PAS 9) or ``(u |x|_max sum w)^2``
         (floating point): power the quantization / rounding of the *stored samples* can produce in one bin.
         A physical limit of the recording, demonstrated from its own samples."""
         return self._floors["format_floor"]
@@ -713,8 +741,22 @@ class Resolution:
         return self._floors["artifact_floor"]
 
     @property
+    def dither_condition_observed(self) -> np.ndarray:
+        """Per frame: the Widrow condition holds for the observed noise -- reported only, NOT a proof of an
+        independent dither; it changes no floor (:data:`DITHER_STATUS`)."""
+        return self._floors["dither_condition_observed"]
+
+    @property
     def dithered(self) -> np.ndarray:
-        return self._floors["dithered"]
+        """Deprecated name of :attr:`dither_condition_observed` (PAS 9: observed, not proven; no effect)."""
+        return self.dither_condition_observed
+
+    @property
+    def format_interpretation(self) -> dict:
+        """What the per-frame format is (:data:`FORMAT_INTERPRETATION`) and how dither is treated, with the
+        number of frames whose observed noise meets the Widrow condition (reported, no effect)."""
+        return {**FORMAT_INTERPRETATION, "dither": DITHER_STATUS,
+                "frames": int(len(self.starts)), "frames_dither_condition_observed": int(np.sum(self.dither_condition_observed))}
 
     @property
     def noise_variance(self) -> np.ndarray:
