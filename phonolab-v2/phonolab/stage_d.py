@@ -32,6 +32,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import time
 import zlib
 from collections import Counter, defaultdict
@@ -896,7 +897,7 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
                  label_share: dict | None = None, independence: str = "INDEPENDENT", progress: Callable | None = None,
                  family_floor: float = 0.3, sensitive: set | None = None, lambda_bootstrap: int = 200,
                  ledger: "RelationLedger | None" = None, schedule_block: int | None = None,
-                 chain_budget: int = 2000) -> dict:
+                 chain_budget: int = 2000, advance: int = 0) -> dict:
     """Cancellation search (see :mod:`phonolab.cancellation`): typed relations (:mod:`phonolab.grammar`),
     prioritised on discovery units, at most ``budget`` evaluated (a share ``exploration`` drawn at random from
     the lower priorities so no region stays unexplored), event chains extended progressively, affinely
@@ -920,14 +921,24 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
     kwargs = {"discovery": discovery, "mode": unit_mode, "min_units": min_units}
     done = ledger.evaluated() if ledger is not None else {}
     resumed = 0
-    # cursor: every relation of this search already in the ledger, then the next ones of the schedule until the
-    # budget is reached (a larger budget continues; nothing is evaluated twice)
+    # persistent cursor: every relation of this search already in the ledger, then the next ones of the
+    # schedule until the target (never below the cursor of the previous searches) is reached; nothing is
+    # evaluated twice and nothing reached before is dropped
+    schedule_digest = hashlib.sha256("\n".join(r["name"] for r in order).encode()).hexdigest()[:16]
+    previous = None
+    if ledger is not None:
+        previous = {"cursor": ledger.state("cursor", 0), "pending_target": ledger.state("pending_target"),
+                    "searches": ledger.state("searches", 0), "schedule_digest": ledger.state("schedule_digest")}
+        target = ledger.target(budget, advance)
+        ledger.set_state(pending_target=target)
+    else:
+        target = budget + max(int(advance), 0)
     known = {r["name"] for r in order if r["name"] in done}
     chosen, fresh = [], 0
     for r in order:
         if r["name"] in known:
             chosen.append(r)
-        elif len(known) + fresh < budget:
+        elif len(known) + fresh < target:
             chosen.append(r)
             fresh += 1
     chosen_names = {r["name"] for r in chosen}
@@ -1051,8 +1062,16 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
         "by_family_discovery": {k: dict(v) for k, v in sorted(by_family.items())},
         "rows_refused_by_reason": dict(reasons), "extremes_by_kind": dict(extremes)})
     not_evaluated = defaultdict(list)
-    for r in rest:
-        not_evaluated[r["family"]].append(r["priority"])
+    next_position = {}
+    for position, r in enumerate(order):
+        if r["name"] not in chosen_names:
+            not_evaluated[r["family"]].append(r["priority"])
+            next_position.setdefault(r["family"], position)
+    reached = len(chosen)
+    if ledger is not None:
+        ledger.set_state(cursor=max(reached, int(previous["cursor"] or 0)), pending_target=0,
+                         searches=int(previous["searches"] or 0) + 1, schedule_digest=schedule_digest)
+    continuations = {f: int(math.ceil((p - reached + 1) / block)) for f, p in next_position.items()}
     confirmed["ledger"] = {"generated_by_family": dict(generated), "evaluated_by_family": dict(evaluated),
                            "not_evaluated_by_family": {f: len(not_evaluated.get(f, [])) for f in generated},
                            "not_evaluated_max_priority_by_family": {f: (max(v) if v else None) for f, v in not_evaluated.items()},
@@ -1070,9 +1089,20 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
                                                                  "discovery ranks are never p-values"},
                            "not_generated_families": NOT_GENERATED,
                            "grammar_inventory": grammar_inventory(names, relations),
-                           "resume": {"cursor": len(chosen), "remaining": len(rest), "schedule_block": block,
-                                      "rule": "a larger relation budget continues the same deterministic schedule; "
-                                              "relations already in the ledger are never evaluated again"},
+                           "resume": {"cursor": reached, "target": target, "remaining": len(rest), "schedule_block": block,
+                                      "advance": int(advance), "previous": previous,
+                                      "schedule_digest": schedule_digest,
+                                      "schedule_unchanged": None if previous is None or previous["schedule_digest"] is None
+                                      else previous["schedule_digest"] == schedule_digest,
+                                      "continuations_to_finish": int(math.ceil(len(rest) / block)) if rest else 0,
+                                      "next_position_by_family": next_position,
+                                      "continuations_to_reach_family": continuations,
+                                      "families_completely_evaluated": sorted(set(generated) - set(next_position)),
+                                      "rule": "persistent cursor: a later search never goes below the position already "
+                                              "reached (nor below an interrupted search's target); --continue-search N "
+                                              "evaluates the next N relations of the same deterministic schedule; "
+                                              "relations already in the ledger are never evaluated again; every family "
+                                              "has a finite position (no permanent abandonment)"},
                            "note": "not evaluated = after the budget's cursor in the schedule (below the priority line "
                                    "and not drawn by the exploration of the evaluated blocks); deprioritised is not "
                                    "proven useless"}
@@ -1104,7 +1134,8 @@ def eventset_digest(eventset: "EventSet") -> str:
 
 
 def context_digest(table: "ContextTable | None") -> str | None:
-    """Identity of the aggregated (stage C) table: names, values, states and the metadata of every segment."""
+    """Identity of the aggregated (stage C) table: names, values, states, the metadata of every segment and the
+    provenance of the table (revisions, configuration, source PCM identities)."""
     if table is None:
         return None
     h = hashlib.sha256()
@@ -1112,16 +1143,18 @@ def context_digest(table: "ContextTable | None") -> str | None:
     for array in (table.values, table.states):
         h.update(np.ascontiguousarray(array).tobytes())
     _digest_json(h, table.meta)
+    _digest_json(h, getattr(table, "provenance", None) or {})
     return h.hexdigest()
 
 
-#: modules whose code determines each checkpointed phase (their sources are fingerprinted with this module)
+#: modules whose code determines each checkpointed phase (their sources, the sources of every module they import
+#: transitively and this module are fingerprinted: :func:`code_fingerprint`)
 PHASE_MODULES = {
     "coverage_rates": ("coverage",),
     "phase_sensitivity": ("phase_audit", "events", "trajectory", "measurement", "tracking", "surfaces"),
     "point": ("decompose", "inference"), "deep": ("decompose", "inference"), "held": ("decompose", "inference"),
     "aggregated": ("decompose", "inference"), "aggregated_held": ("decompose", "inference"),
-    "cancellation": ("cancellation", "grammar", "decompose", "inference", "events"),
+    "cancellation": ("cancellation", "grammar", "decompose", "inference", "events", "phase_audit"),
     "contrasts": ("contrasts", "decompose", "inference"),
     "harmonics": ("harmonics", "decompose"),
     "perturbation_sensitivity": ("uncertainty", "grammar", "events", "trajectory", "measurement", "tracking",
@@ -1130,16 +1163,39 @@ PHASE_MODULES = {
 }
 
 
-def code_fingerprint(modules: Sequence[str]) -> str:
-    """SHA-256 of the source code of ``modules`` (``phonolab.<name>``) and of this module: a result computed
-    by another revision of the algorithm is never reused."""
-    import importlib
+_IMPORT = re.compile(r"^\s*(?:from\s+(?:\.|phonolab\.?)([\w.]*)\s+import\s+([^#\n]+)|import\s+phonolab\.([\w.]+))", re.M)
 
+
+def module_closure(modules: Sequence[str]) -> list[str]:
+    """``modules`` and every ``phonolab`` module they import, directly or transitively (``from .x import``,
+    ``from . import x``, ``from phonolab.x import``, imports inside functions included): the code a phase
+    depends on. The sources are parsed, nothing is imported."""
+    root = Path(__file__).resolve().parent
+    seen, todo = set(), list(modules)
+    while todo:
+        name = todo.pop()
+        if name in seen or not (root / f"{name}.py").exists():
+            continue
+        seen.add(name)
+        for package_from, names, plain in _IMPORT.findall((root / f"{name}.py").read_text(encoding="utf-8")):
+            if plain:
+                todo.append(plain.split(".")[0])
+            elif package_from:
+                todo.append(package_from.split(".")[0])
+            else:  # from . import a, b as c
+                todo += [part.strip().split(" ")[0].strip("()") for part in names.split(",") if part.strip()]
+    return sorted(seen)
+
+
+def code_fingerprint(modules: Sequence[str]) -> str:
+    """SHA-256 of the source code of ``modules`` (``phonolab.<name>``), of every module they import
+    transitively (:func:`module_closure`) and of this module: a result computed by another revision of the
+    algorithm -- or of anything it calls -- is never reused."""
+    root = Path(__file__).resolve().parent
     h = hashlib.sha256()
-    for name in sorted(set(modules)) + ["stage_d"]:
-        module = importlib.import_module(f"phonolab.{name}")
+    for name in sorted(set(module_closure(modules)) | {"stage_d"}):
         h.update(name.encode())
-        h.update(Path(module.__file__).read_bytes())
+        h.update((root / f"{name}.py").read_bytes())
     return h.hexdigest()
 
 
@@ -1226,7 +1282,13 @@ class Checkpoint:
 class RelationLedger:
     """Evaluated relations of the cancellation search (requirement 33), one SQLite row per relation, committed
     in chunks while the search runs: an interrupted search resumes from inside, and a larger relation budget
-    continues with the next relations of the same deterministic schedule without evaluating any again."""
+    continues with the next relations of the same deterministic schedule without evaluating any again.
+
+    The ledger also keeps a persistent *cursor* (position reached in the schedule by the last completed search)
+    and the target of a search in progress: a later search never goes back below them (a smaller budget does
+    not drop what was reached), ``advance`` continues the schedule by that many more relations, and every
+    relation has a finite position in the schedule -- no family is abandoned, it is reached after a known
+    number of continuations (reported per family)."""
 
     def __init__(self, path: str | Path, code: str):
         import sqlite3
@@ -1236,6 +1298,23 @@ class RelationLedger:
         self.connection = sqlite3.connect(self.path)
         self.connection.execute("CREATE TABLE IF NOT EXISTS relations (code TEXT, name TEXT, item BLOB, "
                                 "PRIMARY KEY (code, name))")
+        self.connection.execute("CREATE TABLE IF NOT EXISTS state (code TEXT, key TEXT, value TEXT, "
+                                "PRIMARY KEY (code, key))")
+
+    def state(self, key: str, default=None):
+        row = self.connection.execute("SELECT value FROM state WHERE code = ? AND key = ?", (self.code, key)).fetchone()
+        return default if row is None else json.loads(row[0])
+
+    def set_state(self, **values) -> None:
+        with self.connection:
+            self.connection.executemany("INSERT OR REPLACE INTO state VALUES (?, ?, ?)",
+                                        [(self.code, k, json.dumps(v, sort_keys=True)) for k, v in values.items()])
+
+    def target(self, budget: int, advance: int = 0) -> int:
+        """Schedule position this search must reach: never below the persistent cursor nor below the target
+        of an interrupted search; ``advance`` more relations beyond them."""
+        base = max(int(budget), int(self.state("cursor", 0)), int(self.state("pending_target", 0) or 0))
+        return base + max(int(advance), 0)
 
     def evaluated(self) -> dict:
         import pickle
@@ -1278,6 +1357,7 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
             bootstrap: int = 100, test_bootstrap: int = 199, top: int = 40, min_units: int = 12, workers: int = 1,
             seed: int = 0, cancel: bool = True, profiles: bool = True, progress: Callable | None = None,
             bootstrap_budget: int | None = None, relation_budget: int | None = None, exploration: float | None = None,
+            relation_advance: int = 0,
             held_out_features: int | None = None, held_out_independence: str = HELD_OUT_INDEPENDENCE,
             checkpoint: str | Path | None = None, coverage_rule: "CoverageRule | None" = None,
             harmonic_rounds: int = 20, synthetic_audits: bool = True) -> dict:
@@ -1327,7 +1407,7 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     report = {"revision": STAGE_D_REVISION, "evidence": evidence, "rows": len(eventset.meta),
               "effect_size": EFFECT_SIZE, "min_coverage_per_label": MIN_COVERAGE, "min_units": min_units,
               "bootstrap": bootstrap, "test_bootstrap": test_bootstrap, "bootstrap_budget": bootstrap_budget,
-              "relation_budget": relation_budget, "exploration": exploration,
+              "relation_budget": relation_budget, "relation_advance": int(relation_advance), "exploration": exploration,
               "checkpoint": None if checkpoint is None else str(checkpoint), "checkpoint_key": store.key,
               "features_revision": (eventset.stats or {}).get("features_revision")}
     if design is None:
@@ -1553,12 +1633,14 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
         report["ledger_aggregated_in_grammar"] = len(cancel_names) - len(eligible)
         relation_ledger = store.ledger()
         try:
-            report["cancellation"] = cached(f"cancellation-b{relation_budget}", lambda: cancellation(
+            target = (relation_ledger.target(relation_budget, relation_advance) if relation_ledger is not None
+                      else relation_budget + max(int(relation_advance), 0))
+            report["cancellation"] = cached(f"cancellation-t{target}", lambda: cancellation(
                 columns, design, cancel_names, unit_mode=unit_mode, top=top, bootstrap=bootstrap,
                 test_bootstrap=test_bootstrap, min_units=min_units, workers=workers, seed=seed, discovery=discovery,
                 held_out=held_out, budget=relation_budget, exploration=exploration, label_share=shares,
                 independence=held_out_independence, progress=progress, sensitive=sensitive, ledger=relation_ledger,
-                schedule_block=ANALYSIS_DEFAULTS["relation_budget"]))
+                schedule_block=ANALYSIS_DEFAULTS["relation_budget"], advance=relation_advance))
         finally:
             if relation_ledger is not None:
                 relation_ledger.close()

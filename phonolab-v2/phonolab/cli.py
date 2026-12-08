@@ -418,6 +418,8 @@ def parser():
     stage_d.add_argument("--bootstrap-budget", type=int, default=1500,
                          help="trăsături cu bootstrap + test intra-unitate pe discovery (prioritate: ponderea punctuală)")
     stage_d.add_argument("--relation-budget", type=int, default=6000, help="relații evaluate pe discovery (registru pentru rest)")
+    stage_d.add_argument("--continue-search", type=int, default=0, metavar="N",
+                         help="continuă planificarea relațiilor cu încă N relații după cursorul persistent din registru")
     stage_d.add_argument("--exploration", type=float, default=0.1, help="fracția din buget extrasă aleator din prioritățile mici")
     stage_d.add_argument("--held-out-features", type=int, default=200,
                          help="trăsături alese pe discovery și reestimate pe held-out (raportate separat)")
@@ -857,6 +859,7 @@ def main(argv=None):
                                      workers=args.workers, seed=args.seed, cancel=not args.no_cancellation,
                                      profiles=not args.no_profiles, bootstrap_budget=args.bootstrap_budget,
                                      relation_budget=args.relation_budget, exploration=args.exploration,
+                                     relation_advance=args.continue_search,
                                      held_out_features=args.held_out_features, checkpoint=args.checkpoint,
                                      coverage_rule=CoverageRule(args.coverage_min_rate, args.coverage_min_rows,
                                                                 args.coverage_min_units),

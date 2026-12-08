@@ -3,6 +3,8 @@ trajectory events, derivatives only inside continuously measurable pieces, chain
 errors never treated as zero, the heteroscedastic SE check."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 
 from phonolab import trajectory as tj
@@ -357,3 +359,77 @@ def test_periodicity_state_is_compared_across_resolutions():
     out = periodicity_coevolution(states)["res16~res64"]
     assert out["compared_parts"] == 3 and abs(out["agreement"] - 2 / 3) < 1e-12
     assert abs(out["harmonic_only_at_res64"] - 1 / 3) < 1e-12 and out["harmonic_only_at_res16"] == 0
+
+
+# ----------------------------------------------------------------------------- checkpoint and ledger
+
+def test_phase_fingerprint_covers_transitively_imported_modules(tmp_path, monkeypatch):
+    import shutil
+
+    from phonolab import stage_d
+
+    closure = stage_d.module_closure(stage_d.PHASE_MODULES["cancellation"])
+    # grammar imports trajectory; events imports measurement / tracking: none of them is listed directly
+    for module in ("trajectory", "measurement", "tracking", "phase_audit"):
+        assert module in closure, module
+    copy = tmp_path / "phonolab"
+    shutil.copytree(Path(stage_d.__file__).parent, copy, ignore=shutil.ignore_patterns("__pycache__"))
+    monkeypatch.setattr(stage_d, "__file__", str(copy / "stage_d.py"))
+    before = {phase: stage_d.code_fingerprint(m) for phase, m in stage_d.PHASE_MODULES.items()}
+    with open(copy / "trajectory.py", "a", encoding="utf-8") as handle:
+        handle.write("\n# changed\n")
+    after = {phase: stage_d.code_fingerprint(m) for phase, m in stage_d.PHASE_MODULES.items()}
+    assert after["cancellation"] != before["cancellation"]          # transitive dependency changed
+    assert after["coverage_rates"] != before["coverage_rates"]      # coverage -> events -> trajectory
+    unchanged = [p for p in before if after[p] == before[p]]
+    assert all("trajectory" not in stage_d.module_closure(stage_d.PHASE_MODULES[p]) for p in unchanged)
+
+
+def test_context_digest_covers_the_provenance():
+    from phonolab.stage_d import context_digest
+
+    class Table:
+        names = ["a"]
+        values = np.zeros((2, 1))
+        states = np.ones((2, 1), dtype=np.int8)
+        meta = [{"segment_id": "s1"}, {"segment_id": "s2"}]
+        provenance = {"measurement_revision": "C5"}
+
+    first = context_digest(Table)
+    Table.provenance = {"measurement_revision": "C4"}
+    assert context_digest(Table) != first
+
+
+def test_ledger_cursor_persists_and_continues_without_abandoning_families(tmp_path):
+    from test_stage_d4 import _ledger_columns
+
+    from phonolab.cancellation import split_units
+    from phonolab.stage_d import RelationLedger, cancellation
+
+    columns, design = _ledger_columns()
+    discovery, held = split_units(design.unit)
+    kw = dict(unit_mode="source_recording", top=4, bootstrap=20, test_bootstrap=49, min_units=12, workers=1,
+              discovery=discovery, held_out=held, exploration=0.1, schedule_block=40)
+    ledger = RelationLedger(tmp_path / "rel.sqlite", "code")
+    first = cancellation(columns, design, list(columns), budget=40, ledger=ledger, **kw)
+    assert ledger.state("cursor") == first["ledger"]["resume"]["cursor"] >= 40
+    assert ledger.state("pending_target") == 0
+    # a smaller budget never drops what was reached
+    smaller = cancellation(columns, design, list(columns), budget=10, ledger=ledger, **kw)
+    assert {s["name"] for s in first["discovery"]} <= {s["name"] for s in smaller["discovery"]}
+    assert smaller["summary"]["resumed_from_ledger"] == len(smaller["discovery"])
+    # continue the schedule: the next 40 relations, nothing evaluated twice
+    count = ledger.count()
+    more = cancellation(columns, design, list(columns), budget=10, advance=40, ledger=ledger, **kw)
+    resume = more["ledger"]["resume"]
+    assert resume["target"] == first["ledger"]["resume"]["cursor"] + 40 and resume["schedule_unchanged"] is True
+    assert ledger.count() >= count + 40 and ledger.state("searches") == 3
+    # every family not yet complete has a finite position and a number of continuations
+    for family, position in resume["next_position_by_family"].items():
+        assert position >= resume["cursor"] - 1 and resume["continuations_to_reach_family"][family] >= 1
+    generated = more["ledger"]["generated_by_family"]
+    assert set(resume["next_position_by_family"]) | set(resume["families_completely_evaluated"]) == set(generated)
+    # an interrupted search's target is honoured by the next one
+    ledger.set_state(pending_target=resume["cursor"] + 30)
+    assert ledger.target(10) == resume["cursor"] + 30
+    ledger.close()
