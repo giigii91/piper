@@ -447,10 +447,13 @@ def phase_audit():
 
 
 def test_phase_audit_covers_every_phase_property_and_transform(phase_audit):
-    from phonolab.phase_audit import PHASE_PROPERTIES, TRANSFORMS
+    from phonolab.phase_audit import DIFFERENCE_PROPERTIES, PHASE_PROPERTIES, TRANSFORMS
 
     props = phase_audit["properties"]
-    assert set(props) == set(PHASE_PROPERTIES)
+    # D5: the differences between two components are audited too (compensating relations)
+    assert set(props) == set(PHASE_PROPERTIES) | {f"{p}|diff" for p in DIFFERENCE_PROPERTIES}
+    for name in ("gd|diff", "phc|diff", "phv|diff"):
+        assert props[name]["features"] > 0 and set(props[name]["by_transform"]) == set(TRANSFORMS), name
     for name in ("phc", "rph_angle", "rph_R", "phv", "phj", "apc", "gd", "gd_sd"):
         assert props[name]["features"] > 0, name
         assert set(props[name]["by_transform"]) == set(TRANSFORMS), name
