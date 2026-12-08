@@ -50,13 +50,19 @@ def split_units(units, held_out_fraction: float = 1 / 3, salt: str = "stage-d") 
     return discovery, held
 
 
-from .grammar import ambiguity, evaluate as _evaluate_typed, extreme_audit, fingerprint, generate, stability  # noqa: E402
+from .grammar import (acoustic_class, ambiguity, evaluate as _evaluate_typed, extreme_audit, fingerprint,  # noqa: E402
+                      generate, stability)
 
 
 def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | None = None, **kwargs):
     """Values and PRESENT mask of one relation (see :func:`phonolab.grammar.evaluate`)."""
     if "medians" not in kwargs and relation.get("medians") is not None:
         kwargs["medians"] = relation["medians"]
+    # D9: the standard errors of the fitted coefficients travel with the relation
+    if "lam_se" not in kwargs and relation.get("lambda_se") is not None:
+        kwargs["lam_se"] = relation["lambda_se"]
+    if "medians_se" not in kwargs and relation.get("medians_se") is not None:
+        kwargs["medians_se"] = relation["medians_se"]
     return _evaluate_typed(relation, columns, duration, lam, **kwargs)
 
 
@@ -91,6 +97,14 @@ def _unit_effects(y: np.ndarray, present: np.ndarray, design: Design) -> dict:
 def fit_lambda(columns: dict, relation: dict, design: Design, mask: np.ndarray | None = None) -> float:
     """Slope of the unit effects of ``log b`` on those of ``log a`` (``power``) or of ``b`` on ``a``
     (``lin``), rows in ``mask`` only (discovery units)."""
+    return fit_lambda_se(columns, relation, design, mask)[0]
+
+
+def fit_lambda_se(columns: dict, relation: dict, design: Design, mask: np.ndarray | None = None) -> tuple[float, float, bool]:
+    """(lambda, its standard error, fitted) -- D9. The slope is a least-squares fit over the units (independent
+    sampling units), so its standard error is the OLS one, ``sqrt(sum r^2 / (n - 2) / sum (x - mean x)^2)``.
+    With fewer than 5 common units or no spread of ``a`` the coefficient is not estimated: lambda = 1
+    (the fixed ``logratio`` / ``diff``), exact, ``fitted`` False."""
     a, b = relation["inputs"]
     linear = relation["op"] == "lin"
     with np.errstate(invalid="ignore"):
@@ -104,10 +118,39 @@ def fit_lambda(columns: dict, relation: dict, design: Design, mask: np.ndarray |
     ub = _unit_effects(transform(np.where(present, columns[b][0], 1.0)), present, design)
     common = sorted(set(ua) & set(ub))
     if len(common) < 5:
-        return 1.0
+        return 1.0, 0.0, False
     xa, xb = np.array([ua[u] for u in common]), np.array([ub[u] for u in common])
     va = np.var(xa)
-    return float(np.cov(xa, xb, bias=True)[0, 1] / va) if va > 0 else 1.0
+    if not va > 0:
+        return 1.0, 0.0, False
+    lam = float(np.cov(xa, xb, bias=True)[0, 1] / va)
+    resid = (xb - xb.mean()) - lam * (xa - xa.mean())
+    se = math.sqrt(float(resid @ resid) / (len(common) - 2) / float(np.sum((xa - xa.mean()) ** 2)))
+    return lam, se, True
+
+
+def median_se(values: np.ndarray, units: np.ndarray) -> float:
+    """Distribution-free standard error of a sample median with clustered rows (D9): the order-statistic
+    interval of the median, ``x_(N/2 -+ 1.96 sqrt(N deff) / 2)``, with the design effect of the clusters
+    ``deff = sum_units (sum_i psi_i)^2 / (N / 4)`` (``psi_i = 1/2 - 1[x_i <= median]``, the influence of a
+    row on the median's rank), half its width over 1.96. No density estimate, no bandwidth. NaN with fewer
+    than 5 rows or when the interval leaves the sample (not determinable)."""
+    values = np.asarray(values, dtype=float)
+    n = len(values)
+    if n < 5:
+        return math.nan
+    order = np.sort(values)
+    m = float(np.median(values))
+    psi = 0.5 - (values <= m)
+    _, inverse = np.unique(np.asarray(units).astype(str), return_inverse=True)
+    sums = np.bincount(inverse, weights=psi)
+    # never below the independent-rows value: a design effect < 1 would claim more precision than the rows
+    deff = max(float(np.sum(sums ** 2)) / (n / 4), 1.0)
+    half = 1.96 * math.sqrt(n * deff) / 2
+    lo, hi = int(math.floor(n / 2 - half)), int(math.ceil(n / 2 + half))
+    if lo < 0 or hi > n - 1:
+        return math.nan
+    return float(order[hi] - order[lo]) / (2 * 1.96)
 
 
 def _shares(result: dict) -> tuple[float, float]:
@@ -137,16 +180,18 @@ def _both(values, present, design, mask, mode, min_units, cache):
 
 def fit_coefficients(relation: dict, columns: dict, design: Design, mask: np.ndarray) -> dict:
     """Coefficients of a relation fitted on the rows in ``mask`` (discovery units only)."""
-    out = {"lambda": None, "medians": None}
+    out = {"lambda": None, "medians": None, "lambda_se": None, "medians_se": None}
     if relation["op"] in ("power", "lin"):
-        out["lambda"] = fit_lambda(columns, relation, design, mask)
+        out["lambda"], out["lambda_se"], out["lambda_fitted"] = fit_lambda_se(columns, relation, design, mask)
     elif relation["op"] == "interaction":
-        medians = []
+        medians, ses = [], []
         for name in relation["inputs"]:
             values, present = columns[name]
             take = present & mask & np.isfinite(values)
             medians.append(float(np.median(values[take])) if take.any() else 0.0)
-        out["medians"] = medians
+            # D9: the sampling error of the fitted median (clustered by unit); NaN = undetermined
+            ses.append(median_se(values[take], design.unit[take]) if take.any() else math.nan)
+        out["medians"], out["medians_se"] = medians, ses
     return out
 
 
@@ -171,6 +216,7 @@ def discover(columns: dict, design: Design, relations: list[dict], *, discovery:
         coefficients = fit_coefficients(relation, columns, design, in_disc)
         lam = coefficients["lambda"]
         values, present, extra = evaluate(relation, columns, design.duration, lam, medians=coefficients["medians"],
+                                          lam_se=coefficients["lambda_se"], medians_se=coefficients["medians_se"],
                                           with_uncertainty=True)
         rows = present & in_disc
         chosen = values[rows]
@@ -183,6 +229,8 @@ def discover(columns: dict, design: Design, relations: list[dict], *, discovery:
                 "units_two_labels": sum(1 for labs in per_unit.values() if len(labs) >= 2)}
         numeric = stability(values, present, extra, in_disc)
         base["stability"] = numeric
+        # D9: acoustically reliable vs exploratory (uncertainty unknown) kept apart from here on
+        base["acoustic_class"] = acoustic_class(numeric)
         base["fingerprint"] = fingerprint(values, rows)
         if len(chosen) and np.ptp(chosen) <= 1e-12 * max(1.0, float(np.max(np.abs(chosen)))):
             scored.append({**base, "status": "CONSTANT"})
@@ -257,7 +305,10 @@ def select(scored: list[dict], top: int, native_share: float = 0.25, *, held_fra
         if s["status"] == "CANDIDATE" or s.get("path") == "NATIVE_STABILITY":
             s["held_out_untestable"] = not testable_on_held_out(s, held_fraction, min_units)
     ok = lambda s: not s.get("held_out_untestable")  # noqa: E731
-    key = lambda s: (-min(s["label_share"] - s["unit_share"], s["rank_label_share"] - s["rank_unit_share"]), s["name"])  # noqa: E731
+    # D9: acoustically reliable relations first, exploratory ones (uncertainty unknown) only after them in
+    # each path -- an exploratory relation never takes the slot of a reliable one; each keeps its class
+    reliable = lambda s: 0 if s.get("acoustic_class") == "ACOUSTICALLY_RELIABLE" else 1  # noqa: E731
+    key = lambda s: (reliable(s), -min(s["label_share"] - s["unit_share"], s["rank_label_share"] - s["rank_unit_share"]), s["name"])  # noqa: E731
     cancel = sorted((s for s in scored if s["status"] == "CANDIDATE" and ok(s)), key=key)
     native = sorted((s for s in scored if s.get("path") == "NATIVE_STABILITY" and s["status"] != "CANDIDATE"
                      and s["status"] not in ("EQUIVALENT",) and ok(s)), key=key)
@@ -304,9 +355,11 @@ def confirm(columns: dict, design: Design, selected: list[dict], *, held_out: se
     evaluated, finals = [], []
     for item in selected:
         values, present, extra = evaluate(item, columns, design.duration, item.get("lambda"), medians=item.get("medians"),
+                                          lam_se=item.get("lambda_se"), medians_se=item.get("medians_se"),
                                           with_uncertainty=True)
         names_in = cancelled_inputs(item)
-        entry = {k: item.get(k) for k in ("name", "op", "inputs", "family", "lambda", "medians", "path")}
+        entry = {k: item.get(k) for k in ("name", "op", "inputs", "family", "lambda", "lambda_se", "medians",
+                                          "medians_se", "path", "acoustic_class")}
         entry["held_out_stability"] = stability(values, present, extra, in_held)
         entry["discovery"] = {k: item.get(k) for k in ("unit_share", "label_share", "gain", "retention", "rank_unit_share",
                                                        "rank_label_share", "rank_gain", "rows", "path")}
@@ -389,7 +442,12 @@ def confirm(columns: dict, design: Design, selected: list[dict], *, held_out: se
                "marginal_rule_diagnostic": dict(Counter((x.get("paired") or {}).get("marginal_rule_diagnostic", {}).get("status", "NONE")
                                                         for x in evaluated)),
                "evidence_of_confirmed": dict(Counter(x["evidence"] for x in evaluated
-                                                     if x["status"] in CONFIRMED_STATUSES).most_common())}
+                                                     if x["status"] in CONFIRMED_STATUSES).most_common()),
+               # D9: the two classes are never pooled
+               "by_status_held_out_by_acoustic_class": {
+                   cls: dict(Counter(x["status"] for x in evaluated
+                                     if (x.get("acoustic_reliability") or {}).get("class") == cls).most_common())
+                   for cls in ("ACOUSTICALLY_RELIABLE", "EXPLORATORY_UNCERTAINTY_UNKNOWN", "UNMEASURABLE", "INSUFFICIENT")}}
     return {"summary": summary, "evaluated": evaluated}
 
 
@@ -408,7 +466,10 @@ def reliability_split(entry: dict) -> dict:
     STATISTICAL_ONLY (acoustic reliability undetermined), never as a confirmed acoustic invariant."""
     stability = entry.get("held_out_stability") or {}
     status = stability.get("status")
-    acoustic = {"status": {"MEASURABLE": "RELIABLE", "UNMEASURABLE": "UNRELIABLE"}.get(status, "UNDETERMINED"),
+    acoustic = {"status": {"MEASURABLE": "RELIABLE", "BOUNDED": "RELIABLE", "UNMEASURABLE": "UNRELIABLE"}.get(status, "UNDETERMINED"),
+                "class": acoustic_class(stability), "discovery_class": entry.get("acoustic_class"),
+                "se_rows_known": stability.get("se_rows_known"), "se_rows_undetermined": stability.get("se_rows_undetermined"),
+                "reliability_known_rows": stability.get("reliability_known_rows"),
                 "reliability": stability.get("reliability"),
                 "measurement_variance_fraction": stability.get("measurement_variance_fraction"),
                 "reliability_if_independent": stability.get("reliability_if_independent"),
@@ -428,5 +489,6 @@ def reliability_split(entry: dict) -> dict:
     return {"statistical_reliability": statistical, "acoustic_reliability": acoustic, "evidence": evidence}
 
 
-__all__ = ["split_units", "generate", "evaluate", "cancelled_inputs", "fit_lambda", "fit_coefficients", "discover", "select",
+__all__ = ["split_units", "generate", "evaluate", "cancelled_inputs", "fit_lambda", "fit_lambda_se", "median_se",
+           "fit_coefficients", "discover", "select",
            "confirm", "search", "reliability_split", "CONFIRMED_STATUSES"]

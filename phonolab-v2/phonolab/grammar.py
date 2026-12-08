@@ -28,13 +28,25 @@ chosen by hand, never phoneme specific). Equivalent expressions are removed: ant
 canonical in their input order (a sign flip leaves every variance share unchanged), and expressions whose
 discovery values are affinely identical are dropped (numeric fingerprint).
 
-Numerical stability (:func:`evaluate`): input standard errors (the ``*_se`` features of
-:mod:`phonolab.events`, independence assumed) are propagated by the delta method; a row whose denominator
-is not distinguishable from zero (``|d| <= 2 se_d``) or whose logarithm argument is not distinguishable
-from a non-positive value is UNMEASURABLE (never a clipped epsilon); per-row condition numbers are
-reported; a relation whose propagated measurement variance reaches its total variance is UNMEASURABLE as a
-whole (reliability <= 0). Extremes are never removed: :func:`extreme_audit` classifies each one as near a
-singularity, inside its own uncertainty, a possible component-association error, or a real extreme.
+Numerical stability (:func:`evaluate`, D9): input standard errors (the ``*_se`` features of
+:mod:`phonolab.events`) are propagated by the delta method *per row*; independence is never assumed between
+inputs measured on the same samples -- the same component (linear sum), other components / resolutions of
+one mode (the window-spectrum correlation of the *effective* window, :func:`input_correlation`), other
+modes, kinds or derived descriptors of the same segment (worst case ``|rho| = 1``: the correlation is not
+known). The fitted coefficients (``lambda`` with its standard error, the medians of an interaction with
+theirs) and the duration (when its uncertainty is given; the labelled interval in samples is otherwise exact
+by definition and said so) are propagated too, added linearly to the measurement error (they are estimated
+on the same data: no independence assumed). Every denominator (the duration included) and every logarithm
+argument is checked against its own uncertainty (``|d| <= 2 se_d`` -> UNMEASURABLE, never a clipped
+epsilon); a row whose floating-point error bound ``gamma_8 sum |g_i x_i|`` (unit roundoff of float64, eight
+operations at most per operator) reaches its measurement error -- or, without one, its value -- is
+NUMERICALLY_ILL_CONDITIONED. :func:`stability` judges the *rows*: a row without a finite standard error is
+UNDETERMINED, a row with an infinite one carries no information; a relation is MEASURABLE only when every
+row has a finite SE and the measurement variance (coefficient errors included) stays below the total
+variance; with some rows undetermined it is UNCERTAINTY_PARTIAL, with none known UNCERTAINTY_UNDETERMINED --
+both *exploratory*, kept apart from the acoustically reliable relations (:func:`acoustic_class`). Extremes
+are never removed: :func:`extreme_audit` classifies each one as near a singularity, inside its own
+uncertainty, a possible component-association error, or a real extreme.
 """
 
 from __future__ import annotations
@@ -83,7 +95,7 @@ SE_OF = {"f": ("f_se", 1.0), "L": ("L_se", 1.0), "fs": ("fs_se", 1.0), "fc": ("f
 SE_OWN = {"pair": {"lr", "lr_s", "lr_c", "dL", "dL_s", "dL_c", "df", "df_s", "rsr"},
           "group": {"sr", "sr_s", "sr_c", "Ltilt", "Ltilt_s", "Ltilt_c", "gL", "gL_s", "gL_c",
                     *(f"{event}_span" for event in GROUP_EVENTS)},
-          "cross": {"lf", "dL", "dfs", "alt_lf", "alt_dL"}, "segment": {"region_centroid_hz"}}
+          "cross": {"lf", "dL", "dfs", "alt_lf", "alt_dL"}, "segment": {"region_centroid_hz", "fspan", "Lmed"}}
 #: explicit references of the logarithms of dimensional magnitudes (``log(x / ref)``, requirement 25)
 REFERENCE = {"Hz": 1000.0, "s": 1.0, "count": 1.0}
 #: robust |z| beyond which a value is listed by the extreme audit (diagnostic only: nothing is removed)
@@ -533,8 +545,11 @@ def _evaluate_chain(relation: dict, columns: dict, with_uncertainty: bool):
                        "CHAIN_PARTIAL_SIMULTANEITY": int((mask & (np.abs(value) == 0.5)).sum()),
                        "CHAIN_MIXED": int((mask & (value == 2.0)).sum())})
     zeros = np.where(mask, 0.0, np.nan)
-    return values, mask, {"se": zeros, "se_independent": zeros, "dependent_inputs": False, "input_rho_max": 0.0,
-                          "propagated": not bool((mask & missing_se).any()), "reasons": dict(reasons),
+    # a state is asserted only beyond the time bounds of both events (rows with a missing SE are undecidable
+    # and not present): the value is BOUNDED, it carries no SE of its own
+    return values, mask, {"se": zeros, "se_measurement": zeros, "se_independent": zeros, "dependent_inputs": False,
+                          "input_rho_max": 0.0, "propagated": not bool((mask & missing_se).any()),
+                          "reasons": dict(reasons), "bounded": True, "coefficients": [], "duration_uncertainty": None,
                           "denominator_z": None, "condition": np.where(mask, 1.0, np.nan)}
 
 
@@ -684,9 +699,29 @@ def dependence_group(name: str) -> str:
     return name
 
 
-#: window assumed for the inputs' STFT (the names do not carry it; MeasureConfig default)
-DEFAULT_WINDOW = "blackman-harris"
+class Columns(dict):
+    """``name -> (values, present)`` with the measurement facts the names do not carry (D9): ``window``, the
+    *effective* analysis window of the event set (``None`` = unknown: every correlation it would give is then
+    the worst case 1, never a default window)."""
+
+    def __init__(self, *args, window: str | None = None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.window = window
+
+    def __reduce__(self):
+        return (Columns, (dict(self),), {"window": self.window})
+
+
+def columns_window(columns) -> str | None:
+    return getattr(columns, "window", None)
+
+
 _CORR_GRID = 2048
+#: unit roundoff of float64 and the largest number of floating-point operations of one operator (power:
+#: 2 divisions, 2 logarithms, 1 product, 1 difference; relrate / distratio fewer): the bound
+#: ``gamma_8 = 8 u / (1 - 8 u)`` of the rounding error relative to ``sum |g_i x_i|``
+UNIT_ROUNDOFF = float(np.finfo(np.float64).eps) / 2
+GAMMA_OPS = 8 * UNIT_ROUNDOFF / (1 - 8 * UNIT_ROUNDOFF)
 
 
 @lru_cache(maxsize=None)
@@ -732,25 +767,30 @@ def _components_of(info: dict) -> tuple | None:
     return None
 
 
-def input_correlation(name_a: str, name_b: str, columns: dict, rows: int) -> np.ndarray | None:
-    """Per-row bound on |correlation| of the measurement errors of two inputs (D5; D4 used only the name).
+def input_correlation(name_a: str, name_b: str, columns: dict, rows: int) -> np.ndarray:
+    """Per-row bound on |correlation| of the measurement errors of two inputs (D5; D9: never None).
 
-    Inputs on component(s) of the same mode measured by STFT share samples: the errors of two coefficients
-    of one instant correlate as :func:`_coefficient_correlation` of their windows at their frequency
-    separation (the larger of the level- and frequency-type values; sign unknown, so the bound enters as a
-    worst case). Same resolution and the same frequency gives 1 (the same physical component under two
-    selectors), different resolutions give the overlap of the two windows. A needed frequency that is not
-    measured gives the bound 1. None: no shared measurement is known (other kinds, other modes)."""
+    Every input of one row is measured on the samples of the same segment, so independence is never assumed.
+    Inputs on component(s) of the same mode measured by STFT: the errors of two coefficients of one instant
+    correlate as :func:`_coefficient_correlation` of their windows (the *effective* window of the event set,
+    :class:`Columns`) at their frequency separation (the larger of the level- and frequency-type values; sign
+    unknown, so the bound enters as a worst case). Same resolution and the same frequency gives 1 (the same
+    physical component under two selectors), different resolutions give the overlap of the two windows. The
+    bound is 1 (worst case: the correlation is not known) for a needed frequency that is not measured, an
+    unknown window, two analysis modes of the same samples, and every other kind (bands, segment
+    quantities, correspondences, aggregated stage C descriptors: derived from the same samples)."""
+    worst = np.ones(rows)
     ia, ib = parse_feature(name_a), parse_feature(name_b)
     ca, cb = _components_of(ia), _components_of(ib)
-    if ca is None or cb is None or ia["mode"] != ib["mode"]:
-        return None
+    window = columns_window(columns)
+    if ca is None or cb is None or ia["mode"] != ib["mode"] or window is None:
+        return worst
     if not (ia["resolution"].startswith("res") and ib["resolution"].startswith("res")):
-        return None
+        return worst
     try:
         ta, tb = float(ia["resolution"][3:]) / 1000, float(ib["resolution"][3:]) / 1000
     except ValueError:
-        return None
+        return worst
     long_s, ratio = max(ta, tb), round(min(ta, tb) / max(ta, tb), 3)
 
     def freq(info, k):
@@ -768,8 +808,8 @@ def input_correlation(name_a: str, name_b: str, columns: dict, rows: int) -> np.
             known = np.isfinite(cycles)
             if known.any():
                 unique, inverse = np.unique(cycles[known], return_inverse=True)
-                table = np.array([max(_coefficient_correlation(DEFAULT_WINDOW, ratio, float(c), "level"),
-                                      _coefficient_correlation(DEFAULT_WINDOW, ratio, float(c), "frequency"))
+                table = np.array([max(_coefficient_correlation(window, ratio, float(c), "level"),
+                                      _coefficient_correlation(window, ratio, float(c), "frequency"))
                                   for c in unique])
                 rho[known] = table[inverse]
             bound = np.maximum(bound, rho)
@@ -777,18 +817,30 @@ def input_correlation(name_a: str, name_b: str, columns: dict, rows: int) -> np.
 
 
 def _se_column(name: str, columns: dict) -> np.ndarray | None:
+    """Per-row standard error of ``name``: NaN where the SE is not PRESENT, not finite or negative (a negative
+    SE is not an uncertainty; an infinite one is kept: the row then carries no information)."""
     se, factor = se_name(name)
     if se is None or se not in columns:
         return None
     values, present = columns[se]
-    return np.where(present, values * factor, np.nan)
+    values = np.asarray(values, dtype=float) * factor
+    with np.errstate(invalid="ignore"):
+        valid = np.asarray(present, dtype=bool) & ~np.isnan(values) & (values >= 0)
+    return np.where(valid, values, np.nan)
 
 
 def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | None = None, *,
-             medians: list | None = None, with_uncertainty: bool = False):
+             medians: list | None = None, with_uncertainty: bool = False, lam_se: float | None = None,
+             medians_se: list | None = None, duration_se: np.ndarray | None = None):
     """Values and PRESENT mask of one relation (``columns[name] = (values, present)``); with
-    ``with_uncertainty`` also a dict with the propagated standard error, the rows refused per reason, the
-    denominator distance from zero (in its standard errors) and the condition number per row."""
+    ``with_uncertainty`` also a dict with the propagated standard error per row (``se``: measurement and
+    coefficient errors; ``se_measurement``: inputs and duration only), the rows refused per reason, the
+    denominator distance from zero (in its standard errors) and the condition number per row.
+
+    ``lam_se`` / ``medians_se``: standard errors of fitted coefficients (``None`` with a fitted coefficient =
+    unknown, the SE is then undetermined; a coefficient not given is the fixed value 1 / 0, exact).
+    ``duration_se``: per-row SE of the duration (``None``: the labelled interval in samples, exact by
+    definition -- reported as such)."""
     if relation["op"] == "chain":
         return _evaluate_chain(relation, columns, with_uncertainty)
     xs = [np.asarray(columns[name][0], dtype=float) for name in relation["inputs"]]
@@ -806,6 +858,8 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
     denominators = []
     groups = [dependence_group(name) for name in relation["inputs"]]
     dependent = len(set(groups)) < len(groups)
+    fitted_lambda = lam is not None
+    fitted_medians = medians is not None
 
     def combine(i, j):
         """SE of a sum / difference of inputs i and j: quadrature if independent, |rho| = 1 bound otherwise."""
@@ -860,6 +914,24 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
             grads = [xs[1] - m[1], xs[0] - m[0]]
         else:
             raise ValueError(op)
+        # D9: fitted coefficients (gradient, SE; NaN = unknown) and the duration
+        coefficients = []
+        if op in ("lin", "power") and fitted_lambda:
+            g_lam = -xs[0] if op == "lin" else -np.log(xs[0] / REFERENCE.get(feature_units(relation["inputs"][0]), 1.0))
+            coefficients.append(("lambda", g_lam, math.nan if lam_se is None else float(lam_se)))
+        if op == "interaction" and fitted_medians:
+            mse = list(medians_se) if medians_se is not None else [math.nan, math.nan]
+            coefficients.append(("median_0", -(xs[1] - m[1]), float(mse[0])))
+            coefficients.append(("median_1", -(xs[0] - m[0]), float(mse[1])))
+        duration_term = None
+        if op in ("per_duration", "abs_per_duration"):
+            d = np.asarray(duration, dtype=float)
+            bad = present & ~(np.isfinite(d) & (d > 0))
+            reasons["DURATION_NOT_POSITIVE"] += int(bad.sum())
+            present = present & ~bad
+            if duration_se is not None:
+                duration_term = np.abs(value / d) * np.asarray(duration_se, dtype=float)
+                denominators.append((d, np.asarray(duration_se, dtype=float)))
         independent = np.sqrt(sum((g * s) ** 2 for g, s in zip(grads, known)))
         # inputs measured on the same component (same frames, same STFT noise) may have correlated errors:
         # their contributions add linearly (worst case |rho| = 1), groups add in quadrature
@@ -879,6 +951,11 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
                 rho_max = max(rho_max, float(np.nanmax(rho)) if rho.size else 0.0)
         correlated = dependent or rho_max > 0
         se = np.sqrt(variance) if correlated else independent
+        # duration and coefficients: added linearly (no independence from the measurement errors assumed)
+        se_measurement = se if duration_term is None else se + duration_term
+        se = se_measurement
+        for _, g, sc in coefficients:
+            se = se + np.abs(g) * sc
         if op in ("logratio", "power", "reldiff"):
             # logarithm / positive-sum arguments distinguishable from zero
             for x, s in zip(xs[:2], known[:2]):
@@ -899,24 +976,53 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
             reasons["DENOMINATOR_NOT_DISTINGUISHABLE_FROM_ZERO"] += int(singular.sum())
             reasons["DENOMINATOR_UNCERTAINTY_MISSING"] += int((present & ~singular & missing).sum())
             present = present & ~singular
-        condition = sum(np.abs(g * x) for g, x in zip(grads, xs)) / np.abs(value)
+        magnitude = sum(np.abs(g * x) for g, x in zip(grads, xs))
+        condition = magnitude / np.abs(value)
+        # D9: floating-point conditioning -- the rounding error bound reaches the measurement error (or, with
+        # no known error, the value itself: no correct significant digit)
+        rounding = GAMMA_OPS * magnitude
+        known_meas = np.isfinite(se_measurement) & (se_measurement > 0)
+        ill = present & np.isfinite(value) & np.where(known_meas, rounding >= se_measurement, rounding >= np.abs(value))
+        reasons["NUMERICALLY_ILL_CONDITIONED"] += int(ill.sum())
+        present = present & ~ill
     finite = np.isfinite(value)
     reasons["NOT_FINITE"] += int((present & ~finite).sum())
     present = present & finite
     values = np.where(present, value, np.nan)
     if not with_uncertainty:
         return values, present
-    return values, present, {"se": np.where(present, se, np.nan), "se_independent": np.where(present, independent, np.nan),
+    se_rows = np.where(present, se, np.nan)
+    return values, present, {"se": se_rows, "se_measurement": np.where(present, se_measurement, np.nan),
+                             "se_independent": np.where(present, independent, np.nan),
                              "dependent_inputs": dependent or rho_max > 0, "input_rho_max": rho_max,
                              "propagated": propagated, "reasons": dict(reasons),
+                             "coefficients": [(name, np.where(present, g, np.nan), sc) for name, g, sc in coefficients],
+                             "duration_uncertainty": (None if op not in ("per_duration", "abs_per_duration")
+                                                      else "PROPAGATED" if duration_se is not None else
+                                                      "DEFINITIONAL: the labelled interval in samples (exact; the "
+                                                      "alignment error is a property of the labels, not measured)"),
                              "denominator_z": None if distance is None else np.where(present, distance, np.nan),
                              "condition": np.where(present, condition, np.nan)}
 
 
 def stability(values: np.ndarray, present: np.ndarray, extra: dict, rows: np.ndarray) -> dict:
-    """Reliability (1 - measurement variance / total variance), condition numbers and the rows refused."""
+    """Reliability (1 - measurement variance / total variance) judged on the *rows* (D9), condition numbers
+    and the rows refused.
+
+    Each row's SE is checked: finite (known), infinite (the row carries no information: the measurement
+    variance is infinite) or NaN / missing (undetermined). Statuses: ``BOUNDED`` (event chains: every state
+    asserted beyond the bounds), ``MEASURABLE`` (every row known, measurement variance below the total),
+    ``UNMEASURABLE`` (measurement variance >= total, or an infinite SE), ``UNCERTAINTY_PARTIAL`` (some rows
+    undetermined: the reliability on the known rows is reported, exploratory -- a subset chosen by the
+    availability of the SE is not the relation), ``UNCERTAINTY_UNDETERMINED`` (no row known).
+
+    The measurement variance is ``mean_rows (se_meas + sum_c |g_c - mean(g_c)| se_c)^2``: a coefficient error
+    is common to every row, so only the variation of its gradient across the rows moves the variance shares
+    (a constant shift does not); its term is added linearly to the measurement error (Minkowski: an upper
+    bound whatever their correlation)."""
     take = present & rows
-    out = {"rows": int(take.sum()), "refused": extra["reasons"], "uncertainty_propagated": extra["propagated"]}
+    out = {"rows": int(take.sum()), "refused": extra["reasons"], "uncertainty_propagated": extra["propagated"],
+           "duration_uncertainty": extra.get("duration_uncertainty")}
     if take.sum() < 3:
         out["status"] = "INSUFFICIENT"
         return out
@@ -926,18 +1032,78 @@ def stability(values: np.ndarray, present: np.ndarray, extra: dict, rows: np.nda
     cond = cond[np.isfinite(cond)]
     out["condition_median"] = float(np.median(cond)) if len(cond) else None
     out["condition_p95"] = float(np.percentile(cond, 95)) if len(cond) else None
-    if extra["propagated"]:
-        noise = float(np.nanmean(extra["se"][take] ** 2))
-        out["measurement_variance_fraction"] = noise / total if total > 0 else math.inf
-        out["reliability"] = 1 - noise / total if total > 0 else -math.inf
-        out["dependent_inputs"] = bool(extra.get("dependent_inputs"))
-        if extra.get("se_independent") is not None and extra.get("dependent_inputs"):
-            out["reliability_if_independent"] = 1 - float(np.nanmean(extra["se_independent"][take] ** 2)) / total if total > 0 else -math.inf
-        out["status"] = "UNMEASURABLE" if (total <= 0 or noise >= total) else "MEASURABLE"
-    else:
+    se_meas = np.asarray(extra.get("se_measurement", extra["se"]), dtype=float)[take]
+    spread = np.zeros(len(se_meas))
+    coefficient_known = True
+    for name, g, sc in extra.get("coefficients") or ():
+        gt = np.asarray(g, dtype=float)[take]
+        if not math.isfinite(sc):
+            coefficient_known = False
+            continue
+        spread = spread + np.abs(gt - np.nanmean(gt)) * sc
+    row_se = se_meas + spread
+    known = np.isfinite(row_se)
+    infinite = np.isinf(row_se)
+    undetermined = ~known & ~infinite
+    if not coefficient_known:
+        undetermined = np.ones(len(row_se), dtype=bool)
+        known[:] = False
+    out.update({"se_rows_known": int(known.sum()), "se_rows_infinite": int(infinite.sum()),
+                "se_rows_undetermined": int(undetermined.sum()), "coefficients_uncertainty_known": coefficient_known})
+    out["dependent_inputs"] = bool(extra.get("dependent_inputs"))
+    if extra.get("bounded") and extra["propagated"] and not undetermined.any():
+        out["status"], out["reliability"] = "BOUNDED", None
+        return out
+    if infinite.any():
+        out["measurement_variance_fraction"], out["reliability"] = math.inf, -math.inf
+        out["status"] = "UNMEASURABLE"
+        out["reason"] = "infinite standard error on some rows (no information there)"
+        return out
+    if not known.any():
         out["reliability"] = None
         out["status"] = "UNCERTAINTY_UNDETERMINED"
+        return out
+
+    def reliability(mask):
+        part = v[mask]
+        tot = float(np.var(part)) if len(part) >= 3 else math.nan
+        noise = float(np.mean(row_se[mask] ** 2))
+        return noise, tot
+
+    if undetermined.any():
+        noise, tot = reliability(known)
+        out["reliability_known_rows"] = (1 - noise / tot) if math.isfinite(tot) and tot > 0 else None
+        out["reliability"] = None
+        out["status"] = "UNCERTAINTY_PARTIAL"
+        return out
+    noise = float(np.mean(row_se ** 2))
+    out["measurement_variance_fraction"] = noise / total if total > 0 else math.inf
+    out["reliability"] = 1 - noise / total if total > 0 else -math.inf
+    if extra.get("se_independent") is not None and extra.get("dependent_inputs"):
+        independent = np.asarray(extra["se_independent"], dtype=float)[take]
+        out["reliability_if_independent"] = (1 - float(np.mean(independent ** 2)) / total
+                                             if total > 0 and np.all(np.isfinite(independent)) else None)
+    out["status"] = "UNMEASURABLE" if (total <= 0 or noise >= total) else "MEASURABLE"
     return out
+
+
+#: acoustic classes of a relation (D9, requirement 26): kept apart in every selection and report
+ACOUSTIC_CLASSES = ("ACOUSTICALLY_RELIABLE", "EXPLORATORY_UNCERTAINTY_UNKNOWN", "UNMEASURABLE", "INSUFFICIENT")
+
+
+def acoustic_class(numeric: dict) -> str:
+    """``ACOUSTICALLY_RELIABLE``: every row has a known SE and the measurement variance stays below the total
+    (or a bounded state); ``EXPLORATORY_UNCERTAINTY_UNKNOWN``: the uncertainty is undetermined on some or
+    all rows (or a fitted coefficient has no SE) -- the relation can be examined statistically, it is not an
+    acoustically reliable measurement; ``UNMEASURABLE``; ``INSUFFICIENT`` (fewer than 3 rows)."""
+    status = numeric.get("status")
+    if status in ("MEASURABLE", "BOUNDED"):
+        return "ACOUSTICALLY_RELIABLE"
+    if status in ("UNCERTAINTY_PARTIAL", "UNCERTAINTY_UNDETERMINED"):
+        return "EXPLORATORY_UNCERTAINTY_UNKNOWN"
+    if status == "UNMEASURABLE":
+        return "UNMEASURABLE"
+    return "INSUFFICIENT"
 
 
 def extreme_audit(values: np.ndarray, present: np.ndarray, extra: dict, rows: np.ndarray,
@@ -964,7 +1130,7 @@ def extreme_audit(values: np.ndarray, present: np.ndarray, extra: dict, rows: np
         dz = extra.get("denominator_z")
         if dz is not None and np.isfinite(dz[r]) and dz[r] < 4:
             counts["NEAR_SINGULARITY"] += 1
-        elif extra["propagated"] and np.isfinite(extra["se"][r]) and abs(values[r] - median) < 2 * extra["se"][r]:
+        elif np.isfinite(extra["se"][r]) and abs(values[r] - median) < 2 * extra["se"][r]:
             counts["WITHIN_OWN_UNCERTAINTY"] += 1
         elif ambiguous is not None and ambiguous[r]:
             counts["ASSOCIATION_AMBIGUOUS"] += 1
@@ -1001,6 +1167,7 @@ def fingerprint(values: np.ndarray, present: np.ndarray) -> str | None:
     return hashlib.sha1(np.packbits(present).tobytes() + z.tobytes()).hexdigest()
 
 
-__all__ = ["UNITS", "OPERATORS", "NOT_GENERATED", "EXTREME_Z", "generate", "evaluate", "stability",
+__all__ = ["UNITS", "OPERATORS", "NOT_GENERATED", "EXTREME_Z", "generate", "evaluate", "stability", "Columns",
+           "columns_window", "acoustic_class", "ACOUSTIC_CLASSES", "UNIT_ROUNDOFF", "GAMMA_OPS",
            "extreme_audit", "ambiguity", "fingerprint", "se_name", "scale_of", "EVENT_TIMES", "chain_events",
            "canonical_chain", "chain_relation", "ChainSpace", "lazy_families", "lazy_coverage"]

@@ -39,7 +39,7 @@ import numpy as np
 from scipy.stats import chi2
 
 from .events import feature_units, measure_events, parse_feature, segment_features
-from .grammar import evaluate, generate, se_name
+from .grammar import Columns, evaluate, generate, se_name
 from .measurement import MeasureConfig
 from .trajectory import SHAPE_INDEXED
 
@@ -86,6 +86,43 @@ def status_of(name: str, names: set) -> str:
     return "UNDETERMINED"
 
 
+#: D9 (requirement 26): why a family keeps the explicit status UNDETERMINED -- the mathematical reason no
+#: measurement standard error is computed for it (matched in order on ``kind:property``; never "assumed exact")
+UNDETERMINED_JUSTIFICATION = (
+    (r"^aggregated:", "stage C surface summaries (medians, slopes, fractions over regions / tracks): the "
+     "per-frame values and their overlap correlation are not kept in stage D, and the dispersion of the frames "
+     "mixes true variation with noise -- it is not an estimate of the measurement error"),
+    (r"^component:(frise|ffall|Lrise|Lfall|span|cover)$", "fractions of decided steps / of the measured span: "
+     "discontinuous functions of significance decisions on correlated windows (no derivative, so no delta "
+     "method); their law needs repeated noise realisations"),
+    (r"^(component|pair|group):.*(up|down|stable|undec|_up|_down|_stable|_undec)$", "lengths of decided runs: "
+     "sums of widths of runs fixed by threshold decisions (discontinuous in the data, no delta method)"),
+    (r"^(component|pair|group):.*(phc|phv|apc|phx|rph_\w|qpc_\w|gphx)$", "circular statistics of phase: the noise "
+     "variance of a mean resultant length / circular mean depends on the unknown true phase dispersion "
+     "(non-central law), not identifiable from one realisation"),
+    (r"^component:(gd|gd_on|gd_off|gd_sd)$", "group delay = derivative of the phase over frequency: its error "
+     "needs the noise cross-covariance of neighbouring bins, which is not stored"),
+    (r"^component:Lb$", "band dominance: a level difference against the band's other components, whose "
+     "membership is a discrete selection"),
+    (r"^(pair|group):.*(co|cor|cof|opp|gfco|gLco|gcm)$", "correlations of two short autocorrelated series: the "
+     "sampling law of the sample correlation is that of the *trajectory* variability (Bartlett n_B stored as "
+     "evidence), not a measurement error of the value"),
+    (r"^(pair|group):.*(Llag|flag)(\d+|<m>)?$", "lags at the maximum of a cross-correlation: an argmax (discontinuous)"),
+    (r"^cross:", "correspondence verifications (reduced chi-squares, reliabilities, group / split checks): test "
+     "statistics of the match, not measurements with a noise SE"),
+    (r"^segment:gcm$", "mean of the adjacent pair co-modulations (correlations: see above)"),
+    (r"^segment:", "segment quantities defined by a discrete selection of components or regions"),
+    (r"", "no propagation model: the value is a non-differentiable or selection-dependent function of the "
+     "measurements"))
+
+
+def justification(family_name: str) -> str:
+    for pattern, text in UNDETERMINED_JUSTIFICATION:
+        if re.search(pattern, family_name):
+            return text
+    return UNDETERMINED_JUSTIFICATION[-1][1]
+
+
 def inventory(names, aggregated_names=()) -> dict:
     """Per family: the number of features in each uncertainty status, and the families without any
     propagated SE (module docstring)."""
@@ -101,9 +138,12 @@ def inventory(names, aggregated_names=()) -> dict:
         totals.update(c)
     without = sorted(f for f, c in per_family.items() if c["UNDETERMINED"] + c["SE_NAMED_MISSING"] > 0
                      and c["PROPAGATED"] == 0)
+    undetermined = sorted(f for f, c in per_family.items() if c["UNDETERMINED"] > 0)
     return {"families": families, "totals": {s: totals[s] for s in STATUSES},
             "families_without_propagated_se": without,
-            "undetermined_families": sorted(f for f, c in per_family.items() if c["UNDETERMINED"] > 0)}
+            "undetermined_families": undetermined,
+            # D9: the explicit unknown state carries its mathematical reason
+            "undetermined_justification": {f: justification(f) for f in undetermined}}
 
 
 def _signal(kind: str, sr: int, seconds: float) -> np.ndarray:
@@ -216,7 +256,7 @@ def perturbation_sensitivity(sr: int = 16000, seconds: float = 0.3, resolutions=
         _, keep = _stable_rows(rows)
         names = sorted(set().union(*rows))
         pool = set(names)
-        columns = {}
+        columns = Columns(window=config.window)          # D9: the effective window of this measurement
         for name in names:
             stem = ":".join(name.split(":")[:2])
             take = keep.get(stem)
@@ -268,10 +308,11 @@ def perturbation_sensitivity(sr: int = 16000, seconds: float = 0.3, resolutions=
             if n < realizations - 2:
                 continue
             sd = float(np.std(values[present], ddof=1))
-            item = {"family": f"relation:{relation['family']}", "status": "PROPAGATED" if extra["propagated"] else "UNDETERMINED",
+            known = bool(np.all(np.isfinite(extra["se"][present])))   # D9: every row's SE, not the column
+            item = {"family": f"relation:{relation['family']}", "status": "PROPAGATED" if known else "UNDETERMINED",
                     "sd": sd}
-            if extra["propagated"]:
-                se = float(np.sqrt(np.nanmean(extra["se"][present] ** 2)))
+            if known:
+                se = float(np.sqrt(np.mean(extra["se"][present] ** 2)))
                 item.update({"se": se, "ratio": sd / se if se > 0 else (0.0 if sd == 0 else math.inf),
                              "verdict": _verdict_each(values[present], extra["se"][present]), "dependent_inputs": bool(extra["dependent_inputs"])})
             relation_items.append(item)

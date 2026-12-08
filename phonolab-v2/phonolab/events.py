@@ -97,8 +97,9 @@ EVENTS_REVISION = "D8"
 #: revision of the features derived from the stored events (:func:`segment_features`): part of the identity of
 #: an event set (analysis checkpoint), not of the measurement cache (no STFT is recomputed when it changes)
 #: (S9: censoring flags ``ton_lim`` / ``toff_lim`` for the event chains, complete-level group order with a
-#: persistent registry; the stored measurements are unchanged)
-FEATURES_REVISION = f"{EVENTS_REVISION}+{TRAJECTORY_REVISION}+S9"
+#: persistent registry; S10: effective window required, ``fspan_se`` / ``Lmed_se``; the stored measurements
+#: are unchanged)
+FEATURES_REVISION = f"{EVENTS_REVISION}+{TRAJECTORY_REVISION}+S10"
 #: clean points inside the interval for a trajectory to count as a component
 MIN_COMPONENT_POINTS = 3
 #: independent windows (one window apart) needed for correlations / lags between trajectories
@@ -183,7 +184,7 @@ GROUP_GENERATION_BUDGET = 20000
 #: relations of the whole set of components of one segment and resolution (static medians; ``gcm`` is the mean
 #: of the adjacent *pair* co-modulations, each on its own common frames -- an aggregate of pair relations, not
 #: a simultaneous relation of the set; the simultaneous ones are the group relations ``gLco`` / ``gfco``)
-GROUP_FEATURES = {"fspan": "1", "Lmed": "dB", "gcm": "1", "gcm_n_count": "count"}
+GROUP_FEATURES = {"fspan": "1", "fspan_se": "1", "Lmed": "dB", "Lmed_se": "dB", "gcm": "1", "gcm_n_count": "count"}
 #: cross-resolution suffix -> unit (one-to-one matches by crank at the longer window; groups by the
 #: component at the shorter window, ``brank``)
 CROSS_FEATURES = {"lf": "1", "lf_se": "1", "dL": "dB", "dL_se": "dB", "dfs": "Hz/s", "dfs_se": "Hz/s",
@@ -785,8 +786,15 @@ def group_series(parts: list[np.ndarray], *, lobe_hz: float, window_s: float,
         c_level = w * (x - xb) / sxx
         # d tilt / d x_i (the derivatives through the weighted means cancel)
         c_freq = w * ((level - yb) - 2 * tilt * (x - xb)) / sxx
-        sd_tilt = np.hypot(_worst_sd(c_level, sdl, rho_l), _worst_sd(c_freq, sdf / (f * math.log(2)), rho_f))
-    good = sxx > 0
+        # D9: level and frequency errors of one component come from the same STFT coefficients -- their
+        # correlation is not known, so the two parts add linearly (never in quadrature)
+        sdx = sdf / (f * math.log(2))
+        sd_tilt = _worst_sd(c_level, sdl, rho_l) + _worst_sd(c_freq, sdx, rho_f)
+    # the denominator sxx must be distinguishable from zero: the octave span of the members beyond twice the
+    # combined SD of its two ends; finite positive weights
+    span_x = x.max(axis=0) - x.min(axis=0)
+    span_sd = sdx[np.argmax(x, axis=0), np.arange(n)] + sdx[np.argmin(x, axis=0), np.arange(n)]
+    good = ((sxx > 0) & (span_x > 2 * span_sd) & np.all(np.isfinite(w), axis=0) & np.all(sdl > 0, axis=0))
     series["Ltilt_"] = (np.where(good, tilt, np.nan), np.where(good, sd_tilt, np.nan), "level")
     power = 10 ** (level / 10)
     total = power.sum(axis=0)
@@ -1017,7 +1025,7 @@ def relation_trajectories(events: dict, *, budget: int | None = None) -> dict[st
         components, parts, _ = entry_dynamics(entry)
         lobe = float(entry["lobe_hz"])
         window_s = float(entry.get("window_s") or 0.0)
-        window = str(entry.get("window") or "blackman-harris")
+        window = entry_window(entry)
         for i, j in combinations(range(len(components)), 2):
             ia, ib = _common(parts[i], parts[j])
             if not len(ia):
@@ -1058,11 +1066,26 @@ def _spans_overlap(rows: np.ndarray, half: float) -> bool:
     return float(np.min(rows[:, CF["last_s"]]) + half) >= float(np.max(rows[:, CF["first_s"]]) - half)
 
 
+def _required_window(window: str | None) -> str:
+    """The effective analysis window (D9): never a default in its place -- every correlation, prediction and
+    coherent sum depends on it."""
+    if not window:
+        raise ValueError("measurement window not recorded: the effective window is required (D9)")
+    return str(window)
+
+
+def entry_window(entry: dict) -> str:
+    """The window an entry was measured with (recorded since revision D4; D9: no default is substituted)."""
+    return _required_window(entry.get("window"))
+
+
 def _window_shape(window: str | None, u: np.ndarray) -> np.ndarray:
     """Generalized-cosine window on ``u`` in [0, 1] (zero outside)."""
     from .measurement import COSINE_WINDOWS
 
-    coefficients = COSINE_WINDOWS.get(window or "blackman-harris", COSINE_WINDOWS["blackman-harris"])
+    if window not in COSINE_WINDOWS:
+        raise ValueError(f"measurement window {window!r} unknown: the effective window is required (D9)")
+    coefficients = COSINE_WINDOWS[window]
     u = np.asarray(u, dtype=float)
     w = sum((-1) ** k * a * np.cos(2 * np.pi * k * u) for k, a in enumerate(coefficients))
     return np.where((u >= 0) & (u <= 1), np.maximum(w, 0.0), 0.0)
@@ -1170,7 +1193,7 @@ def _coherent_test(pb: np.ndarray, members: list[np.ndarray], *, hop_a: float, h
     if not len(pb) or hop_b <= 0 or bin_b <= 0:
         return out
     size = 4096
-    centre = abs(cosine_window_response(window_b or "blackman-harris", size, size * bin_b, 0.0))
+    centre = abs(cosine_window_response(_required_window(window_b), size, size * bin_b, 0.0))
     sfb, slb = _sd_points(pb[:, 6], lobe_b)
     member_sd = [_sd_points(m[:, 6], lobe_a) for m in members]
     keep = stride_points(pb[:, 1], max(1, int(round(1.0 / (bin_b * hop_b)))))
@@ -1184,7 +1207,7 @@ def _coherent_test(pb: np.ndarray, members: list[np.ndarray], *, hop_a: float, h
             dt = tb - float(part[near, 2])
             if abs(dt) > hop_a / 2 + 1e-12:
                 break
-            g = complex(cosine_window_response(window_b or "blackman-harris", size, size * bin_b,
+            g = complex(cosine_window_response(_required_window(window_b), size, size * bin_b,
                                                float(part[near, 3]) - fbq)) / centre
             a = 10 ** (float(part[near, 4]) / 20)
             term = g * a * np.exp(1j * (float(part[near, 5]) + 2 * np.pi * float(part[near, 3]) * dt))
@@ -1559,7 +1582,7 @@ def entry_dynamics(entry: dict) -> tuple[np.ndarray, list[np.ndarray], list[dict
     parts = _split(_trajectory_table(entry), len(components))
     window_s = float(entry.get("window_s") or 0.0)
     hop_s = float(entry.get("hop_s") or 0.0)
-    window = str(entry.get("window") or "blackman-harris")
+    window = entry_window(entry)
     dynamics = [component_dynamics(part, lobe_hz=float(entry["lobe_hz"]), hop_s=hop_s, window_s=window_s, window=window)
                 for part in parts]
     edges = ((float(entry["first_frame_s"]), float(entry["last_frame_s"]))
@@ -1609,7 +1632,7 @@ def segment_features(events: dict, *, group_budget: int | None = None, group_led
         frames = entry["frames"]
         window_s = float(entry.get("window_s") or 0.0)
         hop_s = float(entry.get("hop_s") or 0.0)
-        window = str(entry.get("window") or "blackman-harris")
+        window = entry_window(entry)
         edges = ((float(entry["first_frame_s"]), float(entry["last_frame_s"]))
                  if entry.get("first_frame_s") is not None and entry.get("last_frame_s") is not None else None)
         doubtful = _doubtful(components, clusters, lobe)
@@ -1679,18 +1702,30 @@ def segment_features(events: dict, *, group_budget: int | None = None, group_led
                             window=window, edges=edges)
                         if stored is None and group_ledger is not None and key is not None:
                             group_ledger.put(key, f"{mode}:res{entry['label']}", members, group_cache[members])
-                if group_ledger is not None and key is not None:
-                    group_ledger.set_cursor(key, scope, len(chosen_groups))
-                    group_ledger.set_cursor(key, scope + ":generate", generation)
+                    # every examined group is emitted (with or without the registry)
                     name = "~".join(map(str, ranks))
                     for suffix, value in group_cache[members].items():
                         if np.isfinite(value):
                             out[f"{prefix}:{selector}{name}:{suffix}"] = (PRESENT, float(value))
+                if group_ledger is not None and key is not None:
+                    group_ledger.set_cursor(key, scope, len(chosen_groups))
+                    group_ledger.set_cursor(key, scope + ":generate", generation)
         # the set of components as a whole (exploratory, like crank: a hidden component would change it)
         if len(components) >= 2 and components[0, 0] > 0:
             out[f"{prefix}:fspan"] = (PRESENT, float(math.log(components[-1, 0] / components[0, 0])))
+            # D9: |d log f| = |df| / f per end, the two ends added linearly (Minkowski: an upper bound of the
+            # rms error whatever the sign of their correlation, which is not known)
+            se = (components[-1, CF["frequency_se_hz"]] / components[-1, 0]
+                  + components[0, CF["frequency_se_hz"]] / components[0, 0])
+            if np.isfinite(se) and se >= 0:
+                out[f"{prefix}:fspan_se"] = (PRESENT, float(se))
         if len(components):
             out[f"{prefix}:Lmed"] = (PRESENT, float(np.median(components[:, CF["level_db"]])))
+            # D9: the median is 1-Lipschitz in the sup norm, |d median| <= max_i |e_i| <= sqrt(sum e_i^2): an
+            # upper bound of its rms error from the level SEs alone, with any correlation between components
+            level_se = components[:, CF["level_se_db"]]
+            if np.all(np.isfinite(level_se)) and np.all(level_se >= 0):
+                out[f"{prefix}:Lmed_se"] = (PRESENT, float(np.sqrt(np.sum(level_se ** 2))))
         co = [relation(i, i + 1)["Lco"] for i in range(len(components) - 1)]
         co = [c for c in co if math.isfinite(c)]
         if co:
@@ -1727,9 +1762,9 @@ def segment_features(events: dict, *, group_budget: int | None = None, group_led
             continue
         prefix = f"{mode}:x{ea['label']}~{eb['label']}"
         matches, groups, counts = _match(ca, cb, float(ea["lobe_hz"]), float(eb["lobe_hz"]), float(ea["window_s"]) / 2,
-                                         float(eb["window_s"]) / 2, dyn_a=dyn_a, dyn_b=dyn_b, window_b=eb.get("window"),
+                                         float(eb["window_s"]) / 2, dyn_a=dyn_a, dyn_b=dyn_b, window_b=entry_window(eb),
                                          bin_b=1.0 / float(eb["window_s"]), parts_a=parts_a, parts_b=parts_b,
-                                         window_a=ea.get("window"), hop_a=float(ea.get("hop_s") or 0.0),
+                                         window_a=entry_window(ea), hop_a=float(ea.get("hop_s") or 0.0),
                                          hop_b=float(eb.get("hop_s") or 0.0))
         for key, value in counts.items():
             out[f"{prefix}:{key}_count"] = (PRESENT, float(value))
@@ -1978,7 +2013,7 @@ class EventCache:
 
 __all__ = ["EVENTS_REVISION", "FEATURES_REVISION", "MIN_COMPONENT_POINTS", "KAPPA_F", "KAPPA_L", "BAND_EDGES", "COMPONENT_FIELDS",
            "TRAJECTORY_FIELDS", "CLUSTER_FIELDS", "COMPONENT_FEATURES", "PAIR_FEATURES", "CROSS_FEATURES", "SELECTORS",
-           "COMPONENT_GROUP_FEATURES", "GROUP_FEATURES", "GROUP_EVENTS", "GROUP_STATES", "ORDERS", "entry_dynamics",
+           "COMPONENT_GROUP_FEATURES", "GROUP_FEATURES", "entry_window", "GROUP_EVENTS", "GROUP_STATES", "ORDERS", "entry_dynamics",
            "group_relations", "group_series", "group_candidates", "relation_trajectories", "GroupLedger",
            "aggregated_unit",
            "segment_events", "measure_events", "segment_features", "parse_feature", "pair_relations", "selections",

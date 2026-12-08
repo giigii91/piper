@@ -56,9 +56,9 @@ from .resolution_study import analytic_limits, coverage_by_duration, empirical_c
 from .context import ContextCorpus, ContextError, ContextTable, _mono, pcm_identity
 from .dataset import read_audio
 from .decompose import EFFECT_SIZE, UNIT_LABEL, Design, classify, decompose
-from .events import (EVENTS_REVISION, FEATURES_REVISION, EventCache, GroupLedger, events_key, measure_events,
-                     parse_feature, segment_features)
-from .grammar import NOT_GENERATED, ChainSpace, generate, lazy_families, se_name
+from .events import (EVENTS_REVISION, FEATURES_REVISION, EventCache, GroupLedger, entry_window, events_key,
+                     measure_events, parse_feature, segment_features)
+from .grammar import NOT_GENERATED, ChainSpace, Columns, generate, lazy_families, se_name
 from .grammar import inventory as grammar_inventory
 from .measurement import MeasureConfig, analyze as analyze_signal
 from .profiles import ProfileStore, recurrent_frequencies
@@ -1269,6 +1269,10 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
         "cursor": len(chosen), "schedule_block": block, "resumed_from_ledger": resumed,
         "ledger_evaluated_total": None if ledger is None else ledger.count(),
         "by_status_discovery": dict(Counter(item["status"] for item in scored).most_common()),
+        # D9: acoustically reliable and exploratory (uncertainty unknown) relations, never pooled
+        "by_status_discovery_by_acoustic_class": {
+            cls: dict(Counter(item["status"] for item in scored if item.get("acoustic_class") == cls).most_common())
+            for cls in ("ACOUSTICALLY_RELIABLE", "EXPLORATORY_UNCERTAINTY_UNKNOWN", "UNMEASURABLE", "INSUFFICIENT")},
         "by_family_discovery": {k: dict(v) for k, v in sorted(by_family.items())},
         "rows_refused_by_reason": dict(reasons), "extremes_by_kind": dict(extremes)})
     not_evaluated = defaultdict(list)
@@ -1573,7 +1577,8 @@ HELD_OUT_INDEPENDENCE = ("COMPROMISED: these held-out units were seen in the D1 
 
 
 def _columns(eventset: EventSet, names: list[str], rows: np.ndarray) -> dict:
-    out = {}
+    # D9: the effective analysis window travels with the columns (error correlations between inputs)
+    out = Columns(window=(eventset.stats or {}).get("window"))
     for name in names:
         values, states = eventset.column(name)
         out[name] = (values[rows], states[rows] == PRESENT)
@@ -1732,7 +1737,7 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
                                   if synthetic_audits else {"analytic": None, "empirical": None})
     report["resolution_study"]["coverage_by_duration"] = coverage_by_duration(
         eventset, rows, in_disc, hop_s=float(eventset.stats.get("hop_s") or 0.001),
-        window=str(eventset.stats.get("window") or "blackman-harris"))
+        window=entry_window(eventset.stats or {}))
     phase("resolution_study", start)
     # 3. decomposition on discovery: point estimates for every eligible feature
     start = time.time()

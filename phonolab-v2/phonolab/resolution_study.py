@@ -37,7 +37,7 @@ from functools import lru_cache
 import numpy as np
 
 from .measurement import COSINE_WINDOWS, LOBE_HALF_WIDTH, MeasureConfig
-from .trajectory import GLS_STRIDE, RHO_F, noise_correlation, stride_points
+from .trajectory import GLS_STRIDE, noise_correlation, stride_points
 
 WINDOWS_S = (0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.24)
 ORDERS = {0: "level", 1: "slope", 2: "curvature", 3: "third derivative"}
@@ -45,10 +45,9 @@ _RES = re.compile(r"^(?P<mode>[^:]+):res(?P<ms>\d+):crank(?P<k>\d+):(?P<prop>\w+
 
 
 def _correlation(lag: np.ndarray, window_s: float, window: str, kind: str) -> np.ndarray:
-    R = noise_correlation(lag, window_s, window, kind="level")
-    if kind == "frequency":
-        R = (1 - RHO_F) * noise_correlation(lag, window_s, window, kind="frequency") + RHO_F * R
-    return R
+    """Correlation that defines ``n_eff`` -- the window autocorrelation for every kind, as in
+    :func:`phonolab.trajectory._design` (D9: no calibrated frequency mixture; ``kind`` kept for the API)."""
+    return noise_correlation(lag, window_s, window, kind="level")
 
 
 def n_eff_span(span_s: float, window_s: float, hop_s: float, window: str = "blackman-harris",

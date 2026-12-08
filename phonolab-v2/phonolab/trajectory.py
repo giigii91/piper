@@ -15,16 +15,32 @@ so their measurement errors are correlated. For white noise the correlation is k
 Both were checked against the real measurement chain (``stage-d-audit`` / ``test_stage_d4``: empirical
 0.951 / 0.430 vs model 0.953 / 0.460 for the level at 1 / 4 ms with a 16 ms window, 0.869 / -0.238 vs
 0.868 / -0.243 for the frequency). On real trajectories the reassigned-frequency error also carries a
-share of the plain window autocorrelation (span / interference terms); the frequency model is therefore the
-mixture ``R = (1 - RHO_F) R_w' + RHO_F R_w`` with ``RHO_F = 0.10``, the smallest grid value for which every
-adequate same-span configuration of the calibration gives an empirical / predicted SE ratio <= 1 / 1.06.
+share of the plain window autocorrelation (span / interference terms) whose size is *not known*: D5 fixed it
+at ``RHO_F = 0.10`` (``R = 0.9 R_w' + 0.1 R_w``), a value calibrated on blackman-harris that underestimated
+the slope SE with the Hann window (up to 3.2x at 8 ms / 40 dB, 11.6x at 8 ms / 15 dB on the nonlinear
+trajectory, ``docs/rezultate-2.1/etapa-C5/rho_f.json``). D9 removes the constant:
 
-:func:`gls_fits` fits polynomials by generalised least squares with ``Sigma = D R D`` (``D`` = per-point
-standard errors, ``R`` = that correlation) on points a quarter of a window apart (closer frames add almost no
-information and make ``R`` ill-conditioned). The information actually present is the effective number of
-independent observations ``n_eff = 1' R^-1 1``; a fit with ``p`` coefficients needs ``n_eff >= p`` and at
-least ``p + 2`` points, otherwise it does not exist -- overlapping windows are never counted as independent
-observations. The covariance is inflated by the reduced chi-square of the whitened residuals when it exceeds 1.
+* **the admissible frequency-error correlations** are the whole convex family
+  ``R(rho) = (1 - rho) R_w' + rho R_w``, ``rho`` in [0, 1] (:func:`correlation_family`), computed from the
+  *effective* window of the measurement; the level / phase correlation is ``R_w`` alone (verified exact);
+* the variance of every *linear* estimator (GLS coefficients, means, steps, divided differences) is affine
+  in ``rho``, so its maximum over the family is reached at an extreme: the reported variance is the
+  maximum over ``{R_w', R_w}`` (sandwich ``A Sigma_k A'``) -- exact worst case, no calibrated value;
+* **the selection of the points** (which frames are clean changes with the noise; on a moving trajectory it
+  moves the span and therefore the derivative at its centre -- the 11.6x case, where the frame selection
+  changed the identity of the points) is a variance the noise model does not contain: the GLS standard
+  errors are at least the delete-one jackknife over the GLS points, each deletion re-centring the span
+  (exact leave-one-out GLS, :func:`_jackknife`). The jackknife only raises an SE (it underestimates under
+  positive correlation, so it is a floor, never a replacement).
+
+:func:`gls_fits` fits polynomials by generalised least squares with the working covariance ``D R_w D``
+(``D`` = per-point standard errors; positive definite and never exploiting the negative lobe of ``R_w'``) on
+points a quarter of a window apart (closer frames add almost no information and make ``R`` ill-conditioned).
+The information actually present is the effective number of independent observations ``n_eff = 1' R_w^-1 1``;
+a fit with ``p`` coefficients needs ``n_eff >= p`` and at least ``p + 2`` points, otherwise it does not exist --
+overlapping windows are never counted as independent observations. The residual scale is the reduced
+chi-square against the *largest* residual variance any admissible model predicts (``tr((I - H) M_k)``); the
+covariance is inflated by it when it exceeds 1.
 
 **Degree selection** (:func:`derivatives`): the derivative of order ``k`` is taken from the lowest degree
 ``m`` in ``k .. k + EXTRA_DEGREES`` whose polynomial is adequate (reduced chi-square below the
@@ -75,15 +91,13 @@ from functools import lru_cache
 
 import numpy as np
 
-TRAJECTORY_REVISION = "D6"
+TRAJECTORY_REVISION = "D9"
 #: points used by the GLS fits: a quarter of a window apart
 GLS_STRIDE = 0.25
 #: grid of the window autocorrelations (lag as a fraction of the window)
 _GRID = 2048
 #: minimum Bartlett effective sample size of a correlation between two series
 MIN_BARTLETT = 4.0
-#: share of the reassigned-frequency error with the window (not the window-derivative) autocorrelation
-RHO_F = 0.10
 #: level of the chi-square test of a polynomial description of a trajectory
 ADEQUACY_ALPHA = 0.001
 #: highest extra polynomial degree tried for a derivative whose own-degree polynomial is rejected
@@ -131,6 +145,21 @@ def pair_noise_correlation(separation_hz: float, window_s: float, window: str = 
     return float(min(1.0, abs(np.sum(x ** 2 * phase)) / np.sum(x ** 2)))
 
 
+def correlation_family(lag_s: np.ndarray, window_s: float, window: str, kind: str) -> list[np.ndarray]:
+    """Admissible error correlations of measurements ``lag_s`` apart (D9, module docstring): ``[R_w]`` for the
+    level / phase, the two extremes ``[R_w', R_w]`` of the convex family for the reassigned frequency (the
+    worst case of any linear estimator over the family is at one of them)."""
+    level = noise_correlation(lag_s, window_s, window, kind="level")
+    if kind != "frequency":
+        return [level]
+    return [noise_correlation(lag_s, window_s, window, kind="frequency"), level]
+
+
+def worst_quadratic(c: np.ndarray, family: list[np.ndarray]) -> float:
+    """``max_k c' R_k c`` (the variance of a linear combination under the worst admissible correlation)."""
+    return max(float(c @ R @ c) for R in family)
+
+
 def noise_correlation(lag_s: np.ndarray, window_s: float, window: str = "blackman-harris", *,
                       kind: str = "level") -> np.ndarray:
     """Correlation of the measurement errors of two frames ``lag_s`` apart (``kind``: ``level`` / ``phase``
@@ -153,8 +182,10 @@ def stride_points(frames: np.ndarray, step: int) -> np.ndarray:
 
 
 def _design(times, sd, frames, *, hop_s, window_s, window, kind):
-    """Points of a GLS fit (a quarter of a window apart), the Cholesky factor of their error covariance
-    ``D R D`` and the effective number of independent observations (window autocorrelation)."""
+    """Points of a GLS fit (a quarter of a window apart), the Cholesky factor ``L`` of the working error
+    covariance ``D R_w D``, the whitened covariances ``M_k = L^-1 D R_k D L^-T`` of every admissible model
+    (:func:`correlation_family`), the working precision ``P`` and the effective number of independent
+    observations (window autocorrelation)."""
     from scipy.linalg import cholesky
 
     times, sd, frames = (np.asarray(x, dtype=float) for x in (times, sd, frames))
@@ -166,19 +197,48 @@ def _design(times, sd, frames, *, hop_s, window_s, window, kind):
     if len(t) < 3 or np.ptp(t) <= 0 or not np.all(np.isfinite(s)) or not np.all(s > 0):
         return None
     lag = (fr[:, None] - fr[None, :]) * hop_s
-    R_window = noise_correlation(lag, window_s, window, kind="level")
-    R = R_window
-    if kind == "frequency":
-        R = (1 - RHO_F) * noise_correlation(lag, window_s, window, kind="frequency") + RHO_F * R_window
+    family = correlation_family(lag, window_s, window, kind)
+    R_window = family[-1]
     try:
         chol_w = cholesky(R_window, lower=True)
-        chol_r = chol_w if R is R_window else cholesky(R, lower=True)
     except np.linalg.LinAlgError:
         return None
     from scipy.linalg import solve_triangular
 
     ones = solve_triangular(chol_w, np.ones(len(t)), lower=True)
-    return {"pick": pick, "t": t, "L": chol_r * s[:, None], "n_eff": float(ones @ ones)}
+    L = chol_w * s[:, None]
+    Linv = solve_triangular(L, np.eye(len(t)), lower=True)
+    D = np.diag(s)
+    whitened = [Linv @ (D @ R @ D) @ Linv.T for R in family]
+    return {"pick": pick, "t": t, "L": L, "M": whitened, "P": Linv.T @ Linv, "n_eff": float(ones @ ones)}
+
+
+def _jackknife(t: np.ndarray, X: np.ndarray, y: np.ndarray, P: np.ndarray, beta: np.ndarray, C: np.ndarray,
+               centre: float, half: float, p: int) -> np.ndarray | None:
+    """Delete-one jackknife variances of the value and of the derivatives 1 ... p - 1 at the centre of the
+    span (D9): exact leave-one-out GLS (dummy-variable identity ``beta_-i = beta - C X'P e_i (e_i'P r) /
+    (e_i'P e_i - e_i'P X C X'P e_i)``), each derivative of the refitted polynomial taken at the centre of the
+    *remaining* points (a different selection of frames moves the span). None when a deletion leaves no fit."""
+    n = len(t)
+    PX = P @ X
+    A = C @ PX.T                                         # column i: C X'P e_i
+    r = y - X @ beta
+    Pr = P @ r
+    denom = np.diag(P) - np.einsum("ij,ji->i", PX, A)
+    if not np.all(np.isfinite(denom)) or np.any(denom <= 0):
+        return None
+    betas = beta[None, :] - (A * (Pr / denom)[None, :]).T  # n x p
+    centres = (t.sum() - t) / (n - 1)
+    tau = (centres - centre) / half
+    out = np.zeros((n, p))
+    for k in range(p):
+        scale = math.factorial(k) / half ** k if k else 1.0
+        acc = np.zeros(n)
+        for j in range(k, p):
+            acc += betas[:, j] * (math.factorial(j) / math.factorial(j - k) / math.factorial(k)) * tau ** (j - k)
+        out[:, k] = acc * scale
+    mean = out.mean(axis=0)
+    return (n - 1) / n * np.sum((out - mean) ** 2, axis=0)
 
 
 def gls_fits(times, values, sd, frames, *, hop_s: float, window_s: float, window: str = "blackman-harris",
@@ -200,6 +260,7 @@ def gls_fits(times, values, sd, frames, *, hop_s: float, window_s: float, window
     centre, half = float(np.mean(t)), float(np.ptp(t) / 2)
     tau = (t - centre) / half
     yw = solve_triangular(L, y, lower=True)
+    n = len(t)
     for degree in degrees:
         p = degree + 1
         # p coefficients need p *independent* observations (overlapping windows are never counted as
@@ -212,18 +273,27 @@ def gls_fits(times, values, sd, frames, *, hop_s: float, window_s: float, window
         beta, _, rank, _ = np.linalg.lstsq(Xw, yw, rcond=None)
         if rank < p:
             continue
-        cov = np.linalg.inv(Xw.T @ Xw)
+        cov0 = np.linalg.inv(Xw.T @ Xw)
         resid = yw - Xw @ beta
-        chi2 = float(resid @ resid) / (len(t) - p)
-        cov = cov * max(1.0, chi2)
-        df = len(t) - p
+        df = n - p
+        # D9: sandwich variance under every admissible noise model, the worst one kept per coefficient;
+        # residual scale against the largest residual variance an admissible model predicts
+        Q = np.eye(n) - Xw @ cov0 @ Xw.T
+        expected = max(float(np.trace(Q @ M)) for M in base["M"])
+        chi2 = float(resid @ resid) / expected if expected > 0 else math.inf
+        var = np.max([np.diag(cov0 @ Xw.T @ M @ Xw @ cov0) for M in base["M"]], axis=0) * max(1.0, chi2)
+        jack = _jackknife(t, X, y, base["P"], beta, cov0, centre, half, p) if n >= p + 3 else None
+        scales = np.array([1.0] + [math.factorial(k) / half ** k for k in range(1, p)])
+        model = np.maximum(var, 0.0) * scales ** 2
+        total = model if jack is None else np.maximum(model, jack)
         fit_adequate = chi2 <= chi2_limit(df)
         fit = {"chi2": chi2, "df": df, "degree": degree, "adequate": bool(fit_adequate), "level": float(beta[0]),
-               "level_se": float(math.sqrt(max(cov[0, 0], 0.0)))}
+               "level_se": float(math.sqrt(total[0])),
+               "selection_dominant": bool(jack is not None and np.any(jack > model)),
+               "jackknife": jack is not None}
         for k in range(1, p):
-            scale = math.factorial(k) / half ** k
-            fit[f"d{k}"] = float(beta[k] * scale)
-            fit[f"d{k}_se"] = float(math.sqrt(max(cov[k, k], 0.0)) * scale)
+            fit[f"d{k}"] = float(beta[k] * scales[k])
+            fit[f"d{k}_se"] = float(math.sqrt(total[k]))
         out[degree] = fit
     return out
 
@@ -324,10 +394,8 @@ def mean_se(values, sd, frames, *, hop_s: float, window_s: float, window: str = 
     if not len(values) or hop_s <= 0 or window_s <= 0:
         return math.nan, math.nan
     lag = (frames[:, None] - frames[None, :]) * hop_s
-    R = noise_correlation(lag, window_s, window, kind="level")
-    if kind == "frequency":
-        R = (1 - RHO_F) * noise_correlation(lag, window_s, window, kind="frequency") + RHO_F * R
-    se = math.sqrt(max(float(sd @ R @ sd), 0.0)) / len(values)
+    # D9: worst admissible correlation (frequency: the extremes of the family, no calibrated mixture)
+    se = math.sqrt(max(worst_quadratic(sd, correlation_family(lag, window_s, window, kind)), 0.0)) / len(values)
     if spread and len(values) >= 2:
         picked = stride_points(frames, max(1, int(round(GLS_STRIDE * window_s / hop_s))))
         lp = (frames[picked][:, None] - frames[picked][None, :]) * hop_s
@@ -390,23 +458,29 @@ def piece_ids(frames: np.ndarray, window_frames: int) -> np.ndarray:
 
 def window_correlation(times: np.ndarray, window_s: float, window: str = "blackman-harris",
                        kind: str = "level") -> np.ndarray:
-    """Error correlation of the measurements at ``times`` (the overlap model of :func:`gls_fits`; identity
-    without a window length)."""
+    """Admissible error correlations of the measurements at ``times``, stacked ``(K, n, n)`` (D9,
+    :func:`correlation_family`: K = 1 for the level / phase, the two extremes for the frequency). Every
+    variance below is the maximum over the stack. Identity without a window length."""
     times = np.asarray(times, dtype=float)
     if window_s <= 0:
-        return np.eye(len(times))
+        return np.eye(len(times))[None]
     lag = times[:, None] - times[None, :]
-    R = noise_correlation(lag, window_s, window, kind="level")
-    if kind == "frequency":
-        R = (1 - RHO_F) * noise_correlation(lag, window_s, window, kind="frequency") + RHO_F * R
-    return R
+    return np.stack(correlation_family(lag, window_s, window, kind))
+
+
+def _sub(R: np.ndarray, seg: np.ndarray) -> np.ndarray:
+    """The correlations of the points ``seg`` (every member of the stack)."""
+    R = R if R.ndim == 3 else R[None]
+    return R[:, seg][:, :, seg]
 
 
 def step_sd(s: np.ndarray, R: np.ndarray) -> np.ndarray:
-    """Standard deviation of the differences of consecutive values (correlation ``R`` included)."""
+    """Standard deviation of the differences of consecutive values (worst admissible correlation of ``R``,
+    a matrix or a stack)."""
     if len(s) < 2:
         return np.zeros(0)
-    r = np.diagonal(R, 1)
+    stack = R if R.ndim == 3 else R[None]
+    r = np.min([np.diagonal(m, 1) for m in stack], axis=0)  # a difference is worst at the smallest correlation
     return np.sqrt(np.maximum(s[1:] ** 2 + s[:-1] ** 2 - 2 * r * s[1:] * s[:-1], 0.0))
 
 
@@ -423,12 +497,16 @@ def divided_second(t: np.ndarray, v: np.ndarray, s: np.ndarray, R: np.ndarray) -
     m = len(t) - 2
     index = np.arange(m)
     value = np.zeros(m)
-    var = np.zeros(m)
     for a in range(3):
         value += c[:, a] * v[index + a]
-        for b in range(3):
-            var += c[:, a] * c[:, b] * s[index + a] * s[index + b] * R[index + a, index + b]
-    return value, np.sqrt(np.maximum(var, 0.0))
+    worst = np.zeros(m)
+    for Rk in (R if R.ndim == 3 else R[None]):
+        var = np.zeros(m)
+        for a in range(3):
+            for b in range(3):
+                var += c[:, a] * c[:, b] * s[index + a] * s[index + b] * Rk[index + a, index + b]
+        worst = np.maximum(worst, var)                   # worst admissible correlation (D9)
+    return value, np.sqrt(np.maximum(worst, 0.0))
 
 
 def _prepared(times, values, sd, picked, piece, window_s, window, kind):
@@ -472,7 +550,7 @@ def shape_events(times: np.ndarray, values: np.ndarray, sd: np.ndarray, picked: 
         if len(seg) < 2:
             continue
         measured_steps = True
-        ts, vs, ss, Rs = t[seg], v[seg], s[seg], R[np.ix_(seg, seg)]
+        ts, vs, ss, Rs = t[seg], v[seg], s[seg], _sub(R, seg)
         step = np.diff(vs)
         sigma = step_sd(ss, Rs)
         sign = np.where(step > 2 * sigma, 1, np.where(step < -2 * sigma, -1, 0))
@@ -543,7 +621,8 @@ def _inflections(t: np.ndarray, v: np.ndarray, s: np.ndarray, R: np.ndarray, hal
             a, b = float(t[ia]), float(t[ib])
             dt = b - a
             rate = float((v[ib] - v[ia]) / dt) if dt > 0 else math.nan
-            var = s[ia] ** 2 + s[ib] ** 2 - 2 * R[ia, ib] * s[ia] * s[ib]
+            r = min(float(Rk[ia, ib]) for Rk in (R if R.ndim == 3 else R[None]))
+            var = s[ia] ** 2 + s[ib] ** 2 - 2 * r * s[ia] * s[ib]
             out.append({"t": (a + b) / 2, "t_se": (b - a) / 2 + half, "rate": rate,
                         "rate_se": float(math.sqrt(max(var, 0.0)) / dt) if dt > 0 else math.nan})
     return out
@@ -686,7 +765,7 @@ def shape_event_list(times: np.ndarray, values: np.ndarray, sd: np.ndarray, pick
     for seg in segments:
         if len(seg) < 2:
             continue
-        ts, vs, ss, Rs = t[seg], v[seg], s[seg], R[np.ix_(seg, seg)]
+        ts, vs, ss, Rs = t[seg], v[seg], s[seg], _sub(R, seg)
         step = np.diff(vs)
         sigma = step_sd(ss, Rs)
         out["run"] += _decided_runs(ts, vs, ss, step, half, sigma)
@@ -1137,7 +1216,7 @@ def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float,
     return out
 
 
-__all__ = ["TRAJECTORY_REVISION", "RHO_F", "DYNAMIC_FEATURES", "PAIR_DYNAMIC_FEATURES", "noise_correlation", "gls",
+__all__ = ["TRAJECTORY_REVISION", "correlation_family", "worst_quadratic", "DYNAMIC_FEATURES", "PAIR_DYNAMIC_FEATURES", "noise_correlation", "gls",
            "gls_fits", "derivatives", "mean_se", "bartlett", "shape_events", "interruptions", "phase_properties",
            "stride_points", "component_dynamics", "pair_dynamics", "phase_steps", "shape_event_list",
            "indexed_shape_features", "shape_unit", "SHAPE_INDEXED", "pieces", "pair_noise_correlation",
