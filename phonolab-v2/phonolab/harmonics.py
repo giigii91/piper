@@ -54,6 +54,7 @@ from __future__ import annotations
 import math
 import re
 from collections import defaultdict
+from itertools import combinations
 
 import numpy as np
 from scipy.stats import binomtest, spearmanr
@@ -204,6 +205,7 @@ def harmonic_analysis(eventset, rows: np.ndarray, design, mask: np.ndarray, *, m
                              key=lambda r: int(r[3:]))
     unit, label, position = design.unit[mask], design.label[mask], design.position[mask]
     out = {}
+    periodic_states: dict = {}
     for mode in modes:
         for res in resolutions:
             F, S = component_matrix(eventset, mode, res, rows)
@@ -334,9 +336,11 @@ def harmonic_analysis(eventset, rows: np.ndarray, design, mask: np.ndarray, *, m
                 "bands": band_out}
             values = {sfx: component_matrix(eventset, mode, res, rows, sfx)[0][mask]
                       for sfx in ("L", "L_se", "ton", "toff", "fs", "fs_se")}
+            periodic_summary, periodic_states[(mode, res)] = periodicity_subintervals(
+                F, S, values["ton"], values["toff"], nulls, label, unit, return_states=True)
             out[f"{mode}:{res}"].update({
                 "series_amplitudes": series_amplitudes(values["L"], values["L_se"], members, harmonic, label),
-                "periodicity_subintervals": periodicity_subintervals(F, S, values["ton"], values["toff"], nulls, label),
+                "periodicity_subintervals": periodic_summary,
                 "aperiodic_recurrence": aperiodic_recurrence(F, members, tested, harmonic, unit, label),
                 "intonation": intonation(F, values["fs"], values["fs_se"], members, harmonic, label),
                 "undecidable": {lab: {"segments": int((label == lab).sum()),
@@ -345,6 +349,11 @@ def harmonic_analysis(eventset, rows: np.ndarray, design, mask: np.ndarray, *, m
                                 for lab in sorted(set(label.tolist()))}})
     if pair_features:
         out["co_evolution"] = co_evolution(pair_features)
+    # the periodicity state of the same segment and time at every pair of resolutions (D5)
+    by_mode = defaultdict(dict)
+    for (mode, res), states in periodic_states.items():
+        by_mode[mode][res] = states
+    out["periodicity_coevolution"] = {mode: periodicity_coevolution(st) for mode, st in by_mode.items() if len(st) >= 2}
     return out
 
 
@@ -413,14 +422,27 @@ def series_amplitudes(L: np.ndarray, L_se: np.ndarray, members: np.ndarray, harm
 
 
 def periodicity_subintervals(F: np.ndarray, S: np.ndarray, ton: np.ndarray, toff: np.ndarray, nulls: dict,
-                             label: np.ndarray) -> dict:
-    """Appearance / disappearance of periodicity inside a segment: the span of its components is cut into
-    ``SUBINTERVALS`` equal parts; each part is HARMONIC / NOT (sieve on the components active in it against
-    the null of the same component count) or undecided (fewer than three components, no null). A change
-    between consecutive decided parts is an appearance (not -> harmonic) or a disappearance. Under the null
-    each decided part is HARMONIC with probability ``ALPHA``; the chance of at least one change among ``d``
-    independent decided parts, ``1 - ALPHA^d - (1 - ALPHA)^d``, is reported as the reference level."""
-    per_label = defaultdict(lambda: {"analysed": 0, "appear": 0, "disappear": 0, "all_h": 0, "all_n": 0, "chance": []})
+                             label: np.ndarray, unit: np.ndarray | None = None, *, return_states: bool = False):
+    """Appearance / disappearance of periodicity inside a segment (D5: adaptive, clustered).
+
+    The subintervals are not a fixed number of equal parts: their boundaries are the onsets and offsets of
+    the segment's own components, so each subinterval has one constant set of active components (the
+    periodicity can change only where a component starts or stops). Each subinterval with at least three
+    active components and a null of that size is HARMONIC / NOT (sieve against the null of the same
+    component count); the others are undecided. A change between consecutive decided subintervals is an
+    appearance (not -> harmonic) or a disappearance. Under the null each decided part is HARMONIC with
+    probability ``ALPHA``; ``1 - ALPHA^d - (1 - ALPHA)^d`` is the chance of a change among ``d`` parts.
+
+    Segments of one unit (speaker / recording) are not independent: per label the excess of changes over
+    chance is tested with the unit as the cluster (sum over units of observed - expected, cluster-robust
+    variance, Student t with units - 1 degrees of freedom); the segment-level binomial is kept only as a
+    reference. ``return_states``: also the decided states per segment, ``{row: [(t0, t1, harmonic), ...]}``,
+    for the co-evolution across resolutions (:func:`periodicity_coevolution`)."""
+    from scipy.stats import t as student
+
+    per_label = defaultdict(lambda: {"analysed": 0, "appear": 0, "disappear": 0, "all_h": 0, "all_n": 0, "chance": [],
+                                     "parts": [], "units": defaultdict(lambda: [0.0, 0.0])})
+    states_of = {}
     for i in range(len(F)):
         ok = np.isfinite(F[i]) & np.isfinite(ton[i]) & np.isfinite(toff[i])
         if ok.sum() < 3:
@@ -428,37 +450,84 @@ def periodicity_subintervals(F: np.ndarray, S: np.ndarray, ton: np.ndarray, toff
         a, b = float(np.min(ton[i][ok])), float(np.max(toff[i][ok]))
         if not b > a:
             continue
-        edges = np.linspace(a, b, SUBINTERVALS + 1)
+        edges = np.unique(np.clip(np.concatenate([ton[i][ok], toff[i][ok]]), a, b))
         states = []
-        for q in range(SUBINTERVALS):
-            active = ok & (ton[i] <= edges[q + 1]) & (toff[i] >= edges[q])
+        for lo, hi in zip(edges[:-1], edges[1:]):
+            if not hi > lo:
+                continue
+            active = ok & (ton[i] < hi) & (toff[i] > lo)
             k = int(active.sum())
             if k < 3 or k not in nulls:
                 continue
             _, _, _, score, _ = sieve_members(np.where(active, F[i], np.nan), np.where(active, S[i], np.nan))
             if math.isfinite(score):
-                states.append(_null_p(nulls[k], score) < ALPHA)
-        if len(states) < 2:
-            continue
+                states.append((float(lo), float(hi), bool(_null_p(nulls[k], score) < ALPHA)))
+        if states:
+            states_of[i] = states
+        flags = [h for _, _, h in states]
+        if not flags:
+            continue                     # one decided part: no change is possible (its chance is 0), counted
         cell = per_label[label[i]]
         cell["analysed"] += 1
-        d = len(states)
-        cell["chance"].append(1 - ALPHA ** d - (1 - ALPHA) ** d)
-        steps = list(zip(states[:-1], states[1:]))
-        cell["appear"] += any((not x) and y for x, y in steps)
-        cell["disappear"] += any(x and not y for x, y in steps)
-        cell["all_h"] += all(states)
-        cell["all_n"] += not any(states)
+        cell["parts"].append(len(flags))
+        d = len(flags)
+        chance = 1 - ALPHA ** d - (1 - ALPHA) ** d
+        cell["chance"].append(chance)
+        steps = list(zip(flags[:-1], flags[1:]))
+        appear, disappear = any((not x) and y for x, y in steps), any(x and not y for x, y in steps)
+        cell["appear"] += appear
+        cell["disappear"] += disappear
+        cell["all_h"] += all(flags)
+        cell["all_n"] += not any(flags)
+        key = unit[i] if unit is not None else i
+        cell["units"][key][0] += float(appear or disappear)
+        cell["units"][key][1] += chance
     out = {}
     for lab, cell in sorted(per_label.items()):
         n = cell["analysed"]
-        out[lab] = {"segments_analysed": n, "subintervals": SUBINTERVALS,
+        diffs = np.asarray([o - e for o, e in cell["units"].values()])
+        m = len(diffs)
+        clustered = None
+        if m >= 2 and np.sum(diffs ** 2) > 0:
+            tstat = float(diffs.sum() / math.sqrt(np.sum(diffs ** 2) * m / (m - 1)))
+            clustered = {"units": m, "t": tstat, "p_one_sided": float(student.sf(tstat, m - 1))}
+        out[lab] = {"segments_analysed": n, "subintervals": "adaptive (component onsets / offsets)",
+                    "decided_parts_median": float(np.median(cell["parts"])),
                     "share_appearance": cell["appear"] / n, "share_disappearance": cell["disappear"] / n,
                     "share_always_harmonic": cell["all_h"] / n, "share_never_harmonic": cell["all_n"] / n,
                     "chance_of_a_change": float(np.mean(cell["chance"])),
-                    "change_binomial_p": float(binomtest(int(min(n, cell["appear"] + cell["disappear"])), n,
-                                                         min(1.0, float(np.mean(cell["chance"]))),
-                                                         alternative="greater").pvalue)}
+                    "change_unit_clustered": clustered,
+                    "change_binomial_p_segments_as_independent": float(binomtest(
+                        int(min(n, cell["appear"] + cell["disappear"])), n, min(1.0, float(np.mean(cell["chance"]))),
+                        alternative="greater").pvalue)}
+    return (out, states_of) if return_states else out
+
+
+def periodicity_coevolution(states: dict) -> dict:
+    """Co-evolution of the periodicity state across resolutions (D5): for every pair of resolutions (``states``:
+    resolution -> {row: [(t0, t1, harmonic)]}) and every decided subinterval of the first, the state of the
+    second at its centre time; the share of agreement, and the shares harmonic at only one of the two (a
+    periodicity one window length sees and the other does not), over the times both decided."""
+    out = {}
+    keys = sorted(states, key=lambda r: int(re.sub(r"\D", "", r) or 0))
+    for ra, rb in combinations(keys, 2):
+        agree = only_a = only_b = both = 0
+        for row, parts in states[ra].items():
+            other = states[rb].get(row)
+            if not other:
+                continue
+            for lo, hi, ha in parts:
+                centre = (lo + hi) / 2
+                match = [h for a, b, h in other if a <= centre < b]
+                if not match:
+                    continue
+                both += 1
+                agree += ha == match[0]
+                only_a += ha and not match[0]
+                only_b += match[0] and not ha
+        out[f"{ra}~{rb}"] = {"compared_parts": both, "agreement": agree / both if both else None,
+                             "harmonic_only_at_" + ra: only_a / both if both else None,
+                             "harmonic_only_at_" + rb: only_b / both if both else None}
     return out
 
 
@@ -597,4 +666,4 @@ def co_evolution(pairs: dict) -> dict:
 
 
 __all__ = ["sieve_score", "sieve_members", "harmonic_analysis", "sieve", "component_matrix", "co_evolution",
-           "series_amplitudes", "periodicity_subintervals", "aperiodic_recurrence", "intonation", "DEFAULT_BANDS"]
+           "series_amplitudes", "periodicity_subintervals", "periodicity_coevolution", "aperiodic_recurrence", "intonation", "DEFAULT_BANDS"]

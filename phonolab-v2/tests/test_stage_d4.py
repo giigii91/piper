@@ -538,7 +538,10 @@ def test_harmonic_series_amplitudes_and_intonation_are_measured():
 def test_appearance_of_periodicity_and_recurrent_aperiodic_band():
     r = _harmonic_series_field()
     sub = r["periodicity_subintervals"]
-    assert sub["p1"]["share_appearance"] > 0.8 and sub["p1"]["change_binomial_p"] < 1e-6
+    assert sub["p1"]["share_appearance"] > 0.8 and sub["p1"]["change_binomial_p_segments_as_independent"] < 1e-6
+    # D5: the units are the clusters (segments of one speaker are not independent)
+    clustered = sub["p1"]["change_unit_clustered"]
+    assert clustered["units"] >= 5 and clustered["p_one_sided"] < 0.01
     assert sub["p0"]["share_always_harmonic"] > 0.8 and sub["p0"]["share_disappearance"] < 0.1
     ap = r["aperiodic_recurrence"]
     assert "p2" in ap["labels_with_recurrent_aperiodic"]

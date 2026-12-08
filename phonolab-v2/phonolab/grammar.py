@@ -172,6 +172,24 @@ def generate(names: list[str]) -> list[dict]:
             for a, b in combinations(sorted(p), 2):
                 out += [_rel(f"{base}:{prop}{b}-{prop}{a}", "diff", [p[a], p[b]], "temporal"),
                         _rel(f"{base}:({prop}{b}-{prop}{a})/duration", "per_duration", [p[a], p[b]], "temporal")]
+        # indexed trajectory events (D5): the same located event (k-th maximum / minimum / inflection of f or
+        # L) of two components, speaking-rate normalised, and the coupling of the frequency and level events
+        # of one component (k-th frequency maximum vs k-th level maximum, ...)
+        indexed = defaultdict(dict)
+        for prop, ranks in props.items():
+            match = SHAPE_INDEXED.match(prop)
+            if match and match.group(4) == "t" and match.group(2) != "run":
+                indexed[(match.group(1), match.group(2), int(match.group(3)))] = ranks
+        for (q, kind, idx), ranks in sorted(indexed.items()):
+            prop = f"{q}{kind}{idx}_t"
+            for a, b in combinations(sorted(ranks), 2):
+                out.append(_rel(f"{base}:({prop}{b}-{prop}{a})/duration", "per_duration", [ranks[a], ranks[b]],
+                                "indexed event timing"))
+            if q == "f" and ("L", kind, idx) in indexed:
+                other = indexed[("L", kind, idx)]
+                for k in sorted(set(ranks) & set(other)):
+                    out.append(_rel(f"{base}:(L{kind}{idx}_t{k}-f{kind}{idx}_t{k})/duration", "per_duration",
+                                    [ranks[k], other[k]], "frequency-level event coupling"))
         # trajectory shape of one component: glide, level change, disappearance at the maximum
         for k in sorted(set(props.get("fa", {})) & set(props.get("fe", {}))):
             out.append(_rel(f"{base}:log(fe{k}/fa{k})", "logratio", [props["fa"][k], props["fe"][k]], "trajectory"))
@@ -261,6 +279,40 @@ def generate(names: list[str]) -> list[dict]:
                             out.append(_rel(_chain_name(mode, res, selector, [a, b, c], [p1, p2]), "chain",
                                             [first, second], "event succession", events=3, orders=[p1, p2]))
     return [r for r in out if _typed(r)]
+
+
+def inventory(names: list[str], relations: list[dict] | None = None) -> dict:
+    """Inventory of the grammar over ``names`` (D5): per operator and per family the relations generated and
+    how many of them carry a propagated SE (every input has its SE feature); and every measured property
+    that enters no relation at all, by kind and property -- what the grammar cannot yet say anything about
+    is listed, never hidden. ``relations`` defaults to :func:`generate` (chains of 3 events included)."""
+    relations = generate(names) if relations is None else relations
+    pool = set(names)
+    by_op, by_family = Counter(), defaultdict(Counter)
+    used = set()
+    for r in relations:
+        by_op[r["op"]] += 1
+        fam = by_family[r["family"]]
+        fam["generated"] += 1
+        fam[f"op:{r['op']}"] += 1
+        propagated = all(se_name(i)[0] in pool for i in r["inputs"])
+        fam["propagated" if propagated else "uncertainty_undetermined"] += 1
+        used.update(r["inputs"])
+    unused = Counter()
+    for name in names:
+        if name in used:
+            continue
+        info = parse_feature(name)
+        prop = info["property"] or ""
+        if prop.endswith("_se") or prop.endswith("_ub"):
+            continue                                       # uncertainties enter through their value
+        match = SHAPE_INDEXED.match(prop)
+        unused[f"{info['kind']}:{match.group(1) + match.group(2) + '<k>_' + match.group(4) if match else prop}"] += 1
+    return {"relations": len(relations), "by_operator": dict(by_op.most_common()),
+            "by_family": {f: dict(c) for f, c in sorted(by_family.items())},
+            "inputs_used": len(used & pool), "features": len(pool),
+            "features_in_no_relation": sum(unused.values()),
+            "properties_in_no_relation": dict(unused.most_common()), "not_generated": NOT_GENERATED}
 
 
 #: order property -> (event of the first component, event of the second component)

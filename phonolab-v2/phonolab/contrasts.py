@@ -320,6 +320,9 @@ def exclusivity(columns: dict, names: list[str], design, mask: np.ndarray, *, mi
                 "recording_sensitive": bool(sensitive and _sensitive(name, sensitive))})
     out = {}
     label_units = {lab: len(set(unit[label == lab].tolist())) for lab in labels}
+
+    def label_units_of(lab):
+        return label_units[lab]
     for lab in labels:
         items = sorted(per_label.get(lab, []), key=lambda x: (-x["potential"], x["feature"]))
         best = items[:top]
@@ -336,6 +339,8 @@ def exclusivity(columns: dict, names: list[str], design, mask: np.ndarray, *, mi
             if len(boot) >= 20:
                 item["auc_ci95"] = [float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))]
                 item["auc_ci_excludes_half"] = bool(item["auc_ci95"][0] > 0.5 or item["auc_ci95"][1] < 0.5)
+            if label_units_of(lab) < min_units:
+                item["rare_research"] = rare_label_evidence(z, g, uu, j, item.get("auc"), boot)
         gaps = sorted(measurability.get(lab, []), key=lambda x: -(x[2] - x[1]))
         rivals = Counter(item["rival"] for item in items[:50] if item["rival"])
         out[lab] = {"units": label_units[lab], "rare": label_units[lab] < min_units, "properties": len(items),
@@ -349,6 +354,38 @@ def exclusivity(columns: dict, names: list[str], design, mask: np.ndarray, *, mi
             "min_units": min_units, "bootstrap": bootstrap, "per_label": out,
             "rival_pairs": sorted({tuple(sorted((lab, v["most_frequent_rival"]))) for lab, v in out.items()
                                    if v["most_frequent_rival"]})}
+
+
+def rare_label_evidence(z: np.ndarray, g: np.ndarray, units: np.ndarray, j: int, auc: float | None,
+                        boot: list) -> dict:
+    """Exploratory evidence for a RARE label (fewer units than the inference needs; D5): never a confirmation,
+    never discarded. Inside each unit that has the label, the label's median centred value against the
+    median of the unit's other labels (a within-unit comparison: the speaker / recording cancels); the share
+    of those units where the label is higher, the exact two-sided sign test (exploratory, uncorrected), and
+    the number of units at which the unit-bootstrap interval of the AUC would exclude 1/2 if the observed
+    effect and per-unit spread held (``n (1.96 se / |auc - 1/2|)^2``; None when the effect is nil)."""
+    from scipy.stats import binomtest
+
+    signs = []
+    for u in np.unique(units[g == j]):
+        here = units == u
+        own, other = z[here & (g == j)], z[here & (g != j)]
+        if len(own) and len(other):
+            d = float(np.median(own) - np.median(other))
+            if d != 0:
+                signs.append(d > 0)
+    n = len(signs)
+    out = {"status": "EXPLORATORY_RARE", "units_compared": n,
+           "within_unit_higher_share": float(np.mean(signs)) if n else None,
+           "sign_test_p": float(binomtest(int(sum(signs)), n, 0.5).pvalue) if n else None}
+    if auc is not None and len(boot) >= 20 and abs(auc - 0.5) > 0:
+        se = float(np.std(boot, ddof=1))
+        units_now = len(np.unique(units))
+        out["units_needed_for_auc_interval_to_exclude_half"] = (
+            int(math.ceil(units_now * (1.96 * se / abs(auc - 0.5)) ** 2)) if se > 0 else units_now)
+    else:
+        out["units_needed_for_auc_interval_to_exclude_half"] = None
+    return out
 
 
 def _sensitive(name: str, sensitive: set) -> bool:

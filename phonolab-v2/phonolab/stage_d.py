@@ -57,6 +57,7 @@ from .decompose import EFFECT_SIZE, UNIT_LABEL, Design, classify, decompose
 from .events import (EVENTS_REVISION, FEATURES_REVISION, EventCache, events_key, measure_events, parse_feature,
                      segment_features)
 from .grammar import NOT_GENERATED, extend_chains, generate, se_name
+from .grammar import inventory as grammar_inventory
 from .measurement import MeasureConfig, analyze as analyze_signal
 from .profiles import ProfileStore, recurrent_frequencies
 from .surfaces import ABSENT, MODES, PRESENT, UNMEASURABLE
@@ -1068,6 +1069,7 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
                                                       "control": "held-out decisions are BH-corrected over the selected relations; "
                                                                  "discovery ranks are never p-values"},
                            "not_generated_families": NOT_GENERATED,
+                           "grammar_inventory": grammar_inventory(names, relations),
                            "resume": {"cursor": len(chosen), "remaining": len(rest), "schedule_block": block,
                                       "rule": "a larger relation budget continues the same deterministic schedule; "
                                               "relations already in the ledger are never evaluated again"},

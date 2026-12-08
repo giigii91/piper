@@ -170,6 +170,39 @@ def _phase_values(features: dict) -> dict:
     return out
 
 
+#: properties of one component whose difference between two components of the same recording may
+#: compensate a recording / channel sensitivity (D5): a common delay, polarity or channel phase cancels
+DIFFERENCE_PROPERTIES = ("gd", "gd_on", "gd_off", "tphj", "phv", "phc", "phj")
+for _p in DIFFERENCE_PROPERTIES:
+    _KIND[f"{_p}|diff"] = _KIND[_p]
+#: categories of the transforms (D5): the type of a sensitivity / of a loss of measurability
+CATEGORY = {**{t: "recording" for t in RECORDING_TRANSFORMS}, "microphone": "channel_filter",
+            "telephone": "channel_filter", "echo": "echo", "reverb": "reverberation",
+            **{t: "noise" for t in NOISE_TRANSFORMS}, **{t: "condition" for t in CONDITION_TRANSFORMS},
+            "resolution": "resolution"}
+
+
+def _with_differences(values: dict) -> dict:
+    """Add ``prop|diff`` = value(b) - value(a) (ratio: b / a) for every two components a < b of one
+    (mode, resolution) that both carry ``prop``."""
+    out = dict(values)
+    single = defaultdict(dict)
+    for (mode, res, sel, prop), v in values.items():
+        if len(sel) == 1 and prop in DIFFERENCE_PROPERTIES:
+            single[(mode, res, prop)][sel[0]] = v
+    for (mode, res, prop), items in single.items():
+        ks = sorted(items)
+        for i, a in enumerate(ks):
+            for b in ks[i + 1:]:
+                va, vb = items[a], items[b]
+                if _KIND[prop] == "ratio":
+                    if va > 0 and vb > 0:
+                        out[(mode, res, (a, b), f"{prop}|diff")] = vb / va
+                else:
+                    out[(mode, res, (a, b), f"{prop}|diff")] = vb - va
+    return out
+
+
 def _match(base: dict, other: dict, tolerance_hz: float) -> dict:
     """One-to-one nearest-frequency matching ``{base index: other index}`` within ``tolerance_hz``."""
     pairs = sorted((abs(fa - fb), i, j) for i, fa in base.items() for j, fb in other.items()
@@ -244,7 +277,7 @@ def phase_sensitivity(sr: int = 16000, seconds: float = 0.35, resolutions=(0.032
         measured = {}
         for name, x in _transforms(kind, sr, seconds, rng).items():
             features = segment_features(measure_events(x, sr, 0, len(x), "isolated", config))
-            measured[name] = (_phase_values(features), _components(features))
+            measured[name] = (_with_differences(_phase_values(features)), _components(features))
         base = measured.pop("base")
         replicates = [measured.pop(f"replicate{r}") for r in range(REPLICATES)]
         spread = defaultdict(float)
@@ -271,7 +304,7 @@ def phase_sensitivity(sr: int = 16000, seconds: float = 0.35, resolutions=(0.032
                     cell["sensitive"] += 1
                 details[f"{kind}/{mode}:res{res}:crank{'~'.join(map(str, sel))}:{prop}/{transform}"] = (d, limit)
     summary = {}
-    for prop in PHASE_PROPERTIES:
+    for prop in PHASE_PROPERTIES + tuple(f"{p}|diff" for p in DIFFERENCE_PROPERTIES):
         by_t = {t: dict(v) for t, v in per_property.get(prop, {}).items()}
         sensitive_to = sorted(t for t, f in by_t.items() if f["sensitive"] > 0 and t != "resolution")
         noise_first = next((t for t in NOISE_TRANSFORMS if by_t.get(t, {}).get("sensitive", 0) > 0), None)
@@ -287,7 +320,18 @@ def phase_sensitivity(sr: int = 16000, seconds: float = 0.35, resolutions=(0.032
             "lost_under": sorted(t for t, f in by_t.items() if f["lost"] > 0),
             "resolution_dependent": (res.get("sensitive", 0) / res["measured"]) if res.get("measured") else None,
             "measured_in_audit": base_counts.get(prop, 0) > 0,
+            # D5: the type of each sensitivity and, separately, of each loss of measurability
+            "sensitivity_types": sorted({CATEGORY[t] for t in sensitive_to}),
+            "loss_types": sorted({CATEGORY[t] for t, f in by_t.items() if f["lost"] > 0}),
         }
+    # D5: a sensitivity of a component property that its difference between two components does not share is
+    # compensated by that relation (e.g. a common delay / polarity / channel phase cancels in the difference)
+    for prop in DIFFERENCE_PROPERTIES:
+        own, diff = summary[prop], summary[f"{prop}|diff"]
+        if diff["measured_in_audit"]:
+            own["compensated_by_difference"] = sorted(set(own["sensitive_to"]) - set(diff["sensitive_to"])
+                                                      - set(diff["lost_under"]))
+            own["difference_sensitive_to"] = diff["sensitive_to"]
     return {"angle_tolerance_rad": ANGLE_TOL, "magnitude_tolerance": MAG_TOL, "time_tolerance_windows": TIME_TOL,
             "ratio_tolerance": RATIO_TOL, "replicates": REPLICATES, "noise_floor_db": FLOOR_DB,
             "signals": list(signals), "transforms": list(TRANSFORMS), "properties": summary, "features": details}
@@ -297,10 +341,10 @@ def recording_sensitive_properties(result: dict) -> set:
     """Event property suffixes flagged RECORDING_SENSITIVE (``rph_angle`` maps to ``rph_c`` and ``rph_s``)."""
     out = set()
     for prop, item in result["properties"].items():
-        if item["recording_sensitive"]:
+        if item["recording_sensitive"] and "|" not in prop:
             out |= {"rph_c", "rph_s"} if prop == "rph_angle" else {prop}
     return out
 
 
-__all__ = ["phase_sensitivity", "recording_sensitive_properties", "PHASE_PROPERTIES", "ANGLE_TOL", "MAG_TOL",
+__all__ = ["phase_sensitivity", "recording_sensitive_properties", "DIFFERENCE_PROPERTIES", "CATEGORY", "PHASE_PROPERTIES", "ANGLE_TOL", "MAG_TOL",
            "TRANSFORMS", "SIGNALS", "RECORDING_TRANSFORMS"]

@@ -378,13 +378,52 @@ def confirm(columns: dict, design: Design, selected: list[dict], *, held_out: se
             entry["status"] = "REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY"
         else:
             entry["status"] = "NOT_CONFIRMED"
+    for entry in evaluated:
+        entry.update(reliability_split(entry))
     summary = {"held_out_units": len(held_out), "selected": len(selected), "held_out_independence": independence,
                "inference": "paired unit bootstrap + jackknife, IUT over inputs / raw / rank / phi / label, BH over relations",
                "by_status_held_out": dict(Counter(x["status"] for x in evaluated).most_common()),
                "marginal_rule_diagnostic": dict(Counter((x.get("paired") or {}).get("marginal_rule_diagnostic", {}).get("status", "NONE")
-                                                        for x in evaluated))}
+                                                        for x in evaluated)),
+               "evidence_of_confirmed": dict(Counter(x["evidence"] for x in evaluated
+                                                     if x["status"] in CONFIRMED_STATUSES).most_common())}
     return {"summary": summary, "evaluated": evaluated}
 
 
+#: held-out statuses that are a statistical confirmation
+CONFIRMED_STATUSES = ("REDUCES_UNIT_EFFECT_HELD_OUT", "NATIVELY_STABLE_HELD_OUT")
+
+
+def reliability_split(entry: dict) -> dict:
+    """Statistical and acoustic reliability of one held-out relation, kept apart (D5).
+
+    *Statistical*: the held-out decision itself (BH-corrected confirmation, the within-unit label test, the
+    paired bootstrap intervals) -- is the effect pattern reproducible on units never used for discovery?
+    *Acoustic*: is the value a measurement at all on those rows -- its propagated measurement variance
+    against its total variance (``reliability = 1 - noise / total``), the condition numbers and refused rows.
+    A statistical confirmation of a relation whose measurement uncertainty is not propagated is reported as
+    STATISTICAL_ONLY (acoustic reliability undetermined), never as a confirmed acoustic invariant."""
+    stability = entry.get("held_out_stability") or {}
+    status = stability.get("status")
+    acoustic = {"status": {"MEASURABLE": "RELIABLE", "UNMEASURABLE": "UNRELIABLE"}.get(status, "UNDETERMINED"),
+                "reliability": stability.get("reliability"),
+                "measurement_variance_fraction": stability.get("measurement_variance_fraction"),
+                "reliability_if_independent": stability.get("reliability_if_independent"),
+                "condition_p95": stability.get("condition_p95"), "rows_refused": stability.get("refused")}
+    statistical = {"status": "CONFIRMED" if entry.get("status") in CONFIRMED_STATUSES else "NOT_CONFIRMED",
+                   "held_out_status": entry.get("status"), "confirmation_p": entry.get("confirmation_p"),
+                   "confirmation_bh": entry.get("confirmation_bh"),
+                   "within_unit_label_ci95": (entry.get("held_out") or {}).get("within_unit_label_ci95")}
+    if statistical["status"] != "CONFIRMED":
+        evidence = "NOT_CONFIRMED"
+    elif acoustic["status"] == "RELIABLE":
+        evidence = "STATISTICAL_AND_ACOUSTIC"
+    elif acoustic["status"] == "UNRELIABLE":
+        evidence = "STATISTICAL_ONLY_ACOUSTICALLY_UNRELIABLE"
+    else:
+        evidence = "STATISTICAL_ONLY_ACOUSTIC_UNDETERMINED"
+    return {"statistical_reliability": statistical, "acoustic_reliability": acoustic, "evidence": evidence}
+
+
 __all__ = ["split_units", "generate", "evaluate", "cancelled_inputs", "fit_lambda", "fit_coefficients", "discover", "select",
-           "confirm", "search"]
+           "confirm", "search", "reliability_split", "CONFIRMED_STATUSES"]

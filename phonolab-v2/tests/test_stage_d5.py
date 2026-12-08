@@ -300,3 +300,60 @@ def test_inputs_on_shared_samples_carry_their_correlation():
     rel = next(r for r in generate([f"{base}1:f", f"{base}2:f"]) if r["op"] == "diff")
     _, _, extra = evaluate(rel, cols, np.ones(n), with_uncertainty=True)
     assert extra["se"][0] > np.sqrt(2) * 1.3 and abs(extra["se"][3] - np.sqrt(2)) < 1e-3
+
+
+def test_grammar_inventory_lists_what_no_relation_uses():
+    from phonolab.grammar import inventory
+
+    base = "isolated:res16:crank"
+    names = [f"{base}1:f", f"{base}2:f", f"{base}1:f_se", f"{base}2:f_se", f"{base}1:phv", f"{base}1:fmax1_t",
+             "isolated:res64:crank1:f"]
+    inv = inventory(names)
+    assert inv["by_operator"]["logratio"] >= 1 and inv["by_family"]["frequency"]["propagated"] >= 1
+    # the 16 vs 64 ms frequency of the same rank is a relation; the phase variability and the located
+    # maximum time enter none (listed by family, the index collapsed)
+    assert inv["properties_in_no_relation"].get("component:phv") == 1
+    assert inv["properties_in_no_relation"].get("component:fmax<k>_t") == 1
+    assert "component:f_se" not in inv["properties_in_no_relation"]
+
+
+def test_statistical_and_acoustic_reliability_are_reported_apart():
+    from phonolab.cancellation import reliability_split
+
+    confirmed = {"status": "NATIVELY_STABLE_HELD_OUT", "confirmation_p": 1e-4, "confirmation_bh": True,
+                 "held_out": {"within_unit_label_ci95": [0.3, 0.5]}}
+    both = reliability_split({**confirmed, "held_out_stability": {"status": "MEASURABLE", "reliability": 0.9}})
+    assert both["evidence"] == "STATISTICAL_AND_ACOUSTIC"
+    assert both["statistical_reliability"]["status"] == "CONFIRMED"
+    assert both["acoustic_reliability"]["status"] == "RELIABLE"
+    undetermined = reliability_split({**confirmed, "held_out_stability": {"status": "UNCERTAINTY_UNDETERMINED"}})
+    assert undetermined["evidence"] == "STATISTICAL_ONLY_ACOUSTIC_UNDETERMINED"
+    noisy = reliability_split({**confirmed, "held_out_stability": {"status": "UNMEASURABLE", "reliability": -0.2}})
+    assert noisy["evidence"] == "STATISTICAL_ONLY_ACOUSTICALLY_UNRELIABLE"
+    assert reliability_split({"status": "NOT_CONFIRMED"})["evidence"] == "NOT_CONFIRMED"
+
+
+def test_rare_label_gets_an_exploratory_within_unit_path():
+    from phonolab.contrasts import rare_label_evidence
+
+    rng = np.random.default_rng(5)
+    units = np.repeat(np.arange(4), 20)
+    g = np.tile(np.r_[np.zeros(5, int), np.ones(15, int)], 4)     # label 0 present in every one of 4 units
+    z = rng.normal(0, 1, len(g)) + 1.5 * (g == 0)
+    boot = list(rng.normal(0.85, 0.05, 200))
+    out = rare_label_evidence(z, g, units, 0, 0.85, boot)
+    assert out["status"] == "EXPLORATORY_RARE" and out["units_compared"] == 4
+    assert out["within_unit_higher_share"] == 1.0
+    assert abs(out["sign_test_p"] - 0.125) < 1e-12                  # 4 of 4: exact, never "significant"
+    assert out["units_needed_for_auc_interval_to_exclude_half"] >= 1
+    assert rare_label_evidence(z, g, units, 0, 0.5, boot)["units_needed_for_auc_interval_to_exclude_half"] is None
+
+
+def test_periodicity_state_is_compared_across_resolutions():
+    from phonolab.harmonics import periodicity_coevolution
+
+    states = {"res16": {0: [(0.0, 0.1, False), (0.1, 0.3, True)], 1: [(0.0, 0.3, True)]},
+              "res64": {0: [(0.0, 0.3, True)], 1: [(0.0, 0.3, True)], 2: [(0.0, 0.3, False)]}}
+    out = periodicity_coevolution(states)["res16~res64"]
+    assert out["compared_parts"] == 3 and abs(out["agreement"] - 2 / 3) < 1e-12
+    assert abs(out["harmonic_only_at_res64"] - 1 / 3) < 1e-12 and out["harmonic_only_at_res16"] == 0
