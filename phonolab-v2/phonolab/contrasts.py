@@ -206,7 +206,11 @@ def analyze_contrasts(columns: dict, names: list[str], design, mask: np.ndarray,
     cover = complementary_cover(sep, len(pairs), sensitive=sensitive)
     exclusive = exclusivity(columns, list(per), design, mask, min_units=min_units, top=top, sensitive=sensitive)
     for item in cover["steps"]:
-        item["pairs_added_examples"] = [pairs[i] for i in item.pop("pairs_added_index")[:8]]
+        index = item.pop("pairs_added_index")
+        item["pairs_added_examples"] = [pairs[i] for i in index[:8]]
+        # D10: every pair the step adds, with its discovery direction (the held-out check, :func:`verify_cover`)
+        mean = per[item["feature"]]["mean"]
+        item["pairs_added_pairs"] = [{"pair": list(pairs[i]), "d": float(mean[iu[0][i], iu[1][i]])} for i in index]
     return {"properties": len(per), "labels": labels, "pairs": len(pairs), "pairs_tested": int(tested.sum()),
             "d_min": D_MIN, "separated_pairs_any": int(np.sum(best > 0)),
             "hardest_pairs": [{"pair": p, "best_lower_abs_d": float(v), "feature": best_name[pairs.index(p)]}
@@ -415,16 +419,97 @@ def complementary_cover(sep: dict, n_pairs: int, *, sensitive: set | None = None
             "complementary_gain": len(covered) - best_single}
 
 
+def verify_cover(columns: dict, cover: dict | None, design, mask: np.ndarray, *, labels: list[str] | None,
+                 min_units: int = 5, alpha: float = 0.05) -> dict:
+    """Held-out check of the complementary cover (D10, requirement 24; exploratory, see the protocol).
+
+    For every step of the discovery cover, every pair it added is re-tested on the ``mask`` rows (held-out) with
+    the same within-unit contrast and the same rule (BH over every step x pair test, ``|d|`` lower bound >=
+    :data:`D_MIN`) and must keep its discovery direction. The complementarity itself is re-judged: the pairs the
+    steps separate together on held-out against the best single step on held-out (over every pair). Nothing is
+    selected on held-out."""
+    steps = (cover or {}).get("steps") or []
+    if not steps or not labels:
+        return {"status": "NO_COVER", "steps": []}
+    unit, label = design.unit[mask], design.label[mask]
+    units = sorted(set(unit.tolist()))
+    index = {lab: j for j, lab in enumerate(labels)}
+    tests, per_step = [], []
+    for step in steps:
+        values, present = columns[step["feature"]]
+        c = contrasts(values[mask], present[mask], unit, label, labels=list(labels), units=units, min_units=min_units)
+        per_step.append(c)
+        for item in step.get("pairs_added_pairs") or []:
+            a, b = (index.get(x) for x in item["pair"])
+            p = math.nan if c is None or a is None or b is None else float(c["p"][a, b])
+            tests.append(p)
+    passed = _bh_mask(np.asarray(tests, dtype=float), alpha) if tests else np.zeros(0, dtype=bool)
+    out, k, union, best_single = [], 0, set(), 0
+    iu = np.triu_indices(len(labels), 1)
+    all_tests = np.vstack([c["p"][iu] if c is not None else np.full(len(iu[0]), np.nan) for c in per_step])
+    all_pass = _bh_mask(all_tests, alpha)
+    for s, (step, c) in enumerate(zip(steps, per_step)):
+        replicated, opposite, untestable = [], 0, 0
+        for item in step.get("pairs_added_pairs") or []:
+            a, b = (index.get(x) for x in item["pair"])
+            ok = bool(passed[k]) if math.isfinite(tests[k]) else None
+            k += 1
+            if ok is None:
+                untestable += 1
+                continue
+            d = float(c["mean"][a, b])
+            if ok and c["lower_abs"][a, b] >= D_MIN and np.sign(d) == np.sign(item["d"]):
+                replicated.append(tuple(item["pair"]))
+            elif ok and np.sign(d) != np.sign(item["d"]):
+                opposite += 1
+        union |= set(replicated)
+        if c is not None:
+            alone = int(np.sum(all_pass[s] & (c["lower_abs"][iu] >= D_MIN)))
+            best_single = max(best_single, alone)
+        out.append({"feature": step["feature"], "pairs_added": len(step.get("pairs_added_pairs") or []),
+                    "replicated_held_out": len(replicated), "opposite_direction": opposite, "untestable": untestable})
+    gain = len(union) - best_single
+    return {"status": "COMPLEMENTARY_REPLICATED_HELD_OUT" if union and gain > 0 else
+            ("NOT_TESTABLE_HELD_OUT" if not any(math.isfinite(p) for p in tests) else "COMPLEMENTARITY_NOT_REPLICATED"),
+            "steps": out, "pairs_replicated": len(union), "best_single_step_held_out": best_single,
+            "complementary_gain_held_out": gain, "held_out_units": len(units),
+            "rule": "same contrast and BH / D_MIN rule on held-out rows, discovery direction kept; complementarity = "
+                    "pairs separated together minus the best single step (held-out), nothing selected on held-out"}
+
+
 def paths(results: dict, cancellation: dict | None, contrast: dict | None, *, sensitive: set | None = None,
-          held_out: dict | None = None) -> dict:
+          held_out: dict | None = None, phase: dict | None = None, acoustic: dict | None = None,
+          independence: str | None = None, cover_held_out: dict | None = None) -> dict:
     """The three discovery paths (requirement 24) with their values, uncertainty and provenance.
 
     NATIVE_STABILITY: features classified LABEL on discovery (unit share bounded below the effect size, the
     within-unit label test passed), with their held-out re-estimation when one exists (``held_out``;
     exploratory, see the protocol). Features whose discovery decomposition is numerically identical
     (the same values measured in two modes, e.g. a component at 64 ms with a full-support window in both
-    ``internal`` and ``isolated``) are listed once, with ``identical_to``."""
+    ``internal`` and ``isolated``) are listed once, with ``identical_to``.
+
+    D10 (requirement 24): every item of the three paths carries the three separate judgements -- statistical
+    (held-out reproduction / confirmation), acoustic (propagated measurement variance against the total:
+    ``acoustic``, name -> {"discovery", "held_out"} :func:`phonolab.grammar.stability`) and the independence of
+    the validation units (``independence``) -- with its phase-audit class (``phase``) and, for the
+    cancellation path, its selection history. ``cover_held_out``: :func:`verify_cover`."""
+    from .cancellation import validation_independence
+    from .grammar import acoustic_class
+
     held_out = held_out or {}
+    phase = phase or {}
+    acoustic = acoustic or {}
+    independent = validation_independence(independence)
+
+    def phase_class(name):
+        return (phase.get(name.rsplit(":", 1)[-1]) or {}).get("class")
+
+    def acoustic_of(name, part):
+        numeric = (acoustic.get(name) or {}).get(part)
+        return None if numeric is None else {"status": numeric.get("status"), "class": acoustic_class(numeric),
+                                             "reliability": numeric.get("reliability"),
+                                             "se_rows_known": numeric.get("se_rows_known"),
+                                             "se_rows_undetermined": numeric.get("se_rows_undetermined")}
     native, seen = [], {}
     for name, r in sorted(results.items()):
         if r.get("class") == "LABEL" and r.get("unit_total_ci95") is not None:
@@ -442,9 +527,17 @@ def paths(results: dict, cancellation: dict | None, contrast: dict | None, *, se
                     "held_out_class": h.get("class") if h else None,
                     "held_out_unit_total_ci95": h.get("unit_total_ci95") if h else None,
                     "held_out_within_label_ci95": ((h.get("within_unit_label_test") or {}).get("effect_ci95")) if h else None,
-                    "identical_to": [],
+                    "identical_to": [], "phase_class": phase_class(name),
+                    "acoustic_discovery": acoustic_of(name, "discovery"), "acoustic_held_out": acoustic_of(name, "held_out"),
                     "provenance": "discovery decomposition (bootstrap over units, within-unit label test, BH)"
                                   + ("; held-out re-estimation (exploratory)" if h else "")}
+            acoustic_now = item["acoustic_held_out"] or item["acoustic_discovery"] or {}
+            item["verdict"] = {
+                "statistical": ("NOT_RE_ESTIMATED" if not h else "REPRODUCED_HELD_OUT_EXPLORATORY"
+                                if h.get("class") == "LABEL" else "NOT_REPRODUCED_HELD_OUT"),
+                "acoustic": {"ACOUSTICALLY_RELIABLE": "RELIABLE", "UNMEASURABLE": "UNRELIABLE"}.get(
+                    acoustic_now.get("class"), "UNDETERMINED"),
+                "validation_independence": independent if h else "NOT_VALIDATED"}
             seen[key] = item
             native.append(item)
     cancel = []
@@ -453,18 +546,40 @@ def paths(results: dict, cancellation: dict | None, contrast: dict | None, *, se
                        "reduction_type": e.get("reduction_type"), "lambda": e.get("lambda"),
                        "delta": ((e.get("paired") or {}).get("raw") or {}).get("delta"),
                        "delta_ci95": ((e.get("paired") or {}).get("raw") or {}).get("delta_ci95"),
+                       "verdict": e.get("verdict"), "evidence": e.get("evidence"),
+                       "acoustic_class": (e.get("acoustic_reliability") or {}).get("class"),
+                       "phase_classes": e.get("phase_classes"), "phase_compensated": bool(e.get("phase_compensated")),
+                       "history": e.get("history"), "current_validity": e.get("current_validity"),
                        "provenance": "discovery relation, held-out paired re-estimation"})
+    history = (cancellation or {}).get("history") or {}
     comp = (contrast or {}).get("complementary") or {}
+    for step in comp.get("steps", []):
+        step["phase_class"] = phase_class(step["feature"])
+        step["acoustic_discovery"] = acoustic_of(step["feature"], "discovery")
+    cover_check = cover_held_out or {"status": "NOT_VERIFIED"}
     covered = Counter(min(int(x["labels_covered"] or 0), 10) for x in native)
-    return {"NATIVE_STABILITY": {
+    verdicts = {key: dict(Counter("|".join((x.get("verdict") or {}).get(k, "NONE") for k in
+                                           ("statistical", "acoustic", "validation_independence")) for x in items))
+                for key, items in (("NATIVE_STABILITY", native), ("CANCELLATION", cancel))}
+    return {"checks": {
+                "NATIVE_STABILITY": "RAN" if results else "NO_RESULTS",
+                "CANCELLATION": "RAN" if cancellation else "NOT_RUN (--no-cancellation)",
+                "COMPLEMENTARY": ("RAN" if comp.get("steps") else "NO_COVER") + f"; held-out: {cover_check.get('status')}",
+                "validation_independence": independent, "verdicts": verdicts},
+            "NATIVE_STABILITY": {
                 "count": len(native), "duplicates_removed": sum(len(x["identical_to"]) for x in native),
                 "held_out_classes": dict(Counter(x["held_out_class"] or "NOT_RE_ESTIMATED" for x in native).most_common()),
                 "labels_covered_distribution": {("10+" if k == 10 else str(k)): v for k, v in sorted(covered.items())},
                 "coverage_biased": sum(1 for x in native if x["coverage_biased"]),
                 "items": sorted(native, key=lambda x: -(x["label"] or 0))},
-            "CANCELLATION": {"count": len(cancel), "items": cancel},
-            "COMPLEMENTARY": {"count": len(comp.get("steps", [])), "cover": comp},
+            "CANCELLATION": {"count": len(cancel), "items": cancel,
+                             "previously_selected_not_current": [
+                                 {k: p.get(k) for k in ("name", "last_status", "last_verdict", "ever_confirmed",
+                                                        "discovery_status_now", "current_validity")}
+                                 for p in history.get("previously_selected_not_current", [])]},
+            "COMPLEMENTARY": {"count": len(comp.get("steps", [])), "cover": comp, "held_out": cover_check,
+                              "validation_independence": independent if cover_held_out else "NOT_VALIDATED"},
             "note": "none of these is an accepted invariant: discovery / compromised held-out evidence only"}
 
 
-__all__ = ["D_MIN", "cell_means", "contrasts", "analyze_contrasts", "complementary_cover", "paths"]
+__all__ = ["D_MIN", "cell_means", "contrasts", "analyze_contrasts", "complementary_cover", "verify_cover", "paths"]

@@ -44,19 +44,23 @@ ORDERS = {0: "level", 1: "slope", 2: "curvature", 3: "third derivative"}
 _RES = re.compile(r"^(?P<mode>[^:]+):res(?P<ms>\d+):crank(?P<k>\d+):(?P<prop>\w+)$")
 
 
-def _correlation(lag: np.ndarray, window_s: float, window: str, kind: str) -> np.ndarray:
+def _correlation(lag: np.ndarray, window_s: float, window: str) -> np.ndarray:
     """Correlation that defines ``n_eff`` -- the window autocorrelation for every kind, as in
-    :func:`phonolab.trajectory._design` (D9: no calibrated frequency mixture; ``kind`` kept for the API)."""
+    :func:`phonolab.trajectory._design` (D9: no calibrated frequency mixture)."""
     return noise_correlation(lag, window_s, window, kind="level")
 
 
-def n_eff_span(span_s: float, window_s: float, hop_s: float, window: str = "blackman-harris",
-               kind: str = "level") -> tuple[float, int]:
+#: kinds of quantity of :func:`minimum_span` (the limit is the same for all: ``n_eff`` is defined by the window
+#: autocorrelation for every kind, as in :func:`phonolab.trajectory._design`)
+KINDS = ("level", "frequency", "phase")
+
+
+def n_eff_span(span_s: float, window_s: float, hop_s: float, window: str = "blackman-harris") -> tuple[float, int]:
     """(n_eff, GLS points) of a component whose clean points cover ``span_s`` at hop ``hop_s``."""
     frames = np.arange(int(math.floor(span_s / hop_s + 1e-9)) + 1)
     picked = frames[stride_points(frames, max(1, int(round(GLS_STRIDE * window_s / hop_s))))]
     lag = (picked[:, None] - picked[None, :]) * hop_s
-    R = _correlation(lag, window_s, window, kind)
+    R = _correlation(lag, window_s, window)
     try:
         return float(np.sum(np.linalg.solve(R, np.ones(len(picked))))), len(picked)
     except np.linalg.LinAlgError:
@@ -66,12 +70,16 @@ def n_eff_span(span_s: float, window_s: float, hop_s: float, window: str = "blac
 @lru_cache(maxsize=None)
 def minimum_span(order: int, window_s: float, hop_s: float, window: str = "blackman-harris",
                  kind: str = "level") -> float:
-    """Shortest clean span (s) for which a quantity of ``order`` (0 = level, 1 = slope, ...) exists."""
+    """Shortest clean span (s) for which a quantity of ``order`` (0 = level, 1 = slope, ...) exists. ``kind``
+    (:data:`KINDS`) names the quantity in the tables; it does not change the limit (see :data:`KINDS`) and an
+    unknown kind is refused."""
+    if kind not in KINDS:
+        raise ValueError(f"unknown kind {kind!r} (one of {KINDS})")
     p = order + 1
     step = max(1, int(round(GLS_STRIDE * window_s / hop_s)))
     for m in range(1, 400):
         span = (m - 1) * step * hop_s
-        n_eff, points = n_eff_span(span, window_s, hop_s, window, kind)
+        n_eff, points = n_eff_span(span, window_s, hop_s, window)
         if n_eff >= p and points >= (p + 2 if order > 0 else 1):
             return span
     return math.inf

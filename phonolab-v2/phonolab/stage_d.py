@@ -46,8 +46,9 @@ from scipy.stats import binomtest, spearmanr
 
 from itertools import combinations, islice
 
-from .cancellation import confirm, discover, evaluate, rank_normal, select, split_units, _unit_effects
-from .contrasts import analyze_contrasts, paths
+from .cancellation import (CONFIRMED_STATUSES, confirm, discover, evaluate, rank_normal, select, split_units,
+                           _unit_effects)
+from .contrasts import analyze_contrasts, paths, verify_cover
 from .coverage import CoverageRule, coverage_tables, selection_summary
 from .harmonics import SUBINTERVAL_FIELDS, harmonic_analysis
 from .phase_audit import compensation, phase_profiles, phase_rank, phase_sensitivity, recording_sensitive_properties
@@ -57,16 +58,19 @@ from .context import ContextCorpus, ContextError, ContextTable, _mono, pcm_ident
 from .dataset import read_audio
 from .decompose import EFFECT_SIZE, UNIT_LABEL, Design, classify, decompose
 from .events import (EVENTS_REVISION, FEATURES_REVISION, EventCache, GroupLedger, entry_window, events_key,
-                     measure_events, parse_feature, segment_features)
-from .grammar import NOT_GENERATED, ChainSpace, Columns, generate, lazy_families, se_name
+                     events_producer, measure_events, parse_feature, segment_features)
+from .grammar import NOT_GENERATED, ChainSpace, Columns, _se_column, generate, lazy_families, se_name
+from .grammar import stability as numeric_stability
 from .grammar import inventory as grammar_inventory
-from .measurement import MeasureConfig, analyze as analyze_signal
+from .measurement import MEASUREMENT_REVISION, MeasureConfig, analyze as analyze_signal
 from .profiles import ProfileStore, recurrent_frequencies
+from .provenance import module_closure
 from .rare import (RARE_MIN_UNITS, RARE_REVISION, LabelUnits, contrast, label_presence, rare_labels, replication,
                    select_candidates)
 from .surfaces import ABSENT, MODES, PRESENT, UNMEASURABLE
 
-STAGE_D_REVISION = "D4"
+#: D10 (PAS 8): checkpoint material with the event-set provenance, phase input digests, history ledger
+STAGE_D_REVISION = "D10"
 #: share of TRAIN rows with a PRESENT value below which a property is LOW_COVERAGE (never "shared"/"stable")
 MIN_COVERAGE = 0.5
 EVIDENCE_TOKENS = ("coverage", "alive", "excluded", "unresolved", "padding", "reliab", "eligible", "_se", "_count",
@@ -327,15 +331,19 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
         if mode not in MODES:
             raise StageDError(f"Unknown mode {mode!r}")
     store = EventCache(cache)
+    # D10: the stored events of this revision must come from the current producing code (else refused)
+    producer = store.verify_producer()
     # D8 (requirement 33): persistent registry of the multicomponent groups, next to the event cache (cursor
     # per segment, resolution and selector; a later run continues the same order, nothing is recomputed)
     group_ledger = GroupLedger(Path(cache).with_suffix(".groups.sqlite"))
     grouped = {name: items for name, items in corpus.by_source().items() if items[0].split in set(splits)}
     names_sorted = sorted(grouped)[:max_sources] if max_sources else sorted(grouped)
-    tasks, keys = [], {}
+    tasks, keys, identities = [], {}, {}
     stats = Counter()
     for name in names_sorted:
         identity = pcm_identity(read_audio(corpus.sources[name]))
+        identities[name] = {key: identity[key] for key in ("pcm_sha256", "sample_rate", "length", "channels",
+                                                           "channel_used")}
         missing = []
         for segment in grouped[name]:
             if segment.source_pcm_sha256 and segment.source_pcm_sha256 != identity["pcm_sha256"]:
@@ -393,7 +401,83 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
     stats["events_revision"] = EVENTS_REVISION
     stats["features_revision"] = FEATURES_REVISION
     stats["window"], stats["hop_s"] = config.window, config.hop_s
+    # D10 (requirement 16): the provenance of every row -- the configuration, the revisions, the producing code,
+    # the modes, the PCM identity of every source and the group budget the features were derived with -- so that
+    # every stored event key can be recomputed (:func:`eventset_provenance`)
+    stats.update({"config": config.to_dict(), "config_key": config.key(), "measurement_revision": MEASUREMENT_REVISION,
+                  "producer": producer["code"], "producer_check": producer["status"], "modes": list(modes),
+                  "splits": sorted(set(splits)), "group_budget": group_budget, "max_sources": max_sources,
+                  "source_identities": identities})
     return builder.finish(meta, dict(clusters), dict(stats), dict(sub_tables))
+
+
+#: D10: keys of the event-set statistics and of every row needed to verify its provenance
+EVENT_STATS_KEYS = ("config", "config_key", "measurement_revision", "events_revision", "features_revision", "producer",
+                    "modes", "source_identities", "group_budget")
+EVENT_ROW_KEYS = ("segment_id", "label", "split", "unit", "source", "start", "stop", "sample_rate", "source_pcm_sha256",
+                  "segment_pcm_sha256", "event_keys")
+SOURCE_IDENTITY_KEYS = ("pcm_sha256", "sample_rate", "length", "channels", "channel_used")
+
+
+def eventset_provenance(eventset: "EventSet") -> dict:
+    """Is the event set measured by the current code on the declared audio (D10, requirement 16)?
+
+    Required: every key of :data:`EVENT_STATS_KEYS`, of every source identity and of every row
+    (:data:`EVENT_ROW_KEYS`, a key for every mode); the revisions (measurement, events, features) and the
+    fingerprint of the code producing the stored events must be the current ones; the configuration must give
+    its own stored key; every row's source PCM hash and sample rate must be its source's; every stored event key
+    must be the key recomputed (:func:`phonolab.events.events_key`) from the configuration, the source PCM
+    identity, the mode and the row's interval. Status VERIFIED or the first reason with its counts:
+    PROVENANCE_MISSING (event set written before D10), MISSING_KEYS, REVISION_CHANGED, PRODUCER_CHANGED,
+    CONFIG_MISMATCH, MODE_MISSING, UNKNOWN_SOURCE, SOURCE_MISMATCH, KEY_MISMATCH."""
+    stats = eventset.stats or {}
+    out = {"status": "VERIFIED", "rows_checked": 0, "missing_keys": 0, "mode_missing": 0, "unknown_source": 0,
+           "source_mismatch": 0, "key_mismatch": 0}
+    if "config" not in stats and "source_identities" not in stats:
+        return {**out, "status": "PROVENANCE_MISSING",
+                "reason": "no configuration / source identities stored (event set written before D10)"}
+    absent = [k for k in EVENT_STATS_KEYS if k not in stats]
+    if absent:
+        return {**out, "status": "MISSING_KEYS", "stats_keys_missing": absent}
+    current = {"measurement_revision": MEASUREMENT_REVISION, "events_revision": EVENTS_REVISION,
+               "features_revision": FEATURES_REVISION}
+    changed = {k: [stats.get(k), v] for k, v in current.items() if stats.get(k) != v}
+    if changed:
+        return {**out, "status": "REVISION_CHANGED", "revisions": changed}
+    if not events_producer().startswith(str(stats["producer"])):
+        return {**out, "status": "PRODUCER_CHANGED"}
+    config = MeasureConfig.from_dict(stats["config"])
+    if config.key() != stats["config_key"]:
+        return {**out, "status": "CONFIG_MISMATCH"}
+    sources = stats["source_identities"] or {}
+    bad = sorted(n for n, identity in sources.items() if any(k not in identity for k in SOURCE_IDENTITY_KEYS))
+    if bad:
+        return {**out, "status": "MISSING_KEYS", "identity_keys_missing": bad[:20]}
+    modes = list(stats["modes"])
+    for item in eventset.meta:
+        out["rows_checked"] += 1
+        if any(k not in item for k in EVENT_ROW_KEYS):
+            out["missing_keys"] += 1
+            continue
+        keys = item["event_keys"] or {}
+        if any(mode not in keys for mode in modes):
+            out["mode_missing"] += 1
+            continue
+        identity = sources.get(item["source"])
+        if identity is None:
+            out["unknown_source"] += 1
+            continue
+        if (str(item["source_pcm_sha256"]) != str(identity["pcm_sha256"])
+                or int(item["sample_rate"]) != int(identity["sample_rate"])):
+            out["source_mismatch"] += 1
+            continue
+        if any(events_key(config, identity, mode, int(item["start"]), int(item["stop"])) != keys[mode] for mode in modes):
+            out["key_mismatch"] += 1
+    for reason in ("missing_keys", "mode_missing", "unknown_source", "source_mismatch", "key_mismatch"):
+        if out[reason]:
+            out["status"] = reason.upper()
+            break
+    return out
 
 
 # ------------------------------------------------------------------------------------------------- design
@@ -1136,6 +1220,25 @@ class _LazyColumns(Columns):
         return self[name] if name in self else default
 
 
+def property_acoustics(names: list[str], columns: dict, masks: dict) -> dict:
+    """Acoustic reliability of single properties (D10, requirement 24: the native-stability and complementary
+    paths): the propagated per-row SE of the property itself (:func:`phonolab.grammar._se_column`; none for a
+    stage C descriptor -- UNDETERMINED, never zero) against its total variance, judged on each row mask
+    (:func:`phonolab.grammar.stability`). ``masks``: part -> row mask."""
+    out = {}
+    for name in names:
+        if name not in columns:
+            continue
+        values, present = columns[name]
+        values, present = np.asarray(values, dtype=float), np.asarray(present, dtype=bool)
+        se = None if name.startswith("aggregated:") else _se_column(name, columns)
+        n = len(values)
+        extra = {"se": np.full(n, np.nan) if se is None else se, "reasons": {}, "propagated": se is not None,
+                 "condition": np.ones(n), "coefficients": []}
+        out[name] = {part: numeric_stability(values, present, extra, mask) for part, mask in masks.items()}
+    return out
+
+
 def _rare_relations(label: str, pool: list[str], columns: dict, design: Design, disc: "LabelUnits",
                     held: "LabelUnits", in_disc: np.ndarray, *, ledger, budget: int, chain_budget: int, advance: int,
                     shares: dict, min_units: int, phase: dict, step: int = 256) -> dict:
@@ -1207,6 +1310,35 @@ def _rare_relations(label: str, pool: list[str], columns: dict, design: Design, 
             "by_family": dict(Counter(it["family"] for it in items.values()).most_common()),
             "by_acoustic_class": dict(Counter(it.get("acoustic_class") for it in items.values()).most_common()),
             "candidates": out, "chain_search": chains, "lazy_search": lazy}
+
+
+def _rare_history(ledger, props: list[dict], relations: list[dict]) -> dict:
+    """D10 (requirement 33): append-only history of the exploratory candidates of one label (properties and
+    relations, with their held-out replication). A candidate of an earlier search that is not one now keeps its
+    earlier record, reported with ``current_validity`` :data:`HISTORICAL_VALIDITY` (its BH decision belongs to
+    that search)."""
+    stamp = time.time()
+    records = ([{"name": p["feature"], "kind": "property", "status": p.get("status"), "p_min": p.get("p_min"),
+                 "same_direction": p.get("same_direction"), "final_confirmation": p.get("final_confirmation"),
+                 "saved": stamp} for p in props]
+               + [{"name": c["name"], "kind": "relation", "status": (c.get("rare") or {}).get("status"),
+                   "p_min": (c.get("rare") or {}).get("p_min"), "same_direction": c.get("same_direction"),
+                   "final_confirmation": c.get("final_confirmation"), "saved": stamp} for c in relations])
+    if ledger is None:
+        return {"search": 1, "earlier_candidates_not_current": [], "persistent": False}
+    search = int(ledger.state("rare_searches", 0) or 0) + 1
+    earlier = ledger.history("rare_candidates")
+    ledger.record_history(search, "rare_candidates", records)
+    ledger.set_state(rare_searches=search)
+    current = {r["name"] for r in records}
+    by_name = defaultdict(list)
+    for rec in earlier:
+        by_name[rec["name"]].append(rec)
+    previous = [{"name": name, "searches": [r["search"] for r in recs], "last_status": recs[-1].get("status"),
+                 "last_final_confirmation": recs[-1].get("final_confirmation"), "current_validity": HISTORICAL_VALIDITY}
+                for name, recs in sorted(by_name.items()) if name not in current]
+    return {"search": search, "earlier_searches": len({r["search"] for r in earlier}),
+            "earlier_candidates_not_current": previous, "persistent": True}
 
 
 def _rare_path(eventset: "EventSet", rows: np.ndarray, design: Design, in_disc: np.ndarray, in_held: np.ndarray, *,
@@ -1283,6 +1415,7 @@ def _rare_path(eventset: "EventSet", rows: np.ndarray, design: Design, in_disc: 
             entry["relations"] = _rare_relations(lab, pool, columns, design, disc, held, in_disc, ledger=ledger,
                                                  budget=budget, chain_budget=chain_budget, advance=advance,
                                                  shares=shares, min_units=min_units, phase=phase)
+            entry["history"] = _rare_history(ledger, props, entry["relations"].get("candidates") or [])
         finally:
             if ledger is not None:
                 ledger.close()
@@ -1296,6 +1429,54 @@ def _rare_path(eventset: "EventSet", rows: np.ndarray, design: Design, in_disc: 
         "relation_candidates": sum(len((e.get("relations") or {}).get("candidates", [])) for e in out["labels"].values()),
         "confirmed": 0, "confirmation": "never by the rare path (criteria not relaxed)"}
     return out
+
+
+#: D10: the validity of an earlier held-out verdict in the current analysis
+HISTORICAL_VALIDITY = "NOT_RETESTED_IN_THIS_SELECTION"
+
+
+def selection_history(earlier: list[dict], evaluated: list[dict], scored: list[dict], search: int) -> dict:
+    """Historical status vs current statistical validity (D10, requirement 33).
+
+    ``earlier``: the held-out records of the previous searches (:meth:`RelationLedger.history`); ``evaluated``:
+    the held-out entries of this search (each gets ``history`` -- its earlier verdicts -- and
+    ``current_validity``); ``scored``: the discovery results of this search. Every relation selected by an
+    earlier search and not by this one is listed with its earlier verdicts (``historical_status``) and the
+    current validity :data:`HISTORICAL_VALIDITY`: an earlier confirmation is evidence that was obtained, never
+    deleted, but its BH decision belongs to that search's selection and is not a confirmation of this one."""
+    by_name = defaultdict(list)
+    for record in earlier:
+        by_name[record["name"]].append(record)
+    keep = ("search", "status", "verdict", "evidence", "confirmation_p", "confirmation_bh", "top", "selected",
+            "independence", "code_current", "saved")
+    for entry in evaluated:
+        past = [{k: r.get(k) for k in keep} for r in by_name.get(entry["name"], [])]
+        entry["history"] = past
+        entry["current_validity"] = {"status": "TESTED_IN_THIS_SELECTION",
+                                     "statistical": (entry.get("verdict") or {}).get("statistical"), "search": search}
+    current = {e["name"] for e in evaluated}
+    status_now = {s["name"]: s["status"] for s in scored}
+    previous = []
+    for name, records in sorted(by_name.items()):
+        if name in current:
+            continue
+        last = records[-1]
+        previous.append({"name": name, "family": last.get("family"), "path": last.get("path"),
+                         "historical_status": [{k: r.get(k) for k in keep} for r in records],
+                         "last_status": last.get("status"), "last_verdict": last.get("verdict"),
+                         "ever_confirmed": any(r.get("status") in CONFIRMED_STATUSES for r in records),
+                         "discovery_status_now": status_now.get(name, "NOT_EVALUATED_IN_THIS_SEARCH"),
+                         "current_validity": HISTORICAL_VALIDITY})
+    searches = sorted({(r["code_current"], r["search"]) for r in earlier})
+    return {"search": search, "earlier_searches": len(searches),
+            "earlier_searches_other_code": sum(1 for same, _ in searches if not same),
+            "selected_now_with_history": sum(1 for e in evaluated if e["history"]),
+            "previously_selected_not_current": previous,
+            "previously_confirmed_not_current": sum(1 for p in previous if p["ever_confirmed"]),
+            "rule": "earlier evidence is kept (append-only history); a relation's historical status is reported apart "
+                    "from its current statistical validity -- a held-out decision is valid for the selection (BH family) "
+                    "it was made in; relations not selected now are not re-tested and keep "
+                    f"current_validity = {HISTORICAL_VALIDITY}"}
 
 
 def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: str, top: int, bootstrap: int,
@@ -1472,6 +1653,25 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
                                        bootstrap=lambda_bootstrap, rng=np.random.default_rng([seed, 25]), min_units=min_units)
         audits.append(entry)
     confirmed["lambda_audit"] = audits
+    # D10 (requirement 33): history of every selection and held-out verdict. A later search with another
+    # selection (another top, budget or schedule) never removes the earlier evidence; the historical status of a
+    # relation is reported apart from its current statistical validity (a BH decision holds for the selection
+    # it was made in)
+    search_no = int(previous["searches"] or 0) + 1 if previous is not None else 1
+    stamp = time.time()
+    held_records = [{"name": e["name"], "status": e.get("status"), "verdict": e.get("verdict"),
+                     "evidence": e.get("evidence"),
+                     "confirmation_p": None if e.get("confirmation_p") is None else float(e["confirmation_p"]),
+                     "confirmation_bh": None if e.get("confirmation_bh") is None else bool(e["confirmation_bh"]), "path": e.get("path"), "family": e.get("family"),
+                     "top": top, "selected": len(selected), "independence": independence,
+                     "schedule_digest": schedule_digest, "saved": stamp} for e in confirmed["evaluated"]]
+    discovery_records = [{"name": s["name"], "status": s["status"], "path": s.get("path"), "family": s.get("family"),
+                          "saved": stamp} for s in scored]
+    earlier = ledger.history("held_out") if ledger is not None else []
+    if ledger is not None:
+        ledger.record_history(search_no, "held_out", held_records)
+        ledger.record_history(search_no, "discovery", discovery_records)
+    confirmed["history"] = selection_history(earlier, confirmed["evaluated"], scored, search_no)
     evaluated = Counter(item["family"] for item in scored)
     # generated on demand (D8): the lazy families up to their stream positions, the chains reached so far
     for family in families_lazy:
@@ -1564,6 +1764,42 @@ def _digest_json(h, value) -> None:
     h.update(json.dumps(value, sort_keys=True, default=str).encode())
 
 
+def _digest_value(h, value) -> None:
+    """Canonical, process-independent digest of a phase input or result (D10): dict keys and sets sorted, arrays by
+    dtype, shape and bytes, floats by their exact representation (``repr``); no hash randomisation, no
+    truncated array printing."""
+    if isinstance(value, dict):
+        h.update(b"{")
+        for key in sorted(value, key=repr):
+            _digest_value(h, key)
+            _digest_value(h, value[key])
+        h.update(b"}")
+    elif isinstance(value, (list, tuple)):
+        h.update(b"[" if isinstance(value, list) else b"(")
+        for item in value:
+            _digest_value(h, item)
+        h.update(b"]")
+    elif isinstance(value, (set, frozenset)):
+        h.update(b"<")
+        for item in sorted(value, key=repr):
+            _digest_value(h, item)
+        h.update(b">")
+    elif isinstance(value, np.ndarray):
+        h.update(f"A{value.dtype.str}{value.shape}".encode())
+        h.update(np.ascontiguousarray(value).tobytes() if value.dtype != object else repr(value.tolist()).encode())
+    elif isinstance(value, (np.generic, float, int, bool, str, bytes)) or value is None:
+        h.update(f"{type(value).__name__}:{value!r};".encode())
+    else:
+        h.update(f"{type(value).__name__}:".encode())
+        _digest_value(h, getattr(value, "__dict__", repr(value)))
+
+
+def value_digest(value) -> str:
+    h = hashlib.sha256()
+    _digest_value(h, value)
+    return h.hexdigest()
+
+
 def eventset_digest(eventset: "EventSet") -> str:
     """Identity of an event set for the analysis checkpoint key: feature names, every stored entry (values and
     states), every metadata field of every segment (label, speaker / recording identity and kinds, duration,
@@ -1577,7 +1813,9 @@ def eventset_digest(eventset: "EventSet") -> str:
     for key in sorted(eventset.clusters, key=str):
         _digest_json(h, [str(key), [{k: (np.asarray(v).tolist() if isinstance(v, np.ndarray) else v) for k, v in item.items()}
                                     for item in eventset.clusters[key]]])
-    _digest_json(h, {k: v for k, v in (eventset.stats or {}).items() if k in ("features_revision", "events_revision")})
+    _digest_json(h, {k: v for k, v in (eventset.stats or {}).items()
+                     if k in ("features_revision", "events_revision", "measurement_revision", "config_key", "producer",
+                              "group_budget", "modes")})
     for key in sorted(getattr(eventset, "subintervals", {}) or {}, key=str):
         tables = eventset.subintervals[key]
         _digest_json(h, [str(key), sorted(int(r) for r in tables)])
@@ -1617,30 +1855,6 @@ PHASE_MODULES = {
 }
 
 
-_IMPORT = re.compile(r"^\s*(?:from\s+(?:\.|phonolab\.?)([\w.]*)\s+import\s+([^#\n]+)|import\s+phonolab\.([\w.]+))", re.M)
-
-
-def module_closure(modules: Sequence[str]) -> list[str]:
-    """``modules`` and every ``phonolab`` module they import, directly or transitively (``from .x import``,
-    ``from . import x``, ``from phonolab.x import``, imports inside functions included): the code a phase
-    depends on. The sources are parsed, nothing is imported."""
-    root = Path(__file__).resolve().parent
-    seen, todo = set(), list(modules)
-    while todo:
-        name = todo.pop()
-        if name in seen or not (root / f"{name}.py").exists():
-            continue
-        seen.add(name)
-        for package_from, names, plain in _IMPORT.findall((root / f"{name}.py").read_text(encoding="utf-8")):
-            if plain:
-                todo.append(plain.split(".")[0])
-            elif package_from:
-                todo.append(package_from.split(".")[0])
-            else:  # from . import a, b as c
-                todo += [part.strip().split(" ")[0].strip("()") for part in names.split(",") if part.strip()]
-    return sorted(seen)
-
-
 def code_fingerprint(modules: Sequence[str]) -> str:
     """SHA-256 of the source code of ``modules`` (``phonolab.<name>``), of every module they import
     transitively (:func:`module_closure`) and of this module: a result computed by another revision of the
@@ -1662,7 +1876,12 @@ class Checkpoint:
       (:data:`PHASE_MODULES`): changing an algorithm invalidates exactly the phases that depend on it;
     * a manifest (JSON) records the material and the phases; it is verified on every load -- a directory
       whose manifest does not match is INCOMPATIBLE and refused (never silently reused);
-    * the directory must not be (or contain) a measurement cache (``events.sqlite``).
+    * the directory must not be (or contain) a measurement cache (``events.sqlite``);
+    * D10: each phase file also carries the digest of its *inputs* -- the values it reads from other phases
+      (selected properties, phase-audit sensitivities and classes, shares, names), the parameters that change it
+      (``synthetic_audits``, ``held_out_independence``, budgets as cursor targets) and the result digests of the
+      phases it depends on (transitively: a dependent phase carries the digest of an upstream result, whose own
+      file carries the digests of its inputs). A phase is reused only when all of them are identical.
 
     ``directory=None`` disables it. Files are written atomically (temporary name, then rename)."""
 
@@ -1698,32 +1917,41 @@ class Checkpoint:
             self._code[base] = code_fingerprint(PHASE_MODULES.get(base, ()))
         return self._code[base]
 
-    def _path(self, name: str) -> Path:
-        return self.directory / f"{self.key}-{name}-{self.code(name)[:12]}.pkl"
+    def _path(self, name: str, inputs: str = "") -> Path:
+        suffix = f"-{inputs[:16]}" if inputs else ""
+        return self.directory / f"{self.key}-{name}-{self.code(name)[:12]}{suffix}.pkl"
 
-    def load(self, name: str):
+    def load(self, name: str, inputs: str = ""):
         import pickle
 
-        if self.directory is None or not self._path(name).exists():
+        if self.directory is None or not self._path(name, inputs).exists():
             return None
-        with open(self._path(name), "rb") as handle:
+        with open(self._path(name, inputs), "rb") as handle:
             stored = pickle.load(handle)
-        if not isinstance(stored, dict) or stored.get("code") != self.code(name) or stored.get("key") != self.key:
-            raise StageDError(f"INCOMPATIBLE checkpoint phase {self._path(name)}")
+        if (not isinstance(stored, dict) or stored.get("code") != self.code(name) or stored.get("key") != self.key
+                or stored.get("inputs", "") != inputs):
+            raise StageDError(f"INCOMPATIBLE checkpoint phase {self._path(name, inputs)}")
         return stored["value"]
 
-    def save(self, name: str, value) -> None:
+    def save(self, name: str, value, inputs: str = "", depends: Sequence[str] = (), digest: str | None = None) -> None:
         import pickle
 
         if self.directory is None:
             return
-        tmp = self._path(name).with_suffix(".tmp")
+        path = self._path(name, inputs)
+        tmp = path.with_suffix(".tmp")
         with open(tmp, "wb") as handle:
-            pickle.dump({"key": self.key, "code": self.code(name), "value": value}, handle,
-                        protocol=pickle.HIGHEST_PROTOCOL)
-        os.replace(tmp, self._path(name))
+            pickle.dump({"key": self.key, "code": self.code(name), "inputs": inputs, "depends": list(depends),
+                         "digest": digest, "value": value}, handle, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, path)
         manifest = json.loads(self._manifest_path().read_text(encoding="utf-8"))
-        manifest["phases"][name] = {"code": self.code(name), "file": self._path(name).name, "saved": time.time()}
+        # D10: earlier inputs of the same phase stay listed (history); the current one is ``current``
+        entry = manifest["phases"].get(name) or {}
+        history = list(entry.get("history") or ([] if not entry.get("file") else [{"file": entry["file"]}]))
+        history.append({"file": path.name, "inputs": inputs, "saved": time.time()})
+        manifest["phases"][name] = {"code": self.code(name), "file": path.name, "inputs": inputs,
+                                    "depends": list(depends), "digest": digest, "saved": time.time(),
+                                    "history": history[-50:]}
         self._write_manifest(manifest)
 
     def ledger(self, name: str = "relations", phase: str = "cancellation", scope: str = "") -> "RelationLedger | None":
@@ -1758,6 +1986,29 @@ class RelationLedger:
                                 "PRIMARY KEY (code, key))")
         self.connection.execute("CREATE TABLE IF NOT EXISTS frontier (code TEXT, id TEXT, node TEXT, "
                                 "PRIMARY KEY (code, id))")
+        # D10 (requirement 33): what every search selected and concluded; rows are only added, never deleted
+        self.connection.execute("CREATE TABLE IF NOT EXISTS history (code TEXT, search INTEGER, kind TEXT, name TEXT, "
+                                "item BLOB, PRIMARY KEY (code, search, kind, name))")
+
+    def record_history(self, search: int, kind: str, items: list[dict]) -> None:
+        """History of one search (``kind``: ``held_out`` -- every selected relation and its held-out verdict --
+        or ``discovery`` -- the discovery status of every evaluated relation). Earlier searches are kept."""
+        if not items:
+            return
+        with self.connection:
+            self.connection.executemany(
+                "INSERT OR REPLACE INTO history VALUES (?, ?, ?, ?, ?)",
+                [(self.code, int(search), kind, item["name"],
+                  zlib.compress(json.dumps(item, sort_keys=True, default=str).encode())) for item in items])
+
+    def history(self, kind: str | None = None) -> list[dict]:
+        """Every recorded search of this file (every code revision: ``code_current`` says whether the row was
+        produced by the current code), oldest first."""
+        rows = self.connection.execute("SELECT code, search, kind, name, item FROM history"
+                                       + (" WHERE kind = ?" if kind else ""), (kind,) if kind else ()).fetchall()
+        out = [{**json.loads(zlib.decompress(blob)), "code_current": code == self.code, "search": int(search),
+                "kind": k, "name": name} for code, search, k, name, blob in rows]
+        return sorted(out, key=lambda item: (float(item.get("saved") or 0.0), item["search"], item["name"]))
 
     def state(self, key: str, default=None):
         row = self.connection.execute("SELECT value FROM state WHERE code = ? AND key = ?", (self.code, key)).fetchone()
@@ -1835,7 +2086,7 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
             held_out_features: int | None = None, held_out_independence: str = HELD_OUT_INDEPENDENCE,
             checkpoint: str | Path | None = None, coverage_rule: "CoverageRule | None" = None,
             harmonic_rounds: int = 20, synthetic_audits: bool = True, rare_budget: int | None = None,
-            rare_chain_budget: int | None = None) -> dict:
+            rare_chain_budget: int | None = None, provenance: str = "report") -> dict:
     """Every stage D analysis of the TRAIN event features (see the module docstring).
 
     Protocol: the units are split into discovery / held-out *first*; every selection (eligibility, budgets,
@@ -1844,7 +2095,17 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
 
     ``synthetic_audits`` runs the signal-level studies that do not depend on the corpus (phase sensitivity,
     perturbation of the uncertainties, resolution limits); only unit tests of the orchestration turn them
-    off, and the report then says SKIPPED (no phase property is then known to be recording-sensitive)."""
+    off, and the report then says SKIPPED (no phase property is then known to be recording-sensitive).
+
+    ``provenance`` (D10, requirement 16): ``"report"`` records :func:`eventset_provenance` in the report and in
+    the checkpoint material; ``"require"`` (the CLI) refuses an event set whose provenance is not VERIFIED (an
+    event set built in memory by a unit test has none)."""
+    if provenance not in ("report", "require"):
+        raise StageDError(f"provenance must be 'report' or 'require', not {provenance!r}")
+    events_provenance = eventset_provenance(eventset)
+    if provenance == "require" and events_provenance["status"] != "VERIFIED":
+        raise StageDError(f"event set provenance {events_provenance['status']}: collect the events again "
+                          f"({json.dumps(events_provenance, sort_keys=True, default=str)})")
     clock, phases = time.time(), {}
     bootstrap_budget = ANALYSIS_DEFAULTS["bootstrap_budget"] if bootstrap_budget is None else bootstrap_budget
     relation_budget = ANALYSIS_DEFAULTS["relation_budget"] if relation_budget is None else relation_budget
@@ -1861,23 +2122,38 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
             progress(name, phases[name])
 
     # the relation budget is not part of the key: it is the cursor of the relation ledger (a larger budget
-    # continues the same search; every other phase is reused)
+    # continues the same search; every other phase is reused). D10: neither are ``top``, ``bootstrap_budget`` and
+    # ``held_out_features`` -- they are inputs of the phases they change (the selection of ``cancellation``, the
+    # ``deep`` list, the ``held`` choice), so a new top-40 selection keeps the same relation ledger and history.
+    # Every other parameter that changes a result is either here or an input digest of its phase
     store = Checkpoint(checkpoint, {"revision": STAGE_D_REVISION, "events": eventset_digest(eventset),
+                                    "events_provenance": events_provenance["status"],
                                     "context": context_digest(context_table),
                                     "unit_mode": unit_mode, "bootstrap": bootstrap, "test_bootstrap": test_bootstrap,
-                                    "top": top, "min_units": min_units, "seed": seed, "bootstrap_budget": bootstrap_budget,
-                                    "exploration": exploration, "held_out_features": held_out_features,
+                                    "min_units": min_units, "seed": seed,
+                                    "exploration": exploration,
                                     "harmonic_rounds": harmonic_rounds,
                                     "coverage_rule": (coverage_rule or CoverageRule()).__dict__})
 
-    def cached(name, compute):
-        """RESUME: a phase whose inputs and parameters are unchanged is loaded from the checkpoint."""
-        hit = store.load(name)
+    results_digest: dict = {}
+
+    def cached(name, compute, inputs=None, depends=()):
+        """RESUME: a phase whose code, parameters, inputs (values read from other phases) and upstream results
+        (``depends``: phase names, transitively through their own input digests) are unchanged is loaded from the
+        checkpoint (D10)."""
+        missing = [d for d in depends if d not in results_digest]
+        if missing:
+            raise StageDError(f"phase {name} depends on {missing}, not computed before it")
+        key = value_digest({"inputs": inputs, "upstream": {d: results_digest[d] for d in depends}})
+        hit = store.load(name, key)
         if hit is not None:
-            phases[f"{name}_resumed"] = {"seconds": 0.0}
+            phases[f"{name}_resumed"] = {"seconds": 0.0, "inputs": key[:16]}
+            results_digest[name.split("-", 1)[0]] = value_digest(hit)
             return hit
         value = compute()
-        store.save(name, value)
+        digest = value_digest(value)
+        results_digest[name.split("-", 1)[0]] = digest
+        store.save(name, value, key, depends, digest)
         return value
 
     splits = {item.get("split") for item in eventset.meta}
@@ -1890,7 +2166,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
               "chain_budget": chain_budget, "lazy_budget": lazy_budget, "rare_budget": rare_budget,
               "rare_chain_budget": rare_chain_budget,
               "checkpoint": None if checkpoint is None else str(checkpoint), "checkpoint_key": store.key,
-              "features_revision": (eventset.stats or {}).get("features_revision")}
+              "features_revision": (eventset.stats or {}).get("features_revision"),
+              "events_provenance": events_provenance}
     if design is None:
         report["status"] = evidence["status"]
         return report
@@ -1953,13 +2230,14 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     # duration bin (discovery population), per eligible feature x label, and the selection effects
     rule = coverage_rule or CoverageRule()
     report["coverage_rates"] = cached("coverage_rates", lambda: coverage_tables(
-        eventset, candidates, rows, design, in_disc, rule=rule, per_feature_labels=eligible))
+        eventset, candidates, rows, design, in_disc, rule=rule, per_feature_labels=eligible),
+        inputs={"candidates": candidates, "eligible": eligible, "rule": rule.__dict__})
     report["coverage_rates"]["selection_summary"] = selection_summary(report["coverage_rates"]["selection"])
     phase("coverage", start)
     # requirement 30: phase properties that move with polarity / time origin are never rewarded
     start = time.time()
     if synthetic_audits:
-        report["phase_sensitivity"] = cached("phase_sensitivity", phase_sensitivity)
+        report["phase_sensitivity"] = cached("phase_sensitivity", phase_sensitivity, inputs={"synthetic_audits": True})
         sensitive = recording_sensitive_properties(report["phase_sensitivity"])
     else:
         report["synthetic_audits"] = "SKIPPED"
@@ -1977,13 +2255,15 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
         eventset.names, aggregated_names=[n for n in (context_table.names if context_table is not None else [])
                                           if not is_evidence(n)])
     if synthetic_audits:
-        report["perturbation_sensitivity"] = cached("perturbation_sensitivity", perturbation_sensitivity)
+        report["perturbation_sensitivity"] = cached("perturbation_sensitivity", perturbation_sensitivity,
+                                                    inputs={"synthetic_audits": True})
     phase("uncertainty", start)
     # requirement 8: analytic limits of every window / hop / type, the whole-chain check on gliding bursts and
     # the coverage of the real components as a function of their clean span
     start = time.time()
     report["resolution_study"] = (cached("resolution_study", lambda: {"analytic": analytic_limits(),
-                                                                      "empirical": empirical_coverage()})
+                                                                      "empirical": empirical_coverage()},
+                                         inputs={"synthetic_audits": True})
                                   if synthetic_audits else {"analytic": None, "empirical": None})
     report["resolution_study"]["coverage_by_duration"] = coverage_by_duration(
         eventset, rows, in_disc, hop_s=float(eventset.stats.get("hop_s") or 0.001),
@@ -1992,7 +2272,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     # 3. decomposition on discovery: point estimates for every eligible feature
     start = time.time()
     columns = _columns(eventset, eligible, rows)
-    point = cached("point", lambda: decompose_features(columns, design, eligible, unit_mode=unit_mode, bootstrap=0,
+    point = cached("point", inputs={"eligible": eligible}, compute=lambda: decompose_features(
+                   columns, design, eligible, unit_mode=unit_mode, bootstrap=0,
                                                        test_bootstrap=0, min_units=min_units, workers=workers, seed=seed,
                                                        mask=in_disc, within_test=False))
     phase("decompose_events_point", start)
@@ -2001,7 +2282,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     estimated = [n for n in eligible if point[n].get("status") == "ESTIMATED"]
     ranked = sorted(estimated, key=lambda n: (-max(_label_share(point[n]), point[n].get("unit_total") or 0.0), n))
     deep = ranked[:bootstrap_budget]
-    deep_results = cached("deep", lambda: decompose_features(columns, design, deep, unit_mode=unit_mode, bootstrap=bootstrap,
+    deep_results = cached("deep", inputs={"deep": deep}, depends=("point",), compute=lambda: decompose_features(
+                          columns, design, deep, unit_mode=unit_mode, bootstrap=bootstrap,
                                                              test_bootstrap=test_bootstrap, min_units=min_units,
                                                              workers=workers, seed=seed, mask=in_disc))
     event_results = {**point, **deep_results}
@@ -2022,9 +2304,15 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
                        key=lambda n: (phase_rank(n, phase_of), -(deep_results[n].get("unit_total") or 0.0), n))
     chosen = label_like[:max(0, held_out_features - min(len(unit_like), held_out_features // 4))]
     chosen += unit_like[:held_out_features - len(chosen)]
+    # D10 (requirement 16): "held" is invalidated when the properties chosen through the phase audit change --
+    # the chosen list itself, the recording-sensitive set, the phase class of every chosen property, whether the
+    # synthetic audits ran -- and when the discovery results it was chosen from change
     held = cached("held", lambda: decompose_features(columns, design, chosen, unit_mode=unit_mode, bootstrap=bootstrap,
                                                      test_bootstrap=test_bootstrap, min_units=min_units, workers=workers,
-                                                     seed=seed + 1, mask=in_held))
+                                                     seed=seed + 1, mask=in_held),
+                  inputs={"chosen": chosen, "sensitive": sorted(sensitive), "synthetic_audits": synthetic_audits,
+                          "phase_classes": {n: (phase_of.get(n.rsplit(":", 1)[-1]) or {}).get("class") for n in deep}},
+                  depends=("deep",) + (("phase_sensitivity",) if synthetic_audits else ()))
     agree = Counter(f"{deep_results[n]['class']}->{held[n]['class']}" for n in chosen)
     report["events_held_out"] = {"independence": held_out_independence, "features": held,
                                  "class_transitions": dict(agree.most_common()), "selected_on_discovery": len(chosen)}
@@ -2056,12 +2344,14 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
                            for j, name in enumerate(context_table.names) if name in set(agg_names)}
             agg_results = cached("aggregated", lambda: decompose_features(
                 agg_columns, design, agg_names, unit_mode=unit_mode, bootstrap=bootstrap, test_bootstrap=test_bootstrap,
-                min_units=min_units, workers=workers, seed=seed, mask=in_disc))
+                min_units=min_units, workers=workers, seed=seed, mask=in_disc),
+                inputs={"names": agg_names, "provenance": provenance})
             # held-out re-estimation of the aggregated descriptors classified LABEL on discovery (NATIVE path)
             agg_native = sorted(n for n in agg_names if agg_results[n].get("class") == "LABEL")
             agg_held = cached("aggregated_held", lambda: decompose_features(
                 agg_columns, design, agg_native, unit_mode=unit_mode, bootstrap=bootstrap, test_bootstrap=test_bootstrap,
-                min_units=min_units, workers=workers, seed=seed + 1, mask=in_held))
+                min_units=min_units, workers=workers, seed=seed + 1, mask=in_held),
+                inputs={"names": agg_native}, depends=("aggregated",))
             report["aggregated"] = {"summary": family_summary(agg_results), "features": agg_results,
                                     "evidence_only": [n for n in context_table.names if is_evidence(n)],
                                     "held_out": {"independence": held_out_independence, "features": agg_held,
@@ -2133,7 +2423,12 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
                 independence=held_out_independence, progress=progress, sensitive=sensitive, phase=phase_of,
                 ledger=relation_ledger,
                 schedule_block=ANALYSIS_DEFAULTS["relation_budget"], advance=relation_advance,
-                chain_budget=chain_budget, lazy_budget=lazy_budget))
+                chain_budget=chain_budget, lazy_budget=lazy_budget),
+                inputs={"names": cancel_names, "shares": shares, "sensitive": sorted(sensitive),
+                        "phase": {k: v["class"] for k, v in phase_of.items()}, "synthetic_audits": synthetic_audits,
+                        "held_out_independence": held_out_independence, "targets": targets, "top": top},
+                depends=("point",) + (("aggregated",) if "aggregated" in results_digest else ())
+                + (("phase_sensitivity",) if synthetic_audits else ()))
         finally:
             if relation_ledger is not None:
                 relation_ledger.close()
@@ -2160,7 +2455,11 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     report["rare"] = cached(f"rare-{rare_key}", lambda: _rare_path(
         eventset, rows, design, in_disc, in_held, candidates=candidates, eligible=set(eligible), min_units=min_units,
         ledger_of=lambda lab: store.ledger("rare", phase="rare", scope=lab), budget=budgets[0],
-        chain_budget=budgets[1], advance=rare_advance, phase=phase_of, sensitive=sensitive))
+        chain_budget=budgets[1], advance=rare_advance, phase=phase_of, sensitive=sensitive),
+        inputs={"candidates": candidates, "eligible": eligible, "sensitive": sorted(sensitive),
+                "phase": {k: v["class"] for k, v in phase_of.items()}, "synthetic_audits": synthetic_audits,
+                "targets": targets, "budgets": budgets},
+        depends=(("phase_sensitivity",) if synthetic_audits else ()))
     phase("rare_path", start)
     # requirements 24, 28: contrasts between phonemes (discovery), complementary cover, the three paths
     start = time.time()
@@ -2174,11 +2473,29 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
                 contrast_names.append(f"aggregated:{n}")
     shares_all = {**{n: deep_results[n] for n in covered}, **{f"aggregated:{n}": r for n, r in agg_feats.items()}}
     report["contrasts"] = cached("contrasts", lambda: analyze_contrasts(contrast_columns, contrast_names, design, in_disc,
-                                                                        sensitive=sensitive, shares=shares_all))
+                                                                        sensitive=sensitive, shares=shares_all),
+                                 inputs={"names": contrast_names, "sensitive": sorted(sensitive),
+                                         "synthetic_audits": synthetic_audits},
+                                 depends=("deep",) + (("aggregated",) if "aggregated" in results_digest else ()))
     held_all = {**held, **{f"aggregated:{n}": r for n, r in
                            (((report.get("aggregated") or {}).get("held_out") or {}).get("features") or {}).items()}}
-    report["paths"] = paths({**deep_results, **{f"aggregated:{n}": r for n, r in agg_feats.items()}},
-                            report.get("cancellation"), report["contrasts"], sensitive=sensitive, held_out=held_all)
+    # D10 (requirement 24): the complementary cover re-tested on held-out (exploratory), and the acoustic
+    # reliability of every property of the native and complementary paths (discovery and held-out rows)
+    cover_held = cached("contrasts_held", lambda: verify_cover(
+        contrast_columns, report["contrasts"].get("complementary"), design, in_held,
+        labels=report["contrasts"].get("labels")), depends=("contrasts",))
+    all_results = {**deep_results, **{f"aggregated:{n}": r for n, r in agg_feats.items()}}
+    acoustic_names = sorted({n for n, r in all_results.items() if r.get("class") == "LABEL"}
+                            | {s["feature"] for s in ((report["contrasts"].get("complementary") or {}).get("steps") or [])})
+    acoustic_columns = _LazyColumns(eventset, rows, base=contrast_columns)
+    for n in acoustic_names:
+        if n.startswith("aggregated:") and n[len("aggregated:"):] in agg_columns:
+            acoustic_columns[n] = agg_columns[n[len("aggregated:"):]]
+    report["path_acoustics"] = property_acoustics(acoustic_names, acoustic_columns,
+                                                  {"discovery": in_disc, "held_out": in_held})
+    report["paths"] = paths(all_results, report.get("cancellation"), report["contrasts"], sensitive=sensitive,
+                            held_out=held_all, phase=phase_of, acoustic=report["path_acoustics"],
+                            independence=held_out_independence, cover_held_out=cover_held)
     phase("contrasts_and_paths", start)
     # requirement 29: harmonic structure of the components (discovery rows), without an imposed f0
     start = time.time()
@@ -2198,7 +2515,7 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
                 pair_cols[name] = item
     report["harmonics"] = cached("harmonics", lambda: harmonic_analysis(
         eventset, rows, design, in_disc, modes=None, null_rounds=harmonic_rounds, seed=seed,
-        pair_features=pair_cols))
+        pair_features=pair_cols), inputs={"pairs": sorted(pair_cols), "rounds": harmonic_rounds})
     phase("harmonics", start)
     report["ledger"] = ledger
     report["phases"] = phases
@@ -2250,7 +2567,8 @@ def write_report(report: dict, output: str | Path) -> dict:
     paths = {}
     big = ("events", "events_held_out", "aggregated", "unit_profiles", "recurrent", "labels", "cancellation", "presence",
            "evidence_only", "coverage_rates", "contrasts", "paths", "harmonics", "phase_sensitivity",
-           "uncertainty_inventory", "perturbation_sensitivity", "resolution_study", "rare", "phase_profiles")
+           "uncertainty_inventory", "perturbation_sensitivity", "resolution_study", "rare", "phase_profiles",
+           "path_acoustics")
     summary = {k: v for k, v in report.items() if not k.startswith("_") and k not in big}
     summary["evidence_only_features"] = len(report.get("evidence_only") or [])
     for key in ("events", "aggregated"):
@@ -2266,6 +2584,9 @@ def write_report(report: dict, output: str | Path) -> dict:
     if "cancellation" in report:
         summary["cancellation"] = report["cancellation"]["summary"]
         summary["cancellation_ledger"] = report["cancellation"].get("ledger")
+        # D10: history counts (the lists are in cancellation_history.json)
+        hist = report["cancellation"].get("history") or {}
+        summary["cancellation_history"] = {k: v for k, v in hist.items() if k != "previously_selected_not_current"}
     if "recurrent" in report:
         summary["recurrent"] = {k: {kk: vv for kk, vv in v.items() if kk != "units"} for k, v in report["recurrent"].items()}
     if "unit_profiles" in report:
@@ -2292,6 +2613,7 @@ def write_report(report: dict, output: str | Path) -> dict:
                                                            "complementary_gain")}
     if "paths" in report:
         summary["paths"] = {k: v["count"] for k, v in report["paths"].items() if isinstance(v, dict) and "count" in v}
+        summary["paths_checks"] = report["paths"].get("checks")
         native = report["paths"].get("NATIVE_STABILITY") or {}
         summary["paths"]["NATIVE_STABILITY_detail"] = {k: native.get(k) for k in (
             "duplicates_removed", "held_out_classes", "labels_covered_distribution", "coverage_biased")}
@@ -2330,8 +2652,9 @@ def write_report(report: dict, output: str | Path) -> dict:
                                                "ledger": report["cancellation"].get("ledger"),
                                                "evaluated": report["cancellation"]["evaluated"]}
         files["lambda_audit.json"] = report["cancellation"].get("lambda_audit")
+        files["cancellation_history.json"] = report["cancellation"].get("history")
     for key in ("contrasts", "paths", "harmonics", "phase_sensitivity", "uncertainty_inventory", "perturbation_sensitivity",
-                "resolution_study", "rare", "phase_profiles"):
+                "resolution_study", "rare", "phase_profiles", "path_acoustics"):
         if key in report:
             files[f"{key}.json"] = report[key]
     if "coverage_rates" in report:
@@ -2396,7 +2719,8 @@ def write_report(report: dict, output: str | Path) -> dict:
     return paths
 
 
-__all__ = ["STAGE_D_REVISION", "MIN_COVERAGE", "StageDError", "is_evidence", "EventSet", "collect_events", "design_for",
+__all__ = ["eventset_provenance", "property_acoustics", "selection_history", "HISTORICAL_VALIDITY", "value_digest",
+           "STAGE_D_REVISION", "MIN_COVERAGE", "StageDError", "is_evidence", "EventSet", "collect_events", "design_for",
            "decompose_features", "unit_profiles", "recurrent_summary", "label_deviations", "mode_comparison",
            "cancellation", "analyze", "write_report", "EventBuilder", "presence_exclusivity", "family_of",
            "HELD_OUT_INDEPENDENCE"]

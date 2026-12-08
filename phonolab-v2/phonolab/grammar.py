@@ -577,7 +577,7 @@ def _members(names) -> dict:
     return {"members": members, "scope_of": scope_of}
 
 
-def _member_label(kind: str, stem: str) -> str:
+def _member_label(stem: str) -> str:
     return stem.rsplit(":", 1)[-1]
 
 
@@ -608,7 +608,7 @@ def lazy_families(names) -> dict:
                 if k != kind or len(by_member) < 2:
                     continue
                 for (sa, a), (sb, b) in combinations(sorted(by_member.items()), 2):
-                    rel = _rel(f"{scope}:{prop}[{_member_label(kind, sb)}]-{prop}[{_member_label(kind, sa)}]", "diff",
+                    rel = _rel(f"{scope}:{prop}[{_member_label(sb)}]-{prop}[{_member_label(sa)}]", "diff",
                                [a, b], f"{kind}: same property across members")
                     if _typed(rel):
                         yield rel

@@ -438,8 +438,12 @@ def confirm(columns: dict, design: Design, selected: list[dict], *, held_out: se
         else:
             entry["status"] = "NOT_CONFIRMED"
     for entry in evaluated:
-        entry.update(reliability_split(entry))
+        entry.update(reliability_split(entry, independence))
     summary = {"held_out_units": len(held_out), "selected": len(selected), "held_out_independence": independence,
+               # D10 (requirement 24): the three judgements, never merged into one
+               "validation_independence": validation_independence(independence),
+               "by_verdict": dict(Counter("|".join(x["verdict"][k] for k in VERDICT_AXES)
+                                          for x in evaluated).most_common()),
                "inference": "paired unit bootstrap + jackknife, IUT over inputs / raw / rank / phi / label, BH over relations",
                "by_status_held_out": dict(Counter(x["status"] for x in evaluated).most_common()),
                "marginal_rule_diagnostic": dict(Counter((x.get("paired") or {}).get("marginal_rule_diagnostic", {}).get("status", "NONE")
@@ -456,9 +460,25 @@ def confirm(columns: dict, design: Design, selected: list[dict], *, held_out: se
 
 #: held-out statuses that are a statistical confirmation
 CONFIRMED_STATUSES = ("REDUCES_UNIT_EFFECT_HELD_OUT", "NATIVELY_STABLE_HELD_OUT")
+#: D10: the three separate judgements of a held-out result (statistical confirmation, acoustic reliability,
+#: independence of the validation units)
+VERDICT_AXES = ("statistical", "acoustic", "validation_independence")
 
 
-def reliability_split(entry: dict) -> dict:
+def validation_independence(statement: str | None) -> str:
+    """Independence of the validation units from the development (D10, requirement 24), from the declared
+    statement: ``COMPROMISED`` (the units were seen before the method was fixed), ``DECLARED_INDEPENDENT`` (an
+    ``INDEPENDENT: <justification>`` statement -- declared, not verified by the program) or ``UNVERIFIED``
+    (anything else, a bare ``INDEPENDENT`` included). Never inferred from the results."""
+    text = (statement or "").strip()
+    if text.startswith("COMPROMISED"):
+        return "COMPROMISED"
+    if text.startswith("INDEPENDENT:") and text.split(":", 1)[1].strip():
+        return "DECLARED_INDEPENDENT"
+    return "UNVERIFIED"
+
+
+def reliability_split(entry: dict, independence: str | None = None) -> dict:
     """Statistical and acoustic reliability of one held-out relation, kept apart (D5).
 
     *Statistical*: the held-out decision itself (BH-corrected confirmation, the within-unit label test, the
@@ -489,9 +509,14 @@ def reliability_split(entry: dict) -> dict:
         evidence = "STATISTICAL_ONLY_ACOUSTICALLY_UNRELIABLE"
     else:
         evidence = "STATISTICAL_ONLY_ACOUSTIC_UNDETERMINED"
-    return {"statistical_reliability": statistical, "acoustic_reliability": acoustic, "evidence": evidence}
+    # D10: the third axis -- a statistical confirmation on compromised held-out units is a confirmation of the
+    # pattern on units not used for selection, not an independent validation
+    verdict = {"statistical": statistical["status"], "acoustic": acoustic["status"],
+               "validation_independence": validation_independence(independence)}
+    return {"statistical_reliability": statistical, "acoustic_reliability": acoustic, "evidence": evidence,
+            "validation_independence": verdict["validation_independence"], "verdict": verdict}
 
 
 __all__ = ["split_units", "generate", "evaluate", "cancelled_inputs", "fit_lambda", "fit_lambda_se", "median_se",
            "fit_coefficients", "discover", "select",
-           "confirm", "search", "reliability_split", "CONFIRMED_STATUSES"]
+           "confirm", "search", "reliability_split", "validation_independence", "CONFIRMED_STATUSES", "VERDICT_AXES"]

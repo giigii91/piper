@@ -1993,8 +1993,26 @@ class GroupLedger:
         self.connection.close()
 
 
+#: D10 (requirement 16): entry points of the code that produces the stored events (the features derived from
+#: them are recomputed at every collection and keyed by :data:`FEATURES_REVISION`, never stored here)
+EVENT_PRODUCERS = (("events", "measure_events"), ("events", "segment_events"))
+
+
+def events_producer() -> str:
+    """Fingerprint of the code producing the stored events (:func:`phonolab.provenance.producer_fingerprint`):
+    the measurement modules entirely, and the definitions of this module and of :mod:`phonolab.trajectory`
+    reached from :data:`EVENT_PRODUCERS`."""
+    from .provenance import producer_fingerprint
+
+    return producer_fingerprint(EVENT_PRODUCERS, ("events", "trajectory"), ("measurement", "tracking", "surfaces"))
+
+
 class EventCache:
-    """SQLite store of :func:`segment_events` keyed by acoustic identity (:func:`events_key`)."""
+    """SQLite store of :func:`segment_events` keyed by acoustic identity (:func:`events_key`).
+
+    D10: the fingerprint of the producing code (:func:`events_producer`) is stored per :data:`EVENTS_REVISION`;
+    the same revision written by other code is refused (:func:`phonolab.provenance.check_producer`), so only
+    demonstrably compatible entries are reused."""
 
     def __init__(self, path: str | Path):
         path = Path(path)
@@ -2004,6 +2022,13 @@ class EventCache:
         self.path = path
         self.connection = sqlite3.connect(path)
         self.connection.execute("CREATE TABLE IF NOT EXISTS events (key TEXT PRIMARY KEY, mode TEXT, blob BLOB)")
+        self.producer: dict | None = None
+
+    def verify_producer(self) -> dict:
+        from .provenance import check_producer
+
+        self.producer = check_producer(self.connection, EVENTS_REVISION, events_producer(), self.count())
+        return self.producer
 
     def get(self, key: str) -> dict | None:
         row = self.connection.execute("SELECT blob FROM events WHERE key = ?", (key,)).fetchone()
@@ -2022,7 +2047,7 @@ class EventCache:
 
 __all__ = ["EVENTS_REVISION", "FEATURES_REVISION", "MIN_COMPONENT_POINTS", "KAPPA_F", "KAPPA_L", "BAND_EDGES", "COMPONENT_FIELDS",
            "TRAJECTORY_FIELDS", "CLUSTER_FIELDS", "COMPONENT_FEATURES", "PAIR_FEATURES", "CROSS_FEATURES", "SELECTORS",
-           "COMPONENT_GROUP_FEATURES", "GROUP_FEATURES", "entry_window", "GROUP_EVENTS", "GROUP_STATES", "ORDERS", "entry_dynamics",
+           "COMPONENT_GROUP_FEATURES", "GROUP_FEATURES", "EVENT_PRODUCERS", "events_producer", "entry_window", "GROUP_EVENTS", "GROUP_STATES", "ORDERS", "entry_dynamics",
            "group_relations", "group_series", "group_candidates", "relation_trajectories", "GroupLedger",
            "aggregated_unit",
            "segment_events", "measure_events", "segment_features", "parse_feature", "pair_relations", "selections",

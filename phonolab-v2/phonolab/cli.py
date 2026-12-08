@@ -415,14 +415,31 @@ def parser():
     stage_d.add_argument("--no-cancellation", action="store_true")
     stage_d.add_argument("--no-profiles", action="store_true")
     stage_d.add_argument("--seed", type=int, default=0)
-    stage_d.add_argument("--bootstrap-budget", type=int, default=1500,
-                         help="trăsături cu bootstrap + test intra-unitate pe discovery (prioritate: ponderea punctuală)")
-    stage_d.add_argument("--relation-budget", type=int, default=6000, help="relații evaluate pe discovery (registru pentru rest)")
+    # D10: None -> stage_d.ANALYSIS_DEFAULTS (one source of the defaults for the CLI and the library)
+    stage_d.add_argument("--bootstrap-budget", type=int, default=None,
+                         help="trăsături cu bootstrap + test intra-unitate pe discovery (prioritate: ponderea punctuală; implicit 1500)")
+    stage_d.add_argument("--relation-budget", type=int, default=None,
+                         help="relații evaluate pe discovery (registru pentru rest; implicit 6000)")
+    stage_d.add_argument("--chain-budget", type=int, default=None,
+                         help="noduri ale frontierei persistente a lanțurilor de evenimente (implicit 2000)")
+    stage_d.add_argument("--lazy-budget", type=int, default=None,
+                         help="relații ale familiilor leneșe (generator cu cursor persistent; implicit 4000)")
     stage_d.add_argument("--continue-search", type=int, default=0, metavar="N",
-                         help="continuă planificarea relațiilor cu încă N relații după cursorul persistent din registru")
-    stage_d.add_argument("--exploration", type=float, default=0.1, help="fracția din buget extrasă aleator din prioritățile mici")
-    stage_d.add_argument("--held-out-features", type=int, default=200,
-                         help="trăsături alese pe discovery și reestimate pe held-out (raportate separat)")
+                         help="continuă cu încă N poziții după cursorul persistent: relații, lanțuri, familii leneșe și căile rare")
+    stage_d.add_argument("--exploration", type=float, default=None,
+                         help="fracția din buget extrasă aleator din prioritățile mici (implicit 0.1)")
+    stage_d.add_argument("--held-out-features", type=int, default=None,
+                         help="trăsături alese pe discovery și reestimate pe held-out (raportate separat; implicit 200)")
+    stage_d.add_argument("--group-budget", type=int, default=None,
+                         help="grupuri multicomponentă examinate per segment, rezoluție și selector (registru persistent "
+                              "lângă --event-cache); altă valoare decât cea a tabelului --events impune recolectarea")
+    stage_d.add_argument("--recollect", action="store_true",
+                         help="recalculează tabelul --events din --event-cache (evenimentele compatibile nu se remăsoară)")
+    stage_d.add_argument("--held-out-independence", default=None, metavar="TEXT",
+                         help="declarația independenței held-out: 'COMPROMISED: ...' sau 'INDEPENDENT: <justificare>' "
+                              "(raportată ca DECLARED_INDEPENDENT, nu ca verificată); implicit COMPROMISED (D1, e0d6401)")
+    stage_d.add_argument("--no-synthetic-audits", action="store_true",
+                         help="numai diagnostic: fără studiile sintetice (faza devine NOT_AUDITED, nicio proprietate invariantă)")
     stage_d.add_argument("--checkpoint", type=Path, help="director checkpoint / RESUME al fazelor analizei")
     stage_d.add_argument("--coverage-min-rate", type=float, default=0.5, help="rata PRESENT minimă a unei etichete acoperite")
     stage_d.add_argument("--coverage-min-rows", type=_positive, default=5)
@@ -845,25 +862,53 @@ def main(argv=None):
             from .context import ContextTable, load_context
             from .measurement import MeasureConfig
             from .coverage import CoverageRule
-            from .stage_d import EventSet, analyze as analyze_stage_d, collect_events, write_report as write_stage_d
-            if args.events.exists():
+            from .stage_d import (HELD_OUT_INDEPENDENCE, EventSet, analyze as analyze_stage_d, collect_events,
+                                  eventset_provenance, write_report as write_stage_d)
+            modes = tuple(args.mode or ("internal", "context", "isolated"))
+            config = MeasureConfig.from_dict(args.config)
+            eventset, stale = None, "--recollect" if args.recollect else None
+            if args.events.exists() and not args.recollect:
                 eventset = EventSet.load(args.events)
-            else:
+                # D10 (requirement 16): an event table is reused only when its provenance is verified and it was
+                # derived with the requested configuration, modes, sources and group budget
+                prov, stats = eventset_provenance(eventset), eventset.stats or {}
+                if prov["status"] != "VERIFIED":
+                    stale = f"provenance {prov['status']}"
+                elif stats.get("config_key") != config.key():
+                    stale = "configuration differs"
+                elif list(stats.get("modes") or []) != list(modes):
+                    stale = "modes differ"
+                elif stats.get("max_sources") != args.max_sources:
+                    stale = "max-sources differs"
+                elif stats.get("group_budget") != args.group_budget:
+                    stale = "group budget differs"
+                if stale:
+                    eventset = None
+            if eventset is None:
                 if not args.dataset or not args.event_cache:
-                    raise ValueError("--dataset and --event-cache are needed to compute the events")
-                eventset = collect_events(load_context(args.dataset), args.event_cache, config=MeasureConfig.from_dict(args.config),
-                                          modes=tuple(args.mode or ("internal", "context", "isolated")), workers=args.workers,
-                                          max_sources=args.max_sources,
+                    raise ValueError("--dataset and --event-cache are needed to compute the events"
+                                     + (f" ({args.events}: {stale})" if stale else ""))
+                if stale:
+                    print(f"{args.events}: {stale} -> collected again from the event cache", file=sys.stderr)
+                eventset = collect_events(load_context(args.dataset), args.event_cache, config=config, modes=modes,
+                                          workers=args.workers, max_sources=args.max_sources,
+                                          group_budget=args.group_budget,
                                           progress=lambda done, total: print(f"{done}/{total}", file=sys.stderr))
                 args.events.parent.mkdir(parents=True, exist_ok=True)
                 eventset.save(args.events)
+            independence = args.held_out_independence or HELD_OUT_INDEPENDENCE
+            if not (independence.startswith("COMPROMISED:") or (independence.startswith("INDEPENDENT:")
+                                                                 and independence.split(":", 1)[1].strip())):
+                raise ValueError("--held-out-independence must be 'COMPROMISED: ...' or 'INDEPENDENT: <justification>'")
             table = ContextTable.load(args.context_table) if args.context_table else None
             report = analyze_stage_d(eventset, context_table=table, unit_mode=args.unit_mode, bootstrap=args.bootstrap,
                                      test_bootstrap=args.test_bootstrap, top=args.top, min_units=args.min_units,
                                      workers=args.workers, seed=args.seed, cancel=not args.no_cancellation,
                                      profiles=not args.no_profiles, bootstrap_budget=args.bootstrap_budget,
                                      relation_budget=args.relation_budget, exploration=args.exploration,
-                                     relation_advance=args.continue_search,
+                                     relation_advance=args.continue_search, chain_budget=args.chain_budget,
+                                     lazy_budget=args.lazy_budget, held_out_independence=independence,
+                                     synthetic_audits=not args.no_synthetic_audits, provenance="require",
                                      held_out_features=args.held_out_features, checkpoint=args.checkpoint,
                                      coverage_rule=CoverageRule(args.coverage_min_rate, args.coverage_min_rows,
                                                                 args.coverage_min_units),

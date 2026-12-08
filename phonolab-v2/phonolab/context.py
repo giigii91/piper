@@ -403,8 +403,23 @@ def _measure_source(task) -> list[tuple]:
     return results
 
 
+#: D10 (requirement 16): entry points of the code that produces the stored interval measurements
+MEASURE_PRODUCERS = (("context", "_measure_source"), ("context", "pcm_identity"), ("context", "_mono"))
+
+
+def measure_producer() -> str:
+    """Fingerprint of the code producing the stored measurements (:func:`phonolab.provenance.producer_fingerprint`):
+    the measurement modules entirely and the definitions of this module reached from :data:`MEASURE_PRODUCERS`."""
+    from .provenance import producer_fingerprint
+
+    return producer_fingerprint(MEASURE_PRODUCERS, ("context",), ("measurement", "tracking", "surfaces"))
+
+
 class MeasureCache:
-    """SQLite store of interval measurements keyed by acoustic identity (:func:`measurement_key`)."""
+    """SQLite store of interval measurements keyed by acoustic identity (:func:`measurement_key`).
+
+    D10: the fingerprint of the producing code is stored per revision (measurement / surfaces / context); the
+    same revisions written by other code are refused (:func:`phonolab.provenance.check_producer`)."""
 
     def __init__(self, path: str | Path):
         path = Path(path)
@@ -417,6 +432,14 @@ class MeasureCache:
             "CREATE TABLE IF NOT EXISTS layouts (layout TEXT PRIMARY KEY, names TEXT, support_names TEXT);"
             "CREATE TABLE IF NOT EXISTS measures (key TEXT PRIMARY KEY, layout TEXT, mode TEXT, identity TEXT,"
             " vals BLOB, states BLOB, support BLOB);")
+        self.producer: dict | None = None
+
+    def verify_producer(self) -> dict:
+        from .provenance import check_producer
+
+        revision = f"{MEASUREMENT_REVISION}|{SURFACES_REVISION}|{CONTEXT_REVISION}"
+        self.producer = check_producer(self.connection, revision, measure_producer(), self.count())
+        return self.producer
 
     def close(self) -> None:
         self.connection.close()
@@ -507,6 +530,7 @@ def measure_context(corpus: ContextCorpus, cache: str | Path, *, config: Measure
         if mode not in MODES:
             raise ContextError(f"Unknown mode {mode!r}")
     store = MeasureCache(cache)
+    producer = store.verify_producer()
     grouped = {name: items for name, items in corpus.by_source().items() if items[0].split in set(splits)}
     names_sorted = sorted(grouped)[:max_sources] if max_sources else sorted(grouped)
     tasks, keys, identities = [], {}, {}
@@ -581,7 +605,7 @@ def measure_context(corpus: ContextCorpus, cache: str | Path, *, config: Measure
                 stats["excluded_rows"] += 1
     check_inputs(all_names or [])
     provenance = {"measurement": MEASUREMENT_REVISION, "surfaces": SURFACES_REVISION, "context": CONTEXT_REVISION,
-                  "config": config.to_dict(), "modes": list(modes),
+                  "config": config.to_dict(), "modes": list(modes), "producer": producer.get("code"),
                   "sources": {name: identities[name] for name in names_sorted if name in identities}}
     return ContextTable(all_names or [], np.asarray(values), np.asarray(states, dtype=np.int8), meta,
                         support_names or [], np.asarray(support), dict(stats), provenance=provenance)
@@ -589,6 +613,10 @@ def measure_context(corpus: ContextCorpus, cache: str | Path, *, config: Measure
 
 #: fields of a row that must equal the event set's segment for the row to describe the same audio
 PROVENANCE_ROW_FIELDS = ("source_pcm_sha256", "segment_pcm_sha256", "start", "stop", "sample_rate")
+#: D10: keys a table's provenance, a source identity and a measured row must carry (missing -> MISSING_KEYS)
+PROVENANCE_KEYS = ("measurement", "surfaces", "context", "config", "modes", "sources")
+IDENTITY_KEYS = ("pcm_sha256", "sample_rate", "length", "channels", "channel_used")
+ROW_KEYS = ("segment_id", "label", "split", "start", "stop", "sample_rate", "source_pcm_sha256", "measurement_keys")
 
 
 def verify_provenance(table: "ContextTable", segments: Mapping[str, Mapping] | None = None) -> dict:
@@ -597,35 +625,69 @@ def verify_provenance(table: "ContextTable", segments: Mapping[str, Mapping] | N
     recomputed from the stored configuration, the source PCM identity and the row's interval, and (with
     ``segments``: segment_id -> metadata of the event set) the PCM hashes and the interval must equal the
     event set's. Status VERIFIED, or the first reason found with its counts; a table without provenance
-    (written before D5) is PROVENANCE_MISSING and is not used."""
-    out = {"status": "VERIFIED", "rows_checked": 0, "key_mismatch": 0, "segment_mismatch": 0, "unknown_source": 0}
+    (written before D5) is PROVENANCE_MISSING and is not used.
+
+    D10: every required key must exist -- of the provenance (:data:`PROVENANCE_KEYS`), of every source identity
+    (:data:`IDENTITY_KEYS`), of every measured row (:data:`ROW_KEYS`, a key for every measured mode) and, against
+    the event set, every :data:`PROVENANCE_ROW_FIELDS` field on both sides (a field missing on one side is a
+    mismatch, never skipped); the row's source PCM hash must be the identity's; the fingerprint of the producing
+    code, when recorded, must be the current one."""
+    out = {"status": "VERIFIED", "rows_checked": 0, "key_mismatch": 0, "segment_mismatch": 0, "unknown_source": 0,
+           "missing_keys": 0, "mode_missing": 0, "unmatched_segment": 0}
     prov = table.provenance or {}
     if not prov:
         return {**out, "status": "PROVENANCE_MISSING"}
+    # D10: every required key of the provenance must exist (no default replaces a missing configuration)
+    absent = [k for k in PROVENANCE_KEYS if k not in prov]
+    if absent:
+        return {**out, "status": "MISSING_KEYS", "provenance_keys_missing": absent}
     current = {"measurement": MEASUREMENT_REVISION, "surfaces": SURFACES_REVISION, "context": CONTEXT_REVISION}
     changed = {k: [prov.get(k), v] for k, v in current.items() if prov.get(k) != v}
     if changed:
         return {**out, "status": "REVISION_CHANGED", "revisions": changed}
+    # D10: the code that produced the measurements (absent in tables written before D10: NOT_RECORDED, their
+    # compatibility rests on the revisions)
+    code = measure_producer()
+    out["producer"] = "NOT_RECORDED" if not prov.get("producer") else (
+        "VERIFIED" if code.startswith(str(prov["producer"])) else "CHANGED")
+    if out["producer"] == "CHANGED":
+        return {**out, "status": "PRODUCER_CHANGED"}
     config = MeasureConfig.from_dict(prov["config"])
-    sources = prov.get("sources", {})
+    sources = prov.get("sources") or {}
+    bad_identity = sorted(name for name, identity in sources.items() if any(k not in identity for k in IDENTITY_KEYS))
+    if bad_identity:
+        return {**out, "status": "MISSING_KEYS", "identity_keys_missing": bad_identity[:20]}
+    modes = list(prov["modes"])
     for item in table.meta:
         if item.get("excluded_reason"):
             continue
         out["rows_checked"] += 1
+        if any(k not in item for k in ROW_KEYS) or not (item.get("source") or item.get("source_record_id")):
+            out["missing_keys"] += 1
+            continue
         identity = sources.get(item.get("source") or item.get("source_record_id"))
         if identity is None:
             out["unknown_source"] += 1
             continue
-        for mode, key in (item.get("measurement_keys") or {}).items():
+        stored = item.get("measurement_keys") or {}
+        if any(mode not in stored for mode in modes):
+            out["mode_missing"] += 1
+            continue
+        if str(item["source_pcm_sha256"]) != str(identity["pcm_sha256"]):
+            out["key_mismatch"] += 1
+            continue
+        for mode, key in stored.items():
             if measurement_key(config, identity, mode, int(item["start"]), int(item["stop"])) != key:
                 out["key_mismatch"] += 1
                 break
         if segments is not None:
             other = segments.get(item.get("segment_id"))
-            if other is not None and any(str(other.get(f, "")) != str(item.get(f, "")) for f in PROVENANCE_ROW_FIELDS
-                                         if f in other):
+            if other is None:
+                out["unmatched_segment"] += 1
+            # every row field must exist on both sides and be equal (a field missing on one side is a mismatch)
+            elif any(f not in other or f not in item or str(other[f]) != str(item[f]) for f in PROVENANCE_ROW_FIELDS):
                 out["segment_mismatch"] += 1
-    for reason in ("unknown_source", "key_mismatch", "segment_mismatch"):
+    for reason in ("missing_keys", "mode_missing", "unknown_source", "key_mismatch", "segment_mismatch"):
         if out[reason]:
             out["status"] = reason.upper()
             break

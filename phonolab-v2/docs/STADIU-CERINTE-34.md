@@ -164,3 +164,64 @@ corelate cu cele 34 de cerințe.
   confirmată. Confirmarea nativă depinde deci de buget.
 
 Etapa D **nu este aprobată**. Etapa E nu a început.
+
+---
+
+## Starea după pașii 1–8 (C6, C7, D6–D10; NEAPROBATĂ, netestată)
+
+Pașii 1–8 au fost **exclusiv implementare**. Verificarea a fost statică: `py_compile`, `pyflakes`, importuri, `grep`
+și o scanare AST a parametrilor nefolosiți. Nu s-au scris și nu s-au rulat teste, audituri, benchmark-uri sau TRAIN.
+De aceea, după legenda de mai sus, nicio cerință modificată nu poate fi declarată **INTEGRAL**.
+
+Starea folosită aici este **IMPLEMENTAT-STATIC**: funcționalitatea e implementată, este integrată în
+`stage-d` / CLI / checkpoint și are consumatori verificați în cod, dar nu are încă teste. Cifrele TRAIN de mai sus
+sunt ale D5 (`8ddbff4`) și **nu** descriu codul actual. Rapoartele detaliate sunt în `docs/pasi/PAS-1.md` … `PAS-8.md`.
+
+| # | Cerința | Pas | Starea | Ce s-a schimbat (fișiere) | Ce lipsește |
+|---|---|---|---|---|---|
+| 1 | Fără limita de 4 componente | 5 | IMPLEMENTAT-STATIC | lanțuri fără `c > b`, identitatea evenimentului (`grammar.py`, `stage_d.py`) | teste |
+| 2 | Traiectorii complete | 3 | IMPLEMENTAT-STATIC | diferențe divizate pe timpii reali, toate piesele măsurabile, fără traversarea golurilor (`trajectory.py`, `events.py`) | teste |
+| 3 | Relații dinamice | 4 | IMPLEMENTAT-STATIC | grupuri arbitrare pe intersecția reală, traiectoriile relațiilor (`events.py`, `trajectory.py`) | teste |
+| 4 | Succesiuni de evenimente | 5 | IMPLEMENTAT-STATIC | simultan / succesiv / incompatibil / insuficient separate; frontieră persistentă (`grammar.py`, `stage_d.py`) | teste |
+| 5 | Fără `band_span = 3` | — | INTEGRAL (D4) | neschimbat | — |
+| 6 | Suprafața spectrală | 8 | IMPLEMENTAT-STATIC | proveniența agregaților cere toate cheile (`PROVENANCE_KEYS`, `IDENTITY_KEYS`, `ROW_KEYS`), câmpurile de rând pe ambele părți și amprenta codului producător (`context.verify_provenance`); agregații intră în cele trei căi cu verdict acustic UNDETERMINED (`stage_d.property_acoustics`) | teste |
+| 7 | Corespondența între rezoluții | 4 | IMPLEMENTAT-STATIC | verificare fizică unu-la-unu / unu-la-mai-multe / mai-multe-la-unu, ambiguitate păstrată (`events.py`) | teste |
+| 8 | Toate rezoluțiile | 3 | IMPLEMENTAT-STATIC | proprietăți la toate rezoluțiile eligibile; `resolution_study.minimum_span(kind)` documentat: limita nu depinde de tip (n_eff din autocorelația ferestrei, ca `trajectory._design`) | teste |
+| 9 | Faza | 3, 7 | IMPLEMENTAT-STATIC | φ(t) pe piese; clasele de sensibilitate în selecție (`phase_audit.phase_profiles`) | teste |
+| 10 | Gramatica | 5 | IMPLEMENTAT-STATIC | familii leneșe, toate familiile măsurabile D (`grammar.py`) | teste |
+| 11 | Stabilitatea numerică | 6 | IMPLEMENTAT-STATIC | SE pe rând, NaN / ∞ ≠ MEASURABLE, numitori, domenii (`grammar.py`) | teste |
+| 12 | Vorbitor / fonem | — | INTEGRAL (sintetic, D4) | neschimbat | identități reale confirmate |
+| 13 | Exclusivitate / foneme rare | 7, 8 | IMPLEMENTAT-STATIC | calea rară (`rare.py`, `stage_d._rare_path`), registru per etichetă, istoric append-only al candidaților (`_rare_history`) | teste |
+| 14 | Sunete non-vocale | — | ETAPA H / I | — | — |
+| 15 | Protocolul | — | INTEGRAL (D4) | neschimbat | — |
+| 16 | RESUME / checkpoint | 8 | IMPLEMENTAT-STATIC | amprenta fiecărei faze conține intrările ei (selecții, sensibilități, clase de fază, `synthetic_audits`, `held_out_independence`, ținte) și digest-urile rezultatelor din amonte, deci dependențele sunt tranzitive (`Checkpoint`, `cached`); `held` se invalidează când se schimbă proprietățile alese prin auditul fazei; proveniența EventSet-ului este verificată (`eventset_provenance`: PCM, interval, configurație, revizii, cod producător, chei obligatorii) și intră în materialul checkpoint-ului; cache-urile C / D refuză intrările scrise de alt cod producător sub aceeași revizie (`provenance.check_producer`) | teste; intrările scrise înainte de gardă se bazează pe revizie + verificarea statică (PAS-8 §5) |
+| 17 | Informația originală | — | INTEGRAL (D4) | neschimbat | — |
+| 18 | Motorul final | — | ETAPA J | — | — |
+| 19 | Teste sintetice | — | **PARȚIAL** | testele din `tests/` nu au fost actualizate în pașii 1–8 și nu au fost rulate | teste pentru tot ce e mai sus |
+| 20 | Documentul | 1–8 | **PARȚIAL** | rapoartele `docs/pasi/PAS-*.md` și acest registru | `ETAPA-D.md` nu descrie încă D6–D10 |
+| 21 | Bootstrap pereche | — | INTEGRAL (D4) | neschimbat | — |
+| 22 | Fără CI înlocuit | — | INTEGRAL (D4) | neschimbat | — |
+| 23 | Reduceri artificiale | — | INTEGRAL (D4) | neschimbat | — |
+| 24 | Trei căi | 8 | IMPLEMENTAT-STATIC | fiecare element al celor trei căi are trei judecăți separate: statistic, acustic, independența validării (`cancellation.reliability_split` / `validation_independence`, `contrasts.paths`); acoperirea complementară este retestată pe held-out (`contrasts.verify_cover`); `paths.checks` spune pentru fiecare cale dacă a rulat | teste |
+| 25 | λ | 6 | IMPLEMENTAT-STATIC | incertitudinea λ propagată (`grammar.py`) | teste |
+| 26 | Erori dependente | 6 | IMPLEMENTAT-STATIC | cel mai rău caz al familiei de corelații, fereastra efectivă (`trajectory.py`, `grammar.py`) | teste |
+| 27 | Acoperirea | 7 | IMPLEMENTAT-STATIC | stările necunoscute păstrate (`harmonics.py`, `coverage.py`) | teste |
+| 28 | Contraste | 7, 8 | IMPLEMENTAT-STATIC | perechile adăugate de fiecare pas al acoperirii păstrate cu direcția (`pairs_added_pairs`) | teste |
+| 29 | Armonice | 7 | IMPLEMENTAT-STATIC | valori efective pe subinterval, stări UNKNOWN, nul pe componente (`harmonics.py`) | teste |
+| 30 | Auditul fazei | 7 | IMPLEMENTAT-STATIC | toate sensibilitățile în selecție, proprietăți compensate păstrate | teste |
+| 31 | Protocolul strict | 8 | IMPLEMENTAT-STATIC | CLI: `provenance="require"`; independența held-out declarată (`COMPROMISED:` / `INDEPENDENT: <justificare>`), raportată ca `DECLARED_INDEPENDENT`, niciodată dedusă din rezultate; diviziunile colectate sunt înregistrate în EventSet | teste |
+| 32 | Ranguri | — | INTEGRAL (D4) | neschimbat | — |
+| 33 | Căutare progresivă | 5, 7, 8 | IMPLEMENTAT-STATIC | registre persistente (relații, lanțuri, leneșe, grupuri, rare); istoric append-only al selecțiilor și verdictelor (`RelationLedger.history`, `selection_history`); `top`, `bootstrap_budget`, `held_out_features` scoși din cheia checkpoint-ului (sunt intrări de fază), deci o nouă selecție top-40 păstrează registrul și dovezile; statutul istoric (`historical_status`) este separat de validitatea curentă (`current_validity`); CLI expune `--chain-budget`, `--lazy-budget`, `--group-budget`, `--rare-budget`, `--rare-chain-budget`, iar `--continue-search` avansează toate căutările | teste |
+| 34 | Ordinea | 1–8 | **ÎN CURS** | implementarea și verificarea statică s-au încheiat | testele, auditurile, TRAIN și documentarea finală urmează (nu au fost cerute în pașii 1–8) |
+
+**Etapa C (pașii 1–2):** INTERFERENCE statistic, prag adaptat formatului, UNRESOLVED pe tot intervalul, calitatea locală
+separată de ambiguitatea multirezoluție (`MEASUREMENT_REVISION` / `SURFACES_REVISION` C7). Starea este
+IMPLEMENTAT-STATIC, fără teste.
+
+**Rezumat:**
+* 10 cerințe au rămas neschimbate față de D4: 5, 12, 15, 17, 21, 22, 23 și 32 sunt INTEGRAL (12 numai pe date sintetice), iar 14 și 18 aparțin etapelor ulterioare;
+* 21 de cerințe sunt IMPLEMENTAT-STATIC (1–4, 6–11, 13, 16, 24–31, 33);
+* 19 și 20 sunt PARȚIAL;
+* 34 este ÎN CURS.
+
+Etapa D **nu este aprobată**.
