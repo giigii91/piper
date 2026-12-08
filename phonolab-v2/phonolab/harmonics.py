@@ -35,9 +35,12 @@ per segment, and its absence (whisper, voiceless consonants, noise) is a result,
 * **Amplitude relations of the series** (D4): the tilt of the level over ``log2`` of the harmonic order (dB
   per octave, WLS with chi-square inflation), the level of each order relative to the strongest and the share
   of segments without a component at ``g`` (missing fundamental).
-* **Appearance / disappearance of periodicity** (D4): the sieve on the components active in each third of
-  the segment, against the null of the same component count; changes between decided thirds compared with
-  their chance level.
+* **Appearance / disappearance / modification of periodicity** (D10): adaptive subintervals (component spans,
+  refined where a component that goes on changes its frequency) with the *effective* frequency, level and
+  phase of each component inside each of them (:func:`subinterval_table`, from the stored trajectory points);
+  the sieve on those values against a null that keeps the dependence between the subintervals (component-level
+  draws shared by all the subintervals of a component); UNKNOWN subintervals kept, never crossed by a declared
+  transition; distinct counts of appearances, disappearances, modifications and of the segments carrying them.
 * **Recurrent aperiodic components** (D4): components the sieve does not explain, in 1/6-octave bands; a
   label recurs in a band when its segments carry them more often than the same speaker's segments of other
   labels (paired sign test over units, BH).
@@ -53,7 +56,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from itertools import combinations
 
 import numpy as np
@@ -194,12 +197,17 @@ def sieve(f: np.ndarray, se: np.ndarray) -> tuple[float, float, int]:
     return h, g, d
 
 
-def harmonic_analysis(eventset, rows: np.ndarray, design, mask: np.ndarray, *, modes=("internal",),
+def harmonic_analysis(eventset, rows: np.ndarray, design, mask: np.ndarray, *, modes=None,
                       resolutions=None, null_rounds: int = 20, bands=DEFAULT_BANDS, seed: int = 0,
                       pair_features: dict | None = None) -> dict:
     """Recurrent ratios, harmonic sieve, recurrent bands and co-evolution per (mode, resolution) on the
-    rows in ``mask`` (see the module docstring)."""
+    rows in ``mask`` (see the module docstring). ``modes`` / ``resolutions`` default to every one the event
+    set carries (D10: no mode or resolution is left out of the harmonic and non-harmonic co-evolution)."""
     rng = np.random.default_rng(seed)
+    if modes is None:
+        modes = sorted({m.group(1) for name in eventset.names for m in [re.match(r"^(\w+):res\d+:crank\d+:f$", name)] if m})
+    sub_tables = getattr(eventset, "subintervals", None) or {}
+    global_rows = np.asarray(rows)[np.asarray(mask, dtype=bool)]
     if resolutions is None:
         resolutions = sorted({m.group(1) for name in eventset.names for m in [re.match(r"^\w+:(res\d+):crank\d+:f$", name)] if m},
                              key=lambda r: int(r[3:]))
@@ -335,9 +343,18 @@ def harmonic_analysis(eventset, rows: np.ndarray, design, mask: np.ndarray, *, m
                 "g_position_spearman_median": float(np.median(rho)) if rho else None, "units_with_g": len(spread),
                 "bands": band_out}
             values = {sfx: component_matrix(eventset, mode, res, rows, sfx)[0][mask]
-                      for sfx in ("L", "L_se", "ton", "toff", "fs", "fs_se")}
-            periodic_summary, periodic_states[(mode, res)] = periodicity_subintervals(
-                F, S, values["ton"], values["toff"], nulls, label, unit, return_states=True)
+                      for sfx in ("L", "L_se", "fs", "fs_se")}
+            stored = sub_tables.get((mode, res))
+            if stored is None:
+                # D10: the representative values of the whole components are never used in their place
+                periodic_summary = {"status": "SUBINTERVAL_TABLES_MISSING",
+                                    "note": "event set collected before the effective per-subinterval tables; "
+                                            "collect the events again (no STFT is recomputed)"}
+            else:
+                tabs = {i: stored[int(g_row)] for i, g_row in enumerate(global_rows) if int(g_row) in stored}
+                periodic_summary, periodic_states[(mode, res)] = periodicity_subintervals(
+                    tabs, label, unit, rng=np.random.default_rng([seed, 10, len(periodic_states)]),
+                    null_rounds=null_rounds, return_states=True)
             out[f"{mode}:{res}"].update({
                 "series_amplitudes": series_amplitudes(values["L"], values["L_se"], members, harmonic, label),
                 "periodicity_subintervals": periodic_summary,
@@ -348,7 +365,16 @@ def harmonic_analysis(eventset, rows: np.ndarray, design, mask: np.ndarray, *, m
                                       "not_decided": float(np.mean(~tested[label == lab]))}
                                 for lab in sorted(set(label.tolist()))}})
     if pair_features:
-        out["co_evolution"] = co_evolution(pair_features)
+        # D10: per mode and resolution (pairs of different modes / resolutions share their samples: they are
+        # not pooled into one test), with the eligible (mode, resolution) that carry no pair listed
+        by_key = defaultdict(dict)
+        for name, item in pair_features.items():
+            by_key[":".join(name.split(":")[:2])][name] = item
+        estimated = sorted(k for k, v in out.items() if isinstance(v, dict) and v.get("status") == "ESTIMATED")
+        out["co_evolution"] = {"by_mode_resolution": {k: co_evolution(v) for k, v in sorted(by_key.items())},
+                               "eligible": estimated,
+                               "eligible_without_pairs": sorted(set(estimated) - set(by_key)),
+                               "note": "not pooled across modes / resolutions (dependent samples)"}
     # the periodicity state of the same segment and time at every pair of resolutions (D5)
     by_mode = defaultdict(dict)
     for (mode, res), states in periodic_states.items():
@@ -361,11 +387,175 @@ SUBINTERVALS = 3
 APERIODIC_BINS_PER_OCTAVE = 6
 APERIODIC_BASE_HZ = 62.5
 SERIES_ORDERS = 8
+#: fields of the per-subinterval table of one segment and resolution (:func:`subinterval_table`): one row per
+#: (subinterval, spanned component); ``crank`` 0 marks a subinterval that no component spans
+SUBINTERVAL_FIELDS = ("sub", "lo", "hi", "crank", "f", "f_se", "L", "L_se", "points", "independent", "phc",
+                      "order", "plv", "plv_n")
+SF = {name: i for i, name in enumerate(SUBINTERVAL_FIELDS)}
+#: subinterval states (UNKNOWN keeps its reason; never dropped)
+SUBINTERVAL_STATES = ("HARMONIC", "NOT_HARMONIC", "UNKNOWN")
+UNKNOWN_REASONS = ("no_component", "unmeasured_component", "fewer_than_3_components", "no_null_for_k",
+                   "no_decided_candidate")
+
+
+def _z_bonferroni(tests: int, alpha: float = ALPHA) -> float:
+    """Two-sided normal quantile at ``alpha`` shared by ``tests`` tests (Bonferroni: valid under any
+    dependence between them)."""
+    from scipy.stats import norm
+
+    return float(norm.isf(alpha / (2 * max(int(tests), 1))))
+
+
+def _effective(part: np.ndarray, lo: float, hi: float, *, lobe_hz: float, step: int) -> dict | None:
+    """Effective values of one component inside ``[lo, hi)`` from its own trajectory points (D10): median
+    frequency and level with the standard error over the independent windows of the subinterval (per-point
+    calibrated uncertainty, or the spread of those windows about the median when larger -- motion left inside
+    the subinterval is uncertainty of its effective value, never hidden), the coherence of the phase residuals
+    (absolute phase never enters) and the frames / phases for the phase locking. None: no point inside."""
+    from .events import _independent, _phase_residuals, _sd_points
+
+    t = part[:, 2]
+    sel = (t >= lo) & (t < hi)
+    if not sel.any():
+        return None
+    p = part[sel]
+    frames = p[:, 1].astype(np.int64)
+    times, f, level, phase, snr = p[:, 2], p[:, 3], p[:, 4], p[:, 5], p[:, 6]
+    sd_f, sd_l = _sd_points(snr, lobe_hz)
+    picked = _independent(frames, step)
+    n_eff = max(1, len(picked))
+    root = math.sqrt(math.pi / 2)
+    se_f = float(np.sqrt(np.mean(sd_f ** 2) / n_eff)) * root
+    se_l = float(np.sqrt(np.mean(sd_l ** 2) / n_eff)) * root
+    if len(picked) >= 2:
+        se_f = max(se_f, float(np.std(f[picked], ddof=1)) * root / math.sqrt(n_eff))
+        se_l = max(se_l, float(np.std(level[picked], ddof=1)) * root / math.sqrt(n_eff))
+    _, residuals = _phase_residuals(frames, times, f, phase)
+    phc = float(abs(np.mean(np.exp(1j * residuals)))) if len(residuals) >= 3 else math.nan
+    return {"f": float(np.median(f)), "f_se": se_f, "L": float(np.median(level)), "L_se": se_l,
+            "points": float(len(f)), "independent": float(n_eff), "phc": phc, "frames": frames, "phase": phase}
+
+
+def _refine(parts: list, spans: np.ndarray, lo: float, hi: float, *, lobe_hz: float, step: int, window_s: float,
+            depth: int = 0) -> list[tuple[float, float]]:
+    """``[lo, hi)`` split at its midpoint while the effective frequency of a component spanning both halves
+    differs between them beyond the two-sided ``ALPHA`` level shared by the components compared (Bonferroni),
+    each half at least one window long (D10: a change of periodicity can happen while every component goes on
+    and only moves in frequency). A split only refines the subintervals; it is not itself a transition."""
+    if hi - lo < 2 * window_s or depth >= 32:
+        return [(lo, hi)]
+    mid = lo + (hi - lo) / 2
+    z = []
+    for c in np.flatnonzero((spans[:, 0] < mid) & (spans[:, 1] > mid)):
+        a = _effective(parts[c], lo, mid, lobe_hz=lobe_hz, step=step)
+        b = _effective(parts[c], mid, hi, lobe_hz=lobe_hz, step=step)
+        if a and b and a["f_se"] > 0 and b["f_se"] > 0:
+            z.append(abs(a["f"] - b["f"]) / math.hypot(a["f_se"], b["f_se"]))
+    if not z or max(z) <= _z_bonferroni(len(z)):
+        return [(lo, hi)]
+    kw = {"lobe_hz": lobe_hz, "step": step, "window_s": window_s, "depth": depth + 1}
+    return _refine(parts, spans, lo, mid, **kw) + _refine(parts, spans, mid, hi, **kw)
+
+
+def _phase_locking(ref: dict, other: dict, n_ref: int, n_other: int, step: int) -> tuple[float, int]:
+    """Phase locking of two explained components of orders ``n_ref`` / ``n_other`` on their common
+    independent frames: ``R = |mean exp(i (n_ref phi_other - n_other phi_ref))|``. Exactly invariant to a
+    time-origin shift (``2 pi g tau`` cancels), to the polarity (a constant ``(n_ref - n_other) pi``) and to the
+    gain; a channel / room phase response that varies with time lowers it (condition of validity)."""
+    from .events import _independent
+
+    common, ia, ib = np.intersect1d(ref["frames"], other["frames"], return_indices=True)
+    if len(common) < 3:
+        return math.nan, int(len(common))
+    picked = _independent(common, step)
+    if len(picked) < 3:
+        return math.nan, int(len(picked))
+    psi = n_ref * other["phase"][ib[picked]] - n_other * ref["phase"][ia[picked]]
+    return float(abs(np.mean(np.exp(1j * psi)))), int(len(picked))
+
+
+def _rayleigh_p(r: float, n: int) -> float:
+    """Rayleigh test of a mean resultant length ``r`` over ``n`` independent phases (Zar's approximation)."""
+    if not (math.isfinite(r) and n >= 3):
+        return math.nan
+    rn = r * n
+    return float(min(1.0, math.exp(math.sqrt(1 + 4 * n + 4 * (n * n - rn * rn)) - (1 + 2 * n))))
+
+
+def subinterval_table(components: np.ndarray, parts: list, *, lobe_hz: float, window_s: float,
+                      hop_s: float) -> np.ndarray:
+    """Per-subinterval *effective* values of one segment and resolution (D10, rows of
+    :data:`SUBINTERVAL_FIELDS`), from the stored trajectory points (no STFT is recomputed).
+
+    Subintervals: the component spans ``[first, last + hop)`` give the boundaries (one constant set of spanned
+    components each), refined where a spanned component changes its effective frequency (:func:`_refine`).
+    Per spanned component: effective frequency / level and their SE, points, independent windows, phase
+    coherence (:func:`_effective`); a spanned component without a point in the subinterval keeps NaN values
+    (unmeasured, never filled). With every spanned component measured and at least three: the sieve on the
+    effective values (harmonic order ``order``, the lowest member at ``n``) and the phase locking ``plv`` of each
+    explained member with the lowest explained one (:func:`_phase_locking`, ``plv_n`` independent frames). The
+    decision against the null is made in :func:`periodicity_subintervals`."""
+    from .events import CF
+
+    width = len(SUBINTERVAL_FIELDS)
+    count = len(components)
+    if count == 0 or not hop_s > 0:
+        return np.zeros((0, width))
+    step = max(1, int(round(window_s / hop_s)))
+    spans = np.column_stack([components[:, CF["first_s"]], components[:, CF["last_s"]] + hop_s])
+    edges = np.unique(spans.ravel())
+    pieces: list = []
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        if hi > lo:
+            pieces += _refine(parts, spans, float(lo), float(hi), lobe_hz=lobe_hz, step=step, window_s=window_s)
+    rows = []
+    for j, (lo, hi) in enumerate(pieces):
+        spanned = np.flatnonzero((spans[:, 0] < hi) & (spans[:, 1] > lo))
+        if not len(spanned):
+            rows.append([j, lo, hi, 0] + [math.nan] * (width - 4))
+            continue
+        eff = [_effective(parts[c], lo, hi, lobe_hz=lobe_hz, step=step) for c in spanned]
+        f = np.asarray([e["f"] if e else math.nan for e in eff])
+        se = np.asarray([e["f_se"] if e else math.nan for e in eff])
+        order = np.full(len(spanned), -1, dtype=int)
+        plv, plv_n = np.full(len(spanned), math.nan), np.zeros(len(spanned))
+        if len(spanned) >= 3 and all(e is not None for e in eff):
+            _, _, _, score, order = sieve_members(f, se)
+            explained = np.flatnonzero(order >= 1)
+            if math.isfinite(score) and len(explained) >= 2:
+                ref = explained[np.argmin(f[explained])]
+                for x in explained:
+                    if x != ref:
+                        plv[x], plv_n[x] = _phase_locking(eff[ref], eff[x], int(order[ref]), int(order[x]), step)
+        for x, c in enumerate(spanned):
+            e = eff[x] or {}
+            rows.append([j, lo, hi, c + 1, e.get("f", math.nan), e.get("f_se", math.nan), e.get("L", math.nan),
+                         e.get("L_se", math.nan), e.get("points", 0.0), e.get("independent", 0.0),
+                         e.get("phc", math.nan), float(order[x]), plv[x], plv_n[x]])
+    return np.asarray(rows, dtype=float).reshape(-1, width)
 
 
 def _median(x) -> float | None:
     x = np.asarray([v for v in x if v is not None and math.isfinite(v)], dtype=float)
     return float(np.median(x)) if len(x) else None
+
+
+def _tilt(m: np.ndarray, level: np.ndarray, se: np.ndarray) -> tuple[float, float] | None:
+    """WLS slope of the level over ``log2`` of the harmonic order (dB per octave) and its SE inflated by the
+    reduced chi-square; None without three explained components of two distinct orders with a known SE."""
+    if len(m) < 3 or len(set(m.tolist())) < 2 or not np.all(np.isfinite(se) & (se > 0)):
+        return None
+    X = np.column_stack([np.ones(len(m)), np.log2(m)])
+    W = 1 / se ** 2
+    try:
+        cov = np.linalg.inv(X.T @ (X * W[:, None]))
+    except np.linalg.LinAlgError:
+        return None
+    beta = cov @ (X.T @ (W * level))
+    resid = level - X @ beta
+    df = len(m) - 2
+    chi = float(np.sum(W * resid ** 2) / df) if df > 0 else 1.0
+    return float(beta[1]), float(math.sqrt(cov[1, 1] * max(1.0, chi)))
 
 
 def series_amplitudes(L: np.ndarray, L_se: np.ndarray, members: np.ndarray, harmonic: np.ndarray,
@@ -421,67 +611,251 @@ def series_amplitudes(L: np.ndarray, L_se: np.ndarray, members: np.ndarray, harm
     return out
 
 
-def periodicity_subintervals(F: np.ndarray, S: np.ndarray, ton: np.ndarray, toff: np.ndarray, nulls: dict,
-                             label: np.ndarray, unit: np.ndarray | None = None, *, return_states: bool = False):
-    """Appearance / disappearance of periodicity inside a segment (D5: adaptive, clustered).
+def _segment_subintervals(table: np.ndarray) -> list[dict]:
+    """The subintervals of one stored table (:func:`subinterval_table`), in time order."""
+    T = np.asarray(table, dtype=float).reshape(-1, len(SUBINTERVAL_FIELDS))
+    out = []
+    for j in np.unique(T[:, SF["sub"]]):
+        R = T[T[:, SF["sub"]] == j]
+        comp = R[R[:, SF["crank"]] > 0]
+        out.append({"lo": float(R[0, SF["lo"]]), "hi": float(R[0, SF["hi"]]),
+                    "crank": comp[:, SF["crank"]].astype(int), "f": comp[:, SF["f"]], "se": comp[:, SF["f_se"]],
+                    "L": comp[:, SF["L"]], "L_se": comp[:, SF["L_se"]], "plv": comp[:, SF["plv"]],
+                    "plv_n": comp[:, SF["plv_n"]]})
+    out.sort(key=lambda s: s["lo"])
+    return out
 
-    The subintervals are not a fixed number of equal parts: their boundaries are the onsets and offsets of
-    the segment's own components, so each subinterval has one constant set of active components (the
-    periodicity can change only where a component starts or stops). Each subinterval with at least three
-    active components and a null of that size is HARMONIC / NOT (sieve against the null of the same
-    component count); the others are undecided. A change between consecutive decided subintervals is an
-    appearance (not -> harmonic) or a disappearance. Under the null each decided part is HARMONIC with
-    probability ``ALPHA``; ``1 - ALPHA^d - (1 - ALPHA)^d`` is the chance of a change among ``d`` parts.
 
-    Segments of one unit (speaker / recording) are not independent: per label the excess of changes over
-    chance is tested with the unit as the cluster (sum over units of observed - expected, cluster-robust
-    variance, Student t with units - 1 degrees of freedom); the segment-level binomial is kept only as a
-    reference. ``return_states``: also the decided states per segment, ``{row: [(t0, t1, harmonic), ...]}``,
-    for the co-evolution across resolutions (:func:`periodicity_coevolution`)."""
+def _sieve_state(f: np.ndarray, se: np.ndarray) -> tuple[float, float, float, np.ndarray]:
+    """(score, g, SE of g, orders) of the sieve on effective values."""
+    _, g, _, score, order = sieve_members(f, se)
+    if not math.isfinite(score):
+        return math.nan, math.nan, math.nan, order
+    low = int(np.nanargmin(np.where(order >= 1, f, np.nan))) if np.any(order >= 1) else -1
+    sg = float(se[low] / order[low]) if low >= 0 and order[low] >= 1 else math.nan
+    return float(score), float(g), sg, order
+
+
+def _measurable(sub: dict) -> str | None:
+    """None when the sieve can be run on the subinterval, else the reason it is UNKNOWN."""
+    k = len(sub["crank"])
+    if k == 0:
+        return "no_component"
+    if not np.all(np.isfinite(sub["f"]) & (sub["f"] > 0) & np.isfinite(sub["se"]) & (sub["se"] >= 0)):
+        return "unmeasured_component"
+    if k < 3:
+        return "fewer_than_3_components"
+    return None
+
+
+def _walk(states: list[str], subs: list[dict], gs: list[tuple[float, float]] | None = None) -> dict:
+    """Transitions of one segment (D10). A transition is measured only between two *adjacent* decided
+    subintervals; a change between two decided subintervals separated by UNKNOWN ones is counted apart
+    (``unresolved_across_unknown``: when and whether it happened is not measured). Harmonic runs: maximal runs
+    of HARMONIC subintervals; runs separated only by UNKNOWN ones may be one (``runs_min``) or several
+    (``runs_max``). ``gs``: (g, SE) per subinterval, for the modification of a periodicity that goes on."""
+    out = {"appear": 0, "disappear": 0, "modified": 0, "unresolved_across_unknown": 0, "same_components_change": 0}
+    for j in range(len(states) - 1):
+        a, b = states[j], states[j + 1]
+        if a == "UNKNOWN" or b == "UNKNOWN":
+            continue
+        if a != b:
+            out["appear" if b == "HARMONIC" else "disappear"] += 1
+            if set(subs[j]["crank"].tolist()) == set(subs[j + 1]["crank"].tolist()):
+                out["same_components_change"] += 1
+        elif a == "HARMONIC" and gs is not None:
+            (g1, s1), (g2, s2) = gs[j], gs[j + 1]
+            if all(math.isfinite(v) for v in (g1, s1, g2, s2)) and abs(g1 - g2) > _z_bonferroni(1) * math.hypot(s1, s2):
+                out["modified"] += 1
+    decided = [(j, s) for j, s in enumerate(states) if s != "UNKNOWN"]
+    for (ja, sa), (jb, sb) in zip(decided[:-1], decided[1:]):
+        if jb > ja + 1 and sa != sb:
+            out["unresolved_across_unknown"] += 1
+    runs_max, runs_min, previous = 0, 0, None
+    for j, s in enumerate(states):
+        if s == "HARMONIC" and (j == 0 or states[j - 1] != "HARMONIC"):
+            runs_max += 1
+        if s != "UNKNOWN":
+            if s == "HARMONIC" and previous != "HARMONIC":
+                runs_min += 1
+            previous = s
+    out.update(runs_min=runs_min, runs_max=runs_max)
+    out["changes"] = out["appear"] + out["disappear"]
+    return out
+
+
+def periodicity_subintervals(tables: dict, label: np.ndarray, unit: np.ndarray | None = None, *, rng=None,
+                             null_rounds: int = 20, return_states: bool = False):
+    """Appearance, disappearance and modification of periodicity inside a segment (D10).
+
+    ``tables``: row -> :func:`subinterval_table` of one mode and resolution. Every subinterval uses the
+    *effective* frequencies, levels and phases of its own trajectory points (never the representative value of
+    the whole component), and its boundaries include the points where a component that goes on changes its
+    frequency, so a periodicity that changes without any onset / offset is seen.
+
+    State of each subinterval: HARMONIC / NOT_HARMONIC (sieve on the effective values against the null of the
+    same component count) or UNKNOWN with its reason (:data:`UNKNOWN_REASONS`) -- an unknown subinterval is kept
+    in the sequence, never removed, and no transition is declared across it (:func:`_walk`). Counts: appearances
+    and disappearances (each transition), distinct segments with each / both / any, modifications of a
+    periodicity that goes on (``g`` moved beyond its SE between adjacent HARMONIC subintervals), changes with an
+    unchanged component set, harmonic runs (bounds), changes unresolved across unknown subintervals.
+
+    Null (no independence between subintervals is assumed): in each round every component of a segment is
+    replaced by the reference frequency of a component drawn from the same unit (within-unit permutation, as for
+    the segment sieve) *once for all its subintervals*, keeping its own relative motion and relative SE; the
+    subintervals of one segment therefore share their draws exactly as the real ones share their components.
+    The null of the scores per component count and the null distribution of the transition counts both come from
+    these rounds; per label the observed number of segments with a change is compared with the rounds (Monte
+    Carlo p) and, with the unit as the cluster, with its expectation (cluster-robust t). ``return_states``:
+    also ``{row: [(t0, t1, state)]}`` for :func:`periodicity_coevolution`."""
     from scipy.stats import t as student
 
-    per_label = defaultdict(lambda: {"analysed": 0, "appear": 0, "disappear": 0, "all_h": 0, "all_n": 0, "chance": [],
-                                     "parts": [], "units": defaultdict(lambda: [0.0, 0.0])})
-    states_of = {}
-    for i in range(len(F)):
-        ok = np.isfinite(F[i]) & np.isfinite(ton[i]) & np.isfinite(toff[i])
-        if ok.sum() < 3:
-            continue
-        a, b = float(np.min(ton[i][ok])), float(np.max(toff[i][ok]))
-        if not b > a:
-            continue
-        edges = np.unique(np.clip(np.concatenate([ton[i][ok], toff[i][ok]]), a, b))
-        states = []
-        for lo, hi in zip(edges[:-1], edges[1:]):
-            if not hi > lo:
+    rng = np.random.default_rng(0) if rng is None else rng
+    segments = {i: _segment_subintervals(t) for i, t in tables.items()}
+    segments = {i: s for i, s in segments.items() if s}
+    reference = {}
+    for i, subs in segments.items():
+        values = defaultdict(list)
+        for s in subs:
+            for c, f in zip(s["crank"], s["f"]):
+                if math.isfinite(f) and f > 0:
+                    values[int(c)].append(f)
+        reference[i] = {c: float(np.median(v)) for c, v in values.items()}
+    units = np.asarray(unit) if unit is not None else np.arange(len(label))
+    by_unit = defaultdict(list)
+    for i in segments:
+        by_unit[units[i]].append(i)
+    reasons = {i: [_measurable(s) for s in subs] for i, subs in segments.items()}
+    # null rounds: component-level draws within the unit (shared by all the subintervals of a component)
+    null_scores = []
+    for _ in range(max(int(null_rounds), 0)):
+        scores = {}
+        for u, idx in by_unit.items():
+            pool = np.asarray([f for i in idx for f in reference[i].values()])
+            if not len(pool):
                 continue
-            active = ok & (ton[i] < hi) & (toff[i] > lo)
-            k = int(active.sum())
-            if k < 3 or k not in nulls:
+            pool = pool[rng.permutation(len(pool))]
+            pos = 0
+            for i in idx:
+                drawn = {}
+                for c in sorted(reference[i]):
+                    drawn[c] = pool[pos]
+                    pos += 1
+                for j, (s, why) in enumerate(zip(segments[i], reasons[i])):
+                    if why is not None:
+                        continue
+                    factor = np.asarray([drawn[int(c)] / reference[i][int(c)] for c in s["crank"]])
+                    sc, g, sg, _ = _sieve_state(s["f"] * factor, s["se"] * factor)
+                    scores[(i, j)] = (len(s["crank"]), sc, g, sg)
+        null_scores.append(scores)
+    pooled = defaultdict(list)
+    for scores in null_scores:
+        for k, sc, _, _ in scores.values():
+            if math.isfinite(sc):
+                pooled[k].append(sc)
+    nulls = {k: np.sort(np.asarray(v)) for k, v in pooled.items() if len(v) >= 20}
+
+    def decide(i, j, item):
+        why = reasons[i][j]
+        if why is not None:
+            return "UNKNOWN", why
+        k, sc = item[0], item[1]
+        if k not in nulls:
+            return "UNKNOWN", "no_null_for_k"
+        if not math.isfinite(sc):
+            return "UNKNOWN", "no_decided_candidate"
+        return ("HARMONIC" if _null_p(nulls[k], sc) < ALPHA else "NOT_HARMONIC"), None
+
+    observed, states_of, unknown = {}, {}, Counter()
+    per_sub = Counter()
+    phase_cell = defaultdict(lambda: {"tested": 0, "locked": 0, "plv": []})
+    tilt_cell = defaultdict(lambda: {"tilts": [], "changes": 0, "compared": 0})
+    freq_cell = defaultdict(lambda: {"adjacent": 0, "frequency_change": 0, "with_state_change": 0,
+                                     "with_modification": 0})
+    for i, subs in segments.items():
+        states, gs, tilts = [], [], []
+        for j, s in enumerate(subs):
+            item = ((len(s["crank"]),) + _sieve_state(s["f"], s["se"])[:3]) if reasons[i][j] is None else (0, math.nan)
+            state, why = decide(i, j, item)
+            states.append(state)
+            gs.append((item[2], item[3]) if len(item) > 2 else (math.nan, math.nan))
+            per_sub[state] += 1
+            if why:
+                unknown[why] += 1
+            tilt = None
+            if state == "HARMONIC":
+                order = _sieve_state(s["f"], s["se"])[3]
+                explained = np.flatnonzero(order >= 1)
+                tilt = _tilt(order[explained].astype(float), s["L"][explained], s["L_se"][explained])
+                if tilt:
+                    tilt_cell[label[i]]["tilts"].append(tilt[0])
+                tested = [x for x in explained if s["plv_n"][x] >= 3 and math.isfinite(s["plv"][x])]
+                for x in tested:
+                    cell = phase_cell[label[i]]
+                    cell["tested"] += 1
+                    cell["plv"].append(float(s["plv"][x]))
+                    cell["locked"] += _rayleigh_p(float(s["plv"][x]), int(s["plv_n"][x])) < ALPHA / len(tested)
+            tilts.append(tilt)
+        walk = _walk(states, subs, gs)
+        for j in range(len(subs) - 1):
+            if states[j] == "UNKNOWN" or states[j + 1] == "UNKNOWN":
                 continue
-            _, _, _, score, _ = sieve_members(np.where(active, F[i], np.nan), np.where(active, S[i], np.nan))
-            if math.isfinite(score):
-                states.append((float(lo), float(hi), bool(_null_p(nulls[k], score) < ALPHA)))
-        if states:
-            states_of[i] = states
-        flags = [h for _, _, h in states]
-        if not flags:
-            continue                     # one decided part: no change is possible (its chance is 0), counted
+            a, b = subs[j], subs[j + 1]
+            common = [(x, y) for x, ca in enumerate(a["crank"]) for y, cb in enumerate(b["crank"]) if ca == cb]
+            z = [abs(a["f"][x] - b["f"][y]) / math.hypot(a["se"][x], b["se"][y]) for x, y in common
+                 if math.hypot(a["se"][x], b["se"][y]) > 0]
+            cell = freq_cell[label[i]]
+            cell["adjacent"] += 1
+            if z and max(z) > _z_bonferroni(len(z)):
+                cell["frequency_change"] += 1
+                cell["with_state_change"] += states[j] != states[j + 1]
+                if states[j] == states[j + 1] == "HARMONIC":
+                    g1, s1 = gs[j]
+                    g2, s2 = gs[j + 1]
+                    cell["with_modification"] += bool(all(math.isfinite(v) for v in (g1, s1, g2, s2))
+                                                      and abs(g1 - g2) > _z_bonferroni(1) * math.hypot(s1, s2))
+            if tilts[j] and tilts[j + 1]:
+                tilt_cell[label[i]]["compared"] += 1
+                (t1, e1), (t2, e2) = tilts[j], tilts[j + 1]
+                tilt_cell[label[i]]["changes"] += abs(t1 - t2) > _z_bonferroni(1) * math.hypot(e1, e2)
+        observed[i] = walk
+        states_of[i] = [(s["lo"], s["hi"], st) for s, st in zip(subs, states)]
+    # null transitions: the same decisions and the same walk on every round
+    null_any = defaultdict(list)
+    for scores in null_scores:
+        for i, subs in segments.items():
+            states = [decide(i, j, scores.get((i, j), (0, math.nan)))[0] for j in range(len(subs))]
+            null_any[i].append(_walk(states, subs)["changes"] > 0)
+    per_label = defaultdict(lambda: {"analysed": 0, "appear": 0, "disappear": 0, "both": 0, "any": 0,
+                                     "appear_total": 0, "disappear_total": 0, "modified": 0, "modified_total": 0,
+                                     "same_components": 0, "unresolved": 0, "runs_min": [], "runs_max": [],
+                                     "decided_parts": [], "expected": [], "units": defaultdict(lambda: [0.0, 0.0]),
+                                     "rounds": np.zeros(len(null_scores))})
+    for i, walk in observed.items():
+        decided = sum(st != "UNKNOWN" for _, _, st in states_of[i])
+        if not decided:
+            continue
         cell = per_label[label[i]]
         cell["analysed"] += 1
-        cell["parts"].append(len(flags))
-        d = len(flags)
-        chance = 1 - ALPHA ** d - (1 - ALPHA) ** d
-        cell["chance"].append(chance)
-        steps = list(zip(flags[:-1], flags[1:]))
-        appear, disappear = any((not x) and y for x, y in steps), any(x and not y for x, y in steps)
-        cell["appear"] += appear
-        cell["disappear"] += disappear
-        cell["all_h"] += all(flags)
-        cell["all_n"] += not any(flags)
-        key = unit[i] if unit is not None else i
-        cell["units"][key][0] += float(appear or disappear)
-        cell["units"][key][1] += chance
+        cell["decided_parts"].append(decided)
+        cell["appear"] += walk["appear"] > 0
+        cell["disappear"] += walk["disappear"] > 0
+        cell["both"] += walk["appear"] > 0 and walk["disappear"] > 0
+        cell["any"] += walk["changes"] > 0
+        cell["appear_total"] += walk["appear"]
+        cell["disappear_total"] += walk["disappear"]
+        cell["modified"] += walk["modified"] > 0
+        cell["modified_total"] += walk["modified"]
+        cell["same_components"] += walk["same_components_change"]
+        cell["unresolved"] += walk["unresolved_across_unknown"]
+        cell["runs_min"].append(walk["runs_min"])
+        cell["runs_max"].append(walk["runs_max"])
+        expected = float(np.mean(null_any[i])) if null_any[i] else math.nan
+        cell["expected"].append(expected)
+        cell["units"][units[i]][0] += float(walk["changes"] > 0)
+        cell["units"][units[i]][1] += expected if math.isfinite(expected) else 0.0
+        if null_any[i]:
+            cell["rounds"] += np.asarray(null_any[i], dtype=float)
     out = {}
     for lab, cell in sorted(per_label.items()):
         n = cell["analysed"]
@@ -491,43 +865,77 @@ def periodicity_subintervals(F: np.ndarray, S: np.ndarray, ton: np.ndarray, toff
         if m >= 2 and np.sum(diffs ** 2) > 0:
             tstat = float(diffs.sum() / math.sqrt(np.sum(diffs ** 2) * m / (m - 1)))
             clustered = {"units": m, "t": tstat, "p_one_sided": float(student.sf(tstat, m - 1))}
-        out[lab] = {"segments_analysed": n, "subintervals": "adaptive (component onsets / offsets)",
-                    "decided_parts_median": float(np.median(cell["parts"])),
-                    "share_appearance": cell["appear"] / n, "share_disappearance": cell["disappear"] / n,
-                    "share_always_harmonic": cell["all_h"] / n, "share_never_harmonic": cell["all_n"] / n,
-                    "chance_of_a_change": float(np.mean(cell["chance"])),
-                    "change_unit_clustered": clustered,
-                    "change_binomial_p_segments_as_independent": float(binomtest(
-                        int(min(n, cell["appear"] + cell["disappear"])), n, min(1.0, float(np.mean(cell["chance"]))),
-                        alternative="greater").pvalue)}
-    return (out, states_of) if return_states else out
+        rounds = cell["rounds"]
+        fc, ph, tl = freq_cell.get(lab, {}), phase_cell.get(lab), tilt_cell.get(lab)
+        out[lab] = {
+            "segments_analysed": n,
+            "subintervals": "adaptive: component spans + effective frequency changes (D10)",
+            "decided_parts_median": float(np.median(cell["decided_parts"])),
+            "segments_with_appearance": cell["appear"], "segments_with_disappearance": cell["disappear"],
+            "segments_with_both": cell["both"], "segments_with_any_change": cell["any"],
+            "appearances_total": cell["appear_total"], "disappearances_total": cell["disappear_total"],
+            "share_appearance": cell["appear"] / n, "share_disappearance": cell["disappear"] / n,
+            "share_any_change": cell["any"] / n,
+            "segments_with_modification": cell["modified"], "modifications_total": cell["modified_total"],
+            "changes_with_unchanged_components": cell["same_components"],
+            "changes_unresolved_across_unknown": cell["unresolved"],
+            "harmonic_runs_median_bounds": [float(np.median(cell["runs_min"])), float(np.median(cell["runs_max"]))],
+            "expected_share_any_change_null": (float(np.nanmean(cell["expected"]))
+                                               if np.isfinite(cell["expected"]).any() else None),
+            "monte_carlo_p_any_change": (float((np.sum(rounds >= cell["any"]) + 1) / (len(rounds) + 1))
+                                         if len(rounds) else None),
+            "change_unit_clustered": clustered,
+            "adjacent_decided_pairs": fc.get("adjacent", 0),
+            "adjacent_with_frequency_change": fc.get("frequency_change", 0),
+            "frequency_change_with_state_change": fc.get("with_state_change", 0),
+            "frequency_change_with_periodicity_modified": fc.get("with_modification", 0),
+            "phase_locking": ({"members_tested": ph["tested"], "locked": ph["locked"],
+                               "plv_median": _median(ph["plv"])} if ph else None),
+            "series_tilt": ({"subintervals_fitted": len(tl["tilts"]), "tilt_db_per_octave_median": _median(tl["tilts"]),
+                             "adjacent_compared": tl["compared"], "adjacent_tilt_changes": tl["changes"]}
+                            if tl else None)}
+    summary = {"labels": out, "subintervals_by_state": dict(per_sub), "unknown_by_reason": dict(unknown),
+               "segments_with_tables": len(segments), "null_rounds": int(null_rounds),
+               "null_component_counts": sorted(int(k) for k in nulls),
+               "null": "component-level within-unit draws shared by the subintervals of each component "
+                       "(their dependence is kept; no independence between subintervals is assumed)",
+               "unknown_rule": "UNKNOWN subintervals are kept; no transition is declared across them"}
+    return (summary, states_of) if return_states else summary
 
 
 def periodicity_coevolution(states: dict) -> dict:
-    """Co-evolution of the periodicity state across resolutions (D5): for every pair of resolutions (``states``:
-    resolution -> {row: [(t0, t1, harmonic)]}) and every decided subinterval of the first, the state of the
-    second at its centre time; the share of agreement, and the shares harmonic at only one of the two (a
-    periodicity one window length sees and the other does not), over the times both decided."""
+    """Co-evolution of the periodicity state across resolutions (D5 / D10): for every pair of resolutions
+    (``states``: resolution -> {row: [(t0, t1, state)]}) and every decided subinterval of the first, the state
+    of the second at its centre time; agreement and the shares harmonic at only one of the two over the times
+    both decided. UNKNOWN subintervals are never compared; they are counted (``unknown_at_*``)."""
     out = {}
     keys = sorted(states, key=lambda r: int(re.sub(r"\D", "", r) or 0))
     for ra, rb in combinations(keys, 2):
-        agree = only_a = only_b = both = 0
+        agree = only_a = only_b = both = unknown_a = unknown_b = 0
         for row, parts in states[ra].items():
             other = states[rb].get(row)
             if not other:
                 continue
-            for lo, hi, ha in parts:
+            for lo, hi, sa in parts:
+                if sa == "UNKNOWN":
+                    unknown_a += 1
+                    continue
                 centre = (lo + hi) / 2
-                match = [h for a, b, h in other if a <= centre < b]
+                match = [s for a, b, s in other if a <= centre < b]
                 if not match:
                     continue
+                if match[0] == "UNKNOWN":
+                    unknown_b += 1
+                    continue
+                ha, hb = sa == "HARMONIC", match[0] == "HARMONIC"
                 both += 1
-                agree += ha == match[0]
-                only_a += ha and not match[0]
-                only_b += match[0] and not ha
+                agree += ha == hb
+                only_a += ha and not hb
+                only_b += hb and not ha
         out[f"{ra}~{rb}"] = {"compared_parts": both, "agreement": agree / both if both else None,
                              "harmonic_only_at_" + ra: only_a / both if both else None,
-                             "harmonic_only_at_" + rb: only_b / both if both else None}
+                             "harmonic_only_at_" + rb: only_b / both if both else None,
+                             "unknown_at_" + ra: unknown_a, "unknown_at_" + rb: unknown_b}
     return out
 
 
@@ -672,4 +1080,5 @@ def co_evolution(pairs: dict) -> dict:
 
 
 __all__ = ["sieve_score", "sieve_members", "harmonic_analysis", "sieve", "component_matrix", "co_evolution",
-           "series_amplitudes", "periodicity_subintervals", "periodicity_coevolution", "aperiodic_recurrence", "intonation", "DEFAULT_BANDS"]
+           "series_amplitudes", "periodicity_subintervals", "periodicity_coevolution", "aperiodic_recurrence", "intonation",
+           "DEFAULT_BANDS", "subinterval_table", "SUBINTERVAL_FIELDS", "SUBINTERVAL_STATES", "UNKNOWN_REASONS"]

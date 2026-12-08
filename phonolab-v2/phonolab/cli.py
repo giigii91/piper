@@ -428,6 +428,10 @@ def parser():
     stage_d.add_argument("--coverage-min-rows", type=_positive, default=5)
     stage_d.add_argument("--coverage-min-units", type=_positive, default=3)
     stage_d.add_argument("--harmonic-rounds", type=_positive, default=20, help="runde ale nulului permutat al structurii armonice")
+    stage_d.add_argument("--rare-budget", type=int, default=None,
+                         help="relații (familii leneșe + gramatica fără coeficienți) evaluate pe eticheta rară (cale exploratorie)")
+    stage_d.add_argument("--rare-chain-budget", type=int, default=None,
+                         help="lanțuri de evenimente evaluate pe eticheta rară (frontieră persistentă)")
 
     stage_d_audit = commands.add_parser("stage-d-audit", help="etapa D: auditul matematic pe efecte sintetice cunoscute")
     stage_d_audit.add_argument("--output", type=Path, required=True)
@@ -863,7 +867,8 @@ def main(argv=None):
                                      held_out_features=args.held_out_features, checkpoint=args.checkpoint,
                                      coverage_rule=CoverageRule(args.coverage_min_rate, args.coverage_min_rows,
                                                                 args.coverage_min_units),
-                                     harmonic_rounds=args.harmonic_rounds,
+                                     harmonic_rounds=args.harmonic_rounds, rare_budget=args.rare_budget,
+                                     rare_chain_budget=args.rare_chain_budget,
                                      progress=lambda name, info: print(f"{name}: {info}", file=sys.stderr))
             paths = write_stage_d(report, args.output)
             _print({"output": str(args.output), "status": report["status"], "evidence": report["evidence"],

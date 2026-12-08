@@ -308,7 +308,10 @@ def select(scored: list[dict], top: int, native_share: float = 0.25, *, held_fra
     # D9: acoustically reliable relations first, exploratory ones (uncertainty unknown) only after them in
     # each path -- an exploratory relation never takes the slot of a reliable one; each keeps its class
     reliable = lambda s: 0 if s.get("acoustic_class") == "ACOUSTICALLY_RELIABLE" else 1  # noqa: E731
-    key = lambda s: (reliable(s), -min(s["label_share"] - s["unit_share"], s["rank_label_share"] - s["rank_unit_share"]), s["name"])  # noqa: E731
+    # D10: then by the phase sensitivity class of the worst phase input (``phase_rank``; 0 without phase input):
+    # channel / noise / reverberation / resolution / measurability-limited relations after the invariant ones
+    key = lambda s: (reliable(s), int(s.get("phase_rank") or 0),  # noqa: E731
+                     -min(s["label_share"] - s["unit_share"], s["rank_label_share"] - s["rank_unit_share"]), s["name"])
     cancel = sorted((s for s in scored if s["status"] == "CANDIDATE" and ok(s)), key=key)
     native = sorted((s for s in scored if s.get("path") == "NATIVE_STABILITY" and s["status"] != "CANDIDATE"
                      and s["status"] not in ("EQUIVALENT",) and ok(s)), key=key)

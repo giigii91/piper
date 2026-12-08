@@ -33,6 +33,15 @@ Properties moved by a recording transform are RECORDING_SENSITIVE: still measure
 rewarded (excluded from selection priorities and from the complementary cover, and flagged in every report).
 Sensitivity to the channel / room, the noise level at which a property is first moved, the conditions under
 which it is lost and its resolution dependence are reported, not excluded (they are conditions of validity).
+
+D10 (:func:`phase_profiles`): every one of these sensitivities enters the selection. Each phase property gets
+one class, ordered (:data:`PHASE_CLASSES`): invariant in the audit < resolution dependent < measurability
+limited (lost under a transform or condition) < noise sensitive < channel / echo / reverberation sensitive <
+not audited (unknown) < recording sensitive (gain, polarity, time origin). The selections put a property, and a
+relation by its worst phase input, after every property of a lower class; nothing is removed. A relation whose
+recording-sensitive inputs enter only as the difference of the *same* property of two members of one scope is
+kept when the audit shows the difference does not share the sensitivity (:func:`compensation`): the sensitive
+properties stay in the grammar for these compensating relations.
 """
 
 from __future__ import annotations
@@ -349,6 +358,111 @@ def phase_sensitivity(sr: int = 16000, seconds: float = 0.35, resolutions=(0.032
             "signals": list(signals), "transforms": list(TRANSFORMS), "properties": summary, "features": details}
 
 
+#: phase sensitivity classes and their order in the selections (D10): a lower rank is selected first
+PHASE_CLASSES = {"PHASE_INVARIANT_IN_AUDIT": 0, "RESOLUTION_DEPENDENT": 1, "MEASURABILITY_LIMITED": 2,
+                 "NOISE_SENSITIVE": 3, "CHANNEL_SENSITIVE": 4, "NOT_AUDITED": 5, "RECORDING_SENSITIVE": 6}
+#: phase properties of the event features that the synthetic audit does not measure (group phase coupling):
+#: their sensitivity is unknown (NOT_AUDITED), never assumed invariant
+UNAUDITED_PHASE = ("gphx", "qpc_c", "qpc_s", "qpc_R")
+#: every phase-derived event property suffix (``rph_angle`` is carried by ``rph_c`` / ``rph_s``)
+PHASE_SUFFIXES = tuple(sorted({p for p in PHASE_PROPERTIES if p != "rph_angle"} | {"rph_c", "rph_s"}
+                              | set(UNAUDITED_PHASE)))
+_CHANNEL = {"channel_filter", "echo", "reverberation"}
+
+
+def _class_of(types: set, lost: list, resolution_dependent: bool, recording: bool, measured: bool) -> str:
+    if not measured:
+        return "NOT_AUDITED"
+    if recording:
+        return "RECORDING_SENSITIVE"
+    if types & _CHANNEL:
+        return "CHANNEL_SENSITIVE"
+    if "noise" in types:
+        return "NOISE_SENSITIVE"
+    if lost or "condition" in types:
+        return "MEASURABILITY_LIMITED"
+    if resolution_dependent:
+        return "RESOLUTION_DEPENDENT"
+    return "PHASE_INVARIANT_IN_AUDIT"
+
+
+def phase_profiles(result: dict | None) -> dict:
+    """Event property suffix -> its phase sensitivity profile (D10): class and rank (:data:`PHASE_CLASSES`), the
+    transforms that move it by type (recording: gain / polarity / time origin; channel filter, echo,
+    reverberation, noise, conditions), the first noise level that moves it, the transforms and categories under
+    which it is lost (measurability), its resolution dependence, and the transforms its difference between two
+    components compensates. ``result`` None (audit skipped): every phase suffix is NOT_AUDITED."""
+    out = {}
+    if result is not None:
+        for prop, item in result["properties"].items():
+            if "|" in prop:
+                continue
+            types = set(item.get("sensitivity_types") or [])
+            sensitive_to = list(item.get("sensitive_to") or [])
+            lost = list(item.get("loss_types") or [])
+            state = item.get("resolution_dependence_state")
+            resolution = bool(item.get("resolution_dependent")) or state == "LOST_AT_THE_LONGER_RESOLUTION"
+            cls = _class_of(types, lost, resolution, bool(item.get("recording_sensitive")),
+                            bool(item.get("measured_in_audit")))
+            diff = result["properties"].get(f"{prop}|diff") or {}
+            profile = {"class": cls, "rank": PHASE_CLASSES[cls], "kind": item.get("kind"),
+                       "sensitive_to": sensitive_to, "sensitivity_types": sorted(types),
+                       "gain_sensitive": any(t.startswith("gain") for t in sensitive_to),
+                       "polarity_sensitive": "polarity" in sensitive_to,
+                       "time_origin_sensitive": any(t.startswith("shift") for t in sensitive_to),
+                       "channel_sensitive": sorted(t for t in sensitive_to if CATEGORY.get(t) in _CHANNEL),
+                       "first_moved_by_noise": item.get("first_moved_by_noise"),
+                       "lost_under": list(item.get("lost_under") or []), "loss_types": lost,
+                       "resolution_dependent": item.get("resolution_dependent"), "resolution_dependence_state": state,
+                       "compensated_by_difference": list(item.get("compensated_by_difference") or []),
+                       "difference_sensitive_to": diff.get("sensitive_to"),
+                       "difference_lost_under": diff.get("lost_under"),
+                       "difference_measured": bool(diff.get("measured_in_audit"))}
+            for suffix in ({"rph_c", "rph_s"} if prop == "rph_angle" else {prop}):
+                out[suffix] = profile
+    for suffix in PHASE_SUFFIXES:
+        if suffix not in out:
+            out[suffix] = {"class": "NOT_AUDITED", "rank": PHASE_CLASSES["NOT_AUDITED"], "kind": None,
+                           "sensitive_to": [], "sensitivity_types": [], "lost_under": [], "loss_types": [],
+                           "compensated_by_difference": [], "difference_sensitive_to": None,
+                           "difference_measured": False,
+                           "note": "not measured by the synthetic audit: sensitivity unknown, never assumed invariant"}
+    return out
+
+
+def phase_rank(name: str, profiles: dict) -> int:
+    """Selection rank of one property by its phase sensitivity (0 for a property that is not phase-derived)."""
+    profile = profiles.get(name.rsplit(":", 1)[-1])
+    return int(profile["rank"]) if profile else 0
+
+
+def compensation(relation: dict, profiles: dict) -> dict | None:
+    """Whether a relation compensates the recording sensitivity of its phase inputs (D10): a two-input
+    difference (``diff``; ``logratio`` for a ratio-kind property such as ``phv``) of the *same* property of two
+    members, whose difference the audit measured and found not moved by any recording transform that moves the
+    property itself (``compensated_by_difference`` covers them all, and the difference is not lost under them).
+    Returns the compensation (transforms cancelled, class of the difference) or None."""
+    inputs = relation.get("inputs") or []
+    if len(inputs) != 2:
+        return None
+    sa, sb = (n.rsplit(":", 1)[-1] for n in inputs)
+    profile = profiles.get(sa)
+    if sa != sb or not profile or profile["class"] != "RECORDING_SENSITIVE" or not profile.get("difference_measured"):
+        return None
+    wanted = "logratio" if profile.get("kind") == "ratio" else "diff"
+    if relation.get("op") != wanted:
+        return None
+    recording = {t for t in profile["sensitive_to"] if t in RECORDING_TRANSFORMS}
+    lost = set(profile.get("difference_lost_under") or [])
+    if not recording or not recording <= set(profile["compensated_by_difference"]) or recording & lost:
+        return None
+    left = [t for t in (profile.get("difference_sensitive_to") or []) if t not in RECORDING_TRANSFORMS]
+    types = {CATEGORY[t] for t in left if t in CATEGORY}
+    cls = _class_of(types, sorted({CATEGORY[t] for t in lost if t in CATEGORY}), False, False, True)
+    return {"cancelled": sorted(recording), "difference_sensitive_to": left, "class": cls,
+            "rank": PHASE_CLASSES[cls]}
+
+
 def recording_sensitive_properties(result: dict) -> set:
     """Event property suffixes flagged RECORDING_SENSITIVE (``rph_angle`` maps to ``rph_c`` and ``rph_s``)."""
     out = set()
@@ -359,4 +473,5 @@ def recording_sensitive_properties(result: dict) -> set:
 
 
 __all__ = ["phase_sensitivity", "recording_sensitive_properties", "DIFFERENCE_PROPERTIES", "CATEGORY", "PHASE_PROPERTIES", "ANGLE_TOL", "MAG_TOL",
-           "TRANSFORMS", "SIGNALS", "RECORDING_TRANSFORMS"]
+           "TRANSFORMS", "SIGNALS", "RECORDING_TRANSFORMS", "PHASE_CLASSES", "PHASE_SUFFIXES", "UNAUDITED_PHASE",
+           "phase_profiles", "phase_rank", "compensation"]

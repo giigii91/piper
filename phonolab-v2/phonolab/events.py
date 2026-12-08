@@ -97,9 +97,10 @@ EVENTS_REVISION = "D8"
 #: revision of the features derived from the stored events (:func:`segment_features`): part of the identity of
 #: an event set (analysis checkpoint), not of the measurement cache (no STFT is recomputed when it changes)
 #: (S9: censoring flags ``ton_lim`` / ``toff_lim`` for the event chains, complete-level group order with a
-#: persistent registry; S10: effective window required, ``fspan_se`` / ``Lmed_se``; the stored measurements
-#: are unchanged)
-FEATURES_REVISION = f"{EVENTS_REVISION}+{TRAJECTORY_REVISION}+S10"
+#: persistent registry; S10: effective window required, ``fspan_se`` / ``Lmed_se``; S11: per-subinterval tables
+#: of effective values for the periodicity, :func:`phonolab.harmonics.subinterval_table`; the stored
+#: measurements are unchanged)
+FEATURES_REVISION = f"{EVENTS_REVISION}+{TRAJECTORY_REVISION}+S11"
 #: clean points inside the interval for a trajectory to count as a component
 MIN_COMPONENT_POINTS = 3
 #: independent windows (one window apart) needed for correlations / lags between trajectories
@@ -1615,10 +1616,12 @@ def _edge_bounds(row: np.ndarray, dynamics: dict, window_s: float, hop_s: float,
 
 
 def segment_features(events: dict, *, group_budget: int | None = None, group_ledger: "GroupLedger | None" = None,
-                     key: str | None = None) -> dict[str, tuple[int, float]]:
+                     key: str | None = None, subintervals: dict | None = None) -> dict[str, tuple[int, float]]:
     """Named scalar features (state, value) of one segment-mode (see the module docstring). Only features
     with something to say are emitted; a feature not emitted is UNMEASURABLE (``ABSENT`` of a rank above
-    the certain component count is implied, see :func:`implied_absent`)."""
+    the certain component count is implied, see :func:`implied_absent`). ``subintervals`` (S11): filled with
+    ``res<label> -> table`` of the effective per-subinterval values (:func:`phonolab.harmonics.subinterval_table`),
+    computed from the same trajectories and GLS dynamics (no second pass over the points)."""
     out: dict[str, tuple[int, float]] = {}
     mode = events["mode"]
     entries = events["resolutions"]
@@ -1627,6 +1630,12 @@ def segment_features(events: dict, *, group_budget: int | None = None, group_led
         prefix = f"{mode}:res{entry['label']}"
         components, parts, dynamics = entry_dynamics(entry)
         refreshed.append((components, dynamics, parts))
+        if subintervals is not None:
+            from .harmonics import subinterval_table
+
+            subintervals[f"res{entry['label']}"] = subinterval_table(
+                components, parts, lobe_hz=float(entry["lobe_hz"]), window_s=float(entry.get("window_s") or 0.0),
+                hop_s=float(entry.get("hop_s") or 0.0))
         clusters = np.asarray(entry["clusters"]).reshape(-1, len(CLUSTER_FIELDS))
         complete, lobe = bool(entry["complete"]), float(entry["lobe_hz"])
         frames = entry["frames"]

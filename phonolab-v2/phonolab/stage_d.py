@@ -49,8 +49,8 @@ from itertools import combinations, islice
 from .cancellation import confirm, discover, evaluate, rank_normal, select, split_units, _unit_effects
 from .contrasts import analyze_contrasts, paths
 from .coverage import CoverageRule, coverage_tables, selection_summary
-from .harmonics import harmonic_analysis
-from .phase_audit import phase_sensitivity, recording_sensitive_properties
+from .harmonics import SUBINTERVAL_FIELDS, harmonic_analysis
+from .phase_audit import compensation, phase_profiles, phase_rank, phase_sensitivity, recording_sensitive_properties
 from .uncertainty import inventory, perturbation_sensitivity
 from .resolution_study import analytic_limits, coverage_by_duration, empirical_coverage
 from .context import ContextCorpus, ContextError, ContextTable, _mono, pcm_identity
@@ -62,6 +62,8 @@ from .grammar import NOT_GENERATED, ChainSpace, Columns, generate, lazy_families
 from .grammar import inventory as grammar_inventory
 from .measurement import MeasureConfig, analyze as analyze_signal
 from .profiles import ProfileStore, recurrent_frequencies
+from .rare import (RARE_MIN_UNITS, RARE_REVISION, LabelUnits, contrast, label_presence, rare_labels, replication,
+                   select_candidates)
 from .surfaces import ABSENT, MODES, PRESENT, UNMEASURABLE
 
 STAGE_D_REVISION = "D4"
@@ -131,10 +133,13 @@ class EventSet:
     and correspondence the data give). Entries not stored are UNMEASURABLE; a ``rank`` / ``crank`` component
     feature above the interval's certain component count is ABSENT (:func:`phonolab.events.implied_absent`).
 
-    ``rows``, ``cols``, ``values``, ``states``: one entry per stored (segment, feature)."""
+    ``rows``, ``cols``, ``values``, ``states``: one entry per stored (segment, feature). ``subintervals`` (S11):
+    ``(mode, "res<label>") -> {row: table}`` of the effective per-subinterval values of the periodicity
+    (:func:`phonolab.harmonics.subinterval_table`)."""
 
     def __init__(self, names: list[str], rows: np.ndarray, cols: np.ndarray, values: np.ndarray, states: np.ndarray,
-                 meta: list[dict], clusters: dict | None = None, stats: dict | None = None):
+                 meta: list[dict], clusters: dict | None = None, stats: dict | None = None,
+                 subintervals: dict | None = None):
         self.names = list(names)
         self.rows = np.asarray(rows, dtype=np.int32)
         self.cols = np.asarray(cols, dtype=np.int32)
@@ -143,6 +148,7 @@ class EventSet:
         self.meta = meta
         self.clusters = clusters or {}
         self.stats = stats or {}
+        self.subintervals = subintervals or {}
         self._index = None
         self._position = {name: j for j, name in enumerate(self.names)}
         self._certain = None
@@ -222,9 +228,18 @@ class EventSet:
             arrays[f"c{i}_count"] = np.asarray([len(r["clusters"]) for r in rows], dtype=np.int64)
             arrays[f"c{i}_lobe"] = np.asarray([r["lobe_hz"] for r in rows])
             arrays[f"c{i}_alive"] = np.asarray([r["alive"] for r in rows], dtype=bool)
+        sub_keys = sorted(self.subintervals)
+        for i, key in enumerate(sub_keys):
+            tables = self.subintervals[key]
+            order = sorted(tables)
+            arrays[f"s{i}_rows"] = np.asarray(order, dtype=np.int64)
+            arrays[f"s{i}_count"] = np.asarray([len(tables[r]) for r in order], dtype=np.int64)
+            arrays[f"s{i}_data"] = (np.concatenate([np.asarray(tables[r], dtype=float) for r in order])
+                                    if order else np.zeros((0, len(SUBINTERVAL_FIELDS))))
         np.savez_compressed(path, names=np.asarray(self.names), rows=self.rows, cols=self.cols, values=self.values,
                             states=self.states, meta=np.asarray(json.dumps(self.meta, ensure_ascii=False)),
-                            cluster_keys=np.asarray(json.dumps(keys)), stats=np.asarray(json.dumps(self.stats)), **arrays)
+                            cluster_keys=np.asarray(json.dumps(keys)), stats=np.asarray(json.dumps(self.stats)),
+                            subinterval_keys=np.asarray(json.dumps(sub_keys)), **arrays)
 
     @classmethod
     def load(cls, path: str | Path) -> "EventSet":
@@ -237,25 +252,33 @@ class EventSet:
                                         for part, lobe, alive in zip(parts, data[f"c{i}_lobe"], data[f"c{i}_alive"])]
             if "rows" not in data.files:
                 raise StageDError(f"{path} is a dense D1 event set: collect the D2 events again")
+            subintervals = {}
+            # S11: absent in older event sets -> the periodicity reports SUBINTERVAL_TABLES_MISSING (no fallback)
+            if "subinterval_keys" in data.files:
+                for i, key in enumerate(json.loads(str(data["subinterval_keys"]))):
+                    counts = data[f"s{i}_count"]
+                    parts = np.split(data[f"s{i}_data"], np.cumsum(counts)[:-1]) if len(counts) else []
+                    subintervals[tuple(key)] = {int(r): part for r, part in zip(data[f"s{i}_rows"], parts)}
             return cls([str(n) for n in data["names"]], data["rows"], data["cols"], data["values"], data["states"],
-                       json.loads(str(data["meta"])), clusters, json.loads(str(data["stats"])))
+                       json.loads(str(data["meta"])), clusters, json.loads(str(data["stats"])), subintervals)
 
     @classmethod
     def from_dense(cls, names: list[str], values: np.ndarray, states: np.ndarray, meta: list[dict],
-                   clusters: dict | None = None, stats: dict | None = None) -> "EventSet":
+                   clusters: dict | None = None, stats: dict | None = None,
+                   subintervals: dict | None = None) -> "EventSet":
         """From dense (rows x names) values and states (UNMEASURABLE entries are not stored)."""
         values, states = np.asarray(values, dtype=float), np.asarray(states, dtype=np.int8)
         r, c = np.nonzero(states != UNMEASURABLE)
-        return cls(names, r, c, values[r, c], states[r, c], meta, clusters, stats)
+        return cls(names, r, c, values[r, c], states[r, c], meta, clusters, stats, subintervals)
 
     @classmethod
     def from_rows(cls, rows: list[dict], meta: list[dict], clusters: dict | None = None,
-                  stats: dict | None = None) -> "EventSet":
+                  stats: dict | None = None, subintervals: dict | None = None) -> "EventSet":
         """From per-row ``{name: (state, value)}`` dicts (UNMEASURABLE entries are not stored)."""
         builder = EventBuilder()
         for row in rows:
             builder.add(row)
-        return builder.finish(meta, clusters, stats)
+        return builder.finish(meta, clusters, stats, subintervals)
 
 
 class EventBuilder:
@@ -281,7 +304,8 @@ class EventBuilder:
                            np.asarray(values, dtype=np.float64), np.asarray(states, dtype=np.int8)))
         self.count += 1
 
-    def finish(self, meta: list[dict], clusters: dict | None = None, stats: dict | None = None) -> EventSet:
+    def finish(self, meta: list[dict], clusters: dict | None = None, stats: dict | None = None,
+               subintervals: dict | None = None) -> EventSet:
         names = sorted(self.position)
         remap = np.empty(max(len(names), 1), dtype=np.int32)
         for new, name in enumerate(names):
@@ -289,7 +313,7 @@ class EventBuilder:
         cat = (lambda k, dtype: np.concatenate([p[k] for p in self.parts]) if self.parts else np.zeros(0, dtype=dtype))  # noqa: E731
         cols = cat(1, np.int32)
         return EventSet(names, cat(0, np.int32), remap[cols] if len(cols) else cols, cat(2, np.float64),
-                        cat(3, np.int8), meta, clusters, stats)
+                        cat(3, np.int8), meta, clusters, stats, subintervals)
 
 
 def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureConfig | None = None,
@@ -344,13 +368,17 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
             save(name, _events_source(task))
     builder, meta = EventBuilder(), []
     clusters: dict = defaultdict(list)
+    sub_tables: dict = defaultdict(dict)
     for name in names_sorted:
         for segment in grouped[name]:
             row: dict = {}
             for mode in modes:
                 events = store.get(keys[(segment.file, mode)])
+                tables: dict = {}
                 row.update(segment_features(events, group_budget=group_budget, group_ledger=group_ledger,
-                                            key=keys[(segment.file, mode)]))
+                                            key=keys[(segment.file, mode)], subintervals=tables))
+                for res, table in tables.items():
+                    sub_tables[(mode, res)][builder.count] = table
                 for entry in events["resolutions"]:
                     clusters[(mode, entry["label"])].append({"clusters": np.asarray(entry["clusters"]).reshape(-1, 4),
                                                              "lobe_hz": float(entry["lobe_hz"]),
@@ -365,7 +393,7 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
     stats["events_revision"] = EVENTS_REVISION
     stats["features_revision"] = FEATURES_REVISION
     stats["window"], stats["hop_s"] = config.window, config.hop_s
-    return builder.finish(meta, dict(clusters), dict(stats))
+    return builder.finish(meta, dict(clusters), dict(stats), dict(sub_tables))
 
 
 # ------------------------------------------------------------------------------------------------- design
@@ -1085,11 +1113,197 @@ def _lazy_search(families: dict, label_share: dict, evaluate_all: Callable, done
                     "moves the persistent cursors: --continue-search continues every family"}
 
 
+class _LazyColumns(Columns):
+    """Columns of an event set loaded on first use (D10 rare path: the pools of the rare labels are searched
+    lazily, so only the columns a relation actually reads are built)."""
+
+    def __init__(self, eventset: "EventSet", rows: np.ndarray, base: dict | None = None):
+        super().__init__(base or {}, window=(eventset.stats or {}).get("window"))
+        self._eventset, self._rows = eventset, rows
+
+    def __contains__(self, name) -> bool:
+        return dict.__contains__(self, name) or name in self._eventset._position
+
+    def __missing__(self, name):
+        if name not in self._eventset._position:
+            raise KeyError(name)
+        values, states = self._eventset.column(name)
+        item = (values[self._rows], states[self._rows] == PRESENT)
+        dict.__setitem__(self, name, item)
+        return item
+
+    def get(self, name, default=None):
+        return self[name] if name in self else default
+
+
+def _rare_relations(label: str, pool: list[str], columns: dict, design: Design, disc: "LabelUnits",
+                    held: "LabelUnits", in_disc: np.ndarray, *, ledger, budget: int, chain_budget: int, advance: int,
+                    shares: dict, min_units: int, phase: dict, step: int = 256) -> dict:
+    """Relations of the rare path for one label (D10): the lazy families, the eager grammar without fitted
+    coefficients (their coefficients would be fitted on fewer units than the decomposition needs) and the event
+    chains over ``pool`` (properties of the label, groups of k >= 3 components included), each relation scored by
+    the within-unit contrast of the label (:func:`phonolab.rare.contrast`). Persistent per label (own ledger
+    code: relations, cursors, chain frontier): a larger budget or ``advance`` continues every stream. The chain
+    frontier is pruned exactly at :data:`phonolab.rare.RARE_MIN_UNITS` units of the label (an extension is
+    present only where the chain is; below that no sign test can reach the level)."""
+    from .grammar import acoustic_class, stability
+
+    done = ledger.evaluated() if ledger is not None else {}
+
+    def score(relation: dict) -> dict:
+        item = {"name": relation["name"], "op": relation["op"], "family": relation["family"],
+                "inputs": list(relation["inputs"]), "stem": relation.get("stem"), "tokens": relation.get("tokens"),
+                "label": label, "relation": relation}
+        classes = sorted({phase[n.rsplit(":", 1)[-1]]["class"] for n in relation["inputs"] if n.rsplit(":", 1)[-1] in phase})
+        if classes:
+            item["phase_classes"] = classes
+        try:
+            values, present, extra = evaluate(relation, columns, design.duration, with_uncertainty=True)
+        except (KeyError, ValueError, ZeroDivisionError, FloatingPointError) as exc:
+            item.update(status="UNEVALUABLE", reason=f"{type(exc).__name__}: {exc}", units=0, label_share=0.0,
+                        p_min=math.nan)
+            return item
+        c = contrast(values, present, disc)
+        item.update(rare=c, units=c["units_present"], p_min=c["p_min"],
+                    label_share=(-math.log10(c["p_min"]) if math.isfinite(c["p_min"]) and c["p_min"] > 0 else 0.0))
+        numeric = stability(values, present, extra, in_disc)
+        item["acoustic_class"] = acoustic_class(numeric)
+        item["stability_status"] = numeric.get("status")
+        return item
+
+    def evaluate_all(batch: list[dict]) -> list[dict]:
+        fresh = [score(r) for r in batch if r["name"] not in done]
+        if ledger is not None and fresh:
+            ledger.add(fresh)
+        for item in fresh:
+            done[item["name"]] = item
+        return [done[r["name"]] for r in batch]
+
+    families = lazy_families(pool)
+    eager = None
+
+    def eager_stream():
+        nonlocal eager
+        if eager is None:
+            eager = [r for r in generate(pool) if r["op"] not in ("power", "lin")]
+        return iter(eager)
+
+    families["rare: eager grammar without fitted coefficients"] = eager_stream
+    space = ChainSpace([n for n in pool])
+    chains = _chain_search(space, shares, evaluate_all, done, ledger=ledger, budget=chain_budget, advance=advance,
+                           min_units=RARE_MIN_UNITS, step=step)
+    lazy = _lazy_search(families, shares, evaluate_all, done, set(), ledger=ledger, budget=budget, advance=advance,
+                        step=step)
+    items = {n: it for n, it in done.items() if it.get("label") == label and "rare" in it}
+    chosen = select_candidates({n: it["rare"] for n, it in items.items()})
+    out = []
+    for name in sorted(chosen, key=lambda n: (items[n]["rare"]["p_min"], n)):
+        it = items[name]
+        values, present = evaluate(it["relation"], columns, design.duration)
+        rep = replication(it["rare"], contrast(values, present, held), len(held.label_units), min_units)
+        out.append({k: v for k, v in it.items() if k != "relation"} | rep)
+    return {"evaluated": len(items), "unevaluable": sum(1 for it in done.values() if it.get("status") == "UNEVALUABLE"),
+            "by_status": dict(Counter(it["rare"]["status"] for it in items.values()).most_common()),
+            "by_family": dict(Counter(it["family"] for it in items.values()).most_common()),
+            "by_acoustic_class": dict(Counter(it.get("acoustic_class") for it in items.values()).most_common()),
+            "candidates": out, "chain_search": chains, "lazy_search": lazy}
+
+
+def _rare_path(eventset: "EventSet", rows: np.ndarray, design: Design, in_disc: np.ndarray, in_held: np.ndarray, *,
+               candidates: list[str], eligible: set, min_units: int, ledger_of: Callable, budget: int,
+               chain_budget: int, advance: int, phase: dict, sensitive: set, top: int = 200) -> dict:
+    """Exploratory path of the rare phonemes (D10, requirement 13; :mod:`phonolab.rare`).
+
+    Scope: every property of every *rare* label (fewer than ``min_units`` discovery units), eligible or not, and
+    for every label the properties the global eligibility (``min_units`` discovery units) excluded; a property
+    enters for a label when :data:`phonolab.rare.RARE_MIN_UNITS` discovery units of the label carry it. Each is
+    tested within units (presence and value, exact sign test, BH per label); the candidates are re-tested on
+    held-out units. Relations: lazy families, eager grammar without fitted coefficients and event chains over the
+    label's pool, persistent per label (:func:`_rare_relations`). Recording-sensitive phase properties stay in
+    the pools (compensating relations) and are flagged. Nothing here is confirmed: the final criteria are not
+    relaxed (:func:`phonolab.rare.replication`)."""
+    unit, label = design.unit, design.label
+    rare = rare_labels(unit, label, in_disc, min_units)
+    labels = sorted(set(label[in_disc].tolist()))
+    counts = label_presence(eventset, rows, unit, label, in_disc, labels)
+    position = {name: j for j, name in enumerate(eventset.names)}
+    columns = _LazyColumns(eventset, rows)
+    group_left = []
+    for name in eventset.names:
+        if re.search(r":g(pending|truncated)_(rank|crank)_count$", name):
+            v, st = eventset.column(name)
+            group_left.append((name.rsplit(":", 1)[-1], np.where(st[rows] == PRESENT, v[rows], np.nan)))
+    out = {"revision": RARE_REVISION, "exact_floor_units": RARE_MIN_UNITS, "min_units": min_units,
+           "rare_labels": rare, "labels": {},
+           "rule": f"a property enters for a label when >= {RARE_MIN_UNITS} discovery units of the label carry it "
+                   f"(2^(1-n) < 0.05 needs n >= {RARE_MIN_UNITS}); rare labels: every property; other labels: the "
+                   f"properties excluded by the global eligibility (< {min_units} units)"}
+    for lab in labels:
+        is_rare = lab in rare
+        floor = counts[lab]
+        pool = [n for n in candidates if floor[position[n]] >= RARE_MIN_UNITS and (is_rare or n not in eligible)]
+        disc = LabelUnits(unit, label, in_disc, lab)
+        held = LabelUnits(unit, label, in_held, lab)
+        entry = {"rare": is_rare, "discovery_units": len(disc.label_units), "compared_units": len(disc.pairs),
+                 "held_out_units": len(held.label_units), "pool": len(pool)}
+        if len(disc.pairs) < RARE_MIN_UNITS:
+            entry["status"] = "NOT_TESTABLE_BELOW_EXACT_FLOOR"
+            out["labels"][lab] = entry
+            continue
+        if not pool:
+            entry["status"] = "NO_PROPERTY_IN_SCOPE"
+            out["labels"][lab] = entry
+            continue
+        items = {}
+        for name in pool:
+            values, present = columns[name]
+            items[name] = contrast(values, present, disc)
+        chosen = select_candidates(items)
+        shares = {n: (-math.log10(it["p_min"]) if math.isfinite(it["p_min"]) and it["p_min"] > 0 else 0.0)
+                  for n, it in items.items()}
+        props = []
+        for name in sorted(chosen, key=lambda n: (items[n]["p_min"], n)):
+            values, present = columns[name]
+            rep = replication(items[name], contrast(values, present, held), len(held.label_units), min_units)
+            props.append({"feature": name, "eligible_globally": name in eligible,
+                          "phase_class": (phase.get(name.rsplit(":", 1)[-1]) or {}).get("class"),
+                          "recording_sensitive": name.rsplit(":", 1)[-1] in sensitive, **items[name], **rep})
+        entry.update(status="SCANNED", properties_tested=len(items),
+                     properties_by_status=dict(Counter(it["status"] for it in items.values()).most_common()),
+                     candidates=props[:top], candidates_total=len(props))
+        # groups of k >= 3 components: how many the persistent group registry left unexamined in these segments
+        sel = in_disc & (label == lab)
+        left = Counter()
+        for suffix, v in group_left:
+            left[suffix] += float(np.nansum(v[sel]))
+        entry["groups_left_by_registry"] = dict(left)
+        # relations of the label's pool (support columns are read on demand)
+        ledger = ledger_of(lab)
+        try:
+            entry["relations"] = _rare_relations(lab, pool, columns, design, disc, held, in_disc, ledger=ledger,
+                                                 budget=budget, chain_budget=chain_budget, advance=advance,
+                                                 shares=shares, min_units=min_units, phase=phase)
+        finally:
+            if ledger is not None:
+                ledger.close()
+        out["labels"][lab] = entry
+        for name in [n for n in list(dict.keys(columns))]:
+            dict.__delitem__(columns, name)              # bounded memory: one label's columns at a time
+    out["summary"] = {
+        "labels_scanned": sum(1 for e in out["labels"].values() if e.get("status") == "SCANNED"),
+        "labels_not_testable": sorted(k for k, e in out["labels"].items() if e.get("status") == "NOT_TESTABLE_BELOW_EXACT_FLOOR"),
+        "property_candidates": sum(e.get("candidates_total", 0) for e in out["labels"].values()),
+        "relation_candidates": sum(len((e.get("relations") or {}).get("candidates", [])) for e in out["labels"].values()),
+        "confirmed": 0, "confirmation": "never by the rare path (criteria not relaxed)"}
+    return out
+
+
 def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: str, top: int, bootstrap: int,
                  test_bootstrap: int, min_units: int, workers: int, seed: int = 0, discovery: set | None = None,
                  held_out: set | None = None, budget: int = 6000, exploration: float = 0.1,
                  label_share: dict | None = None, independence: str = "INDEPENDENT", progress: Callable | None = None,
-                 family_floor: float = 0.3, sensitive: set | None = None, lambda_bootstrap: int = 200,
+                 family_floor: float = 0.3, sensitive: set | None = None, phase: dict | None = None,
+                 lambda_bootstrap: int = 200,
                  ledger: "RelationLedger | None" = None, schedule_block: int | None = None,
                  chain_budget: int = 2000, advance: int = 0, chain_advance: int | None = None,
                  lazy_budget: int = 4000, lazy_advance: int | None = None) -> dict:
@@ -1200,14 +1414,32 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
             item["equivalent_to"] = seen[key]
         else:
             seen[key] = item["name"]
-    if sensitive:
-        for item in scored:
-            if item["status"] == "CANDIDATE" or item.get("path") == "NATIVE_STABILITY":
-                bad = [n for n in item["inputs"] if n.rsplit(":", 1)[-1] in sensitive]
-                if bad:
-                    item["status_before_sensitivity"] = item["status"]
-                    item["status"], item["path"] = "RECORDING_SENSITIVE", None
-                    item["reason"] = f"phase inputs sensitive to polarity / time origin: {bad}"
+    # D10: every phase sensitivity enters the selection (the relation takes the class of its worst phase
+    # input; :func:`phonolab.cancellation.select` serves lower classes first), and a relation that cancels the
+    # recording sensitivity of its inputs (difference of the same property of two members, verified by the
+    # audit) is kept for the research of compensating relations instead of being set aside
+    phase = phase or {}
+    compensated = 0
+    for item in scored:
+        profiles = [(n, phase[n.rsplit(":", 1)[-1]]) for n in item["inputs"] if n.rsplit(":", 1)[-1] in phase]
+        if profiles:
+            item["phase_classes"] = sorted({p["class"] for _, p in profiles})
+            item["phase_rank"] = max(phase_rank(n, phase) for n, _ in profiles)
+        if not (item["status"] == "CANDIDATE" or item.get("path") == "NATIVE_STABILITY"):
+            continue
+        bad = [n for n in item["inputs"] if sensitive and n.rsplit(":", 1)[-1] in sensitive]
+        if not bad:
+            continue
+        cancels = compensation(item, phase)
+        if cancels is not None:
+            item["phase_compensated"] = cancels
+            item["phase_rank"] = cancels["rank"]
+            item["phase_classes"] = [f"COMPENSATED:{cancels['class']}"]
+            compensated += 1
+            continue
+        item["status_before_sensitivity"] = item["status"]
+        item["status"], item["path"] = "RECORDING_SENSITIVE", None
+        item["reason"] = f"phase inputs sensitive to gain / polarity / time origin: {bad}"
     held_fraction = len(held_out) / max(len(discovery), 1)
     selected = select(scored, top, held_fraction=held_fraction, min_units=min_units)
     confirmed = confirm(columns, design, selected, held_out=held_out, mode=unit_mode, bootstrap=bootstrap,
@@ -1274,7 +1506,9 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
             cls: dict(Counter(item["status"] for item in scored if item.get("acoustic_class") == cls).most_common())
             for cls in ("ACOUSTICALLY_RELIABLE", "EXPLORATORY_UNCERTAINTY_UNKNOWN", "UNMEASURABLE", "INSUFFICIENT")},
         "by_family_discovery": {k: dict(v) for k, v in sorted(by_family.items())},
-        "rows_refused_by_reason": dict(reasons), "extremes_by_kind": dict(extremes)})
+        "rows_refused_by_reason": dict(reasons), "extremes_by_kind": dict(extremes),
+        "phase_compensated_relations": compensated,
+        "by_phase_class_discovery": dict(Counter(c for item in scored for c in item.get("phase_classes", ())).most_common())})
     not_evaluated = defaultdict(list)
     next_position = {}
     for position, r in enumerate(order):
@@ -1344,6 +1578,11 @@ def eventset_digest(eventset: "EventSet") -> str:
         _digest_json(h, [str(key), [{k: (np.asarray(v).tolist() if isinstance(v, np.ndarray) else v) for k, v in item.items()}
                                     for item in eventset.clusters[key]]])
     _digest_json(h, {k: v for k, v in (eventset.stats or {}).items() if k in ("features_revision", "events_revision")})
+    for key in sorted(getattr(eventset, "subintervals", {}) or {}, key=str):
+        tables = eventset.subintervals[key]
+        _digest_json(h, [str(key), sorted(int(r) for r in tables)])
+        for r in sorted(tables):
+            h.update(np.ascontiguousarray(np.asarray(tables[r], dtype=float)).tobytes())
     return h.hexdigest()
 
 
@@ -1371,6 +1610,7 @@ PHASE_MODULES = {
     "cancellation": ("cancellation", "grammar", "decompose", "inference", "events", "phase_audit"),
     "contrasts": ("contrasts", "decompose", "inference"),
     "harmonics": ("harmonics", "decompose"),
+    "rare": ("rare", "grammar", "cancellation", "events", "phase_audit"),
     "perturbation_sensitivity": ("uncertainty", "grammar", "events", "trajectory", "measurement", "tracking",
                                  "surfaces", "phase_audit"),
     "resolution_study": ("resolution_study", "events", "trajectory", "measurement", "tracking"),
@@ -1486,11 +1726,13 @@ class Checkpoint:
         manifest["phases"][name] = {"code": self.code(name), "file": self._path(name).name, "saved": time.time()}
         self._write_manifest(manifest)
 
-    def ledger(self, name: str = "relations") -> "RelationLedger | None":
-        """Persistent ledger of the evaluated relations of this analysis (same data, parameters and code)."""
+    def ledger(self, name: str = "relations", phase: str = "cancellation", scope: str = "") -> "RelationLedger | None":
+        """Persistent ledger of the evaluated relations of this analysis (same data, parameters and code of
+        ``phase``); ``scope`` separates several searches in one file (D10: one per label of the rare path)."""
         if self.directory is None:
             return None
-        return RelationLedger(self.directory / f"{self.key}-{name}.sqlite", self.code("cancellation"))
+        return RelationLedger(self.directory / f"{self.key}-{name}.sqlite",
+                              self.code(phase) + (f"|{scope}" if scope else ""))
 
 
 class RelationLedger:
@@ -1569,7 +1811,7 @@ class RelationLedger:
 
 
 ANALYSIS_DEFAULTS = {"bootstrap_budget": 1500, "relation_budget": 6000, "exploration": 0.1, "held_out_features": 200,
-                     "chain_budget": 2000, "lazy_budget": 4000}
+                     "chain_budget": 2000, "lazy_budget": 4000, "rare_budget": 1000, "rare_chain_budget": 500}
 #: the held-out units of the D1 run (e0d6401) were seen and the method was changed afterwards
 HELD_OUT_INDEPENDENCE = ("COMPROMISED: these held-out units were seen in the D1 analysis (e0d6401) before the method "
                          "was changed; they are not an independent confirmation (a one-time validation on unused "
@@ -1592,7 +1834,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
             relation_advance: int = 0, chain_budget: int | None = None, lazy_budget: int | None = None,
             held_out_features: int | None = None, held_out_independence: str = HELD_OUT_INDEPENDENCE,
             checkpoint: str | Path | None = None, coverage_rule: "CoverageRule | None" = None,
-            harmonic_rounds: int = 20, synthetic_audits: bool = True) -> dict:
+            harmonic_rounds: int = 20, synthetic_audits: bool = True, rare_budget: int | None = None,
+            rare_chain_budget: int | None = None) -> dict:
     """Every stage D analysis of the TRAIN event features (see the module docstring).
 
     Protocol: the units are split into discovery / held-out *first*; every selection (eligibility, budgets,
@@ -1609,6 +1852,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     held_out_features = ANALYSIS_DEFAULTS["held_out_features"] if held_out_features is None else held_out_features
     chain_budget = ANALYSIS_DEFAULTS["chain_budget"] if chain_budget is None else chain_budget
     lazy_budget = ANALYSIS_DEFAULTS["lazy_budget"] if lazy_budget is None else lazy_budget
+    rare_budget = ANALYSIS_DEFAULTS["rare_budget"] if rare_budget is None else rare_budget
+    rare_chain_budget = ANALYSIS_DEFAULTS["rare_chain_budget"] if rare_chain_budget is None else rare_chain_budget
 
     def phase(name, start):
         phases[name] = {"seconds": round(time.time() - start, 2), **_usage()}
@@ -1642,7 +1887,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
               "effect_size": EFFECT_SIZE, "min_coverage_per_label": MIN_COVERAGE, "min_units": min_units,
               "bootstrap": bootstrap, "test_bootstrap": test_bootstrap, "bootstrap_budget": bootstrap_budget,
               "relation_budget": relation_budget, "relation_advance": int(relation_advance), "exploration": exploration,
-              "chain_budget": chain_budget, "lazy_budget": lazy_budget,
+              "chain_budget": chain_budget, "lazy_budget": lazy_budget, "rare_budget": rare_budget,
+              "rare_chain_budget": rare_chain_budget,
               "checkpoint": None if checkpoint is None else str(checkpoint), "checkpoint_key": store.key,
               "features_revision": (eventset.stats or {}).get("features_revision")}
     if design is None:
@@ -1719,6 +1965,10 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
         report["synthetic_audits"] = "SKIPPED"
         sensitive = set()
     report["recording_sensitive_properties"] = sorted(sensitive)
+    # D10: the class of every phase property (channel, noise, reverberation, gain, polarity, resolution, loss of
+    # measurability) and its order in the selections; skipped audit -> NOT_AUDITED (unknown, never invariant)
+    phase_of = phase_profiles(report.get("phase_sensitivity"))
+    report["phase_profiles"] = {k: {"class": v["class"], "rank": v["rank"]} for k, v in sorted(phase_of.items())}
     phase("phase_sensitivity", start)
     # requirements 11 / 26: uncertainty status of every family and the calibration of the propagated SE
     # against independent noise realisations (synthetic signals through the whole chain)
@@ -1765,10 +2015,11 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     # 5. held-out re-estimation of features chosen on discovery (separate, not independent: see protocol)
     start = time.time()
     rewarded = [n for n in deep if n.rsplit(":", 1)[-1] not in sensitive]
+    # D10: a phase property is chosen after every property of a lower phase-sensitivity class
     label_like = sorted((n for n in rewarded if deep_results[n]["class"] in ("LABEL", "UNIT_AND_LABEL")),
-                        key=lambda n: (-_label_share(deep_results[n]), n))
+                        key=lambda n: (phase_rank(n, phase_of), -_label_share(deep_results[n]), n))
     unit_like = sorted((n for n in rewarded if deep_results[n]["class"] == "UNIT"),
-                       key=lambda n: (-(deep_results[n].get("unit_total") or 0.0), n))
+                       key=lambda n: (phase_rank(n, phase_of), -(deep_results[n].get("unit_total") or 0.0), n))
     chosen = label_like[:max(0, held_out_features - min(len(unit_like), held_out_features // 4))]
     chosen += unit_like[:held_out_features - len(chosen)]
     held = cached("held", lambda: decompose_features(columns, design, chosen, unit_mode=unit_mode, bootstrap=bootstrap,
@@ -1879,13 +2130,38 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
                 columns, design, cancel_names, unit_mode=unit_mode, top=top, bootstrap=bootstrap,
                 test_bootstrap=test_bootstrap, min_units=min_units, workers=workers, seed=seed, discovery=discovery,
                 held_out=held_out, budget=relation_budget, exploration=exploration, label_share=shares,
-                independence=held_out_independence, progress=progress, sensitive=sensitive, ledger=relation_ledger,
+                independence=held_out_independence, progress=progress, sensitive=sensitive, phase=phase_of,
+                ledger=relation_ledger,
                 schedule_block=ANALYSIS_DEFAULTS["relation_budget"], advance=relation_advance,
                 chain_budget=chain_budget, lazy_budget=lazy_budget))
         finally:
             if relation_ledger is not None:
                 relation_ledger.close()
         phase("cancellation", start)
+    # D10 (requirement 13): exploratory path of the rare phonemes -- every property of a rare label and every
+    # property excluded by the global eligibility, tested within units; relations (lazy, eager without fitted
+    # coefficients, chains, groups) persistent per label; never confirmed (criteria not relaxed)
+    start = time.time()
+    rare_scope = sorted(set(design.label[in_disc].tolist()))
+    budgets = (rare_budget, rare_chain_budget) if cancel else (0, 0)
+    rare_advance = int(relation_advance) if cancel else 0
+    targets = []
+    for lab in rare_scope:
+        probe = store.ledger("rare", phase="rare", scope=lab)
+        if probe is None:
+            targets.append((budgets[0] + rare_advance, budgets[1] + rare_advance))
+            continue
+        try:
+            targets.append((probe.target(budgets[0], rare_advance, prefix="lazy_"),
+                            probe.target(budgets[1], rare_advance, prefix="chain_")))
+        finally:
+            probe.close()
+    rare_key = hashlib.sha256(json.dumps(targets).encode()).hexdigest()[:12]
+    report["rare"] = cached(f"rare-{rare_key}", lambda: _rare_path(
+        eventset, rows, design, in_disc, in_held, candidates=candidates, eligible=set(eligible), min_units=min_units,
+        ledger_of=lambda lab: store.ledger("rare", phase="rare", scope=lab), budget=budgets[0],
+        chain_budget=budgets[1], advance=rare_advance, phase=phase_of, sensitive=sensitive))
+    phase("rare_path", start)
     # requirements 24, 28: contrasts between phonemes (discovery), complementary cover, the three paths
     start = time.time()
     contrast_columns = {n: columns[n] for n in covered}
@@ -1907,9 +2183,10 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     # requirement 29: harmonic structure of the components (discovery rows), without an imposed f0
     start = time.time()
     pair_cols = {}
-    # every eligible resolution of the modes of the harmonic analysis (D6: not only internal:res64)
+    # every resolution of every mode of the event set (D6: not only internal:res64; D10: every mode, isolated
+    # included, the same set as the harmonic analysis)
     for name in eventset.names:
-        if re.match(r"^(internal|context):res\d+:crank\d+~\d+:lr$", name):
+        if re.match(r"^\w+:res\d+:crank\d+~\d+:lr$", name):
             lr, s_lr = eventset.column(name)
             item = {"lr": np.where((s_lr[rows] == PRESENT) & in_disc, lr[rows], np.nan)}
             for suffix in ("fco", "lr_s", "lr_s_se", "fcof", "fopp", "rsr", "rsr_se"):
@@ -1920,7 +2197,7 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
             if len(item) > 1:
                 pair_cols[name] = item
     report["harmonics"] = cached("harmonics", lambda: harmonic_analysis(
-        eventset, rows, design, in_disc, modes=("internal", "context"), null_rounds=harmonic_rounds, seed=seed,
+        eventset, rows, design, in_disc, modes=None, null_rounds=harmonic_rounds, seed=seed,
         pair_features=pair_cols))
     phase("harmonics", start)
     report["ledger"] = ledger
@@ -1973,7 +2250,7 @@ def write_report(report: dict, output: str | Path) -> dict:
     paths = {}
     big = ("events", "events_held_out", "aggregated", "unit_profiles", "recurrent", "labels", "cancellation", "presence",
            "evidence_only", "coverage_rates", "contrasts", "paths", "harmonics", "phase_sensitivity",
-           "uncertainty_inventory", "perturbation_sensitivity", "resolution_study")
+           "uncertainty_inventory", "perturbation_sensitivity", "resolution_study", "rare", "phase_profiles")
     summary = {k: v for k, v in report.items() if not k.startswith("_") and k not in big}
     summary["evidence_only_features"] = len(report.get("evidence_only") or [])
     for key in ("events", "aggregated"):
@@ -2018,6 +2295,8 @@ def write_report(report: dict, output: str | Path) -> dict:
         native = report["paths"].get("NATIVE_STABILITY") or {}
         summary["paths"]["NATIVE_STABILITY_detail"] = {k: native.get(k) for k in (
             "duplicates_removed", "held_out_classes", "labels_covered_distribution", "coverage_biased")}
+    if "rare" in report:
+        summary["rare"] = report["rare"].get("summary")
     if "harmonics" in report:
         summary["harmonics"] = {k: {kk: v.get(kk) for kk in ("status", "segments_with_3_components", "segments_decided",
                                                              "harmonic_fraction", "harmonic_fraction_under_null", "aggregate_h_test",
@@ -2052,7 +2331,7 @@ def write_report(report: dict, output: str | Path) -> dict:
                                                "evaluated": report["cancellation"]["evaluated"]}
         files["lambda_audit.json"] = report["cancellation"].get("lambda_audit")
     for key in ("contrasts", "paths", "harmonics", "phase_sensitivity", "uncertainty_inventory", "perturbation_sensitivity",
-                "resolution_study"):
+                "resolution_study", "rare", "phase_profiles"):
         if key in report:
             files[f"{key}.json"] = report[key]
     if "coverage_rates" in report:
