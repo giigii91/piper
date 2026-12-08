@@ -1,0 +1,17 @@
+loaded (3170, 157505) 8607701 1.5
+coverage {'seconds': 7.02, 'max_rss_mb': 931.42578125, 'children_max_rss_mb': 0.0} 9
+phase_sensitivity {'seconds': 0.01, 'max_rss_mb': 934.67578125, 'children_max_rss_mb': 0.0} 9
+uncertainty {'seconds': 0.76, 'max_rss_mb': 934.80078125, 'children_max_rss_mb': 0.0} 10
+resolution_study {'seconds': 0.84, 'max_rss_mb': 1100.375, 'children_max_rss_mb': 0.0} 11
+decompose_events_point {'seconds': 1.5, 'max_rss_mb': 1651.8984375, 'children_max_rss_mb': 0.0} 12
+decompose_events_discovery {'seconds': 0.34, 'max_rss_mb': 1661.1484375, 'children_max_rss_mb': 0.0} 13
+decompose_events_held_out {'seconds': 0.01, 'max_rss_mb': 1661.2734375, 'children_max_rss_mb': 0.0} 13
+decompose_aggregated {'seconds': 0.1, 'max_rss_mb': 1688.5234375, 'children_max_rss_mb': 0.0} 13
+unit_profiles {'seconds': 11.23, 'max_rss_mb': 1708.859375, 'children_max_rss_mb': 0.0} 29
+recurrent_frequencies {'seconds': 2.23, 'max_rss_mb': 1709.609375, 'children_max_rss_mb': 0.0} 31
+label_deviations {'seconds': 8.87, 'max_rss_mb': 1717.484375, 'children_max_rss_mb': 0.0} 40
+presence_exclusivity {'seconds': 2.13, 'max_rss_mb': 1717.484375, 'children_max_rss_mb': 0.0} 42
+cancellation {'seconds': 0.62, 'max_rss_mb': 1899.734375, 'children_max_rss_mb': 0.0} 43
+contrasts_and_paths {'seconds': 0.01, 'max_rss_mb': 1900.734375, 'children_max_rss_mb': 0.0} 43
+harmonics {'seconds': 0.05, 'max_rss_mb': 1914.234375, 'children_max_rss_mb': 0.0} 43
+done DONE 41.57 ['cancellation_discovery.csv', 'cancellation_held_out.json', 'contrasts.json', 'coverage_family_unit.csv', 'coverage_feature_label.csv', 'coverage_feature_label_states.csv', 'coverage_rates.json', 'coverage_unit_kind.json', 'coverage_unit_label.csv', 'features_aggregated.csv', 'features_aggregated_held_out.csv', 'features_events.csv', 'features_events_held_out.csv', 'harmonics.json', 'labels.json', 'lambda_audit.json', 'modes.json', 'paths.json', 'perturbation_sensitivity.json', 'phase_sensitivity.json', 'presence.json', 'recurrent.json', 'resolution_study.json', 'summary.json', 'uncertainty_inventory.json', 'unit_profiles.json']

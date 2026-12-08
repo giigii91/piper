@@ -1,0 +1,23 @@
+{
+ "audio_s": 3.0,
+ "resolutions_s": [
+  0.004,
+  0.008,
+  0.016,
+  0.032,
+  0.064
+ ],
+ "analyze_describe_s": 5.728320407999999,
+ "clean_points": 13729,
+ "stream_10ms_chunks_s": 13.90984539,
+ "stream_realtime_factor": 4.63661513,
+ "stream_retained": {
+  "buffer_samples": 1024,
+  "resolutions": "[{'rows': 4, 'tracks': 0, 'track_points': 0, 'final_columns': 0, 'pairs': 0, 'evidence_frames': 0, 'pending_frames': 0, 'done_info': 0, 'tracker_tracks': 3}, {'rows': 8, 'tracks': 0, 'track_points': 0",
+  "history_records": 10363
+ },
+ "latency": [],
+ "events_segment_300ms_s": 0.6725971530000017,
+ "events_features": 982,
+ "max_rss_mb": 562.80859375
+}

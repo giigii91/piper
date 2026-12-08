@@ -1,0 +1,2392 @@
+{
+ "a": {
+  "segments": 188,
+  "units": 62,
+  "features_tested": 187,
+  "features_bh": 151,
+  "top": [
+   {
+    "feature": "internal:res64:region_centroid_hz",
+    "units": 58,
+    "median_deviation": 1.8978898302434781,
+    "agreeing_fraction": 0.9137931034482759,
+    "sign_test_p": 3.496476719266895e-11,
+    "counterexample_units": [
+     "common_voice_ro_25660927.wav",
+     "common_voice_ro_26150275.wav",
+     "common_voice_ro_26234434.wav",
+     "common_voice_ro_38532369.wav",
+     "common_voice_ro_39911395.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res64:band10_db",
+    "units": 62,
+    "median_deviation": 1.8700626531445272,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 4.336808689942018e-19,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res64:band11_db",
+    "units": 62,
+    "median_deviation": 1.6534805522090048,
+    "agreeing_fraction": 0.9838709677419355,
+    "sign_test_p": 2.7321894746634712e-17,
+    "counterexample_units": [
+     "common_voice_ro_20821401.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:band10_db",
+    "units": 58,
+    "median_deviation": 1.6178064963701313,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 6.938893903907228e-18,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res32:band12_db",
+    "units": 62,
+    "median_deviation": 1.5476449498026856,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 4.336808689942018e-19,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res32:band13_db",
+    "units": 61,
+    "median_deviation": 1.520878607095593,
+    "agreeing_fraction": 0.9836065573770492,
+    "sign_test_p": 5.377642775528102e-17,
+    "counterexample_units": [
+     "common_voice_ro_26248989.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res64:band12_db",
+    "units": 62,
+    "median_deviation": 1.5181182110194902,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 4.336808689942018e-19,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res64:band12_db",
+    "units": 58,
+    "median_deviation": 1.5004721604610793,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 6.938893903907228e-18,
+    "counterexample_units": []
+   }
+  ]
+ },
+ "b": {
+  "segments": 26,
+  "units": 25,
+  "features_tested": 154,
+  "features_bh": 59,
+  "top": [
+   {
+    "feature": "internal:res64:band16_db",
+    "units": 10,
+    "median_deviation": -1.7741120234871133,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.001953125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res64:band15_db",
+    "units": 10,
+    "median_deviation": -1.688062062847774,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.001953125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res64:band17_db",
+    "units": 10,
+    "median_deviation": -1.2714158841640768,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.001953125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res16:Lmed",
+    "units": 19,
+    "median_deviation": -1.2659752808407116,
+    "agreeing_fraction": 0.9473684210526315,
+    "sign_test_p": 7.62939453125e-05,
+    "counterexample_units": [
+     "common_voice_ro_29506762.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:band18_db",
+    "units": 10,
+    "median_deviation": -1.2047952467791174,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.001953125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "context:res16:Lmed",
+    "units": 18,
+    "median_deviation": -1.1973338305718726,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 7.62939453125e-06,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res32:band17_db",
+    "units": 24,
+    "median_deviation": -1.1441865804042708,
+    "agreeing_fraction": 0.9166666666666666,
+    "sign_test_p": 3.5881996154785156e-05,
+    "counterexample_units": [
+     "common_voice_ro_26150275.wav",
+     "common_voice_ro_26256976.wav"
+    ]
+   },
+   {
+    "feature": "internal:res16:band17_db",
+    "units": 25,
+    "median_deviation": -1.0274066683780674,
+    "agreeing_fraction": 0.92,
+    "sign_test_p": 1.9431114196777344e-05,
+    "counterexample_units": [
+     "common_voice_ro_26150275.wav",
+     "common_voice_ro_26256976.wav"
+    ]
+   }
+  ]
+ },
+ "d": {
+  "segments": 65,
+  "units": 45,
+  "features_tested": 178,
+  "features_bh": 72,
+  "top": [
+   {
+    "feature": "context:res32:crank8:La",
+    "units": 8,
+    "median_deviation": -1.6322539219975873,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.0078125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res16:lrank2:L",
+    "units": 15,
+    "median_deviation": -1.619775156504725,
+    "agreeing_fraction": 0.8666666666666667,
+    "sign_test_p": 0.00738525390625,
+    "counterexample_units": [
+     "common_voice_ro_26128495.wav",
+     "common_voice_ro_26259141.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:crank8:L",
+    "units": 8,
+    "median_deviation": -1.6021090585482871,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.0078125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res8:crank1:Lm",
+    "units": 16,
+    "median_deviation": -1.3813952715191524,
+    "agreeing_fraction": 0.875,
+    "sign_test_p": 0.004180908203125,
+    "counterexample_units": [
+     "common_voice_ro_25862745.wav",
+     "common_voice_ro_37277790.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:band16_db",
+    "units": 28,
+    "median_deviation": -1.3296856157621924,
+    "agreeing_fraction": 0.8214285714285714,
+    "sign_test_p": 0.0009122341871261597,
+    "counterexample_units": [
+     "common_voice_ro_20355207.wav",
+     "common_voice_ro_22670093.wav",
+     "common_voice_ro_25613100.wav",
+     "common_voice_ro_26128495.wav",
+     "common_voice_ro_27043946.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:band15_db",
+    "units": 28,
+    "median_deviation": -1.2620052007400948,
+    "agreeing_fraction": 0.8214285714285714,
+    "sign_test_p": 0.0009122341871261597,
+    "counterexample_units": [
+     "common_voice_ro_20355207.wav",
+     "common_voice_ro_22670093.wav",
+     "common_voice_ro_26128495.wav",
+     "common_voice_ro_27043946.wav",
+     "common_voice_ro_41213520.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res8:Lmed",
+    "units": 25,
+    "median_deviation": -1.256806431005999,
+    "agreeing_fraction": 0.92,
+    "sign_test_p": 1.9431114196777344e-05,
+    "counterexample_units": [
+     "common_voice_ro_26128495.wav",
+     "common_voice_ro_26259141.wav"
+    ]
+   },
+   {
+    "feature": "internal:res32:band16_db",
+    "units": 42,
+    "median_deviation": -1.1554393587495313,
+    "agreeing_fraction": 0.8333333333333334,
+    "sign_test_p": 1.5097200957825409e-05,
+    "counterexample_units": [
+     "common_voice_ro_20355207.wav",
+     "common_voice_ro_25612565.wav",
+     "common_voice_ro_25897820.wav",
+     "common_voice_ro_26128495.wav",
+     "common_voice_ro_26247840.wav"
+    ]
+   }
+  ]
+ },
+ "dʒ": {
+  "segments": 5,
+  "units": 5,
+  "features_tested": 80,
+  "features_bh": 0,
+  "top": []
+ },
+ "e": {
+  "segments": 227,
+  "units": 64,
+  "features_tested": 187,
+  "features_bh": 115,
+  "top": [
+   {
+    "feature": "internal:res64:band14_db",
+    "units": 46,
+    "median_deviation": 1.1978612196172835,
+    "agreeing_fraction": 0.8695652173913043,
+    "sign_test_p": 3.1028037028590916e-07,
+    "counterexample_units": [
+     "common_voice_ro_25794875.wav",
+     "common_voice_ro_25904352.wav",
+     "common_voice_ro_26149090.wav",
+     "common_voice_ro_26231346.wav",
+     "common_voice_ro_38532369.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res8:crank1:Lm",
+    "units": 41,
+    "median_deviation": 1.0533703658974145,
+    "agreeing_fraction": 0.8292682926829268,
+    "sign_test_p": 2.532080361561384e-05,
+    "counterexample_units": [
+     "common_voice_ro_26132224.wav",
+     "common_voice_ro_26149090.wav",
+     "common_voice_ro_26231256.wav",
+     "common_voice_ro_26234434.wav",
+     "common_voice_ro_26247840.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:band14_db",
+    "units": 64,
+    "median_deviation": 0.873969578711034,
+    "agreeing_fraction": 0.8125,
+    "sign_test_p": 4.5666107004454105e-07,
+    "counterexample_units": [
+     "common_voice_ro_20795675.wav",
+     "common_voice_ro_25612565.wav",
+     "common_voice_ro_25794875.wav",
+     "common_voice_ro_25904352.wav",
+     "common_voice_ro_26132224.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:band14_db",
+    "units": 64,
+    "median_deviation": 0.8704758049220268,
+    "agreeing_fraction": 0.8125,
+    "sign_test_p": 4.5666107004454105e-07,
+    "counterexample_units": [
+     "common_voice_ro_20795675.wav",
+     "common_voice_ro_25612565.wav",
+     "common_voice_ro_25794875.wav",
+     "common_voice_ro_25904352.wav",
+     "common_voice_ro_26132224.wav"
+    ]
+   },
+   {
+    "feature": "internal:res16:energy_db",
+    "units": 64,
+    "median_deviation": 0.8523869146641019,
+    "agreeing_fraction": 0.9375,
+    "sign_test_p": 7.363044635805283e-14,
+    "counterexample_units": [
+     "common_voice_ro_26224171.wav",
+     "common_voice_ro_26247840.wav",
+     "common_voice_ro_30309573.wav",
+     "common_voice_ro_37277790.wav"
+    ]
+   },
+   {
+    "feature": "internal:res32:energy_db",
+    "units": 64,
+    "median_deviation": 0.8388956468572897,
+    "agreeing_fraction": 0.9375,
+    "sign_test_p": 7.363044635805283e-14,
+    "counterexample_units": [
+     "common_voice_ro_26150275.wav",
+     "common_voice_ro_26224171.wav",
+     "common_voice_ro_26247840.wav",
+     "common_voice_ro_37277790.wav"
+    ]
+   },
+   {
+    "feature": "context:res4:energy_db",
+    "units": 64,
+    "median_deviation": 0.8224048779994912,
+    "agreeing_fraction": 0.90625,
+    "sign_test_p": 9.029018960445001e-12,
+    "counterexample_units": [
+     "common_voice_ro_26224171.wav",
+     "common_voice_ro_26234434.wav",
+     "common_voice_ro_26247840.wav",
+     "common_voice_ro_30309573.wav",
+     "common_voice_ro_36949355.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res4:energy_db",
+    "units": 64,
+    "median_deviation": 0.8219056980282549,
+    "agreeing_fraction": 0.90625,
+    "sign_test_p": 9.029018960445001e-12,
+    "counterexample_units": [
+     "common_voice_ro_26224171.wav",
+     "common_voice_ro_26234434.wav",
+     "common_voice_ro_26247840.wav",
+     "common_voice_ro_30309573.wav",
+     "common_voice_ro_36949355.wav"
+    ]
+   }
+  ]
+ },
+ "f": {
+  "segments": 33,
+  "units": 28,
+  "features_tested": 186,
+  "features_bh": 65,
+  "top": [
+   {
+    "feature": "context:res64:lrank1:L",
+    "units": 17,
+    "median_deviation": -1.7080473503109814,
+    "agreeing_fraction": 0.8235294117647058,
+    "sign_test_p": 0.012725830078125,
+    "counterexample_units": [
+     "common_voice_ro_25660927.wav",
+     "common_voice_ro_26952105.wav",
+     "common_voice_ro_29082436.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:band19_db",
+    "units": 23,
+    "median_deviation": 1.6729247614636868,
+    "agreeing_fraction": 0.9565217391304348,
+    "sign_test_p": 5.7220458984375e-06,
+    "counterexample_units": [
+     "common_voice_ro_26150275.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res16:band19_db",
+    "units": 28,
+    "median_deviation": 1.6557900022434424,
+    "agreeing_fraction": 0.8928571428571429,
+    "sign_test_p": 2.744048833847046e-05,
+    "counterexample_units": [
+     "common_voice_ro_20821401.wav",
+     "common_voice_ro_26150275.wav",
+     "common_voice_ro_29082436.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res32:band19_db",
+    "units": 28,
+    "median_deviation": 1.6411246833393704,
+    "agreeing_fraction": 0.8928571428571429,
+    "sign_test_p": 2.744048833847046e-05,
+    "counterexample_units": [
+     "common_voice_ro_20821401.wav",
+     "common_voice_ro_26150275.wav",
+     "common_voice_ro_29082436.wav"
+    ]
+   },
+   {
+    "feature": "internal:res8:band20_db",
+    "units": 28,
+    "median_deviation": 1.610522609807987,
+    "agreeing_fraction": 0.9642857142857143,
+    "sign_test_p": 2.1606683731079102e-07,
+    "counterexample_units": [
+     "common_voice_ro_20821401.wav"
+    ]
+   },
+   {
+    "feature": "internal:res16:band20_db",
+    "units": 28,
+    "median_deviation": 1.607887121464146,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 7.450580596923828e-09,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res64:band20_db",
+    "units": 23,
+    "median_deviation": 1.5757370393672403,
+    "agreeing_fraction": 0.9565217391304348,
+    "sign_test_p": 5.7220458984375e-06,
+    "counterexample_units": [
+     "common_voice_ro_26150275.wav"
+    ]
+   },
+   {
+    "feature": "internal:res32:band19_db",
+    "units": 28,
+    "median_deviation": 1.5235272266102746,
+    "agreeing_fraction": 0.9285714285714286,
+    "sign_test_p": 3.032386302947998e-06,
+    "counterexample_units": [
+     "common_voice_ro_20821401.wav",
+     "common_voice_ro_26150275.wav"
+    ]
+   }
+  ]
+ },
+ "g": {
+  "segments": 8,
+  "units": 8,
+  "features_tested": 106,
+  "features_bh": 19,
+  "top": [
+   {
+    "feature": "context:res64:band12_db",
+    "units": 8,
+    "median_deviation": -1.0427017388546618,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.0078125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "context:res32:band12_db",
+    "units": 8,
+    "median_deviation": -1.001169184110477,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.0078125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res32:band12_db",
+    "units": 8,
+    "median_deviation": -0.810543334762358,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.0078125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res16:energy_db",
+    "units": 8,
+    "median_deviation": -0.7202014112112527,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.0078125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res64:energy_db",
+    "units": 8,
+    "median_deviation": -0.7018700780077145,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.0078125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res32:energy_db",
+    "units": 8,
+    "median_deviation": -0.6809166066377765,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.0078125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res8:energy_db",
+    "units": 8,
+    "median_deviation": -0.6601693256374891,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.0078125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res4:energy_db",
+    "units": 8,
+    "median_deviation": -0.6520856952299896,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.0078125,
+    "counterexample_units": []
+   }
+  ]
+ },
+ "i": {
+  "segments": 126,
+  "units": 56,
+  "features_tested": 187,
+  "features_bh": 57,
+  "top": [
+   {
+    "feature": "context:res64:band13_db",
+    "units": 56,
+    "median_deviation": -1.451733726520367,
+    "agreeing_fraction": 0.9285714285714286,
+    "sign_test_p": 1.1008055578187737e-11,
+    "counterexample_units": [
+     "common_voice_ro_25897820.wav",
+     "common_voice_ro_26247840.wav",
+     "common_voice_ro_29506762.wav",
+     "common_voice_ro_38532369.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:band12_db",
+    "units": 56,
+    "median_deviation": -1.3904863559887861,
+    "agreeing_fraction": 0.9821428571428571,
+    "sign_test_p": 1.582067810090848e-15,
+    "counterexample_units": [
+     "common_voice_ro_39911395.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:band12_db",
+    "units": 56,
+    "median_deviation": -1.3872011840679832,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 2.7755575615628914e-17,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res64:band12_db",
+    "units": 36,
+    "median_deviation": -1.3684008946034711,
+    "agreeing_fraction": 0.9722222222222222,
+    "sign_test_p": 1.076841726899147e-09,
+    "counterexample_units": [
+     "common_voice_ro_26149090.wav"
+    ]
+   },
+   {
+    "feature": "internal:res32:band13_db",
+    "units": 56,
+    "median_deviation": -1.3502282988581944,
+    "agreeing_fraction": 0.9285714285714286,
+    "sign_test_p": 1.1008055578187737e-11,
+    "counterexample_units": [
+     "common_voice_ro_26199849.wav",
+     "common_voice_ro_26259141.wav",
+     "common_voice_ro_29506762.wav",
+     "common_voice_ro_38532369.wav"
+    ]
+   },
+   {
+    "feature": "internal:res32:band12_db",
+    "units": 56,
+    "median_deviation": -1.332168465449852,
+    "agreeing_fraction": 0.9642857142857143,
+    "sign_test_p": 4.4325654258159375e-14,
+    "counterexample_units": [
+     "common_voice_ro_20357525.wav",
+     "common_voice_ro_39911395.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:band13_db",
+    "units": 36,
+    "median_deviation": -1.3313633044886002,
+    "agreeing_fraction": 0.8611111111111112,
+    "sign_test_p": 1.2913485988974571e-05,
+    "counterexample_units": [
+     "common_voice_ro_20820680.wav",
+     "common_voice_ro_26149090.wav",
+     "common_voice_ro_26199849.wav",
+     "common_voice_ro_26259141.wav",
+     "common_voice_ro_29506762.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:band13_db",
+    "units": 56,
+    "median_deviation": -1.3312851897436646,
+    "agreeing_fraction": 0.9285714285714286,
+    "sign_test_p": 1.1008055578187737e-11,
+    "counterexample_units": [
+     "common_voice_ro_25897820.wav",
+     "common_voice_ro_26247840.wav",
+     "common_voice_ro_29506762.wav",
+     "common_voice_ro_38532369.wav"
+    ]
+   }
+  ]
+ },
+ "k": {
+  "segments": 92,
+  "units": 48,
+  "features_tested": 187,
+  "features_bh": 105,
+  "top": [
+   {
+    "feature": "isolated:res32:rank1:La",
+    "units": 21,
+    "median_deviation": -3.4091583927785147,
+    "agreeing_fraction": 0.9047619047619048,
+    "sign_test_p": 0.00022125244140625,
+    "counterexample_units": [
+     "common_voice_ro_26261307.wav",
+     "common_voice_ro_39911395.wav"
+    ]
+   },
+   {
+    "feature": "internal:res8:energy_db",
+    "units": 48,
+    "median_deviation": -2.208194093026015,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 7.105427357601002e-15,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res32:energy_db",
+    "units": 46,
+    "median_deviation": -2.187960827812365,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 2.842170943040401e-14,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res4:energy_db",
+    "units": 48,
+    "median_deviation": -2.1350000362137083,
+    "agreeing_fraction": 0.9791666666666666,
+    "sign_test_p": 3.481659405224491e-13,
+    "counterexample_units": [
+     "common_voice_ro_39911395.wav"
+    ]
+   },
+   {
+    "feature": "context:res4:energy_db",
+    "units": 48,
+    "median_deviation": -2.1206796792565203,
+    "agreeing_fraction": 0.9791666666666666,
+    "sign_test_p": 3.481659405224491e-13,
+    "counterexample_units": [
+     "common_voice_ro_39911395.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res8:energy_db",
+    "units": 48,
+    "median_deviation": -2.1111334211795074,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 7.105427357601002e-15,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res4:energy_db",
+    "units": 48,
+    "median_deviation": -2.1091445047080333,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 7.105427357601002e-15,
+    "counterexample_units": []
+   },
+   {
+    "feature": "context:res16:energy_db",
+    "units": 48,
+    "median_deviation": -2.1010814222669394,
+    "agreeing_fraction": 0.9791666666666666,
+    "sign_test_p": 3.481659405224491e-13,
+    "counterexample_units": [
+     "common_voice_ro_39911395.wav"
+    ]
+   }
+  ]
+ },
+ "l": {
+  "segments": 90,
+  "units": 52,
+  "features_tested": 187,
+  "features_bh": 54,
+  "top": [
+   {
+    "feature": "context:res64:band20_db",
+    "units": 52,
+    "median_deviation": -0.6453543786547777,
+    "agreeing_fraction": 0.8461538461538461,
+    "sign_test_p": 4.0393217393130953e-07,
+    "counterexample_units": [
+     "common_voice_ro_20357525.wav",
+     "common_voice_ro_20820680.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_25613100.wav",
+     "common_voice_ro_26247840.wav"
+    ]
+   },
+   {
+    "feature": "context:res8:band20_db",
+    "units": 52,
+    "median_deviation": -0.640828836381115,
+    "agreeing_fraction": 0.8269230769230769,
+    "sign_test_p": 2.0377698612961126e-06,
+    "counterexample_units": [
+     "common_voice_ro_20357525.wav",
+     "common_voice_ro_20820680.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_25613100.wav",
+     "common_voice_ro_26247840.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:band20_db",
+    "units": 52,
+    "median_deviation": -0.6243192759287783,
+    "agreeing_fraction": 0.8461538461538461,
+    "sign_test_p": 4.0393217393130953e-07,
+    "counterexample_units": [
+     "common_voice_ro_20357525.wav",
+     "common_voice_ro_20820680.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_25613100.wav",
+     "common_voice_ro_26247840.wav"
+    ]
+   },
+   {
+    "feature": "context:res16:band20_db",
+    "units": 52,
+    "median_deviation": -0.6175344075736207,
+    "agreeing_fraction": 0.8076923076923077,
+    "sign_test_p": 9.063271916964766e-06,
+    "counterexample_units": [
+     "common_voice_ro_20357525.wav",
+     "common_voice_ro_20820680.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_25613100.wav",
+     "common_voice_ro_26247840.wav"
+    ]
+   },
+   {
+    "feature": "internal:res8:band20_db",
+    "units": 52,
+    "median_deviation": -0.5676785611365255,
+    "agreeing_fraction": 0.8461538461538461,
+    "sign_test_p": 4.0393217393130953e-07,
+    "counterexample_units": [
+     "common_voice_ro_20357525.wav",
+     "common_voice_ro_20820680.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_25613100.wav",
+     "common_voice_ro_25954542.wav"
+    ]
+   },
+   {
+    "feature": "internal:res16:band20_db",
+    "units": 52,
+    "median_deviation": -0.56290681163915,
+    "agreeing_fraction": 0.8269230769230769,
+    "sign_test_p": 2.0377698612961126e-06,
+    "counterexample_units": [
+     "common_voice_ro_20357525.wav",
+     "common_voice_ro_20820680.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_25613100.wav",
+     "common_voice_ro_25912028.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:band19_db",
+    "units": 52,
+    "median_deviation": -0.5602778401588442,
+    "agreeing_fraction": 0.8269230769230769,
+    "sign_test_p": 2.0377698612961126e-06,
+    "counterexample_units": [
+     "common_voice_ro_20357525.wav",
+     "common_voice_ro_20820680.wav",
+     "common_voice_ro_25619389.wav",
+     "common_voice_ro_25954542.wav",
+     "common_voice_ro_26149090.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:band18_db",
+    "units": 52,
+    "median_deviation": -0.5305493841830964,
+    "agreeing_fraction": 0.8269230769230769,
+    "sign_test_p": 2.0377698612961126e-06,
+    "counterexample_units": [
+     "common_voice_ro_20357525.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_25904352.wav",
+     "common_voice_ro_26232614.wav",
+     "common_voice_ro_26261494.wav"
+    ]
+   }
+  ]
+ },
+ "m": {
+  "segments": 94,
+  "units": 50,
+  "features_tested": 187,
+  "features_bh": 149,
+  "top": [
+   {
+    "feature": "context:res32:crank8:L",
+    "units": 33,
+    "median_deviation": -1.3854911282269282,
+    "agreeing_fraction": 0.8787878787878788,
+    "sign_test_p": 1.0928604751825333e-05,
+    "counterexample_units": [
+     "common_voice_ro_20355207.wav",
+     "common_voice_ro_21353718.wav",
+     "common_voice_ro_30309573.wav",
+     "common_voice_ro_38532369.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:band17_db",
+    "units": 40,
+    "median_deviation": -1.2426258452508407,
+    "agreeing_fraction": 0.9,
+    "sign_test_p": 1.8570244719740003e-07,
+    "counterexample_units": [
+     "common_voice_ro_20349709.wav",
+     "common_voice_ro_26149090.wav",
+     "common_voice_ro_26247840.wav",
+     "common_voice_ro_26256976.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:crank8:Le",
+    "units": 33,
+    "median_deviation": -1.0871707458850328,
+    "agreeing_fraction": 0.8787878787878788,
+    "sign_test_p": 1.0928604751825333e-05,
+    "counterexample_units": [
+     "common_voice_ro_21814966.wav",
+     "common_voice_ro_26132224.wav",
+     "common_voice_ro_30309573.wav",
+     "common_voice_ro_38532369.wav"
+    ]
+   },
+   {
+    "feature": "internal:res16:band17_db",
+    "units": 50,
+    "median_deviation": -1.04600401872954,
+    "agreeing_fraction": 0.92,
+    "sign_test_p": 4.461782054931973e-10,
+    "counterexample_units": [
+     "common_voice_ro_20349709.wav",
+     "common_voice_ro_20357589.wav",
+     "common_voice_ro_26247840.wav",
+     "common_voice_ro_26256976.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:band17_db",
+    "units": 50,
+    "median_deviation": -1.044419101511198,
+    "agreeing_fraction": 0.94,
+    "sign_test_p": 3.708322537931963e-11,
+    "counterexample_units": [
+     "common_voice_ro_20349709.wav",
+     "common_voice_ro_26247840.wav",
+     "common_voice_ro_26256976.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:band17_db",
+    "units": 50,
+    "median_deviation": -1.0265659008753099,
+    "agreeing_fraction": 0.94,
+    "sign_test_p": 3.708322537931963e-11,
+    "counterexample_units": [
+     "common_voice_ro_20349709.wav",
+     "common_voice_ro_26247840.wav",
+     "common_voice_ro_26256976.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:crank8:La",
+    "units": 33,
+    "median_deviation": -1.0170235924808704,
+    "agreeing_fraction": 0.8484848484848485,
+    "sign_test_p": 6.618769839406013e-05,
+    "counterexample_units": [
+     "common_voice_ro_20355207.wav",
+     "common_voice_ro_20821401.wav",
+     "common_voice_ro_21353718.wav",
+     "common_voice_ro_21814966.wav",
+     "common_voice_ro_30309573.wav"
+    ]
+   },
+   {
+    "feature": "context:res16:band17_db",
+    "units": 50,
+    "median_deviation": -0.9906702505910343,
+    "agreeing_fraction": 0.92,
+    "sign_test_p": 4.461782054931973e-10,
+    "counterexample_units": [
+     "common_voice_ro_20349709.wav",
+     "common_voice_ro_26231256.wav",
+     "common_voice_ro_26247840.wav",
+     "common_voice_ro_26256976.wav"
+    ]
+   }
+  ]
+ },
+ "n": {
+  "segments": 124,
+  "units": 58,
+  "features_tested": 187,
+  "features_bh": 114,
+  "top": [
+   {
+    "feature": "internal:res64:band17_db",
+    "units": 38,
+    "median_deviation": -1.482826430553918,
+    "agreeing_fraction": 0.9736842105263158,
+    "sign_test_p": 2.837623469531536e-10,
+    "counterexample_units": [
+     "common_voice_ro_22715265.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:crank7:La",
+    "units": 29,
+    "median_deviation": -1.1699626308956144,
+    "agreeing_fraction": 0.7931034482758621,
+    "sign_test_p": 0.002315700054168701,
+    "counterexample_units": [
+     "common_voice_ro_22715265.wav",
+     "common_voice_ro_26199849.wav",
+     "common_voice_ro_26231256.wav",
+     "common_voice_ro_26232614.wav",
+     "common_voice_ro_26952105.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:crank7:L",
+    "units": 29,
+    "median_deviation": -1.1623006109288994,
+    "agreeing_fraction": 0.7931034482758621,
+    "sign_test_p": 0.002315700054168701,
+    "counterexample_units": [
+     "common_voice_ro_22715265.wav",
+     "common_voice_ro_26199849.wav",
+     "common_voice_ro_26231256.wav",
+     "common_voice_ro_26232614.wav",
+     "common_voice_ro_26952105.wav"
+    ]
+   },
+   {
+    "feature": "internal:res32:band17_db",
+    "units": 54,
+    "median_deviation": -1.0802016558585663,
+    "agreeing_fraction": 0.9259259259259259,
+    "sign_test_p": 3.8029690507812575e-11,
+    "counterexample_units": [
+     "common_voice_ro_20821401.wav",
+     "common_voice_ro_22715265.wav",
+     "common_voice_ro_26149090.wav",
+     "common_voice_ro_39911395.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:crank12:L",
+    "units": 31,
+    "median_deviation": -1.0318958692565539,
+    "agreeing_fraction": 0.9032258064516129,
+    "sign_test_p": 4.649162292480469e-06,
+    "counterexample_units": [
+     "common_voice_ro_25862745.wav",
+     "common_voice_ro_27043946.wav",
+     "common_voice_ro_29506762.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:crank12:La",
+    "units": 31,
+    "median_deviation": -1.027276415030706,
+    "agreeing_fraction": 0.9032258064516129,
+    "sign_test_p": 4.649162292480469e-06,
+    "counterexample_units": [
+     "common_voice_ro_25862745.wav",
+     "common_voice_ro_27043946.wav",
+     "common_voice_ro_29506762.wav"
+    ]
+   },
+   {
+    "feature": "internal:res16:band17_db",
+    "units": 58,
+    "median_deviation": -1.0198658963907008,
+    "agreeing_fraction": 0.9310344827586207,
+    "sign_test_p": 3.169950413273171e-12,
+    "counterexample_units": [
+     "common_voice_ro_20821401.wav",
+     "common_voice_ro_22715265.wav",
+     "common_voice_ro_26149090.wav",
+     "common_voice_ro_39911395.wav"
+    ]
+   },
+   {
+    "feature": "context:res16:band17_db",
+    "units": 58,
+    "median_deviation": -0.9806827909015965,
+    "agreeing_fraction": 0.9137931034482759,
+    "sign_test_p": 3.496476719266895e-11,
+    "counterexample_units": [
+     "common_voice_ro_20821401.wav",
+     "common_voice_ro_22715265.wav",
+     "common_voice_ro_24297213.wav",
+     "common_voice_ro_26232614.wav",
+     "common_voice_ro_29082436.wav"
+    ]
+   }
+  ]
+ },
+ "o": {
+  "segments": 74,
+  "units": 40,
+  "features_tested": 187,
+  "features_bh": 96,
+  "top": [
+   {
+    "feature": "internal:res64:band14_db",
+    "units": 29,
+    "median_deviation": -1.7953542967517775,
+    "agreeing_fraction": 0.9655172413793104,
+    "sign_test_p": 1.1175870895385742e-07,
+    "counterexample_units": [
+     "common_voice_ro_29506762.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:band15_db",
+    "units": 29,
+    "median_deviation": -1.4951002012444332,
+    "agreeing_fraction": 0.896551724137931,
+    "sign_test_p": 1.5236437320709229e-05,
+    "counterexample_units": [
+     "common_voice_ro_26147908.wav",
+     "common_voice_ro_26150275.wav",
+     "common_voice_ro_26259141.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:band14_db",
+    "units": 40,
+    "median_deviation": -1.2082423647152312,
+    "agreeing_fraction": 0.95,
+    "sign_test_p": 1.4933903003111482e-09,
+    "counterexample_units": [
+     "common_voice_ro_26952105.wav",
+     "common_voice_ro_29506762.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:band16_db",
+    "units": 29,
+    "median_deviation": -1.2055370320869387,
+    "agreeing_fraction": 0.9310344827586207,
+    "sign_test_p": 1.6242265701293945e-06,
+    "counterexample_units": [
+     "common_voice_ro_26231256.wav",
+     "common_voice_ro_29506762.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:band14_db",
+    "units": 40,
+    "median_deviation": -1.1795840628730907,
+    "agreeing_fraction": 0.95,
+    "sign_test_p": 1.4933903003111482e-09,
+    "counterexample_units": [
+     "common_voice_ro_26952105.wav",
+     "common_voice_ro_29506762.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res32:band15_db",
+    "units": 40,
+    "median_deviation": -1.090923264664,
+    "agreeing_fraction": 0.9,
+    "sign_test_p": 1.8570244719740003e-07,
+    "counterexample_units": [
+     "common_voice_ro_20820680.wav",
+     "common_voice_ro_26147908.wav",
+     "common_voice_ro_26261307.wav",
+     "common_voice_ro_26952105.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res16:band15_db",
+    "units": 40,
+    "median_deviation": -1.0866544169819243,
+    "agreeing_fraction": 0.9,
+    "sign_test_p": 1.8570244719740003e-07,
+    "counterexample_units": [
+     "common_voice_ro_20820680.wav",
+     "common_voice_ro_26147908.wav",
+     "common_voice_ro_26261307.wav",
+     "common_voice_ro_26952105.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res64:band15_db",
+    "units": 40,
+    "median_deviation": -1.0854853994233056,
+    "agreeing_fraction": 0.9,
+    "sign_test_p": 1.8570244719740003e-07,
+    "counterexample_units": [
+     "common_voice_ro_20820680.wav",
+     "common_voice_ro_26147908.wav",
+     "common_voice_ro_26261307.wav",
+     "common_voice_ro_26952105.wav"
+    ]
+   }
+  ]
+ },
+ "p": {
+  "segments": 58,
+  "units": 40,
+  "features_tested": 169,
+  "features_bh": 44,
+  "top": [
+   {
+    "feature": "context:res64:lrank1:Lm",
+    "units": 26,
+    "median_deviation": -3.2258980596076583,
+    "agreeing_fraction": 0.9615384615384616,
+    "sign_test_p": 8.046627044677734e-07,
+    "counterexample_units": [
+     "common_voice_ro_26152781.wav"
+    ]
+   },
+   {
+    "feature": "internal:res8:energy_db",
+    "units": 40,
+    "median_deviation": -2.7340138954310014,
+    "agreeing_fraction": 0.975,
+    "sign_test_p": 7.457856554538012e-11,
+    "counterexample_units": [
+     "common_voice_ro_26152781.wav"
+    ]
+   },
+   {
+    "feature": "internal:res4:energy_db",
+    "units": 40,
+    "median_deviation": -2.7318576093433506,
+    "agreeing_fraction": 0.975,
+    "sign_test_p": 7.457856554538012e-11,
+    "counterexample_units": [
+     "common_voice_ro_26152781.wav"
+    ]
+   },
+   {
+    "feature": "internal:res16:energy_db",
+    "units": 40,
+    "median_deviation": -2.7037809857864383,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 1.8189894035458565e-12,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res64:energy_db",
+    "units": 40,
+    "median_deviation": -2.656902851348507,
+    "agreeing_fraction": 0.975,
+    "sign_test_p": 7.457856554538012e-11,
+    "counterexample_units": [
+     "common_voice_ro_26152781.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res32:energy_db",
+    "units": 40,
+    "median_deviation": -2.617295683601674,
+    "agreeing_fraction": 0.975,
+    "sign_test_p": 7.457856554538012e-11,
+    "counterexample_units": [
+     "common_voice_ro_26152781.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res16:energy_db",
+    "units": 40,
+    "median_deviation": -2.5975796586731814,
+    "agreeing_fraction": 0.975,
+    "sign_test_p": 7.457856554538012e-11,
+    "counterexample_units": [
+     "common_voice_ro_26152781.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res8:energy_db",
+    "units": 40,
+    "median_deviation": -2.567357445248165,
+    "agreeing_fraction": 0.975,
+    "sign_test_p": 7.457856554538012e-11,
+    "counterexample_units": [
+     "common_voice_ro_26152781.wav"
+    ]
+   }
+  ]
+ },
+ "r": {
+  "segments": 149,
+  "units": 61,
+  "features_tested": 175,
+  "features_bh": 28,
+  "top": [
+   {
+    "feature": "internal:res64:band13_db",
+    "units": 12,
+    "median_deviation": 0.8100269556979744,
+    "agreeing_fraction": 0.9166666666666666,
+    "sign_test_p": 0.00634765625,
+    "counterexample_units": [
+     "common_voice_ro_26224171.wav"
+    ]
+   },
+   {
+    "feature": "internal:res32:band13_db",
+    "units": 58,
+    "median_deviation": 0.7556410015428179,
+    "agreeing_fraction": 0.8448275862068966,
+    "sign_test_p": 8.959402428981857e-08,
+    "counterexample_units": [
+     "common_voice_ro_20795675.wav",
+     "common_voice_ro_21814966.wav",
+     "common_voice_ro_25794875.wav",
+     "common_voice_ro_25862745.wav",
+     "common_voice_ro_25897820.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res64:band13_db",
+    "units": 61,
+    "median_deviation": 0.6870338427725393,
+    "agreeing_fraction": 0.8688524590163934,
+    "sign_test_p": 2.98644165040024e-09,
+    "counterexample_units": [
+     "common_voice_ro_20795675.wav",
+     "common_voice_ro_25862745.wav",
+     "common_voice_ro_25904230.wav",
+     "common_voice_ro_26128495.wav",
+     "common_voice_ro_26147906.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res64:region_bandwidth_hz",
+    "units": 61,
+    "median_deviation": 0.6800965295628857,
+    "agreeing_fraction": 0.7868852459016393,
+    "sign_test_p": 7.665168380445453e-06,
+    "counterexample_units": [
+     "common_voice_ro_20357525.wav",
+     "common_voice_ro_20795675.wav",
+     "common_voice_ro_20820680.wav",
+     "common_voice_ro_21814966.wav",
+     "common_voice_ro_25897820.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res32:band13_db",
+    "units": 61,
+    "median_deviation": 0.6570169756889968,
+    "agreeing_fraction": 0.8688524590163934,
+    "sign_test_p": 2.98644165040024e-09,
+    "counterexample_units": [
+     "common_voice_ro_20795675.wav",
+     "common_voice_ro_25862745.wav",
+     "common_voice_ro_25904230.wav",
+     "common_voice_ro_26147906.wav",
+     "common_voice_ro_26147908.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:band13_db",
+    "units": 61,
+    "median_deviation": 0.6114341403656959,
+    "agreeing_fraction": 0.8688524590163934,
+    "sign_test_p": 2.98644165040024e-09,
+    "counterexample_units": [
+     "common_voice_ro_20795675.wav",
+     "common_voice_ro_26147906.wav",
+     "common_voice_ro_26147908.wav",
+     "common_voice_ro_26149090.wav",
+     "common_voice_ro_26152781.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:crank9:fm",
+    "units": 23,
+    "median_deviation": 0.5931907424667627,
+    "agreeing_fraction": 0.8260869565217391,
+    "sign_test_p": 0.002599477767944336,
+    "counterexample_units": [
+     "common_voice_ro_20357589.wav",
+     "common_voice_ro_25862745.wav",
+     "common_voice_ro_26224171.wav",
+     "common_voice_ro_29082436.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:crank7:fe",
+    "units": 46,
+    "median_deviation": 0.5578138733798129,
+    "agreeing_fraction": 0.717391304347826,
+    "sign_test_p": 0.004533861582189047,
+    "counterexample_units": [
+     "common_voice_ro_20355207.wav",
+     "common_voice_ro_20357589.wav",
+     "common_voice_ro_23798425.wav",
+     "common_voice_ro_25862745.wav",
+     "common_voice_ro_26146656.wav"
+    ]
+   }
+  ]
+ },
+ "s": {
+  "segments": 133,
+  "units": 62,
+  "features_tested": 187,
+  "features_bh": 165,
+  "top": [
+   {
+    "feature": "internal:res64:region_centroid_hz",
+    "units": 55,
+    "median_deviation": 18.477678352558236,
+    "agreeing_fraction": 0.8,
+    "sign_test_p": 8.699371704778969e-06,
+    "counterexample_units": [
+     "common_voice_ro_23278589.wav",
+     "common_voice_ro_25904230.wav",
+     "common_voice_ro_25904352.wav",
+     "common_voice_ro_26147906.wav",
+     "common_voice_ro_26224171.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:crank3:fa",
+    "units": 51,
+    "median_deviation": 8.548254367326178,
+    "agreeing_fraction": 0.9215686274509803,
+    "sign_test_p": 2.4163071543625847e-10,
+    "counterexample_units": [
+     "common_voice_ro_26147908.wav",
+     "common_voice_ro_26261307.wav",
+     "common_voice_ro_29506762.wav",
+     "common_voice_ro_37277790.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res64:crank3:fa",
+    "units": 51,
+    "median_deviation": 8.548254367326178,
+    "agreeing_fraction": 0.9215686274509803,
+    "sign_test_p": 2.4163071543625847e-10,
+    "counterexample_units": [
+     "common_voice_ro_26147908.wav",
+     "common_voice_ro_26261307.wav",
+     "common_voice_ro_29506762.wav",
+     "common_voice_ro_37277790.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:crank3:fe",
+    "units": 51,
+    "median_deviation": 8.42046030219509,
+    "agreeing_fraction": 0.9215686274509803,
+    "sign_test_p": 2.4163071543625847e-10,
+    "counterexample_units": [
+     "common_voice_ro_26147908.wav",
+     "common_voice_ro_26261307.wav",
+     "common_voice_ro_29506762.wav",
+     "common_voice_ro_37277790.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res64:crank3:fe",
+    "units": 51,
+    "median_deviation": 8.42046030219509,
+    "agreeing_fraction": 0.9215686274509803,
+    "sign_test_p": 2.4163071543625847e-10,
+    "counterexample_units": [
+     "common_voice_ro_26147908.wav",
+     "common_voice_ro_26261307.wav",
+     "common_voice_ro_29506762.wav",
+     "common_voice_ro_37277790.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:crank3:f",
+    "units": 51,
+    "median_deviation": 8.420380448171562,
+    "agreeing_fraction": 0.9215686274509803,
+    "sign_test_p": 2.4163071543625847e-10,
+    "counterexample_units": [
+     "common_voice_ro_26147908.wav",
+     "common_voice_ro_26261307.wav",
+     "common_voice_ro_29506762.wav",
+     "common_voice_ro_37277790.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res64:crank3:f",
+    "units": 51,
+    "median_deviation": 8.420380448171562,
+    "agreeing_fraction": 0.9215686274509803,
+    "sign_test_p": 2.4163071543625847e-10,
+    "counterexample_units": [
+     "common_voice_ro_26147908.wav",
+     "common_voice_ro_26261307.wav",
+     "common_voice_ro_29506762.wav",
+     "common_voice_ro_37277790.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:crank4:fe",
+    "units": 48,
+    "median_deviation": 5.117238237265243,
+    "agreeing_fraction": 0.9166666666666666,
+    "sign_test_p": 1.5138326148189662e-09,
+    "counterexample_units": [
+     "common_voice_ro_26147908.wav",
+     "common_voice_ro_26259141.wav",
+     "common_voice_ro_37277790.wav",
+     "common_voice_ro_38640983.wav"
+    ]
+   }
+  ]
+ },
+ "t": {
+  "segments": 163,
+  "units": 61,
+  "features_tested": 187,
+  "features_bh": 103,
+  "top": [
+   {
+    "feature": "isolated:res32:rank1:La",
+    "units": 26,
+    "median_deviation": -2.7916273568509262,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 2.9802322387695312e-08,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res32:energy_db",
+    "units": 59,
+    "median_deviation": -2.476242970695242,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 3.469446951953614e-18,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res4:energy_db",
+    "units": 61,
+    "median_deviation": -2.4075051710082294,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 8.673617379884035e-19,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res8:energy_db",
+    "units": 61,
+    "median_deviation": -2.3780761374052797,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 8.673617379884035e-19,
+    "counterexample_units": []
+   },
+   {
+    "feature": "context:res4:energy_db",
+    "units": 61,
+    "median_deviation": -2.357091845597297,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 8.673617379884035e-19,
+    "counterexample_units": []
+   },
+   {
+    "feature": "context:res8:energy_db",
+    "units": 61,
+    "median_deviation": -2.3354411788521108,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 8.673617379884035e-19,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res16:energy_db",
+    "units": 61,
+    "median_deviation": -2.3149238153956526,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 8.673617379884035e-19,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res64:energy_db",
+    "units": 61,
+    "median_deviation": -2.310918907704741,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 8.673617379884035e-19,
+    "counterexample_units": []
+   }
+  ]
+ },
+ "ts": {
+  "segments": 29,
+  "units": 23,
+  "features_tested": 187,
+  "features_bh": 89,
+  "top": [
+   {
+    "feature": "context:res64:crank13:fa",
+    "units": 13,
+    "median_deviation": 5.451893863818545,
+    "agreeing_fraction": 0.9230769230769231,
+    "sign_test_p": 0.00341796875,
+    "counterexample_units": [
+     "common_voice_ro_28345651.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:crank13:f",
+    "units": 13,
+    "median_deviation": 4.999839276729138,
+    "agreeing_fraction": 0.9230769230769231,
+    "sign_test_p": 0.00341796875,
+    "counterexample_units": [
+     "common_voice_ro_28345651.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:crank13:fe",
+    "units": 13,
+    "median_deviation": 4.746103230408607,
+    "agreeing_fraction": 0.9230769230769231,
+    "sign_test_p": 0.00341796875,
+    "counterexample_units": [
+     "common_voice_ro_28345651.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:crank5:fa",
+    "units": 15,
+    "median_deviation": 4.691644340855822,
+    "agreeing_fraction": 0.8666666666666667,
+    "sign_test_p": 0.00738525390625,
+    "counterexample_units": [
+     "common_voice_ro_25954542.wav",
+     "common_voice_ro_38640983.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res64:crank5:fa",
+    "units": 15,
+    "median_deviation": 4.691644340855822,
+    "agreeing_fraction": 0.8666666666666667,
+    "sign_test_p": 0.00738525390625,
+    "counterexample_units": [
+     "common_voice_ro_25954542.wav",
+     "common_voice_ro_38640983.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:crank5:f",
+    "units": 15,
+    "median_deviation": 4.669887048905209,
+    "agreeing_fraction": 0.8666666666666667,
+    "sign_test_p": 0.00738525390625,
+    "counterexample_units": [
+     "common_voice_ro_25954542.wav",
+     "common_voice_ro_38640983.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res64:crank5:f",
+    "units": 15,
+    "median_deviation": 4.669887048905209,
+    "agreeing_fraction": 0.8666666666666667,
+    "sign_test_p": 0.00738525390625,
+    "counterexample_units": [
+     "common_voice_ro_25954542.wav",
+     "common_voice_ro_38640983.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:crank5:fe",
+    "units": 15,
+    "median_deviation": 4.4634543276842855,
+    "agreeing_fraction": 0.8666666666666667,
+    "sign_test_p": 0.00738525390625,
+    "counterexample_units": [
+     "common_voice_ro_25954542.wav",
+     "common_voice_ro_38640983.wav"
+    ]
+   }
+  ]
+ },
+ "tʃ": {
+  "segments": 56,
+  "units": 42,
+  "features_tested": 187,
+  "features_bh": 147,
+  "top": [
+   {
+    "feature": "isolated:res16:band17_db",
+    "units": 42,
+    "median_deviation": 2.4858854248538806,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 4.547473508864641e-13,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res32:band17_db",
+    "units": 42,
+    "median_deviation": 2.4035970783937364,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 4.547473508864641e-13,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res64:band17_db",
+    "units": 42,
+    "median_deviation": 2.389704601631209,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 4.547473508864641e-13,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res16:band20_db",
+    "units": 42,
+    "median_deviation": 2.345905179390108,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 4.547473508864641e-13,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res32:band20_db",
+    "units": 42,
+    "median_deviation": 2.3093240065172638,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 4.547473508864641e-13,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res32:band19_db",
+    "units": 42,
+    "median_deviation": 2.2946532123084538,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 4.547473508864641e-13,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res16:band19_db",
+    "units": 42,
+    "median_deviation": 2.2740095004037073,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 4.547473508864641e-13,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res8:band20_db",
+    "units": 42,
+    "median_deviation": 2.2420108974281185,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 4.547473508864641e-13,
+    "counterexample_units": []
+   }
+  ]
+ },
+ "u": {
+  "segments": 122,
+  "units": 56,
+  "features_tested": 187,
+  "features_bh": 127,
+  "top": [
+   {
+    "feature": "internal:res64:band14_db",
+    "units": 32,
+    "median_deviation": -1.6949843388920836,
+    "agreeing_fraction": 0.875,
+    "sign_test_p": 1.9301194697618484e-05,
+    "counterexample_units": [
+     "common_voice_ro_20795675.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_25904230.wav",
+     "common_voice_ro_26248989.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:band15_db",
+    "units": 32,
+    "median_deviation": -1.5007861236298754,
+    "agreeing_fraction": 0.96875,
+    "sign_test_p": 1.5366822481155396e-08,
+    "counterexample_units": [
+     "common_voice_ro_29506762.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:band14_db",
+    "units": 56,
+    "median_deviation": -1.3022198266579605,
+    "agreeing_fraction": 0.8928571428571429,
+    "sign_test_p": 1.0182093779231849e-09,
+    "counterexample_units": [
+     "common_voice_ro_25897820.wav",
+     "common_voice_ro_26132224.wav",
+     "common_voice_ro_26248989.wav",
+     "common_voice_ro_36949355.wav",
+     "common_voice_ro_38532369.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:band14_db",
+    "units": 56,
+    "median_deviation": -1.2497609479964247,
+    "agreeing_fraction": 0.8928571428571429,
+    "sign_test_p": 1.0182093779231849e-09,
+    "counterexample_units": [
+     "common_voice_ro_25897820.wav",
+     "common_voice_ro_26132224.wav",
+     "common_voice_ro_26248989.wav",
+     "common_voice_ro_36949355.wav",
+     "common_voice_ro_38532369.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:band16_db",
+    "units": 32,
+    "median_deviation": -1.2202989881182544,
+    "agreeing_fraction": 0.96875,
+    "sign_test_p": 1.5366822481155396e-08,
+    "counterexample_units": [
+     "common_voice_ro_24297213.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:crank12:La",
+    "units": 28,
+    "median_deviation": -1.1847878023625313,
+    "agreeing_fraction": 0.8214285714285714,
+    "sign_test_p": 0.0009122341871261597,
+    "counterexample_units": [
+     "common_voice_ro_20821401.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_26224171.wav",
+     "common_voice_ro_26248989.wav",
+     "common_voice_ro_29506762.wav"
+    ]
+   },
+   {
+    "feature": "context:res16:band16_db",
+    "units": 56,
+    "median_deviation": -1.1650931433439964,
+    "agreeing_fraction": 0.875,
+    "sign_test_p": 7.455210310203242e-09,
+    "counterexample_units": [
+     "common_voice_ro_21814966.wav",
+     "common_voice_ro_22715265.wav",
+     "common_voice_ro_23798425.wav",
+     "common_voice_ro_25897820.wav",
+     "common_voice_ro_26231256.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:band16_db",
+    "units": 56,
+    "median_deviation": -1.1448010079357962,
+    "agreeing_fraction": 0.875,
+    "sign_test_p": 7.455210310203242e-09,
+    "counterexample_units": [
+     "common_voice_ro_21814966.wav",
+     "common_voice_ro_23798425.wav",
+     "common_voice_ro_25897820.wav",
+     "common_voice_ro_26231256.wav",
+     "common_voice_ro_26232614.wav"
+    ]
+   }
+  ]
+ },
+ "v": {
+  "segments": 41,
+  "units": 29,
+  "features_tested": 187,
+  "features_bh": 98,
+  "top": [
+   {
+    "feature": "isolated:res32:crank6:L",
+    "units": 11,
+    "median_deviation": -1.39208872390188,
+    "agreeing_fraction": 0.9090909090909091,
+    "sign_test_p": 0.01171875,
+    "counterexample_units": [
+     "common_voice_ro_26224171.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:Lmed",
+    "units": 29,
+    "median_deviation": -1.3054797007423709,
+    "agreeing_fraction": 0.8620689655172413,
+    "sign_test_p": 0.00010371580719947815,
+    "counterexample_units": [
+     "common_voice_ro_23798425.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_26149090.wav",
+     "common_voice_ro_30309458.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:crank7:L",
+    "units": 11,
+    "median_deviation": -1.2508788471742913,
+    "agreeing_fraction": 0.9090909090909091,
+    "sign_test_p": 0.01171875,
+    "counterexample_units": [
+     "common_voice_ro_30309208.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res8:Lmed",
+    "units": 10,
+    "median_deviation": -1.180841823562148,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.001953125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "context:res32:crank6:Le",
+    "units": 16,
+    "median_deviation": -1.1197782870550363,
+    "agreeing_fraction": 0.9375,
+    "sign_test_p": 0.000518798828125,
+    "counterexample_units": [
+     "common_voice_ro_30309208.wav"
+    ]
+   },
+   {
+    "feature": "context:res32:crank6:L",
+    "units": 16,
+    "median_deviation": -1.087777800941774,
+    "agreeing_fraction": 0.9375,
+    "sign_test_p": 0.000518798828125,
+    "counterexample_units": [
+     "common_voice_ro_30309208.wav"
+    ]
+   },
+   {
+    "feature": "internal:res32:band16_db",
+    "units": 29,
+    "median_deviation": -1.0747997541736214,
+    "agreeing_fraction": 0.9310344827586207,
+    "sign_test_p": 1.6242265701293945e-06,
+    "counterexample_units": [
+     "common_voice_ro_24297213.wav",
+     "common_voice_ro_25912028.wav"
+    ]
+   },
+   {
+    "feature": "context:res16:Lmed",
+    "units": 23,
+    "median_deviation": -1.0355653519122157,
+    "agreeing_fraction": 0.9130434782608695,
+    "sign_test_p": 6.604194641113281e-05,
+    "counterexample_units": [
+     "common_voice_ro_29598719.wav",
+     "common_voice_ro_30309573.wav"
+    ]
+   }
+  ]
+ },
+ "z": {
+  "segments": 19,
+  "units": 15,
+  "features_tested": 185,
+  "features_bh": 62,
+  "top": [
+   {
+    "feature": "context:res64:crank10:f",
+    "units": 11,
+    "median_deviation": 2.751538203897043,
+    "agreeing_fraction": 0.9090909090909091,
+    "sign_test_p": 0.01171875,
+    "counterexample_units": [
+     "common_voice_ro_24343167.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:crank10:fa",
+    "units": 11,
+    "median_deviation": 2.7408868818286733,
+    "agreeing_fraction": 0.9090909090909091,
+    "sign_test_p": 0.01171875,
+    "counterexample_units": [
+     "common_voice_ro_24343167.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:crank10:fe",
+    "units": 11,
+    "median_deviation": 2.704614329767225,
+    "agreeing_fraction": 0.9090909090909091,
+    "sign_test_p": 0.01171875,
+    "counterexample_units": [
+     "common_voice_ro_24343167.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:crank7:fa",
+    "units": 14,
+    "median_deviation": 2.1930957209131634,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.0001220703125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "context:res64:crank7:f",
+    "units": 14,
+    "median_deviation": 2.192209158528314,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.0001220703125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "context:res64:crank7:fe",
+    "units": 14,
+    "median_deviation": 2.1383018510836034,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.0001220703125,
+    "counterexample_units": []
+   },
+   {
+    "feature": "context:res64:crank7:fm",
+    "units": 13,
+    "median_deviation": 1.9966707425779866,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.000244140625,
+    "counterexample_units": []
+   },
+   {
+    "feature": "context:res64:crank9:f",
+    "units": 11,
+    "median_deviation": 1.95555645163607,
+    "agreeing_fraction": 0.9090909090909091,
+    "sign_test_p": 0.01171875,
+    "counterexample_units": [
+     "common_voice_ro_24343167.wav"
+    ]
+   }
+  ]
+ },
+ "ə": {
+  "segments": 73,
+  "units": 47,
+  "features_tested": 187,
+  "features_bh": 31,
+  "top": [
+   {
+    "feature": "context:res32:lrank2:L",
+    "units": 28,
+    "median_deviation": 0.7783245265551029,
+    "agreeing_fraction": 0.8214285714285714,
+    "sign_test_p": 0.0009122341871261597,
+    "counterexample_units": [
+     "common_voice_ro_25794875.wav",
+     "common_voice_ro_26146656.wav",
+     "common_voice_ro_26150275.wav",
+     "common_voice_ro_26261307.wav",
+     "common_voice_ro_29082436.wav"
+    ]
+   },
+   {
+    "feature": "internal:res32:energy_db",
+    "units": 45,
+    "median_deviation": 0.7060202252092259,
+    "agreeing_fraction": 0.8666666666666667,
+    "sign_test_p": 5.417768988991156e-07,
+    "counterexample_units": [
+     "common_voice_ro_20357525.wav",
+     "common_voice_ro_22715265.wav",
+     "common_voice_ro_25862745.wav",
+     "common_voice_ro_26149090.wav",
+     "common_voice_ro_26150275.wav"
+    ]
+   },
+   {
+    "feature": "internal:res16:energy_db",
+    "units": 47,
+    "median_deviation": 0.6926421532910677,
+    "agreeing_fraction": 0.8723404255319149,
+    "sign_test_p": 1.7716986633331544e-07,
+    "counterexample_units": [
+     "common_voice_ro_20357525.wav",
+     "common_voice_ro_22715265.wav",
+     "common_voice_ro_25862745.wav",
+     "common_voice_ro_26149090.wav",
+     "common_voice_ro_26150275.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:band10_db",
+    "units": 17,
+    "median_deviation": 0.6641923061641108,
+    "agreeing_fraction": 0.8823529411764706,
+    "sign_test_p": 0.002349853515625,
+    "counterexample_units": [
+     "common_voice_ro_25612565.wav",
+     "common_voice_ro_30309573.wav"
+    ]
+   },
+   {
+    "feature": "context:res64:energy_db",
+    "units": 47,
+    "median_deviation": 0.6577543152577507,
+    "agreeing_fraction": 0.8297872340425532,
+    "sign_test_p": 5.539621596994947e-06,
+    "counterexample_units": [
+     "common_voice_ro_20357525.wav",
+     "common_voice_ro_22715265.wav",
+     "common_voice_ro_25862745.wav",
+     "common_voice_ro_26147166.wav",
+     "common_voice_ro_26149090.wav"
+    ]
+   },
+   {
+    "feature": "internal:res8:energy_db",
+    "units": 47,
+    "median_deviation": 0.6550780588641707,
+    "agreeing_fraction": 0.8723404255319149,
+    "sign_test_p": 1.7716986633331544e-07,
+    "counterexample_units": [
+     "common_voice_ro_22715265.wav",
+     "common_voice_ro_25862745.wav",
+     "common_voice_ro_26147166.wav",
+     "common_voice_ro_26149090.wav",
+     "common_voice_ro_26150275.wav"
+    ]
+   },
+   {
+    "feature": "context:res16:energy_db",
+    "units": 47,
+    "median_deviation": 0.6458221231814044,
+    "agreeing_fraction": 0.851063829787234,
+    "sign_test_p": 1.0709118214435875e-06,
+    "counterexample_units": [
+     "common_voice_ro_22715265.wav",
+     "common_voice_ro_25862745.wav",
+     "common_voice_ro_26147166.wav",
+     "common_voice_ro_26149090.wav",
+     "common_voice_ro_26150275.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res64:energy_db",
+    "units": 47,
+    "median_deviation": 0.6406087665669948,
+    "agreeing_fraction": 0.8297872340425532,
+    "sign_test_p": 5.539621596994947e-06,
+    "counterexample_units": [
+     "common_voice_ro_20357525.wav",
+     "common_voice_ro_22715265.wav",
+     "common_voice_ro_25862745.wav",
+     "common_voice_ro_26147166.wav",
+     "common_voice_ro_26149090.wav"
+    ]
+   }
+  ]
+ },
+ "ɨ": {
+  "segments": 24,
+  "units": 21,
+  "features_tested": 170,
+  "features_bh": 14,
+  "top": [
+   {
+    "feature": "context:res64:energy_db",
+    "units": 21,
+    "median_deviation": 0.5509652921720307,
+    "agreeing_fraction": 0.8571428571428571,
+    "sign_test_p": 0.0014896392822265625,
+    "counterexample_units": [
+     "common_voice_ro_23798425.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_39911395.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res4:energy_db",
+    "units": 21,
+    "median_deviation": 0.5435872397940977,
+    "agreeing_fraction": 0.8571428571428571,
+    "sign_test_p": 0.0014896392822265625,
+    "counterexample_units": [
+     "common_voice_ro_23798425.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_39911395.wav"
+    ]
+   },
+   {
+    "feature": "context:res4:energy_db",
+    "units": 21,
+    "median_deviation": 0.5413410515883247,
+    "agreeing_fraction": 0.8571428571428571,
+    "sign_test_p": 0.0014896392822265625,
+    "counterexample_units": [
+     "common_voice_ro_23798425.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_39911395.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res32:energy_db",
+    "units": 21,
+    "median_deviation": 0.5372134651101013,
+    "agreeing_fraction": 0.8571428571428571,
+    "sign_test_p": 0.0014896392822265625,
+    "counterexample_units": [
+     "common_voice_ro_23798425.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_39911395.wav"
+    ]
+   },
+   {
+    "feature": "internal:res32:energy_db",
+    "units": 18,
+    "median_deviation": 0.5325199323455232,
+    "agreeing_fraction": 0.8888888888888888,
+    "sign_test_p": 0.001312255859375,
+    "counterexample_units": [
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_39911395.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res8:energy_db",
+    "units": 21,
+    "median_deviation": 0.5278268330997686,
+    "agreeing_fraction": 0.8571428571428571,
+    "sign_test_p": 0.0014896392822265625,
+    "counterexample_units": [
+     "common_voice_ro_23798425.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_39911395.wav"
+    ]
+   },
+   {
+    "feature": "context:res8:energy_db",
+    "units": 21,
+    "median_deviation": 0.5264190284392645,
+    "agreeing_fraction": 0.8571428571428571,
+    "sign_test_p": 0.0014896392822265625,
+    "counterexample_units": [
+     "common_voice_ro_23798425.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_39911395.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res16:energy_db",
+    "units": 21,
+    "median_deviation": 0.5213028570463941,
+    "agreeing_fraction": 0.8571428571428571,
+    "sign_test_p": 0.0014896392822265625,
+    "counterexample_units": [
+     "common_voice_ro_23798425.wav",
+     "common_voice_ro_24280673.wav",
+     "common_voice_ro_39911395.wav"
+    ]
+   }
+  ]
+ },
+ "ʃ": {
+  "segments": 23,
+  "units": 22,
+  "features_tested": 183,
+  "features_bh": 133,
+  "top": [
+   {
+    "feature": "internal:res64:crank3:fa",
+    "units": 17,
+    "median_deviation": 4.4400759631820765,
+    "agreeing_fraction": 0.8823529411764706,
+    "sign_test_p": 0.002349853515625,
+    "counterexample_units": [
+     "common_voice_ro_26231346.wav",
+     "common_voice_ro_26234434.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res64:crank3:fa",
+    "units": 17,
+    "median_deviation": 4.4400759631820765,
+    "agreeing_fraction": 0.8823529411764706,
+    "sign_test_p": 0.002349853515625,
+    "counterexample_units": [
+     "common_voice_ro_26231346.wav",
+     "common_voice_ro_26234434.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:crank3:f",
+    "units": 17,
+    "median_deviation": 4.433527242803333,
+    "agreeing_fraction": 0.8823529411764706,
+    "sign_test_p": 0.002349853515625,
+    "counterexample_units": [
+     "common_voice_ro_26231346.wav",
+     "common_voice_ro_26234434.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res64:crank3:f",
+    "units": 17,
+    "median_deviation": 4.433527242803333,
+    "agreeing_fraction": 0.8823529411764706,
+    "sign_test_p": 0.002349853515625,
+    "counterexample_units": [
+     "common_voice_ro_26231346.wav",
+     "common_voice_ro_26234434.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:crank3:fe",
+    "units": 17,
+    "median_deviation": 4.430428032769036,
+    "agreeing_fraction": 0.8823529411764706,
+    "sign_test_p": 0.002349853515625,
+    "counterexample_units": [
+     "common_voice_ro_26231346.wav",
+     "common_voice_ro_26234434.wav"
+    ]
+   },
+   {
+    "feature": "isolated:res64:crank3:fe",
+    "units": 17,
+    "median_deviation": 4.430428032769036,
+    "agreeing_fraction": 0.8823529411764706,
+    "sign_test_p": 0.002349853515625,
+    "counterexample_units": [
+     "common_voice_ro_26231346.wav",
+     "common_voice_ro_26234434.wav"
+    ]
+   },
+   {
+    "feature": "internal:res64:crank4:fa",
+    "units": 13,
+    "median_deviation": 4.273535271305726,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.000244140625,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res64:crank4:fa",
+    "units": 13,
+    "median_deviation": 4.273535271305726,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.000244140625,
+    "counterexample_units": []
+   }
+  ]
+ },
+ "ʒ": {
+  "segments": 7,
+  "units": 7,
+  "features_tested": 97,
+  "features_bh": 45,
+  "top": [
+   {
+    "feature": "internal:res16:band17_db",
+    "units": 7,
+    "median_deviation": 1.9201238782689847,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.015625,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res8:band20_db",
+    "units": 7,
+    "median_deviation": 1.85311945172352,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.015625,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res32:band17_db",
+    "units": 7,
+    "median_deviation": 1.8186527880087415,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.015625,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res64:band17_db",
+    "units": 7,
+    "median_deviation": 1.8085222381734978,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.015625,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res32:band19_db",
+    "units": 7,
+    "median_deviation": 1.7285477793784936,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.015625,
+    "counterexample_units": []
+   },
+   {
+    "feature": "isolated:res16:band20_db",
+    "units": 7,
+    "median_deviation": 1.5816314380558838,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.015625,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res16:band19_db",
+    "units": 7,
+    "median_deviation": 1.562503986017104,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.015625,
+    "counterexample_units": []
+   },
+   {
+    "feature": "internal:res32:band20_db",
+    "units": 7,
+    "median_deviation": 1.5475754099280454,
+    "agreeing_fraction": 1.0,
+    "sign_test_p": 0.015625,
+    "counterexample_units": []
+   }
+  ]
+ }
+}

@@ -1,0 +1,18 @@
+loaded (3170, 157505) 8607701 1.0
+coverage {'seconds': 6.87, 'max_rss_mb': 931.3125, 'children_max_rss_mb': 0.0} 9
+phase_sensitivity {'seconds': 0.01, 'max_rss_mb': 934.5625, 'children_max_rss_mb': 0.0} 9
+uncertainty {'seconds': 0.84, 'max_rss_mb': 934.6875, 'children_max_rss_mb': 0.0} 10
+resolution_study {'seconds': 0.94, 'max_rss_mb': 1100.2578125, 'children_max_rss_mb': 0.0} 10
+decompose_events_point {'seconds': 1.47, 'max_rss_mb': 1651.78125, 'children_max_rss_mb': 0.0} 12
+decompose_events_discovery {'seconds': 0.33, 'max_rss_mb': 1661.03125, 'children_max_rss_mb': 0.0} 12
+decompose_events_held_out {'seconds': 0.01, 'max_rss_mb': 1661.15625, 'children_max_rss_mb': 0.0} 12
+decompose_aggregated {'seconds': 0.12, 'max_rss_mb': 1688.40625, 'children_max_rss_mb': 0.0} 13
+unit_profiles {'seconds': 11.87, 'max_rss_mb': 1708.75, 'children_max_rss_mb': 0.0} 30
+recurrent_frequencies {'seconds': 2.4, 'max_rss_mb': 1709.5, 'children_max_rss_mb': 0.0} 32
+label_deviations {'seconds': 9.3, 'max_rss_mb': 1717.25, 'children_max_rss_mb': 0.0} 41
+presence_exclusivity {'seconds': 2.37, 'max_rss_mb': 1717.25, 'children_max_rss_mb': 0.0} 44
+cancellation_round1 {'relations': 12000, 'resumed': 6000} 150
+cancellation {'seconds': 165.23, 'max_rss_mb': 2029.4296875, 'children_max_rss_mb': 2119.0390625} 209
+contrasts_and_paths {'seconds': 0.02, 'max_rss_mb': 2029.4296875, 'children_max_rss_mb': 2119.0390625} 209
+harmonics {'seconds': 0.06, 'max_rss_mb': 2029.4296875, 'children_max_rss_mb': 2119.0390625} 209
+done DONE 208.04 ['cancellation_discovery.csv', 'cancellation_held_out.json', 'contrasts.json', 'coverage_family_unit.csv', 'coverage_feature_label.csv', 'coverage_feature_label_states.csv', 'coverage_rates.json', 'coverage_unit_kind.json', 'coverage_unit_label.csv', 'features_aggregated.csv', 'features_aggregated_held_out.csv', 'features_events.csv', 'features_events_held_out.csv', 'harmonics.json', 'labels.json', 'lambda_audit.json', 'modes.json', 'paths.json', 'perturbation_sensitivity.json', 'phase_sensitivity.json', 'presence.json', 'recurrent.json', 'resolution_study.json', 'summary.json', 'uncertainty_inventory.json', 'unit_profiles.json']

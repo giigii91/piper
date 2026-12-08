@@ -1,5 +1,30 @@
 # Audit Phonolab 2
 
+## Remedierea C5 și finalizarea D5 (NEAPROBATĂ)
+
+- **Defecte găsite și remediate, cu teste de regresie:**
+  - **`UNRESOLVED` fără dovadă (C).** Fereastra lungă marca puncte ale ferestrelor scurte. Acum marcarea se face numai cu dovadă fizică pe rezoluție (`crossres.py`), atât offline, cât și în streaming.
+  - **Intervalele traiectoriei instabile sub zgomot.** Perturbarea dădea 172 de SE subestimate. Acum un interval există numai unde un pas îl decide, iar SE-ul ratei include zona limitelor; după corecție: 0 subestimate (semințele 1–4).
+  - **Amprenta fazei netranzitivă.** Nu acoperea modulele importate indirect. Acum acoperă închiderea importurilor.
+  - **Cheia tabelului C fără proveniență.** Acum proveniența intră în cheie și se verifică pe toate cele 3 170 de rânduri (`VERIFIED`).
+  - **Abandonul permanent al familiilor peste buget.** Registrul are acum un cursor persistent, iar `--continue-search` continuă căutarea fără nicio reevaluare.
+  - **SE lipsă tratat ca zero** în rapoarte, logaritmi și puteri. Acum e necunoscut, iar fiecare numitor e verificat față de propria incertitudine.
+  - **Cifra de calibrare.** Documentația D4 scria 5,3 %; valoarea corectă este 48 / 1 000 = 4,8 %.
+- **Suita completă:** 615 trecute, 4 omise, 0 eșecuri.
+- **Auditurile:** `stage-d-audit` 115 / 115; `measure-audit` 121 / 121; `surface-audit` 216 / 216; `verify` recuperează PCM exact.
+- **Limitări ale estimatorului găsite și neremediate** (schimbă criterii de excludere; așteaptă aprobarea):
+  - toleranța fixă a testului `INTERFERENCE` (cauza a 73–92 % din rupturi; alarmă falsă pe un ton singur la SNR moderat);
+  - pragul absolut −100 dBFS, care nu e invariant la câștig;
+  - `RHO_F = 0,10`, care subestimează corelația cu Hann la 8 ms.
+- **Corpus (TRAIN, `UNVERIFIED`):**
+  - 0 anulări confirmate;
+  - 4 relații native confirmate exploratoriu, de fapt un singur fenomen; la bugetul de 12 000 de relații nu mai sunt selectate;
+  - 284 / 288 de perechi separate;
+  - RESUME: 25 / 25 de fișiere identice.
+- **Neverificat aici:** GPU, Windows și `confirmed_speaker` pe identități reale.
+
+[Remedierea C5 / D5](REMEDIERE-C5-D5.md) · [Stadiul celor 34 de cerințe](STADIU-CERINTE-34.md)
+
 ## Etapa D, revizia D4 (finalizarea cerințelor parțiale)
 
 - **Defecte găsite și remediate, cu teste de regresie:**

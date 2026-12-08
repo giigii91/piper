@@ -89,9 +89,19 @@
   - (D4) 112 familii nu au SE propagată (descriptorii C, formele, contoarele, coerențele). Relațiile lor sunt UNCERTAINTY_UNDETERMINED, iar SE-urile propagate sunt conservatoare (raportul median dispersie / SE este 0,15–0,9);
   - (D4) cele 2 relații native confirmate pe unitățile reținute (diferența pantei energiei între 32 și 64 ms) sunt exploratorii: unitățile reținute sunt compromise, iar unitatea este înregistrarea;
   - (D4) testul de apariție a periodicității pe treimi tratează segmentele ca independente în unitate (exploratoriu). Co-evoluția din raportul instantaneu are numai 9–10 perechi măsurabile;
+  - (D4, remediat în C5) `UNRESOLVED` nu mai ia dovezi din ferestrele lungi fără o dovadă fizică pe rezoluție;
+  - (C5) toleranța fixă a testului `INTERFERENCE` produce 73–92 % din rupturile pistelor. La SNR moderat, ea semnalează și un ton singur. Corecția (un test raportat la propriul SE) schimbă criteriul de excludere și așteaptă aprobarea;
+  - (C5) pragul absolut −100 dBFS corespunde PCM16, dar nu e invariant la câștig: la −40 dB elimină 25–45 % din vârfurile curate, iar în float / PCM24 taie tonuri reale. Un prag dependent de format este propus și așteaptă aprobarea;
+  - (C5) ferestrele de 1–2 ms produc foarte puține puncte pe vorbire; panta e nemăsurabilă la 1–4 ms; la 128–240 ms, `NONSTATIONARY` atinge 7–9 % din puncte;
+  - (D5) `RHO_F = 0,10` e conservator cu blackman-harris, dar subestimează corelația cu Hann la 8 ms (până la 3,2× la 40 dB);
+  - (D5) cele 4 relații native confirmate sunt un singur fenomen (panta energiei față de 64 ms). La un buget de 12 000 de relații, selecția top-40 se schimbă și nicio relație nu mai e confirmată;
+  - (D5) lanțurile de evenimente pe TRAIN sunt CONSTANT / INSUFFICIENT, deci extinderea nelimitată nu rulează pe corpus (verificată sintetic);
+  - (D5) cu bugetul bootstrap 1 500 împărțit la 21 115 eligibile, deviațiile pe fonem se testează pe 187 de proprietăți (D4: 251);
+  - (D5) un SE lipsă nu mai trece drept zero. Gramatica refuză acum 191 977 de rânduri cu argumentul logaritmului nedemonstrat și 107 568 cu numitorul nedemonstrat;
+  - (D5) streaming-ul pe un fir CPU rulează la 6,4 × timp real (D4: 4,6 ×), deci nu în timp real;
   - etapele E–J nu au fost începute; etapa 7 CUDA rămâne suspendată.
 
-  [Etapa D](ETAPA-D.md) (§14) · [Stadiul celor 34 de cerințe](STADIU-CERINTE-34.md)
+  [Etapa D](ETAPA-D.md) (§14) · [Remedierea C5 / D5](REMEDIERE-C5-D5.md) · [Stadiul celor 34 de cerințe](STADIU-CERINTE-34.md)
 
 - Remedierea integrală a etapei C (C2):
   - unitatea de vorbitor este înregistrarea sursă; efectele fixe de înregistrare absorb vorbitorul, canalul și sesiunea împreună;

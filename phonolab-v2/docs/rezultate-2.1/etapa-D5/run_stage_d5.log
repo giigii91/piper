@@ -1,0 +1,18 @@
+loaded (3170, 157505) 8607701 1.4
+coverage {'seconds': 26.46, 'max_rss_mb': 1116.4609375, 'children_max_rss_mb': 0.0} 29
+phase_sensitivity {'seconds': 78.53, 'max_rss_mb': 1140.80859375, 'children_max_rss_mb': 0.0} 107
+uncertainty {'seconds': 47.42, 'max_rss_mb': 1140.80859375, 'children_max_rss_mb': 0.0} 155
+resolution_study {'seconds': 165.65, 'max_rss_mb': 1451.22265625, 'children_max_rss_mb': 0.0} 320
+decompose_events_point {'seconds': 27.4, 'max_rss_mb': 1794.4296875, 'children_max_rss_mb': 1684.38671875} 348
+decompose_events_discovery {'seconds': 225.71, 'max_rss_mb': 1802.1796875, 'children_max_rss_mb': 1799.91796875} 573
+decompose_events_held_out {'seconds': 65.3, 'max_rss_mb': 1802.5546875, 'children_max_rss_mb': 1820.11328125} 639
+decompose_aggregated {'seconds': 647.84, 'max_rss_mb': 1808.4296875, 'children_max_rss_mb': 1931.85546875} 1287
+unit_profiles {'seconds': 12.72, 'max_rss_mb': 1819.3046875, 'children_max_rss_mb': 1931.85546875} 1306
+recurrent_frequencies {'seconds': 2.34, 'max_rss_mb': 1819.6796875, 'children_max_rss_mb': 1931.85546875} 1308
+label_deviations {'seconds': 10.65, 'max_rss_mb': 1827.1796875, 'children_max_rss_mb': 1931.85546875} 1319
+presence_exclusivity {'seconds': 2.05, 'max_rss_mb': 1827.1796875, 'children_max_rss_mb': 1931.85546875} 1321
+cancellation_round1 {'relations': 6000, 'resumed': 0} 1447
+cancellation {'seconds': 251.63, 'max_rss_mb': 2107.2734375, 'children_max_rss_mb': 2240.76171875} 1573
+contrasts_and_paths {'seconds': 28.09, 'max_rss_mb': 2121.16796875, 'children_max_rss_mb': 2240.76171875} 1601
+harmonics {'seconds': 62.45, 'max_rss_mb': 2121.16796875, 'children_max_rss_mb': 2240.76171875} 1663
+done DONE 1661.74 ['cancellation_discovery.csv', 'cancellation_held_out.json', 'contrasts.json', 'coverage_family_unit.csv', 'coverage_feature_label.csv', 'coverage_feature_label_states.csv', 'coverage_rates.json', 'coverage_unit_kind.json', 'coverage_unit_label.csv', 'features_aggregated.csv', 'features_aggregated_held_out.csv', 'features_events.csv', 'features_events_held_out.csv', 'harmonics.json', 'labels.json', 'lambda_audit.json', 'modes.json', 'paths.json', 'perturbation_sensitivity.json', 'phase_sensitivity.json', 'presence.json', 'recurrent.json', 'resolution_study.json', 'summary.json', 'uncertainty_inventory.json', 'unit_profiles.json']

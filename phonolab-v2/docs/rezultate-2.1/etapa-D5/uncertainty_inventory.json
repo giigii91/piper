@@ -1,0 +1,1226 @@
+{
+ "families": {
+  "aggregated:band0_rel_db": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:band1_rel_db": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:band2_rel_db": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:band3_rel_db": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:band4_rel_db": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:band5_rel_db": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:band6_rel_db": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:centroid_change_hz": {
+   "UNDETERMINED": 12
+  },
+  "aggregated:centroid_drift_hz_per_ms": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:centroid_hz": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:centroid_slope_hz_per_s": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:clean_peak_persistence": {
+   "UNDETERMINED": 12
+  },
+  "aggregated:clean_track_duration_ms": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:clean_track_points": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:energy_change_db": {
+   "UNDETERMINED": 12
+  },
+  "aggregated:energy_curvature_change_db_per_s2": {
+   "UNDETERMINED": 12
+  },
+  "aggregated:energy_curvature_db_per_s2": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:energy_db": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:energy_displacement_hz_per_ms": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:energy_slope_change_db_per_s": {
+   "UNDETERMINED": 12
+  },
+  "aggregated:energy_slope_db_per_s": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:entropy": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:flatness": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:flux_db": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:flux_ratio_log": {
+   "UNDETERMINED": 12
+  },
+  "aggregated:interruption_duration_ms": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:kurtosis": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:long_tracks": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:max_consecutive_clean_points": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:max_continuous_duration_ms": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:peak_absence_confirmed": {
+   "UNDETERMINED": 12
+  },
+  "aggregated:peak_energy_fraction": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:peak_persist_confirmed": {
+   "UNDETERMINED": 12
+  },
+  "aggregated:peak_persistence": {
+   "UNDETERMINED": 12
+  },
+  "aggregated:peaks_per_frame": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:region_bandwidth_hz": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:region_change_per_ms": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:region_energy_fraction": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:regions_per_frame": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:skewness": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:slope_change_db_per_octave": {
+   "UNDETERMINED": 12
+  },
+  "aggregated:spectral_curvature_db_per_khz2": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:spectral_gradient_db_per_khz": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:spectral_slope_db_per_octave": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:spread_hz": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:surface_mixed_db_per_s_khz": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:surface_saddle_fraction": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:track_energy_fraction": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:track_interruptions": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:track_level_difference_db": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:track_ratio": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:track_slope_abs_hz_per_s": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:tracks": {
+   "UNDETERMINED": 15
+  },
+  "aggregated:transients": {
+   "UNDETERMINED": 15
+  },
+  "band": {
+   "PROPAGATED": 90,
+   "IS_UNCERTAINTY": 90
+  },
+  "component:L": {
+   "PROPAGATED": 621
+  },
+  "component:L3": {
+   "PROPAGATED": 187
+  },
+  "component:L3_se": {
+   "IS_UNCERTAINTY": 187
+  },
+  "component:L_se": {
+   "IS_UNCERTAINTY": 621
+  },
+  "component:La": {
+   "PROPAGATED": 621
+  },
+  "component:Lb": {
+   "UNDETERMINED": 572
+  },
+  "component:Lc": {
+   "PROPAGATED": 251
+  },
+  "component:Lc_se": {
+   "IS_UNCERTAINTY": 251
+  },
+  "component:Ldir1": {
+   "DISCRETE": 478
+  },
+  "component:LdirN": {
+   "DISCRETE": 478
+  },
+  "component:Ldown": {
+   "UNDETERMINED": 493
+  },
+  "component:Le": {
+   "PROPAGATED": 621
+  },
+  "component:Lfall": {
+   "UNDETERMINED": 493
+  },
+  "component:Linf<k>_t": {
+   "PROPAGATED": 291
+  },
+  "component:Linf<k>_t_se": {
+   "IS_UNCERTAINTY": 291
+  },
+  "component:Lm": {
+   "PROPAGATED": 597
+  },
+  "component:Lmax<k>_t": {
+   "PROPAGATED": 256
+  },
+  "component:Lmax<k>_t_se": {
+   "IS_UNCERTAINTY": 256
+  },
+  "component:Lmax<k>_v": {
+   "PROPAGATED": 256
+  },
+  "component:Lmax<k>_v_se": {
+   "IS_UNCERTAINTY": 256
+  },
+  "component:Lmin<k>_t": {
+   "PROPAGATED": 236
+  },
+  "component:Lmin<k>_t_se": {
+   "IS_UNCERTAINTY": 236
+  },
+  "component:Lmin<k>_v": {
+   "PROPAGATED": 236
+  },
+  "component:Lmin<k>_v_se": {
+   "IS_UNCERTAINTY": 236
+  },
+  "component:Lninf": {
+   "DISCRETE": 172
+  },
+  "component:Lnmax": {
+   "DISCRETE": 311
+  },
+  "component:Lnmin": {
+   "DISCRETE": 311
+  },
+  "component:Lrise": {
+   "UNDETERMINED": 493
+  },
+  "component:Lrun<k>_dir": {
+   "DISCRETE": 318
+  },
+  "component:Lrun<k>_dur": {
+   "PROPAGATED": 318
+  },
+  "component:Lrun<k>_dur_se": {
+   "IS_UNCERTAINTY": 318
+  },
+  "component:Lrun<k>_rate": {
+   "PROPAGATED": 318
+  },
+  "component:Lrun<k>_rate_se": {
+   "IS_UNCERTAINTY": 318
+  },
+  "component:Lrun<k>_t": {
+   "PROPAGATED": 318
+  },
+  "component:Lrun<k>_t_se": {
+   "IS_UNCERTAINTY": 318
+  },
+  "component:Ls": {
+   "PROPAGATED": 312
+  },
+  "component:Ls_se": {
+   "IS_UNCERTAINTY": 312
+  },
+  "component:Ls_t": {
+   "UNDETERMINED": 312
+  },
+  "component:Ls_ub": {
+   "IS_UNCERTAINTY": 312
+  },
+  "component:Lstable": {
+   "UNDETERMINED": 493
+  },
+  "component:Lsub": {
+   "DISCRETE": 493
+  },
+  "component:Lturn": {
+   "DISCRETE": 311
+  },
+  "component:Lup": {
+   "UNDETERMINED": 493
+  },
+  "component:apc": {
+   "UNDETERMINED": 453
+  },
+  "component:cover": {
+   "UNDETERMINED": 621
+  },
+  "component:cross_count": {
+   "DISCRETE": 621
+  },
+  "component:f": {
+   "PROPAGATED": 621
+  },
+  "component:f3": {
+   "PROPAGATED": 182
+  },
+  "component:f3_se": {
+   "IS_UNCERTAINTY": 182
+  },
+  "component:f_se": {
+   "IS_UNCERTAINTY": 621
+  },
+  "component:fa": {
+   "PROPAGATED": 621
+  },
+  "component:fc": {
+   "PROPAGATED": 247
+  },
+  "component:fc_se": {
+   "IS_UNCERTAINTY": 247
+  },
+  "component:fdir1": {
+   "DISCRETE": 479
+  },
+  "component:fdirN": {
+   "DISCRETE": 479
+  },
+  "component:fdown": {
+   "UNDETERMINED": 493
+  },
+  "component:fe": {
+   "PROPAGATED": 621
+  },
+  "component:ffall": {
+   "UNDETERMINED": 493
+  },
+  "component:finf<k>_t": {
+   "PROPAGATED": 278
+  },
+  "component:finf<k>_t_se": {
+   "IS_UNCERTAINTY": 278
+  },
+  "component:fm": {
+   "PROPAGATED": 597
+  },
+  "component:fmax<k>_t": {
+   "PROPAGATED": 240
+  },
+  "component:fmax<k>_t_se": {
+   "IS_UNCERTAINTY": 240
+  },
+  "component:fmax<k>_v": {
+   "PROPAGATED": 240
+  },
+  "component:fmax<k>_v_se": {
+   "IS_UNCERTAINTY": 240
+  },
+  "component:fmin<k>_t": {
+   "PROPAGATED": 240
+  },
+  "component:fmin<k>_t_se": {
+   "IS_UNCERTAINTY": 240
+  },
+  "component:fmin<k>_v": {
+   "PROPAGATED": 240
+  },
+  "component:fmin<k>_v_se": {
+   "IS_UNCERTAINTY": 240
+  },
+  "component:fninf": {
+   "DISCRETE": 172
+  },
+  "component:fnmax": {
+   "DISCRETE": 311
+  },
+  "component:fnmin": {
+   "DISCRETE": 311
+  },
+  "component:frise": {
+   "UNDETERMINED": 493
+  },
+  "component:frun<k>_dir": {
+   "DISCRETE": 351
+  },
+  "component:frun<k>_dur": {
+   "PROPAGATED": 351
+  },
+  "component:frun<k>_dur_se": {
+   "IS_UNCERTAINTY": 351
+  },
+  "component:frun<k>_rate": {
+   "PROPAGATED": 351
+  },
+  "component:frun<k>_rate_se": {
+   "IS_UNCERTAINTY": 351
+  },
+  "component:frun<k>_t": {
+   "PROPAGATED": 351
+  },
+  "component:frun<k>_t_se": {
+   "IS_UNCERTAINTY": 351
+  },
+  "component:fs": {
+   "PROPAGATED": 299
+  },
+  "component:fs_se": {
+   "IS_UNCERTAINTY": 299
+  },
+  "component:fs_t": {
+   "UNDETERMINED": 299
+  },
+  "component:fs_ub": {
+   "IS_UNCERTAINTY": 299
+  },
+  "component:fstable": {
+   "UNDETERMINED": 493
+  },
+  "component:fsub": {
+   "DISCRETE": 493
+  },
+  "component:fturn": {
+   "DISCRETE": 311
+  },
+  "component:fup": {
+   "UNDETERMINED": 493
+  },
+  "component:gapmax": {
+   "UNDETERMINED": 621
+  },
+  "component:gaps": {
+   "DISCRETE": 621
+  },
+  "component:gd": {
+   "UNDETERMINED": 621
+  },
+  "component:gd_off": {
+   "UNDETERMINED": 621
+  },
+  "component:gd_on": {
+   "UNDETERMINED": 621
+  },
+  "component:gd_sd": {
+   "UNDETERMINED": 621
+  },
+  "component:neff_count": {
+   "DISCRETE": 496
+  },
+  "component:phc": {
+   "UNDETERMINED": 539
+  },
+  "component:phj": {
+   "DISCRETE": 573
+  },
+  "component:phv": {
+   "UNDETERMINED": 539
+  },
+  "component:pieces_count": {
+   "DISCRETE": 621
+  },
+  "component:span": {
+   "UNDETERMINED": 621
+  },
+  "component:tLinf": {
+   "PROPAGATED": 132
+  },
+  "component:tLmax": {
+   "PROPAGATED": 478
+  },
+  "component:tLmax_se": {
+   "IS_UNCERTAINTY": 478
+  },
+  "component:tLmin": {
+   "PROPAGATED": 478
+  },
+  "component:tLmin_se": {
+   "IS_UNCERTAINTY": 478
+  },
+  "component:tLturn": {
+   "PROPAGATED": 239
+  },
+  "component:t_se": {
+   "IS_UNCERTAINTY": 621
+  },
+  "component:tfinf": {
+   "PROPAGATED": 138
+  },
+  "component:tfmax": {
+   "PROPAGATED": 479
+  },
+  "component:tfmax_se": {
+   "IS_UNCERTAINTY": 479
+  },
+  "component:tfmin": {
+   "PROPAGATED": 479
+  },
+  "component:tfmin_se": {
+   "IS_UNCERTAINTY": 479
+  },
+  "component:tfturn": {
+   "PROPAGATED": 235
+  },
+  "component:tmax": {
+   "PROPAGATED": 621
+  },
+  "component:tmax_se": {
+   "IS_UNCERTAINTY": 621
+  },
+  "component:toff": {
+   "PROPAGATED": 621
+  },
+  "component:toff_se": {
+   "IS_UNCERTAINTY": 621
+  },
+  "component:ton": {
+   "PROPAGATED": 621
+  },
+  "component:ton_se": {
+   "IS_UNCERTAINTY": 621
+  },
+  "component:tphj": {
+   "UNDETERMINED": 520
+  },
+  "cross:dL": {
+   "PROPAGATED": 498
+  },
+  "cross:dL_se": {
+   "IS_UNCERTAINTY": 498
+  },
+  "cross:dfs": {
+   "PROPAGATED": 69
+  },
+  "cross:dfs_se": {
+   "IS_UNCERTAINTY": 69
+  },
+  "cross:gdL": {
+   "UNDETERMINED": 198
+  },
+  "cross:glf": {
+   "UNDETERMINED": 198
+  },
+  "cross:gn_count": {
+   "DISCRETE": 265
+  },
+  "cross:group_energy_deficit_count": {
+   "DISCRETE": 28
+  },
+  "cross:group_energy_excess_count": {
+   "DISCRETE": 27
+  },
+  "cross:group_resolvable_count": {
+   "DISCRETE": 30
+  },
+  "cross:group_simultaneous_pieces_count": {
+   "DISCRETE": 20
+  },
+  "cross:group_successive_count": {
+   "DISCRETE": 30
+  },
+  "cross:group_valid_count": {
+   "DISCRETE": 30
+  },
+  "cross:gvalid": {
+   "DISCRETE": 265
+  },
+  "cross:inconsistent_count": {
+   "DISCRETE": 30
+  },
+  "cross:lf": {
+   "PROPAGATED": 498
+  },
+  "cross:lf_se": {
+   "IS_UNCERTAINTY": 498
+  },
+  "cross:many_one_count": {
+   "DISCRETE": 30
+  },
+  "cross:match_reliab": {
+   "UNDETERMINED": 498
+  },
+  "cross:matched_count": {
+   "DISCRETE": 30
+  },
+  "cross:one_many_count": {
+   "DISCRETE": 30
+  },
+  "cross:slf": {
+   "UNDETERMINED": 659
+  },
+  "cross:sn_count": {
+   "DISCRETE": 670
+  },
+  "cross:svalid": {
+   "DISCRETE": 670
+  },
+  "cross:unmatched_count": {
+   "DISCRETE": 30
+  },
+  "pair:Lco": {
+   "UNDETERMINED": 1533
+  },
+  "pair:Lcof": {
+   "UNDETERMINED": 8
+  },
+  "pair:Lcor": {
+   "UNDETERMINED": 8
+  },
+  "pair:Llag": {
+   "UNDETERMINED": 654
+  },
+  "pair:Lopp": {
+   "UNDETERMINED": 8
+  },
+  "pair:appr": {
+   "DISCRETE": 226
+  },
+  "pair:dL": {
+   "PROPAGATED": 3339
+  },
+  "pair:dL_c": {
+   "PROPAGATED": 192
+  },
+  "pair:dL_c_se": {
+   "IS_UNCERTAINTY": 192
+  },
+  "pair:dL_down": {
+   "UNDETERMINED": 990
+  },
+  "pair:dL_inf<k>_t": {
+   "PROPAGATED": 11
+  },
+  "pair:dL_inf<k>_t_se": {
+   "IS_UNCERTAINTY": 11
+  },
+  "pair:dL_max<k>_t": {
+   "PROPAGATED": 37
+  },
+  "pair:dL_max<k>_t_se": {
+   "IS_UNCERTAINTY": 37
+  },
+  "pair:dL_max<k>_v": {
+   "PROPAGATED": 37
+  },
+  "pair:dL_max<k>_v_se": {
+   "IS_UNCERTAINTY": 37
+  },
+  "pair:dL_min<k>_t": {
+   "PROPAGATED": 63
+  },
+  "pair:dL_min<k>_t_se": {
+   "IS_UNCERTAINTY": 63
+  },
+  "pair:dL_min<k>_v": {
+   "PROPAGATED": 63
+  },
+  "pair:dL_min<k>_v_se": {
+   "IS_UNCERTAINTY": 63
+  },
+  "pair:dL_nmax": {
+   "DISCRETE": 138
+  },
+  "pair:dL_nmin": {
+   "DISCRETE": 138
+  },
+  "pair:dL_run<k>_dir": {
+   "DISCRETE": 47
+  },
+  "pair:dL_run<k>_dur": {
+   "PROPAGATED": 47
+  },
+  "pair:dL_run<k>_dur_se": {
+   "IS_UNCERTAINTY": 47
+  },
+  "pair:dL_run<k>_rate": {
+   "PROPAGATED": 47
+  },
+  "pair:dL_run<k>_rate_se": {
+   "IS_UNCERTAINTY": 47
+  },
+  "pair:dL_run<k>_t": {
+   "PROPAGATED": 47
+  },
+  "pair:dL_run<k>_t_se": {
+   "IS_UNCERTAINTY": 47
+  },
+  "pair:dL_s": {
+   "PROPAGATED": 346
+  },
+  "pair:dL_s_se": {
+   "IS_UNCERTAINTY": 346
+  },
+  "pair:dL_se": {
+   "IS_UNCERTAINTY": 3339
+  },
+  "pair:dL_stable": {
+   "UNDETERMINED": 990
+  },
+  "pair:dL_tmax": {
+   "UNDETERMINED": 896
+  },
+  "pair:dL_tmin": {
+   "UNDETERMINED": 896
+  },
+  "pair:dL_up": {
+   "UNDETERMINED": 990
+  },
+  "pair:df": {
+   "PROPAGATED": 3339
+  },
+  "pair:df_inf<k>_t": {
+   "PROPAGATED": 6
+  },
+  "pair:df_inf<k>_t_se": {
+   "IS_UNCERTAINTY": 6
+  },
+  "pair:df_max<k>_t": {
+   "PROPAGATED": 37
+  },
+  "pair:df_max<k>_t_se": {
+   "IS_UNCERTAINTY": 37
+  },
+  "pair:df_max<k>_v": {
+   "PROPAGATED": 37
+  },
+  "pair:df_max<k>_v_se": {
+   "IS_UNCERTAINTY": 37
+  },
+  "pair:df_min<k>_t": {
+   "PROPAGATED": 39
+  },
+  "pair:df_min<k>_t_se": {
+   "IS_UNCERTAINTY": 39
+  },
+  "pair:df_min<k>_v": {
+   "PROPAGATED": 39
+  },
+  "pair:df_min<k>_v_se": {
+   "IS_UNCERTAINTY": 39
+  },
+  "pair:df_run<k>_dir": {
+   "DISCRETE": 63
+  },
+  "pair:df_run<k>_dur": {
+   "PROPAGATED": 63
+  },
+  "pair:df_run<k>_dur_se": {
+   "IS_UNCERTAINTY": 63
+  },
+  "pair:df_run<k>_rate": {
+   "PROPAGATED": 63
+  },
+  "pair:df_run<k>_rate_se": {
+   "IS_UNCERTAINTY": 63
+  },
+  "pair:df_run<k>_t": {
+   "PROPAGATED": 63
+  },
+  "pair:df_run<k>_t_se": {
+   "IS_UNCERTAINTY": 63
+  },
+  "pair:df_s": {
+   "PROPAGATED": 340
+  },
+  "pair:df_s_se": {
+   "IS_UNCERTAINTY": 340
+  },
+  "pair:df_se": {
+   "IS_UNCERTAINTY": 3339
+  },
+  "pair:fco": {
+   "UNDETERMINED": 1398
+  },
+  "pair:fcof": {
+   "UNDETERMINED": 8
+  },
+  "pair:fcor": {
+   "UNDETERMINED": 8
+  },
+  "pair:flag": {
+   "UNDETERMINED": 366
+  },
+  "pair:fopp": {
+   "UNDETERMINED": 8
+  },
+  "pair:lr": {
+   "PROPAGATED": 3339
+  },
+  "pair:lr_c": {
+   "PROPAGATED": 184
+  },
+  "pair:lr_c_se": {
+   "IS_UNCERTAINTY": 184
+  },
+  "pair:lr_down": {
+   "UNDETERMINED": 990
+  },
+  "pair:lr_inf<k>_t": {
+   "PROPAGATED": 6
+  },
+  "pair:lr_inf<k>_t_se": {
+   "IS_UNCERTAINTY": 6
+  },
+  "pair:lr_max<k>_t": {
+   "PROPAGATED": 45
+  },
+  "pair:lr_max<k>_t_se": {
+   "IS_UNCERTAINTY": 45
+  },
+  "pair:lr_max<k>_v": {
+   "PROPAGATED": 45
+  },
+  "pair:lr_max<k>_v_se": {
+   "IS_UNCERTAINTY": 45
+  },
+  "pair:lr_min<k>_t": {
+   "PROPAGATED": 38
+  },
+  "pair:lr_min<k>_t_se": {
+   "IS_UNCERTAINTY": 38
+  },
+  "pair:lr_min<k>_v": {
+   "PROPAGATED": 38
+  },
+  "pair:lr_min<k>_v_se": {
+   "IS_UNCERTAINTY": 38
+  },
+  "pair:lr_ninf": {
+   "DISCRETE": 8
+  },
+  "pair:lr_nmax": {
+   "DISCRETE": 138
+  },
+  "pair:lr_nmin": {
+   "DISCRETE": 138
+  },
+  "pair:lr_run<k>_dir": {
+   "DISCRETE": 46
+  },
+  "pair:lr_run<k>_dur": {
+   "PROPAGATED": 46
+  },
+  "pair:lr_run<k>_dur_se": {
+   "IS_UNCERTAINTY": 46
+  },
+  "pair:lr_run<k>_rate": {
+   "PROPAGATED": 46
+  },
+  "pair:lr_run<k>_rate_se": {
+   "IS_UNCERTAINTY": 46
+  },
+  "pair:lr_run<k>_t": {
+   "PROPAGATED": 46
+  },
+  "pair:lr_run<k>_t_se": {
+   "IS_UNCERTAINTY": 46
+  },
+  "pair:lr_s": {
+   "PROPAGATED": 381
+  },
+  "pair:lr_s_se": {
+   "IS_UNCERTAINTY": 381
+  },
+  "pair:lr_se": {
+   "IS_UNCERTAINTY": 3339
+  },
+  "pair:lr_stable": {
+   "UNDETERMINED": 990
+  },
+  "pair:lr_tmax": {
+   "UNDETERMINED": 872
+  },
+  "pair:lr_tmin": {
+   "UNDETERMINED": 872
+  },
+  "pair:lr_up": {
+   "UNDETERMINED": 990
+  },
+  "pair:o_Lmin": {
+   "BOUNDED": 1633
+  },
+  "pair:o_fmax": {
+   "BOUNDED": 1615
+  },
+  "pair:o_fmin": {
+   "BOUNDED": 1632
+  },
+  "pair:o_max": {
+   "BOUNDED": 1493
+  },
+  "pair:o_max_on": {
+   "BOUNDED": 2057
+  },
+  "pair:o_off": {
+   "BOUNDED": 1837
+  },
+  "pair:o_off_on": {
+   "BOUNDED": 4165
+  },
+  "pair:o_on": {
+   "BOUNDED": 1087
+  },
+  "pair:o_on_max": {
+   "BOUNDED": 1884
+  },
+  "pair:o_on_off": {
+   "BOUNDED": 4041
+  },
+  "pair:o_turn": {
+   "BOUNDED": 57
+  },
+  "pair:ovl": {
+   "UNDETERMINED": 6396
+  },
+  "pair:phx": {
+   "UNDETERMINED": 655
+  },
+  "pair:rho_L": {
+   "IS_UNCERTAINTY": 3339
+  },
+  "pair:rho_f": {
+   "IS_UNCERTAINTY": 3339
+  },
+  "pair:rph_R": {
+   "UNDETERMINED": 83
+  },
+  "pair:rph_c": {
+   "UNDETERMINED": 83
+  },
+  "pair:rph_s": {
+   "UNDETERMINED": 83
+  },
+  "pair:rsr": {
+   "PROPAGATED": 360
+  },
+  "pair:rsr_se": {
+   "IS_UNCERTAINTY": 360
+  },
+  "segment:Lmed": {
+   "UNDETERMINED": 15
+  },
+  "segment:certain_count": {
+   "DISCRETE": 8
+  },
+  "segment:components": {
+   "DISCRETE": 9
+  },
+  "segment:energy_db": {
+   "UNDETERMINED": 15
+  },
+  "segment:first_transient_s": {
+   "UNDETERMINED": 15
+  },
+  "segment:fspan": {
+   "UNDETERMINED": 15
+  },
+  "segment:gcm": {
+   "UNDETERMINED": 9
+  },
+  "segment:gcm_n_count": {
+   "DISCRETE": 9
+  },
+  "segment:region_bandwidth_hz": {
+   "UNDETERMINED": 15
+  },
+  "segment:region_centroid_hz": {
+   "PROPAGATED": 15
+  },
+  "segment:region_centroid_hz_se": {
+   "IS_UNCERTAINTY": 15
+  },
+  "triplet:sr": {
+   "PROPAGATED": 13278
+  },
+  "triplet:sr_s": {
+   "UNDETERMINED": 297
+  },
+  "triplet:sr_se": {
+   "IS_UNCERTAINTY": 13278
+  }
+ },
+ "totals": {
+  "PROPAGATED": 42716,
+  "SE_NAMED_MISSING": 0,
+  "BOUNDED": 21501,
+  "DISCRETE": 11864,
+  "IS_UNCERTAINTY": 46204,
+  "UNDETERMINED": 36000
+ },
+ "families_without_propagated_se": [
+  "aggregated:band0_rel_db",
+  "aggregated:band1_rel_db",
+  "aggregated:band2_rel_db",
+  "aggregated:band3_rel_db",
+  "aggregated:band4_rel_db",
+  "aggregated:band5_rel_db",
+  "aggregated:band6_rel_db",
+  "aggregated:centroid_change_hz",
+  "aggregated:centroid_drift_hz_per_ms",
+  "aggregated:centroid_hz",
+  "aggregated:centroid_slope_hz_per_s",
+  "aggregated:clean_peak_persistence",
+  "aggregated:clean_track_duration_ms",
+  "aggregated:clean_track_points",
+  "aggregated:energy_change_db",
+  "aggregated:energy_curvature_change_db_per_s2",
+  "aggregated:energy_curvature_db_per_s2",
+  "aggregated:energy_db",
+  "aggregated:energy_displacement_hz_per_ms",
+  "aggregated:energy_slope_change_db_per_s",
+  "aggregated:energy_slope_db_per_s",
+  "aggregated:entropy",
+  "aggregated:flatness",
+  "aggregated:flux_db",
+  "aggregated:flux_ratio_log",
+  "aggregated:interruption_duration_ms",
+  "aggregated:kurtosis",
+  "aggregated:long_tracks",
+  "aggregated:max_consecutive_clean_points",
+  "aggregated:max_continuous_duration_ms",
+  "aggregated:peak_absence_confirmed",
+  "aggregated:peak_energy_fraction",
+  "aggregated:peak_persist_confirmed",
+  "aggregated:peak_persistence",
+  "aggregated:peaks_per_frame",
+  "aggregated:region_bandwidth_hz",
+  "aggregated:region_change_per_ms",
+  "aggregated:region_energy_fraction",
+  "aggregated:regions_per_frame",
+  "aggregated:skewness",
+  "aggregated:slope_change_db_per_octave",
+  "aggregated:spectral_curvature_db_per_khz2",
+  "aggregated:spectral_gradient_db_per_khz",
+  "aggregated:spectral_slope_db_per_octave",
+  "aggregated:spread_hz",
+  "aggregated:surface_mixed_db_per_s_khz",
+  "aggregated:surface_saddle_fraction",
+  "aggregated:track_energy_fraction",
+  "aggregated:track_interruptions",
+  "aggregated:track_level_difference_db",
+  "aggregated:track_ratio",
+  "aggregated:track_slope_abs_hz_per_s",
+  "aggregated:tracks",
+  "aggregated:transients",
+  "component:Lb",
+  "component:Ldown",
+  "component:Lfall",
+  "component:Lrise",
+  "component:Ls_t",
+  "component:Lstable",
+  "component:Lup",
+  "component:apc",
+  "component:cover",
+  "component:fdown",
+  "component:ffall",
+  "component:frise",
+  "component:fs_t",
+  "component:fstable",
+  "component:fup",
+  "component:gapmax",
+  "component:gd",
+  "component:gd_off",
+  "component:gd_on",
+  "component:gd_sd",
+  "component:phc",
+  "component:phv",
+  "component:span",
+  "component:tphj",
+  "cross:gdL",
+  "cross:glf",
+  "cross:match_reliab",
+  "cross:slf",
+  "pair:Lco",
+  "pair:Lcof",
+  "pair:Lcor",
+  "pair:Llag",
+  "pair:Lopp",
+  "pair:dL_down",
+  "pair:dL_stable",
+  "pair:dL_tmax",
+  "pair:dL_tmin",
+  "pair:dL_up",
+  "pair:fco",
+  "pair:fcof",
+  "pair:fcor",
+  "pair:flag",
+  "pair:fopp",
+  "pair:lr_down",
+  "pair:lr_stable",
+  "pair:lr_tmax",
+  "pair:lr_tmin",
+  "pair:lr_up",
+  "pair:ovl",
+  "pair:phx",
+  "pair:rph_R",
+  "pair:rph_c",
+  "pair:rph_s",
+  "segment:Lmed",
+  "segment:energy_db",
+  "segment:first_transient_s",
+  "segment:fspan",
+  "segment:gcm",
+  "segment:region_bandwidth_hz",
+  "triplet:sr_s"
+ ],
+ "undetermined_families": [
+  "aggregated:band0_rel_db",
+  "aggregated:band1_rel_db",
+  "aggregated:band2_rel_db",
+  "aggregated:band3_rel_db",
+  "aggregated:band4_rel_db",
+  "aggregated:band5_rel_db",
+  "aggregated:band6_rel_db",
+  "aggregated:centroid_change_hz",
+  "aggregated:centroid_drift_hz_per_ms",
+  "aggregated:centroid_hz",
+  "aggregated:centroid_slope_hz_per_s",
+  "aggregated:clean_peak_persistence",
+  "aggregated:clean_track_duration_ms",
+  "aggregated:clean_track_points",
+  "aggregated:energy_change_db",
+  "aggregated:energy_curvature_change_db_per_s2",
+  "aggregated:energy_curvature_db_per_s2",
+  "aggregated:energy_db",
+  "aggregated:energy_displacement_hz_per_ms",
+  "aggregated:energy_slope_change_db_per_s",
+  "aggregated:energy_slope_db_per_s",
+  "aggregated:entropy",
+  "aggregated:flatness",
+  "aggregated:flux_db",
+  "aggregated:flux_ratio_log",
+  "aggregated:interruption_duration_ms",
+  "aggregated:kurtosis",
+  "aggregated:long_tracks",
+  "aggregated:max_consecutive_clean_points",
+  "aggregated:max_continuous_duration_ms",
+  "aggregated:peak_absence_confirmed",
+  "aggregated:peak_energy_fraction",
+  "aggregated:peak_persist_confirmed",
+  "aggregated:peak_persistence",
+  "aggregated:peaks_per_frame",
+  "aggregated:region_bandwidth_hz",
+  "aggregated:region_change_per_ms",
+  "aggregated:region_energy_fraction",
+  "aggregated:regions_per_frame",
+  "aggregated:skewness",
+  "aggregated:slope_change_db_per_octave",
+  "aggregated:spectral_curvature_db_per_khz2",
+  "aggregated:spectral_gradient_db_per_khz",
+  "aggregated:spectral_slope_db_per_octave",
+  "aggregated:spread_hz",
+  "aggregated:surface_mixed_db_per_s_khz",
+  "aggregated:surface_saddle_fraction",
+  "aggregated:track_energy_fraction",
+  "aggregated:track_interruptions",
+  "aggregated:track_level_difference_db",
+  "aggregated:track_ratio",
+  "aggregated:track_slope_abs_hz_per_s",
+  "aggregated:tracks",
+  "aggregated:transients",
+  "component:Lb",
+  "component:Ldown",
+  "component:Lfall",
+  "component:Lrise",
+  "component:Ls_t",
+  "component:Lstable",
+  "component:Lup",
+  "component:apc",
+  "component:cover",
+  "component:fdown",
+  "component:ffall",
+  "component:frise",
+  "component:fs_t",
+  "component:fstable",
+  "component:fup",
+  "component:gapmax",
+  "component:gd",
+  "component:gd_off",
+  "component:gd_on",
+  "component:gd_sd",
+  "component:phc",
+  "component:phv",
+  "component:span",
+  "component:tphj",
+  "cross:gdL",
+  "cross:glf",
+  "cross:match_reliab",
+  "cross:slf",
+  "pair:Lco",
+  "pair:Lcof",
+  "pair:Lcor",
+  "pair:Llag",
+  "pair:Lopp",
+  "pair:dL_down",
+  "pair:dL_stable",
+  "pair:dL_tmax",
+  "pair:dL_tmin",
+  "pair:dL_up",
+  "pair:fco",
+  "pair:fcof",
+  "pair:fcor",
+  "pair:flag",
+  "pair:fopp",
+  "pair:lr_down",
+  "pair:lr_stable",
+  "pair:lr_tmax",
+  "pair:lr_tmin",
+  "pair:lr_up",
+  "pair:ovl",
+  "pair:phx",
+  "pair:rph_R",
+  "pair:rph_c",
+  "pair:rph_s",
+  "segment:Lmed",
+  "segment:energy_db",
+  "segment:first_transient_s",
+  "segment:fspan",
+  "segment:gcm",
+  "segment:region_bandwidth_hz",
+  "triplet:sr_s"
+ ]
+}

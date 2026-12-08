@@ -467,3 +467,258 @@ Registrul raportează pe familie:
 Fiecare familie are o poziție finită: nicio familie nu este abandonată permanent.
 
 Test: `test_ledger_cursor_persists_and_continues_without_abandoning_families`.
+
+---
+
+## Partea III — rularea pe TRAIN (C5 + D5)
+
+Ordinea a fost cea cerută:
+1. remedierea C;
+2. remedierea D;
+3. suita completă și auditurile;
+4. rularea pe TRAIN.
+
+Fișiere: `docs/rezultate-2.1/etapa-D5/` și `docs/rezultate-2.1/etapa-C5/`.
+
+### Măsurarea (C5) și evenimentele (D5)
+
+* **Tabelul de context C5:** `context --split train` cu 2 procese, 97 de surse, 3 170 de segmente TRAIN, 921
+  de descriptori. Nicio altă partiție nu a fost măsurată (`--split train` explicit).
+* **Evenimentele D5:** 3 170 de rânduri, **157 505 proprietăți** (D4: 78 498), 8 607 701 intrări stocate.
+  Timp: 2 920 s pe 4 procese (D4: 2 857 s). Memorie: 552 MB RSS (D4: 420 MB).
+* **Validarea grupurilor (punctul 15):**
+  * mai-multe-la-unu: 4 587 de grupuri valide, 16 651 invalide;
+  * unu-la-mai-multe: 9 121 valide, 651 invalide.
+
+  Un grup invalid nu mai produce relații de grup.
+* **Proveniența tabelului agregat (punctul 14):** `VERIFIED`. Au fost verificate 3 170 de rânduri; 0 nepotriviri
+  de cheie, 0 de segment, 0 surse necunoscute.
+
+### Analiza D5 (aceiași parametri ca D4)
+
+Parametri:
+* `source_recording`;
+* bootstrap 100, test 199;
+* 4 procese;
+* buget bootstrap 1 500;
+* buget relații 6 000.
+
+Timp total: 1 662 s (D4: 1 412 s la prima rulare). Memorie: 2,1 GB RSS (D4: 1,4 GB).
+
+| mărime | D1 | D3 | D4 | **D5** |
+|---|---|---|---|---|
+| familii (evenimente) | 14 | 40 | 101 | **135** |
+| proprietăți | — | 38 718 | 78 498 | **157 505** |
+| eligibile (≥ 12 unități de descoperire) | — | 11 389 | 12 290 | **21 115** |
+| relații generate | — | 80 799 | 46 940 | **61 224** |
+| evaluate | — | 6 390 | 6 000 | **6 000** |
+| neevaluate (rămân în registru) | — | 74 799 | 40 940 | **55 224** |
+| familii de relații | — | 14 | 16 | **22** |
+| candidați la anulare (descoperire) | 70 | 158 | 231 | **266** |
+| stabile nativ (descoperire) | — | 102 | 102 | **96** |
+| din acestea, LABEL pe unitățile reținute | — | 80 | 80 | **77** |
+| anulări confirmate pe unitățile reținute | 0 | 0 | 0 | **0** |
+| stabile nativ confirmate (exploratoriu) | — | — | 2 | **4** |
+| perechi de foneme separate / testate | — | 284 / 288 | 284 / 288 | **284 / 288** |
+| complementare | — | 12 | 12 | **12** |
+| perechi acoperite / total | — | 277 / 325 | 277 / 325 | **278 / 325** |
+| lanțuri extinse | — | 390 | 0 | **0** |
+
+Comparația completă pe familie și pe fonem: `etapa-D5/compare_d1_d5.json`, scriptul `compare_d1_d5.py`.
+Cifrele D4 reproduc exact referința din cerere.
+
+**Familii noi în D5 (31):**
+* evenimentele indexate ale traiectoriilor: extreme, inflexiuni și intervale cu timp, valoare, durată,
+  direcție și rată; `fs_t` / `fs_ub`, `Ls_t` / `Ls_ub`; `fninf` / `Lninf`;
+* `pair:rho_f` / `pair:rho_L`;
+* `cross:gvalid` / `cross:svalid`.
+
+Familiile `pair:dL_s` și `pair:lr_c` sunt stocate (346 și 184 de proprietăți), dar nu ating eligibilitatea,
+ca în D4.
+
+### Ce s-a confirmat, ce nu și de ce
+
+**1. Anulare confirmată: 0**, ca în D1–D4. Pe unitățile reținute:
+
+| stare | număr |
+|---|---|
+| REDUCTION_NOT_SEPARATED_FROM_UNCERTAINTY | 17 |
+| ARTIFICIAL_RESIDUAL_INFLATION | 5 |
+| RANK_ONLY | 5 |
+| NATIVE_NOT_CONFIRMED | 4 |
+| NATIVELY_STABLE_HELD_OUT | 4 |
+| JOINT_REMOVAL | 2 |
+| RAW_ONLY | 1 |
+| COLLAPSE_HELD_OUT | 1 |
+| INSUFFICIENT_EVIDENCE | 1 |
+
+**2. Cele 4 relații stabile nativ confirmate sunt un singur fenomen.** Toate sunt diferența pantei
+energiei între o rezoluție scurtă și 64 ms: `aggregated:context:res{4,8,16,32}~res64:energy_slope_db_per_s`.
+* Trei sunt noi, din familia `(non-adjacent)`.
+* D4 avea aceeași relație la 32~64 ms (context și isolated).
+* Au o intrare comună (64 ms), deci **nu sunt 4 confirmări independente**.
+* Fiabilitatea statistică e `CONFIRMED`; cea acustică e `UNDETERMINED` (descriptorii C nu au SE).
+* Rezultatul rămâne **exploratoriu**: unitatea este înregistrarea, iar unitățile reținute sunt compromise
+  de D1.
+
+**3. Fragilitatea selecției.** Continuarea căutării la 12 000 de relații
+(`stage-d --continue-search 6000`, `etapa-D5/continue_12000/`) schimbă 22 din cele 40 de relații
+selectate pentru unitățile reținute. Cele 4 de mai sus nu mai sunt selectate, iar rularea de 12 000 nu
+are **nicio** relație NATIVELY_STABLE_HELD_OUT. Confirmarea depinde deci de buget, prin selecția
+top-40. Este un rezultat negativ despre robustețea confirmării, raportat ca atare. Pragurile și
+selecția nu au fost modificate.
+
+**4. Lanțurile nu s-au extins nici în D5.**
+* La 6 000 de relații: 117 lanțuri evaluate (92 CONSTANT, 25 INSUFFICIENT).
+* La 12 000: 235 de lanțuri (197 CONSTANT, 38 INSUFFICIENT).
+
+Extinderea pornește numai de la lanțuri cu o cotă de fonem estimată. Niciunul nu are, așa că sunt 0
+runde. Mecanismul nelimitat (punctul 13) e verificat sintetic (`test_chains_extend_beyond_any_rank_distance`).
+
+Pe corpus, ordinile mixte apariție / dispariție sunt aproape deterministe; 15 053 de rânduri sunt
+`CHAIN_INCOMPLETE` și 1 799 `CHAIN_MIXED`. Nu am schimbat ordinea de prioritate ca să forțez lanțuri
+variabile.
+
+**5. Mai puține proprietăți testate pe fonem** (deviații în unitate): 4 488 față de 6 038, iar BH 2 142
+față de 2 623. Testul rulează pe proprietățile cu bootstrap care nu sunt `LOW_COVERAGE`. Bugetul
+bootstrap e același (1 500, pentru comparabilitate), dar e împărțit la 21 115 eligibile în loc de 12 290.
+Din cele 1 500:
+* 1 313 ies `LOW_COVERAGE` (D4: 1 249);
+* rămân 187 testabile (D4: 251).
+
+Este un efect de buget, nu o pierdere de semnal: `--bootstrap-budget` mai mare îl elimină.
+
+**6. Stricteța punctului 19 pe date reale.** Rândurile refuzate de gramatică:
+* `LOG_ARGUMENT_UNCERTAINTY_MISSING`: 191 977;
+* `DENOMINATOR_UNCERTAINTY_MISSING`: 107 568;
+* `DENOMINATOR_NOT_DISTINGUISHABLE_FROM_ZERO`: 10 163;
+* `LOG_ARGUMENT_NOT_POSITIVE`: 230.
+
+Un SE lipsă nu mai trece drept zero. Familiile fără SE propagat (114, `uncertainty_inventory`) nu mai
+intră în rapoarte, logaritmi sau puteri pe rândurile unde argumentul nu e demonstrat. O parte din
+relațiile D4 devin astfel `INSUFFICIENT` / `UNMEASURABLE`; este comportamentul cerut, nu o regresie.
+
+**7. Contraste:**
+* rămân neseparate g–m, g–n, l–ɨ și m–n (grupurile {g, m, n} și {l, ɨ});
+* 278 / 325 de perechi acoperite (D4: 277);
+* cea mai bună proprietate singură acoperă 174 de perechi, iar complementaritatea mai adaugă 104.
+
+### RESUME și continuarea căutării pe TRAIN
+
+* **Reluare cu aceiași parametri** (același checkpoint): 42 s.
+  * Toate fazele au fost refolosite.
+  * Cele 25 de fișiere de rezultat sunt identice octet cu octet.
+  * `summary.json` diferă numai la timpi.
+* **`--continue-search 6000`:** 208 s.
+  * Toate fazele anterioare au fost refolosite.
+  * 6 000 de relații au fost reluate din registru și 6 000 evaluate nou.
+  * Avem 12 000 de nume distincte, deci nicio relație nu e reevaluată.
+  * Cursorul trece de la 6 000 la 12 000, iar `schedule_unchanged = True`.
+  * Toate familiile își au poziția următoare în planificare.
+
+### Suita, auditurile, reconstrucția
+
+* **Suita completă:** **615 teste trecute, 4 omise, 16 subteste, 0 eșecuri** (două partiții: 330 + 285).
+  D4 avea 542. `pyflakes` curat.
+* **`stage-d-audit --seeds 5 --calibration-sims 200`:** **115 / 115**. Calibrarea testului pereche
+  sub nul: 48 / 1 000 = 4,8 %.
+* **`measure-audit`:** 121 / 121.
+* **`surface-audit`:** 216 / 216 (D4: 215).
+* **`verify --device cpu`:** FFT / STFT Float64 recuperează PCM exact după rotunjire (SNR 301 / 312 dB).
+
+Testele CUDA sunt condiționale și au fost omise: nu există GPU aici. Codul CUDA nu a fost atins, deci
+compatibilitatea Maxwell SM 5.0 e păstrată prin neatingere, nu verificată pe placă.
+
+### Benchmark-uri CPU / memorie / latență (un fir, aceeași mașină)
+
+Semnal sintetic de 3 s, 5 rezoluții (4–64 ms). Script: `etapa-D5/bench_one.py`.
+
+| mărime | D4 (cod C4) | **D5 (cod C5)** |
+|---|---|---|
+| `analyze` + `describe`, 3 s audio | 5,73 s CPU | **9,08 s** (+58 %) |
+| puncte curate | 13 729 | **13 996** |
+| streaming, bucăți de 10 ms | 13,91 s (4,6 × timp real) | **19,07 s** (6,4 × timp real) |
+| evenimentele unui segment de 300 ms | 0,67 s, 982 de proprietăți | **1,06 s, 2 203 proprietăți** |
+| memorie maximă (RSS) | 563 MB | **587 MB** |
+
+Costul suplimentar vine din dovezile între rezoluții ale C5 și din evenimentele indexate ale D5. Pe un fir
+de CPU, streaming-ul **nu este în timp real** (nici în D4).
+
+Latența (D5, aliniere cauzală, hop 1 ms):
+
+| fereastră | măsurătoarea locală finală | confirmarea multirezoluție |
+|---|---|---|
+| 4 ms | 1,9 ms | 36,4 ms |
+| 8 ms | 3,9 ms | 40,4 ms |
+| 16 ms | 7,9 ms | 48,4 ms |
+| 32 ms | 15,9 ms | 64,4 ms |
+| 64 ms | 31,9 ms | 31,9 ms |
+
+Confirmarea unui punct al unei ferestre scurte așteaptă fereastra cea mai lungă, deci latența ei e fixă și
+mărginită.
+
+---
+
+## Partea IV — comenzi PowerShell (Windows)
+
+Din directorul `phonolab-v2`, cu mediul Python activ. Setează `$env:OMP_NUM_THREADS = "1"` când
+`--workers > 1`.
+
+```powershell
+# 1. testele noi și suita completă
+python -m pytest -q tests\test_stage_c5b.py tests\test_stage_d5.py
+python -m pytest -q
+
+# 2. auditurile
+python -m phonolab stage-d-audit --output runs\audit-etapa-d5.json --seeds 5 --calibration-sims 200
+python -m phonolab measure-audit --output runs\audit-masurare-c5
+python -m phonolab surface-audit --output runs\audit-suprafete-c5
+python -m phonolab verify --device cpu --output runs\reconstructie-d5.json
+
+# 3. tabelul de context C5, numai TRAIN (cache nou: C4 nu se refolosește)
+python -m phonolab context --dataset D:\date\dataset_foneme --cache runs\context-c5 `
+    --output runs\context-train-c5.npz --split train --workers 2
+
+# 4. evenimentele D5 și analiza cu checkpoint (aceiași parametri ca D4)
+python -m phonolab stage-d --dataset D:\date\dataset_foneme --event-cache runs\evenimente-d5 `
+    --events runs\evenimente-train-d5.npz --context-table runs\context-train-c5.npz `
+    --output runs\etapa-d5 --unit-mode source_recording --workers 4 --bootstrap 100 --test-bootstrap 199 `
+    --top 40 --bootstrap-budget 1500 --relation-budget 6000 --checkpoint runs\etapa-d5-checkpoint
+
+# 5. reluare: refolosește toate fazele compatibile
+python -m phonolab stage-d --events runs\evenimente-train-d5.npz --context-table runs\context-train-c5.npz `
+    --output runs\etapa-d5-reluare --unit-mode source_recording --workers 4 --checkpoint runs\etapa-d5-checkpoint
+
+# 6. continuă căutarea cu următoarele 6000 de relații ale aceleiași planificări (fără reevaluare)
+python -m phonolab stage-d --events runs\evenimente-train-d5.npz --context-table runs\context-train-c5.npz `
+    --output runs\etapa-d5-continuare --unit-mode source_recording --workers 4 --checkpoint runs\etapa-d5-checkpoint `
+    --continue-search 6000
+```
+
+`stage-d` refuză VALIDATION și TEST, iar `context` măsoară TEST numai cu `--allow-test`, care nu a fost
+folosit.
+
+---
+
+## Partea V — limitări și decizii care așteaptă aprobarea
+
+**Propuneri care schimbă criterii de excludere** (neaplicate; pragurile nu au fost modificate):
+1. **Testul `INTERFERENCE`** raportat la propriul SE (zgomotul reasignării), în locul toleranței fixe
+   0,002. Cauza dominantă a rupturilor (73–92 %) este o limită a estimatorului (§5).
+2. **Pragul absolut dependent de formatul sursei**, în locul constantei −100 dBFS. Constanta nu e invariantă
+   la câștig și taie tonuri reale în float / PCM24 (§6).
+
+**Limite rămase, raportate:**
+* **`RHO_F = 0,10`** e conservator cu blackman-harris (folosit în rulare), dar subestimează corelația cu Hann
+  la 8 ms (§18).
+* **Confirmările native depind de buget** (selecția top-40; vezi Partea III). Cele 4 confirmări D5 sunt un
+  singur fenomen și sunt exploratorii.
+* **Lanțurile pe corpus** sunt CONSTANT / INSUFFICIENT, deci extinderea nu rulează. Mecanismul e verificat
+  numai sintetic.
+* **Rezoluțiile 1–2 ms** produc foarte puține puncte pe vorbire, iar la 1–4 ms panta e nemăsurabilă.
+  **La 128–240 ms**, `NONSTATIONARY` atinge 7–9 % din puncte (§5b). Sunt limite fizice.
+* **Corpusul e `UNVERIFIED`:** unitatea este înregistrarea (vorbitor, microfon, canal și sesiune
+  confundate). Unitățile reținute sunt compromise de D1. Toate cifrele TRAIN sunt exploratorii.
+* **Fără GPU în acest mediu:** codul CUDA nu a fost atins, dar nici rulat.
+
+**Starea:** Etapa D **nu este aprobată**. Etapa E nu a început. Etapa 7 CUDA nu a fost continuată.

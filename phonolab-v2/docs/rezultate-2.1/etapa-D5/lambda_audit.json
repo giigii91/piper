@@ -1,0 +1,270 @@
+[
+ {
+  "relation": "context:res64:crank:L11-lambda L5",
+  "lambda_used": 0.7453055299124876,
+  "discovery": {
+   "rows": 813,
+   "units": 64,
+   "log": false,
+   "reference": 1.0,
+   "status": "ESTIMATED",
+   "point": {
+    "ols": 0.7453055299124876,
+    "theil_sen": 0.743998877860991,
+    "reliability_a": 0.6453795357746166,
+    "reliability_b": 0.7653805563717745,
+    "correlation": 0.7242909686735299,
+    "errors_in_variables": 1.1548329139657874,
+    "deming": 1.111206984116023,
+    "rows_per_unit_median": 11.5
+   },
+   "ci95": {
+    "ols": [
+     0.5619048656321605,
+     0.9520924328582838
+    ],
+    "ols_undefined_replicates": 0,
+    "theil_sen": [
+     0.5546087480328036,
+     0.9577049994043169
+    ],
+    "theil_sen_undefined_replicates": 0,
+    "errors_in_variables": [
+     0.8504940364968203,
+     1.7233640525037146
+    ],
+    "errors_in_variables_undefined_replicates": 0,
+    "deming": [
+     0.8513150146739095,
+     1.404390269406292
+    ],
+    "deming_undefined_replicates": 0,
+    "reliability_a": [
+     0.4819302721515224,
+     0.7477074459872587
+    ],
+    "reliability_a_undefined_replicates": 0
+   },
+   "bootstrap_used": 200,
+   "split_half_ols": {
+    "median": 0.7623809003877515,
+    "iqr": [
+     0.6740652064451769,
+     0.8377118476632694
+    ]
+   },
+   "leave_one_label_out_ols": {
+    "min": 0.6624201795803236,
+    "max": 0.768917041301442,
+    "labels": 26
+   },
+   "by_duration_ols": {
+    "short": 0.5717661795802071,
+    "mid": 0.5686236377419029,
+    "long": 0.286490464147297
+   },
+   "max_unit_influence": 0.046544514118519675,
+   "identifiable": true,
+   "attenuation_explains": false
+  },
+  "held_out": {
+   "rows": 499,
+   "units": 33,
+   "log": false,
+   "reference": 1.0,
+   "status": "ESTIMATED",
+   "point": {
+    "ols": 0.9511987928887252,
+    "theil_sen": 0.9351391274559806,
+    "reliability_a": 0.6755055973230211,
+    "reliability_b": 0.8315073140526237,
+    "correlation": 0.7675546130766521,
+    "errors_in_variables": 1.408128661935972,
+    "deming": 1.3617859578645268,
+    "rows_per_unit_median": 14.0
+   },
+   "ci95": {
+    "ols": [
+     0.6396358985060786,
+     1.2361262804815947
+    ],
+    "ols_undefined_replicates": 0,
+    "theil_sen": [
+     0.47949837594919087,
+     1.2582078262194343
+    ],
+    "theil_sen_undefined_replicates": 0,
+    "errors_in_variables": [
+     0.9315838752598069,
+     2.5132204958482447
+    ],
+    "errors_in_variables_undefined_replicates": 1,
+    "deming": [
+     1.0041241833583225,
+     2.167227641780079
+    ],
+    "deming_undefined_replicates": 0,
+    "reliability_a": [
+     0.4055952863148419,
+     0.810592234758842
+    ],
+    "reliability_a_undefined_replicates": 0
+   },
+   "bootstrap_used": 200,
+   "split_half_ols": {
+    "median": 0.9463141797031293,
+    "iqr": [
+     0.796414818835913,
+     1.0921884595760896
+    ]
+   },
+   "leave_one_label_out_ols": {
+    "min": 0.8626022289531926,
+    "max": 1.001205926102209,
+    "labels": 26
+   },
+   "by_duration_ols": {
+    "short": 0.26170135765666575,
+    "mid": 0.6861864691589996,
+    "long": 0.2457988297429379
+   },
+   "max_unit_influence": 0.1067892906715141,
+   "identifiable": true,
+   "attenuation_explains": false
+  }
+ },
+ {
+  "relation": "isolated:res32:crank:f9-lambda f2",
+  "lambda_used": 0.3528232483213779,
+  "discovery": {
+   "rows": 329,
+   "units": 54,
+   "log": false,
+   "reference": 1.0,
+   "status": "ESTIMATED",
+   "point": {
+    "ols": 0.28433718773888916,
+    "theil_sen": 0.23466377479852846,
+    "reliability_a": 0.4991172883532937,
+    "reliability_b": 0.350999597730248,
+    "correlation": 0.19137556122953847,
+    "errors_in_variables": 0.569680101999642,
+    "deming": 0.8960988828021793,
+    "rows_per_unit_median": 4.0
+   },
+   "ci95": {
+    "ols": [
+     -0.1948569581913709,
+     0.7271747966187552
+    ],
+    "ols_undefined_replicates": 0,
+    "theil_sen": [
+     -0.3530877462737973,
+     1.0568330015767418
+    ],
+    "theil_sen_undefined_replicates": 0,
+    "errors_in_variables": [
+     -1.4752397963141297,
+     2.047282130993899
+    ],
+    "errors_in_variables_undefined_replicates": 9,
+    "deming": [
+     -16.329104596839006,
+     10.51236697551429
+    ],
+    "deming_undefined_replicates": 0,
+    "reliability_a": [
+     -0.20521350093608537,
+     0.8974266256445063
+    ],
+    "reliability_a_undefined_replicates": 0
+   },
+   "bootstrap_used": 200,
+   "split_half_ols": {
+    "median": 0.2555045467435729,
+    "iqr": [
+     0.0847151216779928,
+     0.4207014200448997
+    ]
+   },
+   "leave_one_label_out_ols": {
+    "min": 0.1859394790788196,
+    "max": 0.5209195809093174,
+    "labels": 22
+   },
+   "by_duration_ols": {
+    "short": -0.25892612498189554,
+    "mid": 0.23658912603492305,
+    "long": 0.40666440517579694
+   },
+   "max_unit_influence": 0.14440772837035729,
+   "identifiable": false,
+   "attenuation_explains": false
+  },
+  "held_out": {
+   "rows": 198,
+   "units": 27,
+   "log": false,
+   "reference": 1.0,
+   "status": "ESTIMATED",
+   "point": {
+    "ols": 1.5320219234063734,
+    "theil_sen": 1.4165143120226955,
+    "reliability_a": 0.40570313726312757,
+    "reliability_b": 0.8706454489497827,
+    "correlation": 0.4885257408562955,
+    "errors_in_variables": 3.776214139583416,
+    "deming": 5.417247415655952,
+    "rows_per_unit_median": 7.0
+   },
+   "ci95": {
+    "ols": [
+     -0.24016784454308704,
+     2.919106763017646
+    ],
+    "ols_undefined_replicates": 0,
+    "theil_sen": [
+     -0.08315487968722887,
+     3.0396935104280978
+    ],
+    "theil_sen_undefined_replicates": 0,
+    "errors_in_variables": [
+     -0.44082563156296756,
+     21.360294270153965
+    ],
+    "errors_in_variables_undefined_replicates": 5,
+    "deming": [
+     -44.55849952129576,
+     51.004987940515846
+    ],
+    "deming_undefined_replicates": 0,
+    "reliability_a": [
+     0.011147242470330372,
+     0.7797114760647754
+    ],
+    "reliability_a_undefined_replicates": 0
+   },
+   "bootstrap_used": 200,
+   "split_half_ols": {
+    "median": 1.1761049212782821,
+    "iqr": [
+     0.7204417277506641,
+     1.8503765455516745
+    ]
+   },
+   "leave_one_label_out_ols": {
+    "min": 0.28631392126407323,
+    "max": 3.3840340120816745,
+    "labels": 22
+   },
+   "by_duration_ols": {
+    "short": -0.3442777582735666,
+    "mid": 0.4194512514894853,
+    "long": 0.5600050089976346
+   },
+   "max_unit_influence": 0.8952570169871836,
+   "identifiable": true,
+   "attenuation_explains": false
+  }
+ }
+]

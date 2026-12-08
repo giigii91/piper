@@ -128,6 +128,30 @@ Revizia D3 (cerințele 21–34; numai TRAIN, `UNVERIFIED`):
   - raportul 2/1 apare la 0 cenți;
 - faza: unghiul `rph` este sensibil la înregistrare, iar `phc` este stabil.
 
+Remedierea C5 și revizia D5 (**neaprobată**; numai TRAIN, `UNVERIFIED`; detalii în [REMEDIERE-C5-D5](docs/REMEDIERE-C5-D5.md)):
+- `UNRESOLVED` se pune numai cu dovadă fizică pe rezoluție;
+- studiul fragmentării, al pragului absolut și al limitelor estimatorului (1–240 ms);
+- evenimente indexate ale traiectoriilor;
+- fără limite de rang, triplete sau lanțuri;
+- validarea fizică a grupurilor;
+- relații între rezoluții neadiacente;
+- covarianța erorilor între intrări;
+- SE lipsă tratat ca necunoscut, nu ca zero;
+- fiabilitatea statistică separată de cea acustică;
+- amprentă tranzitivă și registru cu cursor persistent (`--continue-search`).
+
+Pe corpus:
+- 157 505 proprietăți, 0 anulări confirmate;
+- 4 relații native confirmate exploratoriu, care sunt un singur fenomen și dispar la un buget de 12 000 de relații;
+- suita: 615 teste trecute;
+- auditul: 115 / 115.
+
+```powershell
+python -m phonolab context --dataset D:\date\dataset_foneme --cache runs\context-c5 --output runs\context-train-c5.npz --split train --workers 2
+python -m phonolab stage-d --dataset D:\date\dataset_foneme --event-cache runs\evenimente-d5 --events runs\evenimente-train-d5.npz --context-table runs\context-train-c5.npz --output runs\etapa-d5 --unit-mode source_recording --workers 4 --checkpoint runs\etapa-d5-checkpoint
+python -m phonolab stage-d --events runs\evenimente-train-d5.npz --context-table runs\context-train-c5.npz --output runs\etapa-d5-continuare --unit-mode source_recording --workers 4 --checkpoint runs\etapa-d5-checkpoint --continue-search 6000
+```
+
 Revizia D4 (finalizarea cerințelor parțiale; numai TRAIN, `UNVERIFIED`; starea pe cerință în [STADIU-CERINTE-34](docs/STADIU-CERINTE-34.md)):
 - traiectorii complete cu GLS pe covarianța ferestrelor suprapuse (`n_eff ≥ p`) și relații dinamice;
 - ordini tri-stare cu limite de margine și lanțuri mixte;
@@ -294,4 +318,4 @@ Corpusul măsurat se găsește și în `examples/ipa-sintetic`.
 & $py -m phonolab test --results runs/joint-control --device cpu
 ```
 
-[Arhitectura invarianților](docs/ARHITECTURA-INVARIANTI.md) · [Etapa B: vorbitori reali și negative](docs/ETAPA-B.md) · [Remedierea etapei B](docs/REMEDIERE-B.md) · [Etapa C: măsurare multirezoluție](docs/ETAPA-C.md) · [Remedierile etapei C](docs/REMEDIERE-C.md) · [Remedierea integrală C2](docs/REMEDIERE-C2.md) · [Remedierea C3](docs/REMEDIERE-C3.md) · [Etapa D: unitate vs fonem](docs/ETAPA-D.md) · [Remediere 2.1](docs/REMEDIERE-2.1.md) · [Etapa 1: acumulare exactă](docs/ETAPA-1.md) · [Etapa 2: cercetare comună și invarianță](docs/ETAPA-2.md) · [Etapa 3: Quadro M1000M](docs/ETAPA-3.md) · [Etapa 4: pipeline GPU](docs/ETAPA-4.md) · [Etapa 5: Fourier incremental](docs/ETAPA-5.md) · [Etapa 6: fuziune de kerneluri](docs/ETAPA-6.md) · [Remediere 2.6.1](docs/REMEDIERE-2.6.1.md) · [Remediere 2.6.2: M1000M real, D2H, precizie, UTF-8](docs/REMEDIERE-2.6.2.md) · [Arhitectură](docs/ARHITECTURA.md) · [Matematică](docs/MATEMATICA.md) · [Optimizare](docs/OPTIMIZARE.md) · [Audit](docs/AUDIT.md) · [Limitări](docs/LIMITARI.md)
+[Arhitectura invarianților](docs/ARHITECTURA-INVARIANTI.md) · [Etapa B: vorbitori reali și negative](docs/ETAPA-B.md) · [Remedierea etapei B](docs/REMEDIERE-B.md) · [Etapa C: măsurare multirezoluție](docs/ETAPA-C.md) · [Remedierile etapei C](docs/REMEDIERE-C.md) · [Remedierea integrală C2](docs/REMEDIERE-C2.md) · [Remedierea C3](docs/REMEDIERE-C3.md) · [Etapa D: unitate vs fonem](docs/ETAPA-D.md) · [Remedierea C5 / D5](docs/REMEDIERE-C5-D5.md) · [Remediere 2.1](docs/REMEDIERE-2.1.md) · [Etapa 1: acumulare exactă](docs/ETAPA-1.md) · [Etapa 2: cercetare comună și invarianță](docs/ETAPA-2.md) · [Etapa 3: Quadro M1000M](docs/ETAPA-3.md) · [Etapa 4: pipeline GPU](docs/ETAPA-4.md) · [Etapa 5: Fourier incremental](docs/ETAPA-5.md) · [Etapa 6: fuziune de kerneluri](docs/ETAPA-6.md) · [Remediere 2.6.1](docs/REMEDIERE-2.6.1.md) · [Remediere 2.6.2: M1000M real, D2H, precizie, UTF-8](docs/REMEDIERE-2.6.2.md) · [Arhitectură](docs/ARHITECTURA.md) · [Matematică](docs/MATEMATICA.md) · [Optimizare](docs/OPTIMIZARE.md) · [Audit](docs/AUDIT.md) · [Limitări](docs/LIMITARI.md)

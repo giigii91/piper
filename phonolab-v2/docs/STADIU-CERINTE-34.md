@@ -122,10 +122,10 @@ corelate cu cele 34 de cerințe.
 | 10 evenimente de traiectorie căutabile | 2 | **INTEGRAL** | `trajectory.shape_event_list`, `_decided_runs`, `SHAPE_INDEXED` | `test_stage_d5` (4), perturbare: 0 subestimate |
 | 11 derivate pe grilă neuniformă | 2, 8 | **INTEGRAL** | `trajectory.pieces`, `component_dynamics` | `test_no_derivative_spans_an_unmeasured_interval` |
 | 12 triplete neconsecutive | 3 | **INTEGRAL** | `events` (toate combinațiile) | ca la 9 |
-| 13 lanțuri nelimitate, stări distincte | 4, 33 | **INTEGRAL** | `grammar.extend_chains`, stările ±1 / 0 / 2 | `test_chains_extend_beyond_any_rank_distance`, `test_chain_states_are_distinct_and_incomplete_chains_are_counted` |
+| 13 lanțuri nelimitate, stări distincte | 4, 33 | **INTEGRAL** (sintetic; pe TRAIN lanțurile sunt CONSTANT / INSUFFICIENT, deci 0 extinderi) | `grammar.extend_chains`, stările ±1 / 0 / 2 | `test_chains_extend_beyond_any_rank_distance`, `test_chain_states_are_distinct_and_incomplete_chains_are_counted` |
 | 14 proveniența agregaților | 6, 16 | **INTEGRAL** | `context.verify_provenance`, `ContextTable.provenance`, `stage_d` | `test_aggregated_table_is_reused_only_with_verified_provenance` |
 | 15 validarea grupurilor în `_match()` | 7 | **INTEGRAL** | `events._group_state`, `GROUP_STATES` | `test_group_correspondence_is_validated_physically`, `test_only_valid_groups_give_group_relations` |
-| 16 rezoluții < 4 ms și 128–240 ms | 8 | **INTEGRAL** sintetic; pe corpus raportat (REMEDIERE §5b) | `tests/test_stage_c5b.py`, `scratchpad/c5/fragment.py` | `test_stage_c5b` (22) |
+| 16 rezoluții < 4 ms și 128–240 ms | 8 | **INTEGRAL** sintetic; pe corpus raportat (REMEDIERE §5b: 1–2 ms aproape fără puncte, `NONSTATIONARY` 7–9 % la 128–240 ms) | `tests/test_stage_c5b.py`, `scratchpad/c5/fragment.py` | `test_stage_c5b` (22) |
 | 17 inventarul gramaticii, rezoluții neadiacente | 10 | **INTEGRAL** | `grammar.inventory`, familiile `(non-adjacent)`, timpii evenimentelor indexate | `test_grammar_inventory_lists_what_no_relation_uses` |
 | 18 covarianța și proveniența incertitudinii | 11, 26 | **INTEGRAL**, cu o limită | `grammar.input_correlation`, `trajectory.pair_noise_correlation`, `rho_f` / `rho_L` | `test_inputs_on_shared_samples_carry_their_correlation`, `test_dependent_inputs_use_the_worst_case_propagation`. Limită: `RHO_F = 0,10` nu e valid cu Hann la 8 ms (REMEDIERE §18) |
 | 19 `evaluate()`: SE lipsă, numitori, domenii log | 10, 11 | **INTEGRAL** | `grammar.evaluate` | `test_missing_standard_error_is_unknown_not_zero`, `test_each_denominator_is_checked_against_its_own_uncertainty` |
@@ -142,3 +142,25 @@ corelate cu cele 34 de cerințe.
   propuse schimbă criterii de excludere (testul de coliniaritate raportat la propriul SE; pragul absolut
   dependent de format) și **așteaptă aprobarea**; pragurile nu au fost modificate.
 * 8 (teste sintetice 0,5–240 ms): **INTEGRAL**.
+
+**Verificarea finală D5** (după implementare, în ordinea cerută). Detaliile sunt în `REMEDIERE-C5-D5.md`, Partea III.
+
+* **Suita completă:** 615 trecute, 4 omise, 0 eșecuri (D4: 542). `pyflakes` curat.
+* **Auditurile:**
+  * `stage-d-audit`: 115 / 115 (calibrarea testului pereche 48 / 1 000 = 4,8 %);
+  * `measure-audit`: 121 / 121;
+  * `surface-audit`: 216 / 216;
+  * `verify`: PCM recuperat exact.
+* **TRAIN:**
+  * 157 505 proprietăți, 21 115 eligibile, 61 224 de relații generate, 6 000 evaluate;
+  * 266 de candidați la anulare, 0 confirmați;
+  * 96 stabile nativ, din care 77 LABEL pe unitățile reținute;
+  * 4 relații stabile nativ confirmate exploratoriu: un singur fenomen, diferența pantei energiei față de 64 ms;
+  * perechi: 284 / 288 separate, 278 / 325 acoperite;
+  * proveniența agregaților este `VERIFIED`.
+* **RESUME:** 42 s, 25 / 25 de fișiere identice. `--continue-search 6000`: 12 000 de relații distincte,
+  cursorul 6 000 → 12 000.
+* **Rezultat negativ raportat:** la 12 000 de relații, selecția top-40 se schimbă și nu mai rămâne nicio relație
+  confirmată. Confirmarea nativă depinde deci de buget.
+
+Etapa D **nu este aprobată**. Etapa E nu a început.
