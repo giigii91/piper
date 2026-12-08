@@ -108,3 +108,37 @@ este înregistrarea; unitățile reținute sunt compromise de D1).
 * **nicio cerință a etapei D nu mai este PARȚIAL**.
 
 Limitarea etapei C, documentată și nemodificată: `UNRESOLVED` ia dovezi și din ferestrele lungi. Corecția ar schimba etapa C și cere aprobare explicită.
+
+---
+
+## Starea D5 (remedierea C5 + finalizarea D; NEAPROBATĂ)
+
+Detaliile sunt în `docs/REMEDIERE-C5-D5.md`. Cerințele de mai jos sunt punctele 9–25 ale cererii D5,
+corelate cu cele 34 de cerințe.
+
+| punct D5 | cerința (34) | starea D5 | unde | teste |
+|---|---|---|---|---|
+| 9 `LRANK_PAIRS = 4` eliminat | 1, 3 | **INTEGRAL** | `events.LRANK_PAIRS = None` | `test_every_level_ordered_pair_and_every_triplet_is_generated` |
+| 10 evenimente de traiectorie căutabile | 2 | **INTEGRAL** | `trajectory.shape_event_list`, `_decided_runs`, `SHAPE_INDEXED` | `test_stage_d5` (4), perturbare: 0 subestimate |
+| 11 derivate pe grilă neuniformă | 2, 8 | **INTEGRAL** | `trajectory.pieces`, `component_dynamics` | `test_no_derivative_spans_an_unmeasured_interval` |
+| 12 triplete neconsecutive | 3 | **INTEGRAL** | `events` (toate combinațiile) | ca la 9 |
+| 13 lanțuri nelimitate, stări distincte | 4, 33 | **INTEGRAL** | `grammar.extend_chains`, stările ±1 / 0 / 2 | `test_chains_extend_beyond_any_rank_distance`, `test_chain_states_are_distinct_and_incomplete_chains_are_counted` |
+| 14 proveniența agregaților | 6, 16 | **INTEGRAL** | `context.verify_provenance`, `ContextTable.provenance`, `stage_d` | `test_aggregated_table_is_reused_only_with_verified_provenance` |
+| 15 validarea grupurilor în `_match()` | 7 | **INTEGRAL** | `events._group_state`, `GROUP_STATES` | `test_group_correspondence_is_validated_physically`, `test_only_valid_groups_give_group_relations` |
+| 16 rezoluții < 4 ms și 128–240 ms | 8 | **INTEGRAL** sintetic; pe corpus raportat (REMEDIERE §5b) | `tests/test_stage_c5b.py`, `scratchpad/c5/fragment.py` | `test_stage_c5b` (22) |
+| 17 inventarul gramaticii, rezoluții neadiacente | 10 | **INTEGRAL** | `grammar.inventory`, familiile `(non-adjacent)`, timpii evenimentelor indexate | `test_grammar_inventory_lists_what_no_relation_uses` |
+| 18 covarianța și proveniența incertitudinii | 11, 26 | **INTEGRAL**, cu o limită | `grammar.input_correlation`, `trajectory.pair_noise_correlation`, `rho_f` / `rho_L` | `test_inputs_on_shared_samples_carry_their_correlation`, `test_dependent_inputs_use_the_worst_case_propagation`. Limită: `RHO_F = 0,10` nu e valid cu Hann la 8 ms (REMEDIERE §18) |
+| 19 `evaluate()`: SE lipsă, numitori, domenii log | 10, 11 | **INTEGRAL** | `grammar.evaluate` | `test_missing_standard_error_is_unknown_not_zero`, `test_each_denominator_is_checked_against_its_own_uncertainty` |
+| 20 fiabilitate statistică vs acustică | 21, 24 | **INTEGRAL** | `cancellation.reliability_split` | `test_statistical_and_acoustic_reliability_are_reported_apart` |
+| 21 clase rare (exploratoriu) | 13 | **INTEGRAL** (exploratoriu) | `contrasts.rare_label_evidence` | `test_rare_label_gets_an_exploratory_within_unit_path` |
+| 22 periodicitate adaptivă, grupată, co-evoluție | 29 | **INTEGRAL** | `harmonics.periodicity_subintervals`, `periodicity_coevolution` | `test_periodicity_state_is_compared_across_resolutions`, testul D4 actualizat |
+| 23 tipuri de sensibilitate a fazei, relații compensatoare | 9, 30 | **INTEGRAL** | `phase_audit` (`CATEGORY`, `|diff`, `compensated_by_difference`) | `test_phase_audit_*`, audit `phase_resolution_reported` |
+| 24 cheia checkpoint completă, dependențe tranzitive | 16 | **INTEGRAL** | `stage_d.module_closure`, `code_fingerprint`, `context_digest` | `test_phase_fingerprint_covers_transitively_imported_modules`, `test_context_digest_covers_the_provenance` |
+| 25 registru cu cursor persistent | 16, 33 | **INTEGRAL** | `RelationLedger.state / target`, `--continue-search` | `test_ledger_cursor_persists_and_continues_without_abandoning_families` |
+
+**Etapa C (Partea I):**
+* 1–4 (UNRESOLVED, separarea pe rezoluție, fără dublă numărare, paritate / latență): **INTEGRAL** (C5-A).
+* 5–7 (fragmentare, prag absolut, limitele estimatorului): **studiate și raportate**. Două corecții
+  propuse schimbă criterii de excludere (testul de coliniaritate raportat la propriul SE; pragul absolut
+  dependent de format) și **așteaptă aprobarea**; pragurile nu au fost modificate.
+* 8 (teste sintetice 0,5–240 ms): **INTEGRAL**.

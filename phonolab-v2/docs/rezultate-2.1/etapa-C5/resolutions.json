@@ -1,0 +1,2032 @@
+{
+ "sizes_s": [
+  0.0005,
+  0.001,
+  0.002,
+  0.004,
+  0.008,
+  0.016,
+  0.032,
+  0.064,
+  0.128,
+  0.24
+ ],
+ "rows": [
+  {
+   "window": "hann",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.0005,
+   "samples": 8,
+   "hop": 2,
+   "measurable_band_hz": null,
+   "alone": {
+    "points": 0,
+    "clean": 0,
+    "frames": 2719
+   },
+   "multi": {
+    "points": 0,
+    "clean": 0,
+    "frames": 2719
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.001,
+   "samples": 16,
+   "hop": 4,
+   "measurable_band_hz": [
+    2000.0,
+    6000.0
+   ],
+   "alone": {
+    "points": 1359,
+    "clean": 1359,
+    "frames": 1359,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.007994764151135314,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 1359,
+    "clean": 1359,
+    "frames": 1359,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.007994764151135314,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.002,
+   "samples": 32,
+   "hop": 8,
+   "measurable_band_hz": [
+    1000.0,
+    7000.0
+   ],
+   "alone": {
+    "points": 679,
+    "clean": 679,
+    "frames": 679,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0019868093809236598,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 679,
+    "clean": 679,
+    "frames": 679,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0019868093809236598,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.004,
+   "samples": 64,
+   "hop": 16,
+   "measurable_band_hz": [
+    500.0,
+    7500.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0004959686930305907,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0004959686930305907,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.008,
+   "samples": 128,
+   "hop": 16,
+   "measurable_band_hz": [
+    250.0,
+    7750.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0001239459625139716,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0001239459625139716,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.016,
+   "samples": 256,
+   "hop": 16,
+   "measurable_band_hz": [
+    125.0,
+    7875.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 3.098310480709188e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 3.098310480709188e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.032,
+   "samples": 512,
+   "hop": 16,
+   "measurable_band_hz": [
+    62.5,
+    7937.5
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 7.745062703179428e-06,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 7.745062703179428e-06,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.064,
+   "samples": 1024,
+   "hop": 16,
+   "measurable_band_hz": [
+    31.25,
+    7968.75
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 1.9357194105396047e-06,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 1.9357194105396047e-06,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.128,
+   "samples": 2048,
+   "hop": 16,
+   "measurable_band_hz": [
+    15.625,
+    7984.375
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 4.833941602555569e-07,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 4.833941602555569e-07,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.24,
+   "samples": 3840,
+   "hop": 16,
+   "measurable_band_hz": [
+    8.333333333333334,
+    7991.666666666667
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 1.3698763723368756e-07,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 1.3698763723368756e-07,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.0005,
+   "samples": 8,
+   "hop": 2,
+   "measurable_band_hz": null,
+   "alone": {
+    "points": 0,
+    "clean": 0,
+    "frames": 2719
+   },
+   "multi": {
+    "points": 0,
+    "clean": 0,
+    "frames": 2719
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.001,
+   "samples": 16,
+   "hop": 4,
+   "measurable_band_hz": [
+    2000.0,
+    6000.0
+   ],
+   "alone": {
+    "points": 0,
+    "clean": 0,
+    "frames": 1359
+   },
+   "multi": {
+    "points": 0,
+    "clean": 0,
+    "frames": 1359
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.002,
+   "samples": 32,
+   "hop": 8,
+   "measurable_band_hz": [
+    1000.0,
+    7000.0
+   ],
+   "alone": {
+    "points": 679,
+    "clean": 679,
+    "frames": 679,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.008362884145071803,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 679,
+    "clean": 679,
+    "frames": 679,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.008362884145071803,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.004,
+   "samples": 64,
+   "hop": 16,
+   "measurable_band_hz": [
+    500.0,
+    7500.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0020066511032155177,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0020066511032155177,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.008,
+   "samples": 128,
+   "hop": 16,
+   "measurable_band_hz": [
+    250.0,
+    7750.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0004967148865944182,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0004967148865944182,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.016,
+   "samples": 256,
+   "hop": 16,
+   "measurable_band_hz": [
+    125.0,
+    7875.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0001238719971752289,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0001238719971752289,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.032,
+   "samples": 512,
+   "hop": 16,
+   "measurable_band_hz": [
+    62.5,
+    7937.5
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 3.094689350291446e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 3.094689350291446e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.064,
+   "samples": 1024,
+   "hop": 16,
+   "measurable_band_hz": [
+    31.25,
+    7968.75
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 7.733400138931756e-06,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 7.733400138931756e-06,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.128,
+   "samples": 2048,
+   "hop": 16,
+   "measurable_band_hz": [
+    15.625,
+    7984.375
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 1.931137262545235e-06,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 1.931137262545235e-06,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.24,
+   "samples": 3840,
+   "hop": 16,
+   "measurable_band_hz": [
+    8.333333333333334,
+    7991.666666666667
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.47255581295758e-07,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.47255581295758e-07,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.0005,
+   "samples": 8,
+   "hop": 2,
+   "measurable_band_hz": null,
+   "alone": {
+    "points": 0,
+    "clean": 0,
+    "frames": 2719
+   },
+   "multi": {
+    "points": 0,
+    "clean": 0,
+    "frames": 2719
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.001,
+   "samples": 16,
+   "hop": 4,
+   "measurable_band_hz": [
+    2000.0,
+    6000.0
+   ],
+   "alone": {
+    "points": 1359,
+    "clean": 1359,
+    "frames": 1359,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 4.163319321005474,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 1359,
+    "clean": 1359,
+    "frames": 1359,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 4.163319321005474,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.002,
+   "samples": 32,
+   "hop": 8,
+   "measurable_band_hz": [
+    1000.0,
+    7000.0
+   ],
+   "alone": {
+    "points": 679,
+    "clean": 679,
+    "frames": 679,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.5876511425099125,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 679,
+    "clean": 679,
+    "frames": 679,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.5876511425099125,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.004,
+   "samples": 64,
+   "hop": 16,
+   "measurable_band_hz": [
+    500.0,
+    7500.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.057812068052498944,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.057812068052498944,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.008,
+   "samples": 128,
+   "hop": 16,
+   "measurable_band_hz": [
+    250.0,
+    7750.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.007502659741476236,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.007502659741476236,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.016,
+   "samples": 256,
+   "hop": 16,
+   "measurable_band_hz": [
+    125.0,
+    7875.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0010120861861651065,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0010120861861651065,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.032,
+   "samples": 512,
+   "hop": 16,
+   "measurable_band_hz": [
+    62.5,
+    7937.5
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.00014628471171818092,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.00014628471171818092,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.064,
+   "samples": 1024,
+   "hop": 16,
+   "measurable_band_hz": [
+    31.25,
+    7968.75
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 3.557385389285628e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 3.557385389285628e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.128,
+   "samples": 2048,
+   "hop": 16,
+   "measurable_band_hz": [
+    15.625,
+    7984.375
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 1.0078842024086043e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 1.0078842024086043e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.24,
+   "samples": 3840,
+   "hop": 16,
+   "measurable_band_hz": [
+    8.333333333333334,
+    7991.666666666667
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 2.7104683795187157e-06,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 2.7104683795187157e-06,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.0005,
+   "samples": 8,
+   "hop": 2,
+   "measurable_band_hz": null,
+   "alone": {
+    "points": 0,
+    "clean": 0,
+    "frames": 2719,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 0,
+    "clean": 0,
+    "frames": 2719,
+    "flagged_unresolved_or_ambiguous": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.001,
+   "samples": 16,
+   "hop": 4,
+   "measurable_band_hz": [
+    2000.0,
+    6000.0
+   ],
+   "alone": {
+    "points": 81,
+    "clean": 81,
+    "frames": 1359,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 81,
+    "clean": 0,
+    "frames": 1359,
+    "flagged_unresolved_or_ambiguous": 81
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.002,
+   "samples": 32,
+   "hop": 8,
+   "measurable_band_hz": [
+    1000.0,
+    7000.0
+   ],
+   "alone": {
+    "points": 513,
+    "clean": 513,
+    "frames": 679,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 513,
+    "clean": 0,
+    "frames": 679,
+    "flagged_unresolved_or_ambiguous": 513
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.004,
+   "samples": 64,
+   "hop": 16,
+   "measurable_band_hz": [
+    500.0,
+    7500.0
+   ],
+   "alone": {
+    "points": 67,
+    "clean": 67,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 0,
+    "clean": 0,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.008,
+   "samples": 128,
+   "hop": 16,
+   "measurable_band_hz": [
+    250.0,
+    7750.0
+   ],
+   "alone": {
+    "points": 69,
+    "clean": 69,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 69,
+    "clean": 0,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 69
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.016,
+   "samples": 256,
+   "hop": 16,
+   "measurable_band_hz": [
+    125.0,
+    7875.0
+   ],
+   "alone": {
+    "points": 13,
+    "clean": 13,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 0,
+    "clean": 0,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.032,
+   "samples": 512,
+   "hop": 16,
+   "measurable_band_hz": [
+    62.5,
+    7937.5
+   ],
+   "alone": {
+    "points": 434,
+    "clean": 434,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 434,
+    "clean": 434,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.064,
+   "samples": 1024,
+   "hop": 16,
+   "measurable_band_hz": [
+    31.25,
+    7968.75
+   ],
+   "alone": {
+    "points": 678,
+    "clean": 678,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 678,
+    "clean": 678,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.128,
+   "samples": 2048,
+   "hop": 16,
+   "measurable_band_hz": [
+    15.625,
+    7984.375
+   ],
+   "alone": {
+    "points": 678,
+    "clean": 678,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 678,
+    "clean": 678,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   }
+  },
+  {
+   "window": "hann",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.24,
+   "samples": 3840,
+   "hop": 16,
+   "measurable_band_hz": [
+    8.333333333333334,
+    7991.666666666667
+   ],
+   "alone": {
+    "points": 678,
+    "clean": 678,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 678,
+    "clean": 678,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.0005,
+   "samples": 8,
+   "hop": 2,
+   "measurable_band_hz": null,
+   "alone": {
+    "points": 0,
+    "clean": 0,
+    "frames": 2719
+   },
+   "multi": {
+    "points": 0,
+    "clean": 0,
+    "frames": 2719
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.001,
+   "samples": 16,
+   "hop": 4,
+   "measurable_band_hz": null,
+   "alone": {
+    "points": 0,
+    "clean": 0,
+    "frames": 1359
+   },
+   "multi": {
+    "points": 0,
+    "clean": 0,
+    "frames": 1359
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.002,
+   "samples": 32,
+   "hop": 8,
+   "measurable_band_hz": [
+    2000.0,
+    6000.0
+   ],
+   "alone": {
+    "points": 679,
+    "clean": 679,
+    "frames": 679,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.000197582154214615,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 679,
+    "clean": 679,
+    "frames": 679,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.000197582154214615,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.004,
+   "samples": 64,
+   "hop": 16,
+   "measurable_band_hz": [
+    1000.0,
+    7000.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 8.870800320437411e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 8.870800320437411e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.008,
+   "samples": 128,
+   "hop": 16,
+   "measurable_band_hz": [
+    500.0,
+    7500.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.9914398207183694e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.9914398207183694e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.016,
+   "samples": 256,
+   "hop": 16,
+   "measurable_band_hz": [
+    250.0,
+    7750.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.2616477205447154e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.2616477205447154e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.032,
+   "samples": 512,
+   "hop": 16,
+   "measurable_band_hz": [
+    125.0,
+    7875.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.078172353023547e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.078172353023547e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.064,
+   "samples": 1024,
+   "hop": 16,
+   "measurable_band_hz": [
+    62.5,
+    7937.5
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.030618285672972e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.030618285672972e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.128,
+   "samples": 2048,
+   "hop": 16,
+   "measurable_band_hz": [
+    31.25,
+    7968.75
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.012142582927481e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.012142582927481e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 4000 Hz",
+   "size_s": 0.24,
+   "samples": 3840,
+   "hop": 16,
+   "measurable_band_hz": [
+    16.666666666666668,
+    7983.333333333333
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 4.985875420970842e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 4.985875420970842e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.0005,
+   "samples": 8,
+   "hop": 2,
+   "measurable_band_hz": null,
+   "alone": {
+    "points": 0,
+    "clean": 0,
+    "frames": 2719
+   },
+   "multi": {
+    "points": 0,
+    "clean": 0,
+    "frames": 2719
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.001,
+   "samples": 16,
+   "hop": 4,
+   "measurable_band_hz": null,
+   "alone": {
+    "points": 0,
+    "clean": 0,
+    "frames": 1359
+   },
+   "multi": {
+    "points": 0,
+    "clean": 0,
+    "frames": 1359
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.002,
+   "samples": 32,
+   "hop": 8,
+   "measurable_band_hz": [
+    2000.0,
+    6000.0
+   ],
+   "alone": {
+    "points": 679,
+    "clean": 679,
+    "frames": 679,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.00029170373443321296,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 679,
+    "clean": 679,
+    "frames": 679,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.00029170373443321296,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.004,
+   "samples": 64,
+   "hop": 16,
+   "measurable_band_hz": [
+    1000.0,
+    7000.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.00014765350238121755,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.00014765350238121755,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.008,
+   "samples": 128,
+   "hop": 16,
+   "measurable_band_hz": [
+    500.0,
+    7500.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 8.549660230983136e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 8.549660230983136e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.016,
+   "samples": 256,
+   "hop": 16,
+   "measurable_band_hz": [
+    250.0,
+    7750.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.9700587144106976e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.9700587144106976e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.032,
+   "samples": 512,
+   "hop": 16,
+   "measurable_band_hz": [
+    125.0,
+    7875.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.2593903319575475e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.2593903319575475e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.064,
+   "samples": 1024,
+   "hop": 16,
+   "measurable_band_hz": [
+    62.5,
+    7937.5
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.075988303815393e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.075988303815393e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.128,
+   "samples": 2048,
+   "hop": 16,
+   "measurable_band_hz": [
+    31.25,
+    7968.75
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.023297808293137e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 5.023297808293137e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "tone 1000 Hz",
+   "size_s": 0.24,
+   "samples": 3840,
+   "hop": 16,
+   "measurable_band_hz": [
+    16.666666666666668,
+    7983.333333333333
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 4.988855982901441e-05,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 4.988855982901441e-05,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.0005,
+   "samples": 8,
+   "hop": 2,
+   "measurable_band_hz": null,
+   "alone": {
+    "points": 0,
+    "clean": 0,
+    "frames": 2719
+   },
+   "multi": {
+    "points": 0,
+    "clean": 0,
+    "frames": 2719
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.001,
+   "samples": 16,
+   "hop": 4,
+   "measurable_band_hz": null,
+   "alone": {
+    "points": 1173,
+    "clean": 1173,
+    "frames": 1359,
+    "clean_on_truth_frames_fraction": 0.8631346578366446,
+    "freq_err_median_hz": 0.20832033526130544,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 1173,
+    "clean": 1173,
+    "frames": 1359,
+    "clean_on_truth_frames_fraction": 0.8631346578366446,
+    "freq_err_median_hz": 0.20832033526130544,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.002,
+   "samples": 32,
+   "hop": 8,
+   "measurable_band_hz": [
+    2000.0,
+    6000.0
+   ],
+   "alone": {
+    "points": 679,
+    "clean": 679,
+    "frames": 679,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.04011493014104417,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 679,
+    "clean": 679,
+    "frames": 679,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.04011493014104417,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.004,
+   "samples": 64,
+   "hop": 16,
+   "measurable_band_hz": [
+    1000.0,
+    7000.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.00812812700496579,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.00812812700496579,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.008,
+   "samples": 128,
+   "hop": 16,
+   "measurable_band_hz": [
+    500.0,
+    7500.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0050101840874958725,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0050101840874958725,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.016,
+   "samples": 256,
+   "hop": 16,
+   "measurable_band_hz": [
+    250.0,
+    7750.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0013993017291795695,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0013993017291795695,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.032,
+   "samples": 512,
+   "hop": 16,
+   "measurable_band_hz": [
+    125.0,
+    7875.0
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0010531006992096081,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0010531006992096081,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.064,
+   "samples": 1024,
+   "hop": 16,
+   "measurable_band_hz": [
+    62.5,
+    7937.5
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0009376642851748329,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0009376642851748329,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.128,
+   "samples": 2048,
+   "hop": 16,
+   "measurable_band_hz": [
+    31.25,
+    7968.75
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0006651161565969232,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.0006651161565969232,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "chirp 2000->5000 Hz",
+   "size_s": 0.24,
+   "samples": 3840,
+   "hop": 16,
+   "measurable_band_hz": [
+    16.666666666666668,
+    7983.333333333333
+   ],
+   "alone": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.00067107219092577,
+    "clean_off_truth": 0
+   },
+   "multi": {
+    "points": 339,
+    "clean": 339,
+    "frames": 339,
+    "clean_on_truth_frames_fraction": 1.0,
+    "freq_err_median_hz": 0.00067107219092577,
+    "clean_off_truth": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.0005,
+   "samples": 8,
+   "hop": 2,
+   "measurable_band_hz": null,
+   "alone": {
+    "points": 0,
+    "clean": 0,
+    "frames": 2719,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 0,
+    "clean": 0,
+    "frames": 2719,
+    "flagged_unresolved_or_ambiguous": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.001,
+   "samples": 16,
+   "hop": 4,
+   "measurable_band_hz": null,
+   "alone": {
+    "points": 0,
+    "clean": 0,
+    "frames": 1359,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 0,
+    "clean": 0,
+    "frames": 1359,
+    "flagged_unresolved_or_ambiguous": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.002,
+   "samples": 32,
+   "hop": 8,
+   "measurable_band_hz": [
+    2000.0,
+    6000.0
+   ],
+   "alone": {
+    "points": 405,
+    "clean": 405,
+    "frames": 679,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 405,
+    "clean": 0,
+    "frames": 679,
+    "flagged_unresolved_or_ambiguous": 405
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.004,
+   "samples": 64,
+   "hop": 16,
+   "measurable_band_hz": [
+    1000.0,
+    7000.0
+   ],
+   "alone": {
+    "points": 283,
+    "clean": 283,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 283,
+    "clean": 0,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 283
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.008,
+   "samples": 128,
+   "hop": 16,
+   "measurable_band_hz": [
+    500.0,
+    7500.0
+   ],
+   "alone": {
+    "points": 203,
+    "clean": 203,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 203,
+    "clean": 0,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 203
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.016,
+   "samples": 256,
+   "hop": 16,
+   "measurable_band_hz": [
+    250.0,
+    7750.0
+   ],
+   "alone": {
+    "points": 95,
+    "clean": 95,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 0,
+    "clean": 0,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.032,
+   "samples": 512,
+   "hop": 16,
+   "measurable_band_hz": [
+    125.0,
+    7875.0
+   ],
+   "alone": {
+    "points": 150,
+    "clean": 150,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 0,
+    "clean": 0,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.064,
+   "samples": 1024,
+   "hop": 16,
+   "measurable_band_hz": [
+    62.5,
+    7937.5
+   ],
+   "alone": {
+    "points": 678,
+    "clean": 678,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 678,
+    "clean": 678,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.128,
+   "samples": 2048,
+   "hop": 16,
+   "measurable_band_hz": [
+    31.25,
+    7968.75
+   ],
+   "alone": {
+    "points": 678,
+    "clean": 678,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 678,
+    "clean": 678,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   }
+  },
+  {
+   "window": "blackman-harris",
+   "signal": "two tones 1000+1080 Hz",
+   "size_s": 0.24,
+   "samples": 3840,
+   "hop": 16,
+   "measurable_band_hz": [
+    16.666666666666668,
+    7983.333333333333
+   ],
+   "alone": {
+    "points": 678,
+    "clean": 678,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   },
+   "multi": {
+    "points": 678,
+    "clean": 678,
+    "frames": 339,
+    "flagged_unresolved_or_ambiguous": 0
+   }
+  }
+ ],
+ "reconstruction": {
+  "hann": {
+   "8": 2.220446049250313e-16,
+   "16": 3.3306690738754696e-16,
+   "32": 3.3306690738754696e-16,
+   "64": 4.440892098500626e-16,
+   "128": 3.3306690738754696e-16,
+   "256": 4.440892098500626e-16,
+   "512": 5.551115123125783e-16,
+   "1024": 8.881784197001252e-16,
+   "2048": 1.1102230246251565e-15,
+   "3840": 1.7763568394002505e-15
+  },
+  "blackman-harris": {
+   "8": 2.220446049250313e-16,
+   "16": 3.3306690738754696e-16,
+   "32": 3.3306690738754696e-16,
+   "64": 3.3306690738754696e-16,
+   "128": 4.440892098500626e-16,
+   "256": 4.440892098500626e-16,
+   "512": 6.661338147750939e-16,
+   "1024": 9.992007221626409e-16,
+   "2048": 1.6653345369377348e-15,
+   "3840": 1.7763568394002505e-15
+  }
+ }
+}

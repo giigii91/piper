@@ -117,6 +117,40 @@ criteriul de excludere**, deci nu am aplicat-o fără aprobarea explicită. Prag
 `MERGED` crește cu fereastra: la 64 ms două componente apropiate intră în același lob, o limită fizică a
 rezoluției. `BELOW_SNR` scade cu fereastra: câștigul de procesare crește.
 
+### 5b. Rezoluțiile 1, 2, 4, 16, 64, 128 și 240 ms pe corpus (`frag_wide`)
+
+TRAIN, 100 de segmente, 63 de surse, aceeași configurație de măsurare C5 cu setul de rezoluții
+(1, 2, 4, 16, 64, 128, 240) ms. Timp: 5 927 s pe un fir. Rezultate:
+`docs/rezultate-2.1/etapa-C5/frag_wide.json`.
+
+| fereastră | puncte în segmente | fracție curată | piesă: mediana ponderată (p25–p75) ms | `UNRESOLVED` | `AMBIGUOUS` | `NONSTATIONARY` | panta finită |
+|---|---|---|---|---|---|---|---|
+| 1 ms | 31 | 1,00 | 1 (1–1) | 0 | 0 | 0 | 0 |
+| 2 ms | 174 | 0,94 | 2 (1–3) | 10 | 1 | 0 | 0 |
+| 4 ms | 515 | 0,68 | 3 (1–8) | 109 | 57 | 1 | 4 |
+| 16 ms | 2 636 | 0,79 | 3 (1–6) | 415 | 123 | 5 | 78 |
+| 64 ms | 10 082 | 0,77 | 6 (2–14) | 1 834 | 324 | 226 | 2 728 |
+| 128 ms | 14 016 | 0,82 | 8 (3–16) | 1 426 | 240 | 1 001 | 6 072 |
+| 240 ms | 21 979 | 0,91 | 11 (3–26) | 0 | 0 | 2 033 | 12 727 |
+
+Ce se vede:
+
+* **1 și 2 ms aproape nu produc puncte.** La 16 kHz, lobul principal e de câteva kHz, iar vorbirea are
+  puține componente izolate atât de late. Este o limită fizică, nu un defect: rezoluția există, iar ce
+  măsoară e raportat.
+* **Panta (derivata frecvenței) nu e măsurabilă la 1–4 ms.** Piesele au 1–3 cadre.
+* **Piesele cresc cu fereastra:** 3 → 6 → 8 → 11 ms (mediană ponderată).
+* **`UNRESOLVED` și `AMBIGUOUS`** apar numai unde există o rezoluție mai lungă care să le dovedească. La
+  240 ms (cea mai lungă) sunt 0 prin construcție, iar fracția curată mai mare de acolo nu înseamnă
+  calitate mai bună.
+* **Aceeași fereastră de 64 ms are fracție curată diferită în cele două studii:** 0,97 ca cea mai lungă
+  rezoluție în §5, 0,77 când există 128 și 240 ms. Asta confirmă că flagurile între rezoluții sunt dovezi
+  ale rezoluției mai lungi, nu proprietăți locale.
+* **`NONSTATIONARY` crește puternic la 128–240 ms** (7 % și 9 % din puncte): fereastra depășește durata de
+  staționaritate a vorbirii, o limită fizică.
+* **Fără `INTERFERENCE` în piese.** Punctele cu acest flag sunt excluse din piste (`EXCLUDED`), deci nu apar
+  în piese. Efectul lor asupra rupturilor e cel din tabelul cauzelor de mai sus.
+
 ### 6. Pragul absolut −100 dBFS
 
 Scripturi: `scratchpad/c5/amplitude.py` (TRAIN, 60 de segmente, câștig 0 / −20 / −40 dB) și
@@ -169,8 +203,7 @@ format, din `sample_format`-ul sursei) așteaptă aprobarea.
   * la 64 ms ambele tonuri sunt măsurate curat;
 * **reconstrucția STFT** (overlap-add) pe toate rezoluțiile: eroare ≤ 1,8·10⁻¹⁵ (testul cere < 10⁻¹²).
 
-Rezoluțiile reale 1, 2 și 128 ms pe corpus (`frag_wide`) sunt raportate în §5b, dacă studiul s-a terminat
-la livrare.
+Rezoluțiile reale 1, 2, 128 și 240 ms pe corpus (`frag_wide`) sunt raportate în §5b.
 
 ---
 

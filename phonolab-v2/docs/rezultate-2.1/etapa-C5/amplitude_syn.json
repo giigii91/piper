@@ -1,0 +1,2162 @@
+{
+ "-60dBFS/float/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 3.030124143191877e-07
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 6.411149458423852e-08
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 3.584267672067236e-07
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 3.030124143191877e-07
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 6.411149458423852e-08
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 3.584267672067236e-07
+   }
+  }
+ },
+ "-60dBFS/float/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.7704590818363274,
+    "spurious_clean": 0,
+    "amp_err_db": 0.15048096488239007
+   },
+   "256": {
+    "true_frames_fraction": 0.9221556886227545,
+    "spurious_clean": 0,
+    "amp_err_db": 0.05518110457982705
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.03394327190672705
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.7704590818363274,
+    "spurious_clean": 0,
+    "amp_err_db": 0.15048096488239007
+   },
+   "256": {
+    "true_frames_fraction": 0.9221556886227545,
+    "spurious_clean": 0,
+    "amp_err_db": 0.05518110457982705
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.03394327190672705
+   }
+  }
+ },
+ "-60dBFS/pcm24/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 4.76126188234113e-05
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 1.9810811096998513e-05
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 1.1402095606182324e-05
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 4.76126188234113e-05
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 1.9810811096998513e-05
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 1.1402095606182324e-05
+   }
+  }
+ },
+ "-60dBFS/pcm24/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.7704590818363274,
+    "spurious_clean": 0,
+    "amp_err_db": 0.15695989923463088
+   },
+   "256": {
+    "true_frames_fraction": 0.9321357285429142,
+    "spurious_clean": 0,
+    "amp_err_db": 0.0806564320529323
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.04924784264598621
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.7704590818363274,
+    "spurious_clean": 0,
+    "amp_err_db": 0.15695989923463088
+   },
+   "256": {
+    "true_frames_fraction": 0.9321357285429142,
+    "spurious_clean": 0,
+    "amp_err_db": 0.0806564320529323
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.04924784264598621
+   }
+  }
+ },
+ "-60dBFS/pcm16/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 0.03284284653828239
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 0.025569116696746972
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.013365053845788871
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 33,
+    "amp_err_db": 0.03284284653828239
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 186,
+    "amp_err_db": 0.025569116696746972
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 543,
+    "amp_err_db": 0.013365053845788871
+   }
+  }
+ },
+ "-60dBFS/pcm16/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.7684630738522954,
+    "spurious_clean": 0,
+    "amp_err_db": 0.1574878025176656
+   },
+   "256": {
+    "true_frames_fraction": 0.9141716566866267,
+    "spurious_clean": 0,
+    "amp_err_db": 0.0674883801363714
+   },
+   "1024": {
+    "true_frames_fraction": 0.8642714570858283,
+    "spurious_clean": 0,
+    "amp_err_db": 0.02904271750702145
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.7684630738522954,
+    "spurious_clean": 0,
+    "amp_err_db": 0.1574878025176656
+   },
+   "256": {
+    "true_frames_fraction": 0.9141716566866267,
+    "spurious_clean": 0,
+    "amp_err_db": 0.0674883801363714
+   },
+   "1024": {
+    "true_frames_fraction": 0.8642714570858283,
+    "spurious_clean": 0,
+    "amp_err_db": 0.02904271750702145
+   }
+  }
+ },
+ "-80dBFS/float/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 3.030124162478426e-07
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 6.411149651289343e-08
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 3.5842676817105115e-07
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 3.030124162478426e-07
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 6.411149651289343e-08
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 3.5842676817105115e-07
+   }
+  }
+ },
+ "-80dBFS/float/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.7924151696606786,
+    "spurious_clean": 0,
+    "amp_err_db": 0.1441552050747721
+   },
+   "256": {
+    "true_frames_fraction": 0.9261477045908184,
+    "spurious_clean": 0,
+    "amp_err_db": 0.08226270508511976
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.04030063817580588
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.7924151696606786,
+    "spurious_clean": 0,
+    "amp_err_db": 0.1441552050747721
+   },
+   "256": {
+    "true_frames_fraction": 0.9261477045908184,
+    "spurious_clean": 0,
+    "amp_err_db": 0.08226270508511976
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.04030063817580588
+   }
+  }
+ },
+ "-80dBFS/pcm24/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 0.0004950540420854073
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 0.00019782383694541558
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 6.634120246100946e-05
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 0.0004950540420854073
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 0.00019782383694541558
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 2,
+    "amp_err_db": 6.634120246100946e-05
+   }
+  }
+ },
+ "-80dBFS/pcm24/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.7504990019960079,
+    "spurious_clean": 0,
+    "amp_err_db": 0.14488160052252114
+   },
+   "256": {
+    "true_frames_fraction": 0.9421157684630739,
+    "spurious_clean": 0,
+    "amp_err_db": 0.07878494033146592
+   },
+   "1024": {
+    "true_frames_fraction": 0.8682634730538922,
+    "spurious_clean": 0,
+    "amp_err_db": 0.036937571833661864
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.7504990019960079,
+    "spurious_clean": 0,
+    "amp_err_db": 0.14488160052252114
+   },
+   "256": {
+    "true_frames_fraction": 0.9421157684630739,
+    "spurious_clean": 0,
+    "amp_err_db": 0.07878494033146592
+   },
+   "1024": {
+    "true_frames_fraction": 0.8682634730538922,
+    "spurious_clean": 0,
+    "amp_err_db": 0.036937571833661864
+   }
+  }
+ },
+ "-80dBFS/pcm16/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.9880239520958084,
+    "spurious_clean": 0,
+    "amp_err_db": 0.24745874087831146
+   },
+   "256": {
+    "true_frames_fraction": 0.9580838323353293,
+    "spurious_clean": 0,
+    "amp_err_db": 0.24745874087831146
+   },
+   "1024": {
+    "true_frames_fraction": 0.8403193612774451,
+    "spurious_clean": 0,
+    "amp_err_db": 0.24363717552483705
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9880239520958084,
+    "spurious_clean": 90,
+    "amp_err_db": 0.24745874087831146
+   },
+   "256": {
+    "true_frames_fraction": 0.9580838323353293,
+    "spurious_clean": 1137,
+    "amp_err_db": 0.24745874087831146
+   },
+   "1024": {
+    "true_frames_fraction": 0.8403193612774451,
+    "spurious_clean": 350,
+    "amp_err_db": 0.24363717552483705
+   }
+  }
+ },
+ "-80dBFS/pcm16/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.656686626746507,
+    "spurious_clean": 0,
+    "amp_err_db": 0.18744555127277576
+   },
+   "256": {
+    "true_frames_fraction": 0.8602794411177644,
+    "spurious_clean": 0,
+    "amp_err_db": 0.08209398667471153
+   },
+   "1024": {
+    "true_frames_fraction": 0.8642714570858283,
+    "spurious_clean": 0,
+    "amp_err_db": 0.03850242163792422
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.656686626746507,
+    "spurious_clean": 0,
+    "amp_err_db": 0.18744555127277576
+   },
+   "256": {
+    "true_frames_fraction": 0.8602794411177644,
+    "spurious_clean": 0,
+    "amp_err_db": 0.08209398667471153
+   },
+   "1024": {
+    "true_frames_fraction": 0.8642714570858283,
+    "spurious_clean": 0,
+    "amp_err_db": 0.03850242163792422
+   }
+  }
+ },
+ "-85dBFS/float/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 3.030124162478426e-07
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 6.411149554856597e-08
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 3.584267672067236e-07
+   }
+  }
+ },
+ "-85dBFS/float/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.4091816367265469,
+    "spurious_clean": 0,
+    "amp_err_db": 0.14815625531885365
+   },
+   "256": {
+    "true_frames_fraction": 0.49101796407185627,
+    "spurious_clean": 0,
+    "amp_err_db": 0.07982328137953813
+   },
+   "1024": {
+    "true_frames_fraction": 0.4111776447105788,
+    "spurious_clean": 0,
+    "amp_err_db": 0.039033478633760235
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.8043912175648703,
+    "spurious_clean": 0,
+    "amp_err_db": 0.13970486597340406
+   },
+   "256": {
+    "true_frames_fraction": 0.9161676646706587,
+    "spurious_clean": 0,
+    "amp_err_db": 0.07732814784348599
+   },
+   "1024": {
+    "true_frames_fraction": 0.8682634730538922,
+    "spurious_clean": 0,
+    "amp_err_db": 0.036725995090523
+   }
+  }
+ },
+ "-85dBFS/pcm24/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.5229540918163673,
+    "spurious_clean": 0,
+    "amp_err_db": 0.0011243167436576567
+   },
+   "256": {
+    "true_frames_fraction": 0.46706586826347307,
+    "spurious_clean": 0,
+    "amp_err_db": 0.0005378397845389848
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 0.0011085873773412204
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 0.0004284108297718087
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 14,
+    "amp_err_db": 0.00013450428807415234
+   }
+  }
+ },
+ "-85dBFS/pcm24/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.42115768463073855,
+    "spurious_clean": 0,
+    "amp_err_db": 0.1534469065598968
+   },
+   "256": {
+    "true_frames_fraction": 0.47305389221556887,
+    "spurious_clean": 0,
+    "amp_err_db": 0.07538654487034606
+   },
+   "1024": {
+    "true_frames_fraction": 0.3992015968063872,
+    "spurious_clean": 0,
+    "amp_err_db": 0.03140317505948404
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.7884231536926147,
+    "spurious_clean": 0,
+    "amp_err_db": 0.15415175541161838
+   },
+   "256": {
+    "true_frames_fraction": 0.9261477045908184,
+    "spurious_clean": 0,
+    "amp_err_db": 0.07729660251316771
+   },
+   "1024": {
+    "true_frames_fraction": 0.8682634730538922,
+    "spurious_clean": 0,
+    "amp_err_db": 0.028545750082623476
+   }
+  }
+ },
+ "-85dBFS/pcm16/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.9840319361277445,
+    "spurious_clean": 0,
+    "amp_err_db": 0.5749214283880347
+   },
+   "256": {
+    "true_frames_fraction": 0.9500998003992016,
+    "spurious_clean": 0,
+    "amp_err_db": 0.5749214283880347
+   },
+   "1024": {
+    "true_frames_fraction": 0.846307385229541,
+    "spurious_clean": 0,
+    "amp_err_db": 0.5748346416822574
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9840319361277445,
+    "spurious_clean": 359,
+    "amp_err_db": 0.5749214283880347
+   },
+   "256": {
+    "true_frames_fraction": 0.9500998003992016,
+    "spurious_clean": 1171,
+    "amp_err_db": 0.5749214283880347
+   },
+   "1024": {
+    "true_frames_fraction": 0.846307385229541,
+    "spurious_clean": 656,
+    "amp_err_db": 0.5748346416822574
+   }
+  }
+ },
+ "-85dBFS/pcm16/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.4810379241516966,
+    "spurious_clean": 0,
+    "amp_err_db": 0.4971544294288208
+   },
+   "256": {
+    "true_frames_fraction": 0.8163672654690619,
+    "spurious_clean": 0,
+    "amp_err_db": 0.357145404913916
+   },
+   "1024": {
+    "true_frames_fraction": 0.844311377245509,
+    "spurious_clean": 0,
+    "amp_err_db": 0.3210128662951478
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.5688622754491018,
+    "spurious_clean": 0,
+    "amp_err_db": 0.45190601924789986
+   },
+   "256": {
+    "true_frames_fraction": 0.8662674650698603,
+    "spurious_clean": 0,
+    "amp_err_db": 0.34288295500224586
+   },
+   "1024": {
+    "true_frames_fraction": 0.844311377245509,
+    "spurious_clean": 30,
+    "amp_err_db": 0.3210128662951478
+   }
+  }
+ },
+ "-90dBFS/float/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 3.030124157656789e-07
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 6.411149651289344e-08
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 3.5842676768888733e-07
+   }
+  }
+ },
+ "-90dBFS/float/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.8003992015968064,
+    "spurious_clean": 0,
+    "amp_err_db": 0.14407727492710323
+   },
+   "256": {
+    "true_frames_fraction": 0.9041916167664671,
+    "spurious_clean": 0,
+    "amp_err_db": 0.06709968024418131
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.03991281014347825
+   }
+  }
+ },
+ "-90dBFS/pcm24/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 0.0022326747149299902
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 0.0012430257755320219
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 27,
+    "amp_err_db": 0.0002397044646378071
+   }
+  }
+ },
+ "-90dBFS/pcm24/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.782435129740519,
+    "spurious_clean": 0,
+    "amp_err_db": 0.14370101636540983
+   },
+   "256": {
+    "true_frames_fraction": 0.9241516966067864,
+    "spurious_clean": 0,
+    "amp_err_db": 0.09065142136167299
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.04581350695078856
+   }
+  }
+ },
+ "-90dBFS/pcm16/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9780439121756487,
+    "spurious_clean": 483,
+    "amp_err_db": 0.24201459668949865
+   },
+   "256": {
+    "true_frames_fraction": 0.9341317365269461,
+    "spurious_clean": 1292,
+    "amp_err_db": 0.24201459668949865
+   },
+   "1024": {
+    "true_frames_fraction": 0.7285429141716567,
+    "spurious_clean": 744,
+    "amp_err_db": 0.37195271803552143
+   }
+  }
+ },
+ "-90dBFS/pcm16/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.48502994011976047,
+    "spurious_clean": 22,
+    "amp_err_db": 0.6033973609695007
+   },
+   "256": {
+    "true_frames_fraction": 0.6646706586826348,
+    "spurious_clean": 48,
+    "amp_err_db": 0.5590950440931051
+   },
+   "1024": {
+    "true_frames_fraction": 0.8083832335329342,
+    "spurious_clean": 267,
+    "amp_err_db": 0.5451248086038926
+   }
+  }
+ },
+ "-95dBFS/float/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 3.030124162478426e-07
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 6.411149458423852e-08
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 3.584267681710511e-07
+   }
+  }
+ },
+ "-95dBFS/float/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.7564870259481038,
+    "spurious_clean": 0,
+    "amp_err_db": 0.14361302159052222
+   },
+   "256": {
+    "true_frames_fraction": 0.9401197604790419,
+    "spurious_clean": 0,
+    "amp_err_db": 0.0735249032778538
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.026368930088332007
+   }
+  }
+ },
+ "-95dBFS/pcm24/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 2,
+    "amp_err_db": 0.004836641625359598
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 1,
+    "amp_err_db": 0.0025984090177480117
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 151,
+    "amp_err_db": 0.000716826930733251
+   }
+  }
+ },
+ "-95dBFS/pcm24/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.8003992015968064,
+    "spurious_clean": 0,
+    "amp_err_db": 0.12959651486642737
+   },
+   "256": {
+    "true_frames_fraction": 0.9321357285429142,
+    "spurious_clean": 0,
+    "amp_err_db": 0.07232920398663822
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.03805045489342134
+   }
+  }
+ },
+ "-95dBFS/pcm16/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9760479041916168,
+    "spurious_clean": 485,
+    "amp_err_db": 1.739866333953794
+   },
+   "256": {
+    "true_frames_fraction": 0.9221556886227545,
+    "spurious_clean": 1308,
+    "amp_err_db": 1.739866333953794
+   },
+   "1024": {
+    "true_frames_fraction": 0.7225548902195609,
+    "spurious_clean": 806,
+    "amp_err_db": 1.739866333953794
+   }
+  }
+ },
+ "-95dBFS/pcm16/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.1377245508982036,
+    "spurious_clean": 9,
+    "amp_err_db": 1.3576705248746388
+   },
+   "256": {
+    "true_frames_fraction": 0.405189620758483,
+    "spurious_clean": 131,
+    "amp_err_db": 0.5612387879620683
+   },
+   "1024": {
+    "true_frames_fraction": 0.6506986027944112,
+    "spurious_clean": 180,
+    "amp_err_db": 0.2720269749083295
+   }
+  }
+ },
+ "-100dBFS/float/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 3.030124162478426e-07
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 6.411149651289343e-08
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 3.5842676817105115e-07
+   }
+  }
+ },
+ "-100dBFS/float/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.7265469061876247,
+    "spurious_clean": 0,
+    "amp_err_db": 0.16485485366727837
+   },
+   "256": {
+    "true_frames_fraction": 0.9441117764471058,
+    "spurious_clean": 0,
+    "amp_err_db": 0.09109465729341384
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.04416332225625543
+   }
+  }
+ },
+ "-100dBFS/pcm24/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 8,
+    "amp_err_db": 0.010246103880185126
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 64,
+    "amp_err_db": 0.006247383662100496
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 368,
+    "amp_err_db": 0.003544139421409234
+   }
+  }
+ },
+ "-100dBFS/pcm24/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.7844311377245509,
+    "spurious_clean": 0,
+    "amp_err_db": 0.15701006360687622
+   },
+   "256": {
+    "true_frames_fraction": 0.9201596806387226,
+    "spurious_clean": 0,
+    "amp_err_db": 0.058209214484648907
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.03761903409510495
+   }
+  }
+ },
+ "-100dBFS/pcm16/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  }
+ },
+ "-100dBFS/pcm16/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  }
+ },
+ "-110dBFS/float/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 3.030124167300064e-07
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 6.411149458423852e-08
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 3.5842676817105115e-07
+   }
+  }
+ },
+ "-110dBFS/float/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.7724550898203593,
+    "spurious_clean": 0,
+    "amp_err_db": 0.15183827850666445
+   },
+   "256": {
+    "true_frames_fraction": 0.936127744510978,
+    "spurious_clean": 0,
+    "amp_err_db": 0.06521453561404102
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.04130573599785518
+   }
+  }
+ },
+ "-110dBFS/pcm24/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 65,
+    "amp_err_db": 0.021563351196448484
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 192,
+    "amp_err_db": 0.019966025366208475
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 475,
+    "amp_err_db": 0.019100941511791744
+   }
+  }
+ },
+ "-110dBFS/pcm24/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.7544910179640718,
+    "spurious_clean": 0,
+    "amp_err_db": 0.14378690797479812
+   },
+   "256": {
+    "true_frames_fraction": 0.93812375249501,
+    "spurious_clean": 0,
+    "amp_err_db": 0.06928108077891934
+   },
+   "1024": {
+    "true_frames_fraction": 0.8682634730538922,
+    "spurious_clean": 0,
+    "amp_err_db": 0.03907334509602657
+   }
+  }
+ },
+ "-110dBFS/pcm16/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  }
+ },
+ "-110dBFS/pcm16/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  }
+ },
+ "-120dBFS/float/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 3.0301241480135143e-07
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 6.411149554856597e-08
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 3.5842676865321486e-07
+   }
+  }
+ },
+ "-120dBFS/float/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.7664670658682635,
+    "spurious_clean": 0,
+    "amp_err_db": 0.1546119480045408
+   },
+   "256": {
+    "true_frames_fraction": 0.9481037924151696,
+    "spurious_clean": 0,
+    "amp_err_db": 0.07334140693204978
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.05675312332391527
+   }
+  }
+ },
+ "-120dBFS/pcm24/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 117,
+    "amp_err_db": 0.15304327482004765
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 685,
+    "amp_err_db": 0.14198746451949543
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 248,
+    "amp_err_db": 0.09787058819069774
+   }
+  }
+ },
+ "-120dBFS/pcm24/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.7724550898203593,
+    "spurious_clean": 0,
+    "amp_err_db": 0.15481792558528676
+   },
+   "256": {
+    "true_frames_fraction": 0.9261477045908184,
+    "spurious_clean": 0,
+    "amp_err_db": 0.0809017650834549
+   },
+   "1024": {
+    "true_frames_fraction": 0.8682634730538922,
+    "spurious_clean": 0,
+    "amp_err_db": 0.04602520727729088
+   }
+  }
+ },
+ "-120dBFS/pcm16/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  }
+ },
+ "-120dBFS/pcm16/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  }
+ },
+ "-130dBFS/float/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 3.030124143191877e-07
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 6.411149458423852e-08
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 3.5842676865321486e-07
+   }
+  }
+ },
+ "-130dBFS/float/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.8023952095808383,
+    "spurious_clean": 0,
+    "amp_err_db": 0.16107761096409473
+   },
+   "256": {
+    "true_frames_fraction": 0.9321357285429142,
+    "spurious_clean": 0,
+    "amp_err_db": 0.08571273783189123
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.043889243184472786
+   }
+  }
+ },
+ "-130dBFS/pcm24/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9860279441117764,
+    "spurious_clean": 127,
+    "amp_err_db": 0.48464243162776943
+   },
+   "256": {
+    "true_frames_fraction": 0.9580838323353293,
+    "spurious_clean": 1168,
+    "amp_err_db": 0.48464243162776943
+   },
+   "1024": {
+    "true_frames_fraction": 0.782435129740519,
+    "spurious_clean": 513,
+    "amp_err_db": 0.4272439323936392
+   }
+  }
+ },
+ "-130dBFS/pcm24/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.5788423153692615,
+    "spurious_clean": 1,
+    "amp_err_db": 0.28045768307899294
+   },
+   "256": {
+    "true_frames_fraction": 0.8642714570858283,
+    "spurious_clean": 0,
+    "amp_err_db": 0.12947779292537512
+   },
+   "1024": {
+    "true_frames_fraction": 0.8642714570858283,
+    "spurious_clean": 0,
+    "amp_err_db": 0.06278293859872176
+   }
+  }
+ },
+ "-130dBFS/pcm16/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  }
+ },
+ "-130dBFS/pcm16/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  }
+ },
+ "-140dBFS/float/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9900199600798403,
+    "spurious_clean": 0,
+    "amp_err_db": 3.030124157656789e-07
+   },
+   "256": {
+    "true_frames_fraction": 0.9660678642714571,
+    "spurious_clean": 0,
+    "amp_err_db": 6.411149651289343e-08
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 3.5842676865321486e-07
+   }
+  }
+ },
+ "-140dBFS/float/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.7604790419161677,
+    "spurious_clean": 0,
+    "amp_err_db": 0.13483654381854887
+   },
+   "256": {
+    "true_frames_fraction": 0.9221556886227545,
+    "spurious_clean": 0,
+    "amp_err_db": 0.06924109515541889
+   },
+   "1024": {
+    "true_frames_fraction": 0.8702594810379242,
+    "spurious_clean": 0,
+    "amp_err_db": 0.03698388093673733
+   }
+  }
+ },
+ "-140dBFS/pcm24/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.9780439121756487,
+    "spurious_clean": 483,
+    "amp_err_db": 2.0772152904525054
+   },
+   "256": {
+    "true_frames_fraction": 0.9321357285429142,
+    "spurious_clean": 1308,
+    "amp_err_db": 2.0772152904525085
+   },
+   "1024": {
+    "true_frames_fraction": 0.7604790419161677,
+    "spurious_clean": 808,
+    "amp_err_db": 2.0772152904525085
+   }
+  }
+ },
+ "-140dBFS/pcm24/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.49500998003992014,
+    "spurious_clean": 25,
+    "amp_err_db": 1.7164764017737766
+   },
+   "256": {
+    "true_frames_fraction": 0.6866267465069861,
+    "spurious_clean": 86,
+    "amp_err_db": 1.650165698456119
+   },
+   "1024": {
+    "true_frames_fraction": 0.8023952095808383,
+    "spurious_clean": 315,
+    "amp_err_db": 1.5963042471540194
+   }
+  }
+ },
+ "-140dBFS/pcm16/silence": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  }
+ },
+ "-140dBFS/pcm16/noise-20dB": {
+  "-100.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  },
+  "-300.0": {
+   "64": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "256": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   },
+   "1024": {
+    "true_frames_fraction": 0.0,
+    "spurious_clean": 0,
+    "amp_err_db": null
+   }
+  }
+ }
+}
