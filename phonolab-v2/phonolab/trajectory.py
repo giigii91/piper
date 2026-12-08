@@ -553,10 +553,12 @@ def _inflections(t: np.ndarray, v: np.ndarray, s: np.ndarray, R: np.ndarray, hal
 #: relation ``lr_`` / ``dL_`` / ``df_``), k = 1, 2, ... (every event present, no cap). D6 adds ``seg``: the
 #: measurable segments (:func:`measurable_segments`) with their derivatives ``d1`` ... ``d3``, stability
 #: ``stab`` and the reason ``lim`` of an unmeasured slope (evidence)
-SHAPE_INDEXED = re.compile(r"^(f|L|lr_|dL_|df_)(max|min|inf|run|seg)(\d+)_"
+#: D8 adds the relation trajectories of groups of k >= 3 components (:func:`phonolab.events.group_relations`):
+#: the spacing ratios ``sr<m>_``, the level tilt across the members ``Ltilt_`` and their total level ``gL_``
+SHAPE_INDEXED = re.compile(r"^(f|L|lr_|dL_|df_|sr\d+_|Ltilt_|gL_)(max|min|inf|run|seg)(\d+)_"
                            r"(t|t_se|v|v_se|dir|dur|dur_se|rate|rate_se|d1|d1_se|d2|d2_se|d3|d3_se|stab|lim)$")
 _VALUE_UNITS = {"f": ("Hz", "Hz/s"), "L": ("dB", "dB/s"), "lr_": ("1", "1/s"), "dL_": ("dB", "dB/s"),
-                "df_": ("Hz", "Hz/s")}
+                "df_": ("Hz", "Hz/s"), "sr_": ("1", "1/s"), "Ltilt_": ("dB/oct", "dB/s"), "gL_": ("dB", "dB/s")}
 
 
 def shape_unit(prop: str) -> str | None:
@@ -569,12 +571,13 @@ def shape_unit(prop: str) -> str | None:
         return "s"
     if field in ("dir", "stab", "lim"):
         return "order"
-    value, rate = _VALUE_UNITS[q]
+    value, rate = _VALUE_UNITS["sr_" if re.match(r"^sr\d+_$", q) else q]
     if field in ("v", "v_se"):
         return value
     if field in ("d2", "d2_se", "d3", "d3_se"):
         power = field[1]
-        return f"1/s^{power}" if value == "1" else f"{value}/s^{power}"
+        base = "dB" if value == "dB/oct" else value          # an octave is dimensionless
+        return f"1/s^{power}" if base == "1" else f"{base}/s^{power}"
     return rate
 
 
@@ -989,6 +992,64 @@ PAIR_DYNAMIC_FEATURES = {
 }
 
 
+def pair_series(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, window_s: float,
+                window: str = "blackman-harris") -> tuple[dict, float, float]:
+    """The relation trajectories of two components on their common frames (``a``, ``b``: the points of both
+    at the same frames): name -> (values, per-point SD, noise kind) for ``lr`` = log(f_b / f_a), ``df`` =
+    f_b - f_a and ``dL`` = L_b - L_a, and the worst-case noise correlations (frequency, level) of the two
+    components through the window spectrum at their separation (:func:`pair_noise_correlation`). Kept
+    whole (D8): every later statistic is a function of these trajectories, never a substitute for them."""
+    from .events import _sd_points
+
+    sfa, sla = _sd_points(a[:, 6], lobe_hz)
+    sfb, slb = _sd_points(b[:, 6], lobe_hz)
+    separation = float(np.median(np.abs(b[:, 3] - a[:, 3]))) if len(a) else 0.0
+    rho_f = pair_noise_correlation(separation, window_s, window, kind="frequency")
+    rho_l = pair_noise_correlation(separation, window_s, window, kind="level")
+
+    def worst(x, y, rho):
+        return np.sqrt(x ** 2 + y ** 2 + 2 * rho * np.abs(x * y))
+
+    series = {
+        "lr": (np.log(b[:, 3] / a[:, 3]), worst(sfa / a[:, 3], sfb / b[:, 3], rho_f), "frequency"),
+        "df": (b[:, 3] - a[:, 3], worst(sfa, sfb, rho_f), "frequency"),
+        "dL": (b[:, 4] - a[:, 4], worst(sla, slb, rho_l), "level"),
+    }
+    return series, rho_f, rho_l
+
+
+def relation_trajectory(q: str, times, values, sd, frames, *, hop_s: float, window_s: float,
+                        window: str = "blackman-harris", kind: str = "level", origin: float = 0.0) -> dict[str, float]:
+    """Features of one relation trajectory (D8, the rules of one component): the mean over every point with
+    its exact standard error (``{q}`` without the trailing underscore, ``{q}se``); GLS slope / curvature on
+    every measurable segment (indexed ``{q}seg<k>_*``; top level ``{q}s``, ``{q}c`` from the most informative
+    one, with ``{q}stab``, ``{q}s_lim``, ``{q}s_ub``, ``{q}nseg``); the located shape events piece by piece
+    (``{q}nmax`` ... and every event indexed ``{q}max<k>_*`` ...). Points with a non-finite value or SD are
+    not measured there (the pieces are recomputed without them: nothing spans them)."""
+    times, values, sd, frames = (np.asarray(x, dtype=float) for x in (times, values, sd, frames))
+    keep = np.isfinite(values) & np.isfinite(sd) & (sd > 0)
+    out: dict[str, float] = {}
+    if int(keep.sum()) < 3 or hop_s <= 0 or window_s <= 0:
+        return out
+    times, values, sd, frames = times[keep], values[keep], sd[keep], frames[keep]
+    step = max(1, int(round(window_s / hop_s)))
+    ids = piece_ids(frames, step)
+    picked = stride_points(frames, step)
+    mean, se = mean_se(values, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind, spread=True)
+    out[q.rstrip("_")], out[f"{q}se"] = mean, se
+    segments = measurable_segments(times, values, sd, frames, hop_s=hop_s, window_s=window_s, window=window,
+                                   kind=kind, max_order=2, piece=ids)
+    _segment_summary(out, q, f"{q}s", segments, origin, ((f"{q}c", 2),))
+    out.pop(f"{q}s_t", None)
+    out.update(indexed_segment_features(q, segments, origin, window_s / 2, max_order=2))
+    shape = shape_events(times, values, sd, picked, piece=ids, window_s=window_s, window=window, kind=kind)
+    for key in ("nmax", "nmin", "ninf", "tmax", "tmin", "stable", "undec", "up", "down"):
+        out[f"{q}{key}"] = shape[key]
+    out.update(indexed_shape_features(q, shape_event_list(times, values, sd, picked, piece=ids, window_s=window_s,
+                                                          window=window, kind=kind), origin))
+    return out
+
+
 def _steps(values, sd, picked):
     step = np.diff(values[picked])
     limit = 2 * np.sqrt(sd[picked][1:] ** 2 + sd[picked][:-1] ** 2)
@@ -1018,19 +1079,9 @@ def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float,
     sfb, slb = _sd_points(b[:, 6], lobe_hz)
     # D5: errors of two components in the same frame are correlated through the window spectrum at their
     # separation; the sign is unknown, so the variance of a difference takes the worst case +2|rho| sa sb
-    separation = float(np.median(np.abs(b[:, 3] - a[:, 3])))
-    rho_f = pair_noise_correlation(separation, window_s, window, kind="frequency")
-    rho_l = pair_noise_correlation(separation, window_s, window, kind="level")
+    # (D8: the relation trajectories themselves come from :func:`pair_series`)
+    series, rho_f, rho_l = pair_series(a, b, lobe_hz=lobe_hz, window_s=window_s, window=window)
     out["rho_f"], out["rho_L"] = rho_f, rho_l
-
-    def worst(x, y, rho):
-        return np.sqrt(x ** 2 + y ** 2 + 2 * rho * np.abs(x * y))
-
-    series = {
-        "lr": (np.log(b[:, 3] / a[:, 3]), worst(sfa / a[:, 3], sfb / b[:, 3], rho_f), "frequency"),
-        "df": (b[:, 3] - a[:, 3], worst(sfa, sfb, rho_f), "frequency"),
-        "dL": (b[:, 4] - a[:, 4], worst(sla, slb, rho_l), "level"),
-    }
     step = max(1, int(round(window_s / hop_s)))
     picked = stride_points(frames, step)
     ids = piece_ids(frames, step)
@@ -1088,4 +1139,5 @@ __all__ = ["TRAJECTORY_REVISION", "RHO_F", "DYNAMIC_FEATURES", "PAIR_DYNAMIC_FEA
            "stride_points", "component_dynamics", "pair_dynamics", "phase_steps", "shape_event_list",
            "indexed_shape_features", "shape_unit", "SHAPE_INDEXED", "pieces", "pair_noise_correlation",
            "piece_ids", "window_correlation", "step_sd", "divided_second", "measurable_segments", "most_informative",
+           "pair_series", "relation_trajectory",
            "indexed_segment_features", "LIMIT_INFORMATION", "LIMIT_MODEL"]

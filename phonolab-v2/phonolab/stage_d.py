@@ -67,7 +67,7 @@ STAGE_D_REVISION = "D4"
 #: share of TRAIN rows with a PRESENT value below which a property is LOW_COVERAGE (never "shared"/"stable")
 MIN_COVERAGE = 0.5
 EVIDENCE_TOKENS = ("coverage", "alive", "excluded", "unresolved", "padding", "reliab", "eligible", "_se", "_count",
-                   "_lim")
+                   "_lim", "chi")
 EVIDENCE_NAMES = ("track_count_change", "components", "frames")
 CONFIRMED_KINDS = ("confirmed", "person", "contributor", "client")
 

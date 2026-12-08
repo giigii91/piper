@@ -45,7 +45,7 @@ from itertools import combinations
 
 import numpy as np
 
-from .events import ORDERS, parse_feature, feature_units
+from .events import GROUP_EVENTS, ORDERS, _alt_base, _group_base, parse_feature, feature_units
 from .trajectory import SHAPE_INDEXED
 
 #: unit -> (dimension exponents (s, dB), scale): "ratio" (positive, true zero), "interval" (arbitrary
@@ -75,10 +75,13 @@ SE_OF = {"f": ("f_se", 1.0), "L": ("L_se", 1.0), "fs": ("fs_se", 1.0), "fc": ("f
          # a third of the independent windows: sqrt(3) x the standard error of the whole median
          "fa": ("f_se", math.sqrt(3)), "fm": ("f_se", math.sqrt(3)), "fe": ("f_se", math.sqrt(3)),
          "La": ("L_se", math.sqrt(3)), "Lm": ("L_se", math.sqrt(3)), "Le": ("L_se", math.sqrt(3))}
-#: properties of pairs / triplets / correspondences / bands / segments with their own standard-error feature
-#: (``{property}_se``)
-SE_OWN = {"pair": {"lr", "lr_s", "lr_c", "dL", "dL_s", "dL_c", "df", "df_s", "rsr"}, "triplet": {"sr"},
-          "cross": {"lf", "dL", "dfs"}, "segment": {"region_centroid_hz"}}
+#: properties of pairs / groups / correspondences / bands / segments with their own standard-error feature
+#: (``{property}_se``); a group property is named by its base (``sr2_s`` -> ``sr_s``) and an alternative
+#: identity of a correspondence by ``alt_<property>`` (``alt3_lf`` -> ``alt_lf``)
+SE_OWN = {"pair": {"lr", "lr_s", "lr_c", "dL", "dL_s", "dL_c", "df", "df_s", "rsr"},
+          "group": {"sr", "sr_s", "sr_c", "Ltilt", "Ltilt_s", "Ltilt_c", "gL", "gL_s", "gL_c",
+                    *(f"{event}_span" for event in GROUP_EVENTS)},
+          "cross": {"lf", "dL", "dfs", "alt_lf", "alt_dL"}, "segment": {"region_centroid_hz"}}
 #: explicit references of the logarithms of dimensional magnitudes (``log(x / ref)``, requirement 25)
 REFERENCE = {"Hz": 1000.0, "s": 1.0, "count": 1.0}
 #: robust |z| beyond which a value is listed by the extreme audit (diagnostic only: nothing is removed)
@@ -110,7 +113,8 @@ def se_name(name: str) -> tuple[str | None, float]:
         return f"{stem}:{se}", factor
     if info["kind"] == "band" and prop.endswith("_db"):
         return f"{name}_se", 1.0
-    if prop in SE_OWN.get(info["kind"], ()):
+    base = _group_base(prop) if info["kind"] == "group" else _alt_base(prop) if info["kind"] == "cross" else prop
+    if base in SE_OWN.get(info["kind"], ()):
         return f"{stem}:{prop}_se", 1.0
     # indexed trajectory events (D5) and measurable segments (D6): time, value, duration, rate and the
     # derivatives of every order carry their own SE
@@ -392,7 +396,7 @@ def dependence_group(name: str) -> str:
     """Inputs with the same group are measured on the same component (or the same pair / segment
     quantity) of the same mode and resolution: their measurement errors may be correlated."""
     info = parse_feature(name)
-    if info["kind"] in ("component", "pair"):
+    if info["kind"] in ("component", "pair", "group"):
         return name.rsplit(":", 1)[0]
     return name
 
@@ -440,8 +444,8 @@ def _components_of(info: dict) -> tuple | None:
         return (info["rank"],)
     if info["kind"] == "pair":
         return info["pair"]
-    if info["kind"] == "triplet":
-        return info["triplet"]
+    if info["kind"] == "group":
+        return info["group"]
     return None
 
 

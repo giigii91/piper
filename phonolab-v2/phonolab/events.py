@@ -47,11 +47,22 @@ when it is larger (a component that moves irregularly is less certain than its S
   ``L_b - L_a``, co-modulation of the detrended frequencies and levels, level lag, phase coupling
   (correlation of the phase residual increments: time-shift invariant), and the order of their onsets /
   level maxima / offsets (+1, 0, -1; 0 = not separable beyond one window: the physical time resolution);
+* **group relations** ``{selector}{a}~{b}~{c}~...`` (revision D8) of groups of any size k >= 3, computed
+  on the frames common to *all* members (never assembled from pair relations measured at different
+  instants): spacing ratios, level tilt and total level as whole relation trajectories (segments,
+  derivatives, located events), co-modulation and phase coupling, quadratic phase coupling of a triad,
+  divergence of the members' slopes / curvatures, lags and the order / span of their events. Groups are
+  generated progressively (a group only from measurable sub-groups) within budgets whose remainder is
+  counted; :func:`relation_trajectories` returns the relation trajectories themselves;
 * **cross-resolution correspondence** ``x{A}~{B}``: components of two resolutions are matched by
   *physics* -- frequency within the larger main lobe plus twice the combined standard error, and
-  overlapping time spans -- never by rank index. One-to-one matches give ``log(f_B/f_A)``,
-  ``L_B - L_A`` and the slope difference (named by the ``crank`` index at the longer window, labelled as
-  such); one-to-many and many-to-one groups are ambiguous (UNMEASURABLE), counted as evidence;
+  overlapping time spans -- never by rank index. D8: every one-to-one, one-to-many and many-to-one
+  hypothesis is verified on the trajectories (the long window's values predicted from the short one's,
+  the coherent sum of merged components with their phases, energy bounds that hold for coherent
+  components); every maximal compatible set of hypotheses is an interpretation, a correspondence is
+  certain only when every interpretation contains it, and the alternative identities of an ambiguous
+  component are kept. Certain one-to-one matches give ``log(f_B/f_A)``, ``L_B - L_A`` and the slope
+  difference (named by the ``crank`` index at the longer window, labelled as such);
 * bands, energy, the strongest region, the first transient; evidence counts (never decomposed).
 
 No phoneme-specific feature exists here: selectors are relative orders, never frequency lists.
@@ -66,8 +77,8 @@ import hashlib
 import io
 import json
 import math
+import re
 import sqlite3
-from collections import Counter
 from itertools import combinations
 from pathlib import Path
 from typing import Mapping
@@ -79,9 +90,10 @@ from .tracking import confirmed_mask, local_valid
 from .surfaces import (MODES, PRESENT, UNMEASURABLE, energy_spectrum, floor_energy, frame_centres,
                        select_frames, unresolved_coverage)
 from .trajectory import (DYNAMIC_FEATURES, PAIR_DYNAMIC_FEATURES, TRAJECTORY_REVISION, _design, piece_ids, shape_unit,
-                         bartlett, component_dynamics, pair_dynamics)
+                         bartlett, chi2_limit, component_dynamics, derivatives, pair_dynamics, pair_noise_correlation,
+                         pair_series, relation_trajectory, stride_points)
 
-EVENTS_REVISION = "D7"
+EVENTS_REVISION = "D8"
 #: revision of the features derived from the stored events (:func:`segment_features`): part of the identity of
 #: an event set (analysis checkpoint), not of the measurement cache (no STFT is recomputed when it changes)
 FEATURES_REVISION = f"{EVENTS_REVISION}+{TRAJECTORY_REVISION}"
@@ -140,15 +152,46 @@ ORDERS = (("o_on", "on", "on"), ("o_max", "max", "max"), ("o_off", "off", "off")
 PAIR_FEATURES = {"lr": "1", "lr_s": "1/s", "lr_c": "1/s^2", "dL": "dB", "dL_s": "dB/s", "fco": "1", "Lco": "1",
                  "Llag": "s", "phx": "1", "rph_c": "1", "rph_s": "1", "rph_R": "1",
                  **PAIR_DYNAMIC_FEATURES, **{name: "order" for name, _, _ in ORDERS}}
-#: relations of three components (consecutive in frequency order): spacing ratio log(f_c/f_b) / log(f_b/f_a)
-TRIPLET_FEATURES = {"sr": "1", "sr_se": "1", "sr_s": "1/s"}
-#: relations of the whole set of components of one segment and resolution
+#: relations of a group of k >= 3 components on the frames common to *all* of them (D8, :func:`group_relations`;
+#: D5's triplet ratio from two pair relations on different frames is gone). Indexed names: ``sr<m>``
+#: (m = 1 ... k-2) and ``Llag<m>`` / ``flag<m>`` (m = 2 ... k), units by their base (:func:`_group_base`); the
+#: relation trajectories ``sr<m>_``, ``Ltilt_``, ``gL_`` also carry indexed segments / shape events
+#: (:data:`phonolab.trajectory.SHAPE_INDEXED`)
+GROUP_EVENTS = ("on", "off", "max", "fmax", "fmin", "Lmin")
+COMPONENT_GROUP_FEATURES = {"npts_count": "count", "gfco": "1", "gLco": "1", "gphx": "1", "gfco_n_count": "count",
+                            "gLco_n_count": "count", "gphx_n_count": "count", "qpc_c": "1", "qpc_s": "1",
+                            "qpc_R": "1", "Llag": "s", "flag": "s"}
+for _q, (_value, _rate, _curvature) in {"sr": ("1", "1/s", "1/s^2"), "Ltilt": ("dB/oct", "dB/s", "dB/s^2"),
+                                        "gL": ("dB", "dB/s", "dB/s^2")}.items():
+    COMPONENT_GROUP_FEATURES.update({
+        _q: _value, f"{_q}_se": _value, f"{_q}_s": _rate, f"{_q}_s_se": _rate, f"{_q}_c": _curvature,
+        f"{_q}_c_se": _curvature, f"{_q}_stab": "order", f"{_q}_s_lim": "order", f"{_q}_s_ub": _rate,
+        f"{_q}_nseg": "count", f"{_q}_nmax": "count", f"{_q}_nmin": "count", f"{_q}_ninf": "count",
+        **{f"{_q}_{key}": "s" for key in ("tmax", "tmin", "stable", "undec", "up", "down")}})
+for _q, _unit in (("lfs", "1/s"), ("lfc", "1/s^2"), ("Ls", "dB/s"), ("Lc", "dB/s^2")):
+    COMPONENT_GROUP_FEATURES.update({f"{_q}_chi": "1", f"{_q}_div": "order", f"{_q}_ub": _unit,
+                                     f"{_q}_df_count": "count"})
+for _event in GROUP_EVENTS:
+    COMPONENT_GROUP_FEATURES.update({f"{_event}_span": "s", f"{_event}_span_se": "s", f"{_event}_sync": "order",
+                                     f"{_event}_first": "order", f"{_event}_last": "order"})
+#: D8 cost control of the groups (budgets, never a structural limit: what is left is counted): groups examined
+#: per resolution and selector, and frame intersections computed while generating them
+GROUP_BUDGET = 256
+GROUP_GENERATION_BUDGET = 20000
+#: relations of the whole set of components of one segment and resolution (static medians; ``gcm`` is the mean
+#: of the adjacent *pair* co-modulations, each on its own common frames -- an aggregate of pair relations, not
+#: a simultaneous relation of the set; the simultaneous ones are the group relations ``gLco`` / ``gfco``)
 GROUP_FEATURES = {"fspan": "1", "Lmed": "dB", "gcm": "1", "gcm_n_count": "count"}
 #: cross-resolution suffix -> unit (one-to-one matches by crank at the longer window; groups by the
 #: component at the shorter window, ``brank``)
 CROSS_FEATURES = {"lf": "1", "lf_se": "1", "dL": "dB", "dL_se": "dB", "dfs": "Hz/s", "dfs_se": "Hz/s",
                   "match_reliab": "1", "glf": "1", "gdL": "dB", "gn_count": "count", "slf": "1", "sn_count": "count",
-                  "gvalid": "order", "svalid": "order"}
+                  "gvalid": "order", "svalid": "order",
+                  # D8: trajectory / coherent verification (reduced chi-square, degrees of freedom) of a certain
+                  # correspondence, and the alternative identities of an ambiguous component (``alt<r>_*``)
+                  "tchi": "1", "tdf_count": "count", "gchi": "1", "gdf_count": "count", "schi": "1",
+                  "sdf_count": "count", "nalt_count": "count", "alt_n_count": "count", "alt_lf": "1",
+                  "alt_lf_se": "1", "alt_dL": "dB", "alt_dL_se": "dB"}
 SELECTORS = ("rank", "crank", "lrank", "brank")
 PAIR_SELECTORS = ("rank", "crank", "lrank")
 #: pairs among the certain components ordered by level (lrank): D5 removed the limit of 4 (None = every pair)
@@ -511,15 +554,15 @@ def measure_events(samples: np.ndarray, sample_rate: int, start: int, stop: int,
 
 def parse_feature(name: str) -> dict:
     """Structure of a feature name of :func:`segment_features` (mode, resolution or resolution pair,
-    selector, rank / rank pair / rank triplet, property); ``aggregated:`` names are the stage C descriptors
-    of :class:`phonolab.context.ContextTable` (kind ``aggregated``)."""
+    selector, rank / rank pair / rank group of any size k >= 3, property); ``aggregated:`` names are the stage C
+    descriptors of :class:`phonolab.context.ContextTable` (kind ``aggregated``)."""
     if name.startswith("aggregated:"):
         info = parse_feature(name[len("aggregated:"):])
         info.update(name=name, kind="aggregated", mode="aggregated:" + info["mode"])
         return info
     parts = name.split(":")
     out = {"name": name, "mode": parts[0], "resolution": parts[1] if len(parts) > 1 else "", "selector": None,
-           "rank": None, "pair": None, "triplet": None, "property": parts[-1], "kind": "segment"}
+           "rank": None, "pair": None, "group": None, "property": parts[-1], "kind": "segment"}
     if out["resolution"].startswith("x"):
         out["kind"] = "cross"
         out["resolutions"] = tuple(out["resolution"][1:].replace("-", "~").split("~"))
@@ -531,8 +574,8 @@ def parse_feature(name: str) -> dict:
                 selector = candidate
         rest = head[len(selector):]
         out["selector"] = selector
-        if rest.count("~") == 2:
-            out.update(triplet=tuple(int(x) for x in rest.split("~")), kind="triplet")
+        if rest.count("~") >= 2:
+            out.update(group=tuple(int(x) for x in rest.split("~")), kind="group")
         elif "~" in rest:
             a, b = rest.split("~")
             out.update(pair=(int(a), int(b)), kind="pair")
@@ -665,26 +708,342 @@ def pair_relations(pa: np.ndarray, pb: np.ndarray, ca: np.ndarray, cb: np.ndarra
     return out
 
 
-def triplet_relations(ab: dict, bc: dict) -> dict[str, float]:
-    """Spacing ratio of three components a < b < c, ``log(f_c/f_b) / log(f_b/f_a)`` from the pair relations
-    (``lr`` of b~c over ``lr`` of a~b) with its standard error (worst case for the dependence through b: the
-    relative errors add linearly) and its rate of change; NaN when the denominator is not distinguishable
-    from zero."""
-    out = {name: math.nan for name in TRIPLET_FEATURES}
-    x, y = ab.get("lr", math.nan), bc.get("lr", math.nan)
-    sx, sy = ab.get("lr_se", math.nan), bc.get("lr_se", math.nan)
-    if not all(math.isfinite(v) for v in (x, y, sx, sy)) or abs(x) <= 2 * sx:
+def _common_all(parts: list[np.ndarray]) -> list[np.ndarray]:
+    """Positions, in each trajectory, of the frames measured in *every* one of them (the real temporal
+    intersection of all the members; trajectories are sorted by frame)."""
+    frames = parts[0][:, 1]
+    for part in parts[1:]:
+        frames = np.intersect1d(frames, part[:, 1], assume_unique=True)
+    return [np.searchsorted(part[:, 1], frames) for part in parts]
+
+
+def _worst_sd(coefficients: np.ndarray, sd: np.ndarray, rho: np.ndarray) -> np.ndarray:
+    """Per-point SD of ``sum_i c_i x_i`` when the errors of the members are correlated through the window
+    spectrum with |correlation| <= ``rho`` of unknown sign: the worst case ``a' rho a`` with ``a = |c| sd``."""
+    a = np.abs(coefficients) * sd
+    return np.sqrt(np.einsum("in,ij,jn->n", a, rho, a))
+
+
+def group_series(parts: list[np.ndarray], *, lobe_hz: float, window_s: float,
+                 window: str = "blackman-harris") -> tuple[dict, dict | None]:
+    """Relation trajectories of a group of k >= 3 components (members in increasing frequency) on the frames
+    common to *all* of them (D8; a relation of three components is a property of the instants where the three
+    are measured together, never a combination of pair relations computed on different frames):
+
+    * ``sr<m>_`` (m = 1 ... k-2): spacing ratio of consecutive log-frequency gaps,
+      ``log(f_{m+2}/f_{m+1}) / log(f_{m+1}/f_m)``, at the points where the denominator differs from zero
+      beyond twice its SD (elsewhere not measured);
+    * ``Ltilt_``: weighted least-squares slope of the members' levels over log2 frequency (dB per octave),
+      with the level and frequency errors propagated;
+    * ``gL_``: the power sum of the members' levels (dB).
+
+    Every SD takes the worst-case correlation of the members' errors through the window spectrum at their
+    separation. Returns (name -> (values, SD, noise kind), the common points: frames, times, f, L, phase,
+    per-point SDs and the correlation bounds), or ({}, None) without common frames."""
+    k = len(parts)
+    idx = _common_all(parts)
+    if not len(idx[0]):
+        return {}, None
+    pts = [part[i] for part, i in zip(parts, idx)]
+    frames, times = pts[0][:, 1], pts[0][:, 2]
+    f = np.vstack([p[:, 3] for p in pts])
+    level = np.vstack([p[:, 4] for p in pts])
+    phase = np.vstack([p[:, 5] for p in pts])
+    sds = [_sd_points(p[:, 6], lobe_hz) for p in pts]
+    sdf, sdl = np.vstack([s[0] for s in sds]), np.vstack([s[1] for s in sds])
+    median = np.median(f, axis=1)
+    rho_f, rho_l = np.eye(k), np.eye(k)
+    for m, n in combinations(range(k), 2):
+        separation = abs(float(median[n] - median[m]))
+        rho_f[m, n] = rho_f[n, m] = pair_noise_correlation(separation, window_s, window, kind="frequency")
+        rho_l[m, n] = rho_l[n, m] = pair_noise_correlation(separation, window_s, window, kind="level")
+    common = {"frames": frames, "times": times, "f": f, "L": level, "phase": phase, "sdf": sdf, "sdl": sdl,
+              "rho_f": rho_f, "rho_L": rho_l}
+    series: dict = {}
+    n = len(frames)
+    if np.any(f <= 0):
+        return series, common
+    u, su = np.log(f), sdf / f
+    for m in range(k - 2):
+        trio = [m, m + 1, m + 2]
+        g1, g2 = u[m + 1] - u[m], u[m + 2] - u[m + 1]
+        sd_g1 = _worst_sd(np.vstack([-np.ones(n), np.ones(n)]), su[[m, m + 1]], rho_f[np.ix_(trio[:2], trio[:2])])
+        ok = np.abs(g1) > 2 * sd_g1
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ratio = np.where(ok, g2 / g1, np.nan)
+            sd = _worst_sd(np.vstack([ratio, -(1 + ratio), np.ones(n)]) / g1, su[trio], rho_f[np.ix_(trio, trio)])
+        series[f"sr{m + 1}_"] = (ratio, np.where(ok, sd, np.nan), "frequency")
+    x = np.log2(f)
+    w = 1 / sdl ** 2
+    xb = np.sum(w * x, axis=0) / np.sum(w, axis=0)
+    yb = np.sum(w * level, axis=0) / np.sum(w, axis=0)
+    sxx = np.sum(w * (x - xb) ** 2, axis=0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        tilt = np.sum(w * (x - xb) * (level - yb), axis=0) / sxx
+        c_level = w * (x - xb) / sxx
+        # d tilt / d x_i (the derivatives through the weighted means cancel)
+        c_freq = w * ((level - yb) - 2 * tilt * (x - xb)) / sxx
+        sd_tilt = np.hypot(_worst_sd(c_level, sdl, rho_l), _worst_sd(c_freq, sdf / (f * math.log(2)), rho_f))
+    good = sxx > 0
+    series["Ltilt_"] = (np.where(good, tilt, np.nan), np.where(good, sd_tilt, np.nan), "level")
+    power = 10 ** (level / 10)
+    total = power.sum(axis=0)
+    series["gL_"] = (10 * np.log10(total), _worst_sd(power / total, sdl, rho_l), "level")
+    return series, common
+
+
+def group_relations(parts: list[np.ndarray], rows: list[np.ndarray], dynamics: list[dict], *, hop_s: float,
+                    window_s: float, lobe_hz: float, window: str = "blackman-harris",
+                    edges: tuple | None = None) -> dict[str, float]:
+    """Dynamic relations of a group of k >= 3 components (members in increasing frequency; D8). Everything
+    measured on trajectories uses only the frames common to *all* members (:func:`group_series`):
+
+    * the relation trajectories ``sr<m>``, ``Ltilt``, ``gL`` kept whole as features
+      (:func:`phonolab.trajectory.relation_trajectory`: mean, slope / curvature on every measurable segment,
+      stability, every located event);
+    * co-modulation of the detrended frequencies / levels and coupling of the phase residuals of every two
+      members on the common frames (``gfco``, ``gLco``, ``gphx``: means of the Bartlett-measurable
+      correlations, with their counts);
+    * for k = 3 whose frequencies satisfy f1 + f2 = f3 within the main lobe at every common point: the
+      quadratic phase coupling ``psi = phi3 - phi1 - phi2`` (time-shift invariant), measured only when the
+      Rayleigh test over the effective number of independent windows is significant (``qpc_c``, ``qpc_s``,
+      ``qpc_R``);
+    * relations between derivatives: on every continuously measured common piece, the GLS slopes and
+      curvatures of log f and L of every member; their divergence (chi-square of the members around their
+      weighted mean, summed over the pieces) is ``*_div`` = 1 when demonstrated, 0 when not detected, with the
+      bound ``*_ub`` of a divergence that could still be hidden (``lfs`` / ``lfc``: log-frequency slope /
+      curvature, ``Ls`` / ``Lc``: level);
+    * lags ``Llag<m>`` / ``flag<m>`` of the m-th member's detrended level / frequency behind the first
+      (consecutive common frames, Bartlett-measurable correlation);
+    * events: for onsets, offsets, level maxima / minima and frequency extremes of the members, the span
+      between the earliest and the latest with its bound (none censored), ``*_sync`` (1 = every two
+      demonstrated simultaneous, 0 = some two demonstrated not simultaneous) and the member demonstrated
+      before (``*_first``) / after (``*_last``) all the others.
+
+    NaN / not emitted = UNMEASURABLE."""
+    k = len(parts)
+    out: dict[str, float] = {}
+    located = [_events_of(rows[m], dynamics[m], window_s, edges, hop_s) for m in range(k)]
+    for event in GROUP_EVENTS:
+        items = [entry[event] for entry in located]
+        if not all(math.isfinite(t) and math.isfinite(b) for t, b, _ in items):
+            continue
+        order = {}
+        for m, n in combinations(range(k), 2):
+            order[(m, n)] = _order3(*items[m], *items[n], window_s)
+            order[(n, m)] = -order[(m, n)] if math.isfinite(order[(m, n)]) else math.nan
+        decided = [order[(m, n)] for m, n in combinations(range(k), 2)]
+        if any(v in (1.0, -1.0) for v in decided):
+            out[f"{event}_sync"] = 0.0
+        elif all(v == 0.0 for v in decided):
+            out[f"{event}_sync"] = 1.0
+        for m in range(k):
+            others = [order[(m, n)] for n in range(k) if n != m]
+            if all(v == 1.0 for v in others):
+                out[f"{event}_first"] = float(m + 1)
+            if all(v == -1.0 for v in others):
+                out[f"{event}_last"] = float(m + 1)
+        if all(c is None for _, _, c in items):
+            times_ = [t for t, _, _ in items]
+            lo, hi = int(np.argmin(times_)), int(np.argmax(times_))
+            out[f"{event}_span"] = float(times_[hi] - times_[lo])
+            out[f"{event}_span_se"] = float(items[hi][1] + items[lo][1])
+    series, common = group_series(parts, lobe_hz=lobe_hz, window_s=window_s, window=window)
+    if common is None:
         return out
-    out["sr"] = y / x
-    out["sr_se"] = abs(out["sr"]) * (sx / abs(x) + sy / max(abs(y), 1e-300)) if y != 0 else sy / abs(x)
-    xs, ys = ab.get("lr_s", math.nan), bc.get("lr_s", math.nan)
-    if math.isfinite(xs) and math.isfinite(ys):
-        out["sr_s"] = (ys * x - y * xs) / x ** 2
+    frames, times = common["frames"], common["times"]
+    out["npts_count"] = float(len(frames))
+    if len(frames) < MIN_COMPONENT_POINTS or hop_s <= 0 or window_s <= 0:
+        return out
+    origin = float(times[0])
+    for q, (values, sd, kind) in series.items():
+        out.update(relation_trajectory(q, times, values, sd, frames, hop_s=hop_s, window_s=window_s, window=window,
+                                       kind=kind, origin=origin))
+    f, level, phase, sdf, sdl = common["f"], common["L"], common["phase"], common["sdf"], common["sdl"]
+    n = len(frames)
+    # co-modulation and phase coupling of every two members on the common frames (measurable only above
+    # the measurement noise and with a Bartlett effective size >= MIN_BARTLETT, as for a pair)
+    if n >= 5 and np.ptp(times) > 0:
+        det_f = [_detrended(times, f[m]) for m in range(k)]
+        det_l = [_detrended(times, level[m]) for m in range(k)]
+        ok_f = [np.var(det_f[m]) > np.mean(sdf[m] ** 2) for m in range(k)]
+        ok_l = [np.var(det_l[m]) > np.mean(sdl[m] ** 2) for m in range(k)]
+        residual = [_phase_residuals(frames, times, f[m], phase[m]) for m in range(k)]
+        ok_p = [len(r) >= 5 and np.var(r) > 2 * np.mean((sdl[m][pos] / DB) ** 2)
+                for m, (pos, r) in enumerate(residual)]
+        found: dict[str, list] = {"gfco": [], "gLco": [], "gphx": []}
+        for m, n2 in combinations(range(k), 2):
+            if ok_f[m] and ok_f[n2]:
+                found["gfco"].append(bartlett(det_f[m], det_f[n2], times)[0])
+            if ok_l[m] and ok_l[n2]:
+                found["gLco"].append(bartlett(det_l[m], det_l[n2], times)[0])
+            if ok_p[m] and ok_p[n2]:
+                pos = residual[m][0]
+                found["gphx"].append(bartlett(residual[m][1], residual[n2][1], times[pos])[0])
+        for key, values in found.items():
+            values = [v for v in values if math.isfinite(v)]
+            if values:
+                out[key] = float(np.mean(values))
+                out[f"{key}_n_count"] = float(len(values))
+    # quadratic phase coupling of a triad f1 + f2 = f3 (time-shift invariant: 2 pi (f3 - f1 - f2) tau ~ 0)
+    if k == 3:
+        tolerance = lobe_hz + 2 * np.sqrt(sdf[0] ** 2 + sdf[1] ** 2 + sdf[2] ** 2)
+        if np.all(np.abs(f[0] + f[1] - f[2]) <= tolerance):
+            design = _design(times, np.ones(n), frames, hop_s=hop_s, window_s=window_s, window=window, kind="level")
+            n_eff = design["n_eff"] if design else 0.0
+            if n_eff >= MIN_INDEPENDENT:
+                mean = complex(np.mean(np.exp(1j * (phase[2] - phase[0] - phase[1]))))
+                coherence = abs(mean)
+                if n_eff * coherence ** 2 > 3:
+                    out["qpc_c"], out["qpc_s"], out["qpc_R"] = mean.real / coherence, mean.imag / coherence, coherence
+    # relations between the derivatives of the members, piece by piece (never across an unmeasured interval)
+    step = max(1, int(round(window_s / hop_s)))
+    ids = piece_ids(frames, step)
+    off = ~np.eye(k, dtype=bool)
+    inflate = {"frequency": 1 + float(np.max(common["rho_f"][off])), "level": 1 + float(np.max(common["rho_L"][off]))}
+    totals = {q: [0.0, 0, 0.0] for q in ("lfs", "lfc", "Ls", "Lc")}
+    for piece in np.unique(ids):
+        sel = ids == piece
+        if int(sel.sum()) < MIN_COMPONENT_POINTS:
+            continue
+        for (q1, q2), values, sds, kind in ((("lfs", "lfc"), np.log(f), sdf / f, "frequency"),
+                                            (("Ls", "Lc"), level, sdl, "level")):
+            fitted = [derivatives(times[sel], values[m][sel], sds[m][sel], frames[sel], hop_s=hop_s,
+                                  window_s=window_s, window=window, kind=kind, max_order=2) for m in range(k)]
+            for q, order in ((q1, 1), (q2, 2)):
+                d = np.array([item[f"d{order}"] for item in fitted])
+                s = np.array([item[f"d{order}_se"] for item in fitted])
+                if not (np.all(np.isfinite(d)) and np.all(np.isfinite(s)) and np.all(s > 0)):
+                    continue
+                var = s ** 2 * inflate[kind]
+                weight = 1 / var
+                centre = float(np.sum(weight * d) / np.sum(weight))
+                totals[q][0] += float(np.sum(weight * (d - centre) ** 2))
+                totals[q][1] += k - 1
+                hi, lo = int(np.argmax(d)), int(np.argmin(d))
+                totals[q][2] = max(totals[q][2], float(d[hi] - d[lo]) + 2 * math.sqrt(var[hi] + var[lo]))
+    for q, (chi, df, bound) in totals.items():
+        if df:
+            out[f"{q}_chi"], out[f"{q}_df_count"] = chi / df, float(df)
+            if chi / df > chi2_limit(df):
+                out[f"{q}_div"] = 1.0
+            else:
+                out[f"{q}_div"], out[f"{q}_ub"] = 0.0, bound
+    # lags behind the first member (consecutive common frames only)
+    if np.all(np.diff(frames) == 1) and n >= 9:
+        for q, values, sds in (("Llag", level, sdl), ("flag", f, sdf)):
+            base = _detrended(times, values[0])
+            if np.var(base) <= np.mean(sds[0] ** 2):
+                continue
+            lags = list(range(-(n // 3), n // 3 + 1))
+            for m in range(1, k):
+                other = _detrended(times, values[m])
+                if np.var(other) <= np.mean(sds[m] ** 2) or not math.isfinite(bartlett(base, other, times)[0]):
+                    continue
+                scores = [np.corrcoef(base[max(0, -j):n - max(0, j)], other[max(0, j):n - max(0, -j)])[0, 1]
+                          for j in lags]
+                if np.any(np.isfinite(scores)):
+                    out[f"{q}{m + 1}"] = float(lags[int(np.nanargmax(scores))] * hop_s)
     return out
 
 
-#: physical states of a correspondence group (D5); only VALID groups give group relations
-GROUP_STATES = ("VALID", "SUCCESSIVE", "RESOLVABLE", "ENERGY_EXCESS", "ENERGY_DEFICIT", "SIMULTANEOUS_PIECES")
+def group_candidates(frame_sets: dict, members: list, *, evaluate: int | None = None,
+                     generate: int | None = None, min_points: int = MIN_COMPONENT_POINTS) -> tuple[list, dict]:
+    """Groups of k >= 3 members to examine (D8), generated progressively: a group of size k + 1 is formed
+    only from groups of size k (every k-subset present) and kept when its members share at least
+    ``min_points`` frames -- the common frames of a group are a subset of those of each sub-group, so a group
+    whose sub-group cannot be measured together cannot either (an exact consequence, not an exclusion). No
+    size limit. Order of examination: by size, then by the number of common frames (the most information
+    first). Cost control by budgets, never by structure: ``generate`` (frame intersections computed) and
+    ``evaluate`` (groups examined; default :data:`GROUP_BUDGET`); what they leave out is counted
+    (``pending``; ``truncated`` = 1 when generation stopped, the pending count is then a lower bound).
+
+    Returns ([(members tuple, common frame count)], {"groups", "pending", "truncated", "kmax"})."""
+    evaluate = GROUP_BUDGET if evaluate is None else evaluate
+    generate = GROUP_GENERATION_BUDGET if generate is None else generate
+    spent, truncated = 0, False
+    level: dict = {}
+    for a, b in combinations(sorted(members), 2):
+        if spent >= generate:
+            truncated = True
+            break
+        spent += 1
+        common = np.intersect1d(frame_sets[a], frame_sets[b], assume_unique=True)
+        if len(common) >= min_points:
+            level[(a, b)] = common
+    ordered: list = []
+    while level and not truncated:
+        following: dict = {}
+        by_prefix: dict = {}
+        for key in sorted(level):
+            by_prefix.setdefault(key[:-1], []).append(key[-1])
+        for prefix, lasts in by_prefix.items():
+            for x, y in combinations(lasts, 2):
+                candidate = prefix + (x, y)
+                if not all(candidate[:i] + candidate[i + 1:] in level for i in range(len(candidate))):
+                    continue
+                if spent >= generate:
+                    truncated = True
+                    break
+                spent += 1
+                common = np.intersect1d(level[prefix + (x,)], frame_sets[y], assume_unique=True)
+                if len(common) >= min_points:
+                    following[candidate] = common
+            if truncated:
+                break
+        ordered += sorted(((key, len(common)) for key, common in following.items()), key=lambda kv: (-kv[1], kv[0]))
+        level = following
+    chosen = ordered[:evaluate] if evaluate is not None else ordered
+    return chosen, {"groups": len(chosen), "pending": len(ordered) - len(chosen), "truncated": int(truncated),
+                    "kmax": max((len(key) for key, _ in chosen), default=0)}
+
+
+def relation_trajectories(events: dict, *, budget: int | None = None) -> dict[str, dict[str, np.ndarray]]:
+    """The relation trajectories themselves (D8: kept, not only their statistics), for every resolution of
+    one segment-mode: every pair of components (``crank{a}~{b}``: ``lr``, ``df``, ``dL`` on their common
+    frames) and the groups of k >= 3 components that :func:`group_candidates` examines within ``budget``
+    (``crank{a}~{b}~...``: ``sr<m>``, ``Ltilt``, ``gL`` on the frames common to all members). Each series is an
+    array of rows (frame, time_s, value, SD); key ``{mode}:res{label}:{selector}{ranks}``."""
+    out: dict[str, dict[str, np.ndarray]] = {}
+    for entry in events["resolutions"]:
+        prefix = f"{events['mode']}:res{entry['label']}"
+        components, parts, _ = entry_dynamics(entry)
+        lobe = float(entry["lobe_hz"])
+        window_s = float(entry.get("window_s") or 0.0)
+        window = str(entry.get("window") or "blackman-harris")
+        for i, j in combinations(range(len(components)), 2):
+            ia, ib = _common(parts[i], parts[j])
+            if not len(ia):
+                continue
+            a, b = parts[i][ia], parts[j][ib]
+            series, _, _ = pair_series(a, b, lobe_hz=lobe, window_s=window_s, window=window)
+            out[f"{prefix}:crank{i + 1}~{j + 1}"] = {name: np.column_stack([a[:, 1], a[:, 2], values, sd])
+                                                    for name, (values, sd, _) in series.items()}
+        chosen, _ = group_candidates({i + 1: parts[i][:, 1] for i in range(len(components))},
+                                     list(range(1, len(components) + 1)), evaluate=budget)
+        for ranks, _ in chosen:
+            series, common = group_series([parts[r - 1] for r in ranks], lobe_hz=lobe, window_s=window_s,
+                                          window=window)
+            if common is None:
+                continue
+            out[f"{prefix}:crank{'~'.join(map(str, ranks))}"] = {
+                name.rstrip("_"): np.column_stack([common["frames"], common["times"], values, sd])
+                for name, (values, sd, _) in series.items()}
+    return out
+
+
+#: physical states of a correspondence hypothesis (D5; D8 adds the trajectory, coherent-energy and phase
+#: verdicts); only VALID hypotheses enter an interpretation
+GROUP_STATES = ("VALID", "SUCCESSIVE", "RESOLVABLE", "ENERGY_EXCESS", "ENERGY_DEFICIT", "PHASE_INCONSISTENT",
+                "SIMULTANEOUS_PIECES", "TRAJECTORY_INCONSISTENT")
+#: D8 cost control of the correspondence search (budgets, never structural exclusions: what is not examined
+#: is counted and keeps the affected correspondences ambiguous): group hypotheses (subsets) physically
+#: tested per pair of resolutions, and search steps per cluster when listing the compatible interpretations
+HYPOTHESIS_BUDGET = 4096
+INTERPRETATION_BUDGET = 4096
+#: a phase is compared only while its SD keeps the 2 pi wrap unambiguous (the condition of
+#: :func:`phonolab.trajectory.phase_steps`)
+PHASE_WRAP_SD = 0.25
 
 
 def _spans_overlap(rows: np.ndarray, half: float) -> bool:
@@ -692,109 +1051,440 @@ def _spans_overlap(rows: np.ndarray, half: float) -> bool:
     return float(np.min(rows[:, CF["last_s"]]) + half) >= float(np.max(rows[:, CF["first_s"]]) - half)
 
 
-def _group_state(kind: str, single: np.ndarray, members: np.ndarray, *, window_b: str | None, bin_b: float,
-                 half_a: float, half_b: float) -> str:
-    """Physical validation of one correspondence group (D5).
+def _window_shape(window: str | None, u: np.ndarray) -> np.ndarray:
+    """Generalized-cosine window on ``u`` in [0, 1] (zero outside)."""
+    from .measurement import COSINE_WINDOWS
 
-    ``many_one`` (one component of the shorter window B covering several of the longer window A): the
-    members must be simultaneous (otherwise B saw successive components, not a merge: SUCCESSIVE); their
-    frequency spread must lie within B's two-component resolution (the -6 dB width of its main lobe, plus
-    twice the largest SE; otherwise B would have separated them: RESOLVABLE); and B's level -- the median
-    of a beating sum, which for random relative phase is the power sum of the members seen through B's
-    window response -- must lie between the power sum attenuated by the window at each member's offset and
-    the plain power sum, within three combined standard errors (ENERGY_DEFICIT / ENERGY_EXCESS).
-    ``one_many`` (one component of A seen as several of B): the pieces must follow each other in time;
-    simultaneous pieces in one A lobe contradict A's finer frequency resolution (SIMULTANEOUS_PIECES)."""
+    coefficients = COSINE_WINDOWS.get(window or "blackman-harris", COSINE_WINDOWS["blackman-harris"])
+    u = np.asarray(u, dtype=float)
+    w = sum((-1) ** k * a * np.cos(2 * np.pi * k * u) for k, a in enumerate(coefficients))
+    return np.where((u >= 0) & (u <= 1), np.maximum(w, 0.0), 0.0)
+
+
+def _long_window_prediction(pa: np.ndarray, pb: np.ndarray, *, window_a_s: float, hop_b: float,
+                            window_a: str | None, lobe_a: float, lobe_b: float) -> list[dict]:
+    """What the longer window A must measure, predicted from the shorter window B's trajectory, at every
+    point of A whose *whole* window B measured (every B frame whose centre lies where A's window is not zero
+    is a point of ``pb``; nothing is interpolated across a frame B did not measure). The A coefficient is
+    the window-weighted sum of the signal B sees, so: amplitude ``sum w a / sum w`` (linear), frequency the
+    energy-weighted ``sum w^2 a^2 f / sum w^2 a^2``, phase ``arg sum w a exp(i (phi_b - 2 pi f_A (t - t_A)))``;
+    the instantaneous phase at A's centre from the nearest B point is a second phase model -- the phase is
+    compared only where the two agree (the chirp of the window then does not matter). SDs: the B points
+    overlap, so the weighted sums of their SDs (full correlation, worst case)."""
+    out: list[dict] = []
+    if not len(pa) or not len(pb) or hop_b <= 0 or window_a_s <= 0:
+        return out
+    fb, tb = pb[:, 1], pb[:, 2]
+    sfb, slb = _sd_points(pb[:, 6], lobe_b)
+    sfa, sla = _sd_points(pa[:, 6], lobe_a)
+    amp_b = 10 ** (pb[:, 4] / 20)
+    for p, row in enumerate(pa):
+        ta = float(row[2])
+        lo = math.ceil(fb[0] + (ta - window_a_s / 2 - tb[0]) / hop_b - 1e-9)
+        hi = math.floor(fb[0] + (ta + window_a_s / 2 - tb[0]) / hop_b + 1e-9)
+        needed = np.arange(lo, hi + 1, dtype=float)
+        u = (tb[0] + (needed - fb[0]) * hop_b - ta) / window_a_s + 0.5
+        w_all = _window_shape(window_a, u)
+        needed, w = needed[w_all > 0], w_all[w_all > 0]
+        if not len(needed):
+            continue
+        pos = np.searchsorted(fb, needed)
+        if np.any(pos >= len(fb)) or not np.array_equal(fb[np.minimum(pos, len(fb) - 1)], needed):
+            continue
+        a, sd_a = amp_b[pos], amp_b[pos] * slb[pos] / DB
+        amplitude = float(np.sum(w * a) / np.sum(w))
+        sd_amp = float(np.sum(w * sd_a) / np.sum(w))
+        energy = (w * a) ** 2
+        frequency = float(np.sum(energy * pb[pos, 3]) / np.sum(energy))
+        sd_frequency = float(np.sum(energy * sfb[pos]) / np.sum(energy))
+        dt = tb[pos] - ta
+        terms = w * a * np.exp(1j * (pb[pos, 5] - 2 * np.pi * row[3] * dt))
+        total = complex(np.sum(terms))
+        item = {"p": p, "f": frequency, "sd_f": sd_frequency, "L": 20 * math.log10(max(amplitude, 1e-300)),
+                "sd_L": DB * sd_amp / max(amplitude, 1e-300)}
+        if abs(total) > 0:
+            sd_phase = float(np.sum(w * a * (slb[pos] / DB + 2 * np.pi * sfa[p] * np.abs(dt)))) / abs(total)
+            near = int(np.argmin(np.abs(dt)))
+            phase_near = float(pb[pos[near], 5] - 2 * np.pi * pb[pos[near], 3] * dt[near])
+            sd_near = math.hypot(slb[pos[near]] / DB, 2 * np.pi * sfb[pos[near]] * abs(dt[near]))
+            agree = abs(float(_wrap(np.angle(total) - phase_near))) <= 2 * math.hypot(sd_phase, sd_near)
+            if agree and sd_phase < PHASE_WRAP_SD and sd_near < PHASE_WRAP_SD:
+                item["phase"], item["sd_phase"] = float(np.angle(total)), sd_phase
+        item["sd_La"], item["sd_fa"] = float(sla[p]), float(sfa[p])
+        out.append(item)
+    return out
+
+
+def _trajectory_test(pa: np.ndarray, pb: np.ndarray, *, window_a_s: float, hop_a: float, hop_b: float,
+                     window_a: str | None, lobe_a: float, lobe_b: float) -> tuple[float, int]:
+    """Chi-square of A's measured frequency, level and (model-independent) phase against the values
+    predicted from B's trajectory (:func:`_long_window_prediction`) on the *independent* A points (one A
+    window apart): (chi-square, degrees of freedom); df = 0 when B never measured a whole A window."""
+    predicted = _long_window_prediction(pa, pb, window_a_s=window_a_s, hop_b=hop_b, window_a=window_a,
+                                        lobe_a=lobe_a, lobe_b=lobe_b)
+    if not predicted or hop_a <= 0:
+        return 0.0, 0
+    positions = np.array([item["p"] for item in predicted])
+    keep = stride_points(pa[positions, 1], max(1, int(round(window_a_s / hop_a))))
+    chi, df = 0.0, 0
+    for item in (predicted[k] for k in keep):
+        row = pa[item["p"]]
+        chi += ((row[3] - item["f"]) / math.hypot(item["sd_fa"], item["sd_f"])) ** 2
+        chi += ((row[4] - item["L"]) / math.hypot(item["sd_La"], item["sd_L"])) ** 2
+        df += 2
+        if "phase" in item:
+            chi += (float(_wrap(row[5] - item["phase"])) / math.hypot(item["sd_La"] / DB, item["sd_phase"])) ** 2
+            df += 1
+    return chi, df
+
+
+def _verdict(chi: float, df: int) -> bool | None:
+    """True = consistent, False = refuted at ADEQUACY_ALPHA, None = not decidable (no degree of freedom)."""
+    if df <= 0:
+        return None
+    return chi / df <= chi2_limit(df)
+
+
+def _coherent_test(pb: np.ndarray, members: list[np.ndarray], *, hop_a: float, hop_b: float, window_b: str | None,
+                   bin_b: float, lobe_a: float, lobe_b: float) -> dict:
+    """Many-to-one check on B's own points (D8): B's coefficient is the *coherent* sum of the A members seen
+    through B's window response, ``S = sum g_m a_m exp(i phi_m)``, ``g_m = W_B(f_m - f_B) / W_B(0)``, the A
+    phases advanced to B's centre with their measured frequencies (A points at most half an A hop away).
+    Where the phases are usable (SD below :data:`PHASE_WRAP_SD`, ``|S|`` beyond twice its SD) B's amplitude
+    and phase must match ``S``; elsewhere only the coherent bounds hold: ``max(0, 2 max |g a| - sum |g a|)
+    <= a_B <= sum |g a|`` (beating ranges from the difference to the sum of the amplitudes; the power sum is
+    the random-phase *expectation*, not a bound). Only B points where *every* member has an A point (a member
+    not measured there is unknown, never taken as absent: nothing is invented), independent B points only
+    (one B window apart). Returns the chi-squares, degrees of freedom and signed sum of the amplitude part,
+    the phase part, and the number of points evaluated (``points``: all members present together)."""
+    from .measurement import cosine_window_response
+
+    out = {"chi_a": 0.0, "df_a": 0, "signed": 0.0, "chi_p": 0.0, "df_p": 0, "points": 0}
+    if not len(pb) or hop_b <= 0 or bin_b <= 0:
+        return out
+    size = 4096
+    centre = abs(cosine_window_response(window_b or "blackman-harris", size, size * bin_b, 0.0))
+    sfb, slb = _sd_points(pb[:, 6], lobe_b)
+    member_sd = [_sd_points(m[:, 6], lobe_a) for m in members]
+    keep = stride_points(pb[:, 1], max(1, int(round(1.0 / (bin_b * hop_b)))))
+    for q in keep:
+        tb, fbq = float(pb[q, 2]), float(pb[q, 3])
+        terms, spread = [], []
+        for m, part in enumerate(members):
+            if not len(part):
+                break
+            near = int(np.argmin(np.abs(part[:, 2] - tb)))
+            dt = tb - float(part[near, 2])
+            if abs(dt) > hop_a / 2 + 1e-12:
+                break
+            g = complex(cosine_window_response(window_b or "blackman-harris", size, size * bin_b,
+                                               float(part[near, 3]) - fbq)) / centre
+            a = 10 ** (float(part[near, 4]) / 20)
+            term = g * a * np.exp(1j * (float(part[near, 5]) + 2 * np.pi * float(part[near, 3]) * dt))
+            sd_f, sd_l = member_sd[m][0][near], member_sd[m][1][near]
+            terms.append(term)
+            spread.append(abs(term) * (2 * sd_l / DB + 2 * np.pi * sd_f * abs(dt)))
+        if len(terms) < len(members):
+            continue                                     # a member not measured here: unknown, not absent
+        out["points"] += 1
+        total = complex(sum(terms))
+        magnitude = [abs(t) for t in terms]
+        hi = float(sum(magnitude))
+        lo = max(0.0, 2 * max(magnitude) - hi)
+        sd_s = float(sum(spread))
+        a_b = 10 ** (float(pb[q, 4]) / 20)
+        sd_b = a_b * float(slb[q]) / DB
+        scale = math.hypot(sd_b, sd_s)
+        phase_ok = (abs(total) > 2 * sd_s and sd_s / max(abs(total), 1e-300) < PHASE_WRAP_SD
+                    and slb[q] / DB < PHASE_WRAP_SD)
+        if phase_ok:
+            gap = a_b - abs(total)
+            out["chi_p"] += (float(_wrap(pb[q, 5] - np.angle(total))) / math.hypot(slb[q] / DB, sd_s / abs(total))) ** 2
+            out["df_p"] += 1
+        else:
+            gap = a_b - hi if a_b > hi else (a_b - lo if a_b < lo else 0.0)
+        z = gap / scale if scale > 0 else (0.0 if gap == 0 else math.copysign(math.inf, gap))
+        out["chi_a"] += z ** 2
+        out["df_a"] += 1
+        out["signed"] += z
+    return out
+
+
+def _group_check(kind: str, single: np.ndarray, members: np.ndarray, *, window_b: str | None, bin_b: float,
+                 half_a: float, half_b: float, single_part: np.ndarray | None = None,
+                 member_parts: list[np.ndarray] | None = None, window_a: str | None = None, hop_a: float = 0.0,
+                 hop_b: float = 0.0, lobe_a: float = 0.0, lobe_b: float = 0.0) -> tuple[str, dict]:
+    """Physical validation of one group hypothesis (D5, D8): (state, evidence ``chi`` / ``df`` / ``level``:
+    2 = verified on the trajectories, 1 = on the component tables only).
+
+    ``many_one`` (one component of the shorter window B covering several of the longer window A): B would
+    have separated members farther apart than its two-component resolution (RESOLVABLE); members never
+    measured at a common A frame and with separate spans are successive, not merged (SUCCESSIVE); B's amplitude and
+    phase must be those of the *coherent* sum of the members (:func:`_coherent_test`: ENERGY_EXCESS /
+    ENERGY_DEFICIT / PHASE_INCONSISTENT). Without common points, the tables: overlapping spans and B's level
+    within the coherent bounds of the members' median amplitudes (the power sum is not a bound for coherent
+    components).
+    ``one_many`` (one component of A seen as several of B): the pieces must never be measured at the same B
+    frame (else SIMULTANEOUS_PIECES: two simultaneous components inside one A lobe contradict A's finer
+    resolution) and A's trajectory must be what their union predicts (:func:`_trajectory_test`:
+    TRAJECTORY_INCONSISTENT)."""
+    evidence = {"chi": math.nan, "df": 0, "level": 1}
     if kind == "one_many":
+        if member_parts is not None and all(len(p) for p in member_parts):
+            for p, q in combinations(member_parts, 2):
+                if len(np.intersect1d(p[:, 1], q[:, 1])):
+                    return "SIMULTANEOUS_PIECES", evidence
+            if single_part is not None and len(single_part):
+                union = np.concatenate(member_parts)
+                union = union[np.argsort(union[:, 1], kind="stable")]
+                chi, df = _trajectory_test(single_part, union, window_a_s=2 * half_a, hop_a=hop_a, hop_b=hop_b,
+                                           window_a=window_a, lobe_a=lobe_a, lobe_b=lobe_b)
+                verdict = _verdict(chi, df)
+                if verdict is not None:
+                    evidence = {"chi": chi / df, "df": df, "level": 2}
+                    if not verdict:
+                        return "TRAJECTORY_INCONSISTENT", evidence
+            return "VALID", evidence
         order = members[np.argsort(members[:, CF["first_s"]])]
         for a, b in zip(order[:-1], order[1:]):
             # overlapping beyond the two half windows (the smearing of each span) = simultaneous
             if float(a[CF["last_s"]]) - float(b[CF["first_s"]]) > 2 * half_b:
-                return "SIMULTANEOUS_PIECES"
-        return "VALID"
-    if not _spans_overlap(members, half_a):
-        return "SUCCESSIVE"
+                return "SIMULTANEOUS_PIECES", evidence
+        return "VALID", evidence
     if window_b is not None and bin_b > 0:
         from .crossres import resolution_bins
 
         limit = resolution_bins(window_b) * bin_b + 2 * float(np.max(members[:, CF["frequency_se_hz"]]))
         if float(np.ptp(members[:, 0])) > limit:
-            return "RESOLVABLE"
-    power = 10 ** (members[:, CF["level_db"]] / 10)
-    upper = 10 * math.log10(power.sum())
-    lower = upper
+            return "RESOLVABLE", evidence
+    if single_part is not None and member_parts is not None and len(single_part) and bin_b > 0:
+        # never measured at the same A frame and spans apart: successive, not merged
+        if not len(_common_all(member_parts)[0]) and not _spans_overlap(members, half_a):
+            return "SUCCESSIVE", evidence
+        test = _coherent_test(single_part, member_parts, hop_a=hop_a, hop_b=hop_b, window_b=window_b, bin_b=bin_b,
+                              lobe_a=lobe_a, lobe_b=lobe_b)
+        df = test["df_a"] + test["df_p"]
+        if df:
+            evidence = {"chi": (test["chi_a"] + test["chi_p"]) / df, "df": df, "level": 2}
+            if _verdict(test["chi_a"], test["df_a"]) is False:
+                return ("ENERGY_EXCESS" if test["signed"] > 0 else "ENERGY_DEFICIT"), evidence
+            if _verdict(test["chi_p"], test["df_p"]) is False:
+                return "PHASE_INCONSISTENT", evidence
+            return "VALID", evidence
+    if not _spans_overlap(members, half_a):
+        return "SUCCESSIVE", evidence
+    amplitude = 10 ** (members[:, CF["level_db"]] / 20)
+    gain = np.ones(len(members))
     if window_b is not None and bin_b > 0:
         from .measurement import cosine_window_response
 
         size = 4096
         gain = np.abs(cosine_window_response(window_b, size, size * bin_b, members[:, 0] - single[0]))
         gain /= abs(cosine_window_response(window_b, size, size * bin_b, 0.0))
-        lower = 10 * math.log10(max(float(np.sum(power * gain ** 2)), 1e-300))
+    seen = gain * amplitude
+    upper = 20 * math.log10(max(float(seen.sum()), 1e-300))
+    lower_amp = max(0.0, 2 * float(seen.max()) - float(seen.sum()))
     sigma = 3 * math.hypot(float(single[CF["level_se_db"]]), float(np.max(members[:, CF["level_se_db"]])))
     level = float(single[CF["level_db"]])
     if level > upper + sigma:
-        return "ENERGY_EXCESS"
-    if level < lower - sigma:
-        return "ENERGY_DEFICIT"
-    return "VALID"
+        return "ENERGY_EXCESS", evidence
+    if lower_amp > 0 and level < 20 * math.log10(lower_amp) - sigma:
+        return "ENERGY_DEFICIT", evidence
+    return "VALID", evidence
+
+
+def _group_state(kind: str, single: np.ndarray, members: np.ndarray, *, window_b: str | None, bin_b: float,
+                 half_a: float, half_b: float, **trajectories) -> str:
+    """State of one group hypothesis (:func:`_group_check`)."""
+    return _group_check(kind, single, members, window_b=window_b, bin_b=bin_b, half_a=half_a, half_b=half_b,
+                        **trajectories)[0]
+
+
+def _interpretations(hypotheses: list[dict], ids: list[int], budget: int) -> tuple[list[frozenset], bool]:
+    """Every maximal set of compatible hypotheses of one cluster (no component used twice; maximal: no
+    further valid hypothesis fits). Search steps limited by ``budget``; (interpretations, complete?)."""
+    found: set = set()
+    order = sorted(ids, key=lambda h: (-len(hypotheses[h]["nodes"]), h))
+    stack = [(0, frozenset(), ())]                       # explicit stack: no recursion depth limit
+    steps = 0
+    while stack:
+        steps += 1
+        if steps > budget:
+            return sorted(found, key=sorted), False
+        position, used, chosen = stack.pop()
+        if position == len(order):
+            if all(hypotheses[h]["nodes"] & used for h in order if h not in chosen):
+                found.add(frozenset(chosen))
+            continue
+        h = order[position]
+        stack.append((position + 1, used, chosen))
+        if not hypotheses[h]["nodes"] & used:
+            stack.append((position + 1, used | hypotheses[h]["nodes"], chosen + (h,)))
+    return sorted(found, key=sorted), True
 
 
 def _match(ca: np.ndarray, cb: np.ndarray, lobe_a: float, lobe_b: float, half_a: float, half_b: float,
            *, dyn_a: list | None = None, dyn_b: list | None = None, window_b: str | None = None,
-           bin_b: float = 0.0) -> tuple[dict, dict, dict]:
-    """Physical correspondence of the components of two resolutions (A = the longer window). A candidate
+           bin_b: float = 0.0, parts_a: list | None = None, parts_b: list | None = None,
+           window_a: str | None = None, hop_a: float = 0.0, hop_b: float = 0.0,
+           hypothesis_budget: int | None = None, interpretation_budget: int | None = None) -> tuple[dict, dict, dict]:
+    """Physical correspondence of the components of two resolutions (A = the longer window; D8). A candidate
     pair needs a frequency within the larger main lobe plus twice the combined standard error and
-    overlapping time spans (each widened by its half window); it is *consistent* when, in addition, the
-    levels and (where both are measured) the frequency slopes agree within three combined standard errors.
-    One-to-one matches are the consistent candidates with no other candidate on either side; a component of
-    B with several candidates in A is a many-to-one group (one coarse component covering several fine ones),
-    a component of A with several in B a one-to-many group. Rank indices are never used.
+    overlapping time spans (each widened by its half window). Rank indices are never used.
 
-    Returns (one-to-one matches a -> (b, reliability), groups, counts of the correspondence types)."""
-    candidates, inconsistent = [], 0
+    Every hypothesis is verified physically: one-to-one (each candidate pair: levels and, where measured,
+    frequency slopes within three combined SEs, and A's trajectory -- frequency, level, phase -- as predicted
+    from B's, :func:`_trajectory_test`), many-to-one (every subset of two or more A candidates of a B
+    component, :func:`_group_check`: resolution, simultaneity, coherent energy and phase) and one-to-many
+    (every subset of two or more B candidates of an A component: succession, the union's trajectory). The
+    subsets are generated progressively by size within ``hypothesis_budget``. Each cluster of connected
+    candidates then has as interpretations every maximal compatible set of valid hypotheses
+    (:func:`_interpretations`, within ``interpretation_budget``): a correspondence is *certain* only when it
+    belongs to every interpretation of a completely searched cluster; otherwise the alternatives are kept
+    (``groups["alternatives"]``), never resolved by a choice.
+
+    Returns (certain one-to-one matches a -> (b, reliability), groups: certain ``many_one`` / ``one_many``,
+    ``state`` of every tested group hypothesis, ``hypotheses``, ``alternatives`` per component and
+    ``evidence``; counts of the correspondence types)."""
+    hypothesis_budget = HYPOTHESIS_BUDGET if hypothesis_budget is None else hypothesis_budget
+    interpretation_budget = INTERPRETATION_BUDGET if interpretation_budget is None else interpretation_budget
+    trajectories = parts_a is not None and parts_b is not None
+    candidates = []
     for i, row in enumerate(ca):
         for j, other in enumerate(cb):
             tolerance = max(lobe_a, lobe_b) + 2 * math.hypot(row[CF["frequency_se_hz"]], other[CF["frequency_se_hz"]])
             overlap = (min(row[CF["last_s"]] + half_a, other[CF["last_s"]] + half_b)
                        - max(row[CF["first_s"]] - half_a, other[CF["first_s"]] - half_b))
             if abs(row[0] - other[0]) <= tolerance and overlap > 0:
-                z = [abs(row[0] - other[0]) / tolerance]
-                se_l = math.hypot(row[CF["level_se_db"]], other[CF["level_se_db"]])
-                gap_l = abs(row[CF["level_db"]] - other[CF["level_db"]])
-                z_level = gap_l / (3 * se_l) if se_l > 0 else (0.0 if gap_l == 0 else math.inf)
-                z.append(z_level)
-                if dyn_a is not None and dyn_b is not None:
-                    fa, sa = dyn_a[i].get("fs", math.nan), dyn_a[i].get("fs_se", math.nan)
-                    fb, sb = dyn_b[j].get("fs", math.nan), dyn_b[j].get("fs_se", math.nan)
-                    if all(math.isfinite(v) for v in (fa, sa, fb, sb)) and math.hypot(sa, sb) > 0:
-                        z.append(abs(fa - fb) / (3 * math.hypot(sa, sb)))
-                consistent = max(z) <= 1.0
-                inconsistent += int(not consistent)
-                candidates.append((i, j, consistent, max(z)))
-    degree_a, degree_b = Counter(i for i, _, _, _ in candidates), Counter(j for _, j, _, _ in candidates)
-    matches, groups = {}, {"many_one": {}, "one_many": {}}
-    counts = {"matched": 0, "one_many": 0, "many_one": 0, "unmatched": 0, "inconsistent": inconsistent}
-    for i, j, consistent, z in candidates:
-        if degree_a[i] == 1 and degree_b[j] == 1 and consistent:
-            matches[i] = (j, 1.0 - z)
+                candidates.append((i, j, tolerance))
+    hypotheses: list[dict] = []
+    counts = {"matched": 0, "one_many": 0, "many_one": 0, "unmatched": 0, "inconsistent": 0, "ambiguous": 0,
+              "interpretations": 0, "unexplained": 0, "hyp_pending": 0, "search_budget": 0}
+    states: dict = {}
+    # one-to-one hypotheses
+    for i, j, tolerance in candidates:
+        z = [abs(ca[i, 0] - cb[j, 0]) / tolerance]
+        se_l = math.hypot(ca[i, CF["level_se_db"]], cb[j, CF["level_se_db"]])
+        gap_l = abs(ca[i, CF["level_db"]] - cb[j, CF["level_db"]])
+        z.append(gap_l / (3 * se_l) if se_l > 0 else (0.0 if gap_l == 0 else math.inf))
+        if dyn_a is not None and dyn_b is not None:
+            fa, sa = dyn_a[i].get("fs", math.nan), dyn_a[i].get("fs_se", math.nan)
+            fb, sb = dyn_b[j].get("fs", math.nan), dyn_b[j].get("fs_se", math.nan)
+            if all(math.isfinite(v) for v in (fa, sa, fb, sb)) and math.hypot(sa, sb) > 0:
+                z.append(abs(fa - fb) / (3 * math.hypot(sa, sb)))
+        consistent = max(z) <= 1.0
+        evidence = {"chi": math.nan, "df": 0, "level": 1}
+        if consistent and trajectories:
+            chi, df = _trajectory_test(parts_a[i], parts_b[j], window_a_s=2 * half_a, hop_a=hop_a, hop_b=hop_b,
+                                       window_a=window_a, lobe_a=lobe_a, lobe_b=lobe_b)
+            verdict = _verdict(chi, df)
+            if verdict is not None:
+                evidence = {"chi": chi / df, "df": df, "level": 2}
+                consistent = verdict
+        counts["inconsistent"] += int(not consistent)
+        if consistent:
+            hypotheses.append({"kind": "one_one", "a": (i,), "b": (j,), "nodes": frozenset({("a", i), ("b", j)}),
+                               "reliability": 1.0 - max(z), **evidence})
+    # group hypotheses: every subset of >= 2 candidates of one component, by increasing size, within the budget
+    near_b: dict = {}
+    near_a: dict = {}
+    for i, j, _ in candidates:
+        near_b.setdefault(j, []).append(i)
+        near_a.setdefault(i, []).append(j)
+    tested = 0
+    incomplete: set = set()                              # components with subsets left untested (budget)
+    for kind, near, single_table, other_table in (("many_one", near_b, cb, ca), ("one_many", near_a, ca, cb)):
+        for key in sorted(near):
+            pool = sorted(near[key])
+            for size in range(2, len(pool) + 1):
+                for subset in combinations(pool, size):
+                    if tested >= hypothesis_budget:
+                        counts["hyp_pending"] += 1
+                        incomplete.add(("b", key) if kind == "many_one" else ("a", key))
+                        continue
+                    tested += 1
+                    extra = {}
+                    if trajectories:
+                        own, others = (parts_b, parts_a) if kind == "many_one" else (parts_a, parts_b)
+                        extra = {"single_part": own[key], "member_parts": [others[m] for m in subset],
+                                 "window_a": window_a, "hop_a": hop_a, "hop_b": hop_b, "lobe_a": lobe_a, "lobe_b": lobe_b}
+                    state, evidence = _group_check(kind, single_table[key], other_table[list(subset)], window_b=window_b,
+                                                   bin_b=bin_b, half_a=half_a, half_b=half_b, **extra)
+                    states[(kind, key, subset)] = state
+                    counts[f"group_{state.lower()}"] = counts.get(f"group_{state.lower()}", 0) + 1
+                    if state != "VALID":
+                        continue
+                    if kind == "many_one":
+                        a, b = subset, (key,)
+                    else:
+                        a, b = (key,), subset
+                    hypotheses.append({"kind": kind, "a": a, "b": b, "reliability": math.nan, **evidence,
+                                       "nodes": frozenset({("a", x) for x in a} | {("b", y) for y in b})})
+    # clusters of connected candidates and their interpretations
+    parent: dict = {}
+
+    def root(x):
+        while parent.setdefault(x, x) != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for i, j, _ in candidates:
+        parent[root(("a", i))] = root(("b", j))
+    clusters: dict = {}
+    for h, item in enumerate(hypotheses):
+        clusters.setdefault(root(next(iter(item["nodes"]))), []).append(h)
+    certain: set = set()
+    alternatives: dict = {}
+    for ids in clusters.values():
+        found, complete = _interpretations(hypotheses, ids, interpretation_budget)
+        counts["interpretations"] += len(found)
+        nodes = frozenset().union(*(hypotheses[h]["nodes"] for h in ids))
+        # a cluster searched incompletely, or with a component whose subsets were not all tested, stays
+        # ambiguous: nothing in it is certain
+        undecided = not complete or bool(nodes & incomplete)
+        counts["search_budget"] += int(not complete)
+        if len(found) > 1 or undecided:
+            counts["ambiguous"] += 1
+        if found and not undecided:
+            certain |= set.intersection(*(set(item) for item in found))
+        for node in nodes:
+            identities = set()
+            for item in found:
+                chosen = [h for h in item if node in hypotheses[h]["nodes"]]
+                if chosen:
+                    other = "b" if node[0] == "a" else "a"
+                    identities.add(tuple(sorted(hypotheses[chosen[0]][other])))
+                else:
+                    identities.add(())
+            if len(identities) > 1 or undecided:
+                alternatives[node] = sorted(identities)
+    for node in {("a", i) for i in range(len(ca))} | {("b", j) for j in range(len(cb))}:
+        if node[0] == "a" and node[1] not in near_a or node[0] == "b" and node[1] not in near_b:
+            counts["unmatched"] += 1
+    explained = set().union(*(hypotheses[h]["nodes"] for h in certain)) if certain else set()
+    for node in {("a", i) for i in near_a} | {("b", j) for j in near_b}:
+        if node in incomplete and node not in explained:
+            alternatives.setdefault(node, [])
+        elif node not in explained and node not in alternatives:
+            counts["unexplained"] += 1
+    matches: dict = {}
+    groups: dict = {"many_one": {}, "one_many": {}, "state": states, "hypotheses": hypotheses,
+                    "alternatives": alternatives, "evidence": {}}
+    for h in sorted(certain):
+        item = hypotheses[h]
+        if item["kind"] == "one_one":
+            matches[item["a"][0]] = (item["b"][0], item["reliability"])
+            groups["evidence"][("one_one", item["a"][0])] = item
             counts["matched"] += 1
-    for j, d in degree_b.items():
-        if d > 1:
-            groups["many_one"][j] = sorted(i for i, jj, _, _ in candidates if jj == j)
-    for i, d in degree_a.items():
-        if d > 1:
-            groups["one_many"][i] = sorted(j for ii, j, _, _ in candidates if ii == i)
-    counts["one_many"] = len(groups["one_many"])
-    counts["many_one"] = len(groups["many_one"])
-    # physical validation of every group (D5): the state of each, and the count per state
-    groups["state"] = {}
-    for kind, single, other in (("many_one", cb, ca), ("one_many", ca, cb)):
-        for key, members in groups[kind].items():
-            state = _group_state(kind, single[key], other[members], window_b=window_b, bin_b=bin_b,
-                                 half_a=half_a, half_b=half_b)
-            groups["state"][(kind, key)] = state
-            counts[f"group_{state.lower()}"] = counts.get(f"group_{state.lower()}", 0) + 1
-    counts["unmatched"] = (len(ca) - len(degree_a)) + (len(cb) - len(degree_b))
+        elif item["kind"] == "many_one":
+            groups["many_one"][item["b"][0]] = list(item["a"])
+            groups["evidence"][("many_one", item["b"][0])] = item
+            counts["many_one"] += 1
+        else:
+            groups["one_many"][item["a"][0]] = list(item["b"])
+            groups["evidence"][("one_many", item["a"][0])] = item
+            counts["one_many"] += 1
     return matches, groups, counts
 
 
@@ -902,7 +1592,7 @@ def segment_features(events: dict) -> dict[str, tuple[int, float]]:
     for entry in entries:
         prefix = f"{mode}:res{entry['label']}"
         components, parts, dynamics = entry_dynamics(entry)
-        refreshed.append((components, dynamics))
+        refreshed.append((components, dynamics, parts))
         clusters = np.asarray(entry["clusters"]).reshape(-1, len(CLUSTER_FIELDS))
         complete, lobe = bool(entry["complete"]), float(entry["lobe_hz"])
         frames = entry["frames"]
@@ -920,6 +1610,7 @@ def segment_features(events: dict) -> dict[str, tuple[int, float]]:
             values.update(dynamics[i])
             values_of.append(values)
         cache: dict = {}
+        group_cache: dict = {}
 
         def relation(i, j):
             if (i, j) not in cache:
@@ -946,13 +1637,25 @@ def segment_features(events: dict) -> dict[str, tuple[int, float]]:
                         if np.isfinite(value):
                             out[f"{prefix}:{selector}{ka}~{kb}:{suffix}"] = (PRESENT, value)
             if selector in ("rank", "crank"):
-                # relations of three components: every triplet a < b < c of certain components in the order of
-                # the selector (D5: not only consecutive ones), each from the pair relations on common frames
+                # D8: relations of groups of k >= 3 certain components (any size; members in the selector's
+                # frequency order) on the frames common to *all* of them, generated progressively and examined
+                # within the budgets (what is left is counted as evidence, never silently dropped)
                 certain = [(k, i) for k, (i, ok) in enumerate(order, 1) if ok]
-                for (ka, i), (kb, j), (kc, m) in combinations(certain, 3):
-                    for suffix, value in triplet_relations(relation(i, j), relation(j, m)).items():
+                index_of = dict(certain)
+                chosen_groups, info = group_candidates({k: parts[i][:, 1] for k, i in certain}, [k for k, _ in certain])
+                for key, value in info.items():
+                    out[f"{prefix}:g{key}_{selector}_count"] = (PRESENT, float(value))
+                for ranks, _ in chosen_groups:
+                    members = tuple(index_of[k] for k in ranks)
+                    if members not in group_cache:
+                        group_cache[members] = group_relations(
+                            [parts[i] for i in members], [components[i] for i in members],
+                            [dynamics[i] for i in members], hop_s=hop_s, window_s=window_s, lobe_hz=lobe,
+                            window=window, edges=edges)
+                    name = "~".join(map(str, ranks))
+                    for suffix, value in group_cache[members].items():
                         if np.isfinite(value):
-                            out[f"{prefix}:{selector}{ka}~{kb}~{kc}:{suffix}"] = (PRESENT, value)
+                            out[f"{prefix}:{selector}{name}:{suffix}"] = (PRESENT, float(value))
         # the set of components as a whole (exploratory, like crank: a hidden component would change it)
         if len(components) >= 2 and components[0, 0] > 0:
             out[f"{prefix}:fspan"] = (PRESENT, float(math.log(components[-1, 0] / components[0, 0])))
@@ -989,50 +1692,86 @@ def segment_features(events: dict) -> dict[str, tuple[int, float]]:
         if float(entries[a].get("window_s") or 0) < float(entries[b].get("window_s") or 0):
             a, b = b, a                                  # A = the longer window (finer frequency)
         ea, eb = entries[a], entries[b]
-        (ca, dyn_a), (cb, dyn_b) = refreshed[a], refreshed[b]
+        (ca, dyn_a, parts_a), (cb, dyn_b, parts_b) = refreshed[a], refreshed[b]
         if not len(ca) or not len(cb) or not ea.get("window_s"):
             continue
         prefix = f"{mode}:x{ea['label']}~{eb['label']}"
         matches, groups, counts = _match(ca, cb, float(ea["lobe_hz"]), float(eb["lobe_hz"]), float(ea["window_s"]) / 2,
                                          float(eb["window_s"]) / 2, dyn_a=dyn_a, dyn_b=dyn_b, window_b=eb.get("window"),
-                                         bin_b=1.0 / float(eb["window_s"]))
+                                         bin_b=1.0 / float(eb["window_s"]), parts_a=parts_a, parts_b=parts_b,
+                                         window_a=ea.get("window"), hop_a=float(ea.get("hop_s") or 0.0),
+                                         hop_b=float(eb.get("hop_s") or 0.0))
         for key, value in counts.items():
             out[f"{prefix}:{key}_count"] = (PRESENT, float(value))
+        evidence = groups["evidence"]
+
+        def emit(name: str, values: dict) -> None:
+            for suffix, value in values.items():
+                if value is not None and np.isfinite(value):
+                    out[f"{prefix}:{name}:{suffix}"] = (PRESENT, float(value))
+
+        def verification(item: dict, key: str) -> dict:
+            if item.get("level") == 2:
+                return {f"{key}chi": item["chi"], f"{key}df_count": float(item["df"])}
+            return {}
+
+        # certain one-to-one correspondences (in every interpretation of a completely searched cluster)
         for i, (j, reliability) in matches.items():
             fa, fb = ca[i, 0], cb[j, 0]
             positive = fa > 0 and fb > 0
-            values = {"lf": math.log(fb / fa) if positive else math.nan,
-                      "lf_se": math.hypot(ca[i, CF["frequency_se_hz"]] / fa, cb[j, CF["frequency_se_hz"]] / fb) if positive else math.nan,
-                      "dL": cb[j, CF["level_db"]] - ca[i, CF["level_db"]],
-                      "dL_se": math.hypot(ca[i, CF["level_se_db"]], cb[j, CF["level_se_db"]]),
-                      "dfs": cb[j, CF["frequency_slope_hz_per_s"]] - ca[i, CF["frequency_slope_hz_per_s"]],
-                      "dfs_se": math.hypot(ca[i, CF["frequency_slope_se"]], cb[j, CF["frequency_slope_se"]]),
-                      "match_reliab": reliability}
-            for suffix, value in values.items():
-                if np.isfinite(value):
-                    out[f"{prefix}:crank{i + 1}:{suffix}"] = (PRESENT, float(value))
-        # one coarse component (B) covering several fine ones (A): energy conservation and frequency centre
-        # (D5: only physically validated groups; the state of every group is a feature of its own)
+            emit(f"crank{i + 1}", {
+                "lf": math.log(fb / fa) if positive else math.nan,
+                "lf_se": math.hypot(ca[i, CF["frequency_se_hz"]] / fa, cb[j, CF["frequency_se_hz"]] / fb) if positive else math.nan,
+                "dL": cb[j, CF["level_db"]] - ca[i, CF["level_db"]],
+                "dL_se": math.hypot(ca[i, CF["level_se_db"]], cb[j, CF["level_se_db"]]),
+                "dfs": cb[j, CF["frequency_slope_hz_per_s"]] - ca[i, CF["frequency_slope_hz_per_s"]],
+                "dfs_se": math.hypot(ca[i, CF["frequency_slope_se"]], cb[j, CF["frequency_slope_se"]]),
+                "match_reliab": reliability, **verification(evidence[("one_one", i)], "t")})
+        # one coarse component (B) covering several fine ones (A), certain and physically verified
         for j, members in groups["many_one"].items():
-            valid = groups["state"][("many_one", j)] == "VALID"
-            out[f"{prefix}:brank{j + 1}:gvalid"] = (PRESENT, float(valid))
-            out[f"{prefix}:brank{j + 1}:gn_count"] = (PRESENT, float(len(members)))
-            if not valid:
-                continue
             level, centre = _power_mean(ca[members])
-            if centre > 0 and cb[j, 0] > 0:
-                out[f"{prefix}:brank{j + 1}:glf"] = (PRESENT, float(math.log(cb[j, 0] / centre)))
-            out[f"{prefix}:brank{j + 1}:gdL"] = (PRESENT, float(cb[j, CF["level_db"]] - level))
+            emit(f"brank{j + 1}", {"gvalid": 1.0, "gn_count": float(len(members)),
+                                   "glf": math.log(cb[j, 0] / centre) if centre > 0 and cb[j, 0] > 0 else math.nan,
+                                   "gdL": float(cb[j, CF["level_db"]] - level),
+                                   **verification(evidence[("many_one", j)], "g")})
         # one fine component (A) seen as several pieces at the shorter window (B)
         for i, members in groups["one_many"].items():
-            valid = groups["state"][("one_many", i)] == "VALID"
-            out[f"{prefix}:crank{i + 1}:svalid"] = (PRESENT, float(valid))
-            out[f"{prefix}:crank{i + 1}:sn_count"] = (PRESENT, float(len(members)))
-            if not valid:
-                continue
             _, centre = _power_mean(cb[members])
-            if centre > 0 and ca[i, 0] > 0:
-                out[f"{prefix}:crank{i + 1}:slf"] = (PRESENT, float(math.log(centre / ca[i, 0])))
+            emit(f"crank{i + 1}", {"svalid": 1.0, "sn_count": float(len(members)),
+                                   "slf": math.log(centre / ca[i, 0]) if centre > 0 and ca[i, 0] > 0 else math.nan,
+                                   **verification(evidence[("one_many", i)], "s")})
+        # a component whose every group hypothesis was tested and refuted (and none is pending): 0
+        for kind, side, flag in (("many_one", "b", "gvalid"), ("one_many", "a", "svalid")):
+            tested = {key for (k, key, _) in groups["state"] if k == kind}
+            for key in tested:
+                own = groups["many_one"] if kind == "many_one" else groups["one_many"]
+                if key in own or (side, key) in groups["alternatives"]:
+                    continue
+                if not any(groups["state"][(k, kk, subset)] == "VALID" for (k, kk, subset) in groups["state"]
+                           if k == kind and kk == key):
+                    emit(f"{'brank' if side == 'b' else 'crank'}{key + 1}", {flag: 0.0})
+        # ambiguous components: every alternative identity kept (D8), never resolved by a choice
+        for (side, key), identities in groups["alternatives"].items():
+            if not identities:
+                continue                                 # subsets left untested (budget): counted as hyp_pending
+            own_table, other_table = (ca, cb) if side == "a" else (cb, ca)
+            values = {"nalt_count": float(len(identities))}
+            for r, identity in enumerate(identities, 1):
+                values[f"alt{r}_n_count"] = float(len(identity))
+                if not identity:
+                    continue
+                level, centre = _power_mean(other_table[list(identity)])
+                f_own = float(own_table[key, 0])
+                if centre > 0 and f_own > 0:
+                    values[f"alt{r}_lf"] = math.log(centre / f_own) if side == "a" else math.log(f_own / centre)
+                    values[f"alt{r}_lf_se"] = math.hypot(
+                        own_table[key, CF["frequency_se_hz"]] / f_own,
+                        float(np.max(other_table[list(identity), CF["frequency_se_hz"]])) / centre)
+                values[f"alt{r}_dL"] = (level - own_table[key, CF["level_db"]] if side == "a"
+                                        else own_table[key, CF["level_db"]] - level)
+                values[f"alt{r}_dL_se"] = math.hypot(own_table[key, CF["level_se_db"]],
+                                                     float(np.max(other_table[list(identity), CF["level_se_db"]])))
+            emit(f"{'crank' if side == 'a' else 'brank'}{key + 1}", values)
     return out
 
 
@@ -1072,14 +1811,14 @@ def feature_units(name: str) -> str:
     if info["kind"] == "aggregated":
         return aggregated_unit(prop)
     shape = shape_unit(prop) if prop else None
-    if shape is not None and info["kind"] in ("pair", "component"):
+    if shape is not None and info["kind"] in ("pair", "component", "group"):
         return shape
     if info["kind"] == "pair":
         return PAIR_FEATURES.get(prop, "?")
-    if info["kind"] == "triplet":
-        return TRIPLET_FEATURES.get(prop, "?")
+    if info["kind"] == "group":
+        return COMPONENT_GROUP_FEATURES.get(_group_base(prop), "?")
     if info["kind"] == "cross":
-        return CROSS_FEATURES.get(prop, "count" if prop.endswith("_count") else "?")
+        return CROSS_FEATURES.get(_alt_base(prop), "count" if prop.endswith("_count") else "?")
     if info["kind"] == "component":
         for suffix, unit in COMPONENT_FEATURES.values():
             if suffix == prop:
@@ -1088,7 +1827,18 @@ def feature_units(name: str) -> str:
     if info["kind"] == "band":
         return "dB"
     return {"energy_db": "dB", "region_centroid_hz": "Hz", "region_centroid_hz_se": "Hz", "region_bandwidth_hz": "Hz",
-            "first_transient_s": "s", "components": "count", "certain_count": "count", **GROUP_FEATURES}.get(prop, "?")
+            "first_transient_s": "s", "components": "count", "certain_count": "count",
+            **GROUP_FEATURES}.get(prop, "count" if prop.endswith("_count") else "?")
+
+
+def _group_base(prop: str) -> str:
+    """Base of an indexed group property (``sr2_s`` -> ``sr_s``, ``Llag3`` -> ``Llag``)."""
+    return re.sub(r"^(sr|Llag|flag)\d+", r"\1", prop or "")
+
+
+def _alt_base(prop: str) -> str:
+    """Base of an alternative-identity property (``alt2_lf`` -> ``alt_lf``)."""
+    return re.sub(r"^alt\d+_", "alt_", prop or "")
 
 
 # ----------------------------------------------------------------------------------------- cache
@@ -1157,6 +1907,7 @@ class EventCache:
 
 __all__ = ["EVENTS_REVISION", "FEATURES_REVISION", "MIN_COMPONENT_POINTS", "KAPPA_F", "KAPPA_L", "BAND_EDGES", "COMPONENT_FIELDS",
            "TRAJECTORY_FIELDS", "CLUSTER_FIELDS", "COMPONENT_FEATURES", "PAIR_FEATURES", "CROSS_FEATURES", "SELECTORS",
-           "TRIPLET_FEATURES", "GROUP_FEATURES", "ORDERS", "entry_dynamics", "triplet_relations", "aggregated_unit",
+           "COMPONENT_GROUP_FEATURES", "GROUP_FEATURES", "GROUP_EVENTS", "GROUP_STATES", "ORDERS", "entry_dynamics",
+           "group_relations", "group_series", "group_candidates", "relation_trajectories", "aggregated_unit",
            "segment_events", "measure_events", "segment_features", "parse_feature", "pair_relations", "selections",
            "implied_absent", "feature_units", "events_key", "EventCache"]

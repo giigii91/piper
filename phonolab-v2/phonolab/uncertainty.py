@@ -59,6 +59,12 @@ def family(name: str) -> str:
     if match:
         q, kind, _, field = match.groups()
         prop = f"{q}{kind}<k>_{field}"
+    # D8: the indexed members of a group relation (``sr<m>``, ``Llag<m>``, ``flag<m>``) and the alternative
+    # identities of a correspondence (``alt<r>_``) are one family each
+    if info["kind"] == "group":
+        prop = re.sub(r"^(sr|Llag|flag)\d+", r"\1<m>", prop)
+    if info["kind"] == "cross":
+        prop = re.sub(r"^alt\d+_", "alt<r>_", prop)
     return f"{info['kind']}:{prop}"
 
 
@@ -66,8 +72,9 @@ def status_of(name: str, names: set) -> str:
     """Uncertainty status of one feature (module docstring)."""
     info = parse_feature(name)
     prop = info["property"] or ""
-    if prop.endswith("_se") or prop.endswith("_ub") or prop in ("rho_f", "rho_L"):
-        # standard errors, demonstrated bounds (|d1| + 2 SE) and the error-correlation bounds of a pair
+    if prop.endswith("_se") or prop.endswith("_ub") or prop.endswith("chi") or prop in ("rho_f", "rho_L"):
+        # standard errors, demonstrated bounds (|d1| + 2 SE), the error-correlation bounds of a pair and the
+        # reduced chi-squares of the D8 verifications (agreement with the measurement uncertainty)
         return "IS_UNCERTAINTY"
     se, _ = se_name(name)
     if se is not None:
