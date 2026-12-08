@@ -266,6 +266,13 @@ def extend_chains(relations: list[dict], names: set) -> list[dict]:
     """Chains of k + 1 events from chosen chains of k events (progressive combination); the next order must
     start with the event the chain ends with (mixed orders allowed, as in :func:`generate`)."""
     out = []
+    # every continuation present among the names (D5: no limit on the rank of the next component)
+    following: dict = defaultdict(list)
+    for name in names:
+        info = parse_feature(name)
+        if info["kind"] == "pair" and info["property"] in ORDER_EVENTS:
+            stem = name.rsplit(":", 2)[0]
+            following[(stem, info["selector"], info["pair"][0], info["property"])].append(info["pair"][1])
     for rel in relations:
         if rel["op"] != "chain":
             continue
@@ -279,9 +286,9 @@ def extend_chains(relations: list[dict], names: set) -> list[dict]:
         for prop, (start_event, _) in ORDER_EVENTS.items():
             if start_event != end_event:
                 continue
-            for c in range(b + 1, b + 64):
+            for c in sorted(following.get((stem, last["selector"], b, prop), ())):
                 nxt = f"{stem}:{last['selector']}{b}~{c}:{prop}"
-                if nxt in names:
+                if c > b and nxt in names:
                     out.append(_rel(_chain_name(last["mode"], last["resolution"], last["selector"], indices + [c],
                                                 orders + [prop]), "chain", rel["inputs"] + [nxt], "event succession",
                                     events=rel.get("events", len(rel["inputs"]) + 1) + 1, orders=orders + [prop]))
@@ -341,11 +348,14 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
     xs = [np.asarray(columns[name][0], dtype=float) for name in relation["inputs"]]
     present = np.logical_and.reduce([columns[name][1] for name in relation["inputs"]])
     ses = [_se_column(name, columns) for name in relation["inputs"]]
-    known = [s if s is not None else np.zeros_like(xs[0]) for s in ses]
+    # a missing standard error is unknown, not zero (D5): it is NaN in every propagated quantity, and the
+    # domain / denominator checks that need it say so instead of treating the input as exact
+    known = [s if s is not None else np.full_like(xs[0], np.nan) for s in ses]
     propagated = all(s is not None for s in ses)
     op = relation["op"]
     reasons = Counter()
     denominator = None
+    denominators = []
     groups = [dependence_group(name) for name in relation["inputs"]]
     dependent = len(set(groups)) < len(groups)
 
@@ -388,14 +398,23 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
         elif op == "relrate":
             value = xs[2] / xs[3] - xs[0] / xs[1]
             grads = [-1 / xs[1], xs[0] / xs[1] ** 2, 1 / xs[3], -xs[2] / xs[3] ** 2]
-            denominator = (np.minimum(np.abs(xs[1]), np.abs(xs[3])), np.where(np.abs(xs[1]) < np.abs(xs[3]), known[1], known[3]))
+            # two denominators, each checked against its own uncertainty
+            denominators = [(xs[1], known[1]), (xs[3], known[3])]
         elif op == "per_duration":
             value = (xs[1] - xs[0]) / duration
             grads = [-1 / duration, 1 / duration]
         elif op == "chain":
+            # distinct states (D5): +1 / -1 every link in one direction (a strict succession), 0 every link
+            # simultaneous, 2 mixed (directions or simultaneity differ between links); a chain with a link
+            # missing is incomplete (not present, counted)
             stacked = np.vstack(xs)
-            value = np.where(np.all(stacked == 1, axis=0), 1.0, np.where(np.all(stacked == -1, axis=0), -1.0, 0.0))
+            value = np.where(np.all(stacked == 1, axis=0), 1.0, np.where(np.all(stacked == -1, axis=0), -1.0,
+                             np.where(np.all(stacked == 0, axis=0), 0.0, 2.0)))
             grads = [np.zeros_like(value) for _ in xs]
+            some = np.logical_or.reduce([columns[name][1] for name in relation["inputs"]])
+            reasons["CHAIN_INCOMPLETE"] += int((some & ~present).sum())
+            reasons["CHAIN_MIXED"] += int((present & (value == 2.0)).sum())
+            reasons["CHAIN_SIMULTANEOUS"] += int((present & (value == 0.0)).sum())
         elif op == "interaction":
             m = medians or [0.0, 0.0]
             value = (xs[0] - m[0]) * (xs[1] - m[1])
@@ -412,15 +431,22 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
         if op in ("logratio", "power", "reldiff"):
             # logarithm / positive-sum arguments distinguishable from zero
             for x, s in zip(xs[:2], known[:2]):
-                bad = present & ~(x > 2 * s) & np.isfinite(x)
+                missing = ~np.isfinite(s)
+                # positive beyond twice its uncertainty; without an uncertainty only the sign can be checked
+                bad = present & np.isfinite(x) & np.where(missing, ~(x > 0), ~(x > 2 * s))
                 reasons["LOG_ARGUMENT_NOT_POSITIVE"] += int(bad.sum())
+                reasons["LOG_ARGUMENT_UNCERTAINTY_MISSING"] += int((present & ~bad & missing).sum())
                 present = present & ~bad
         distance = None
         if denominator is not None:
-            d, sd = denominator
-            distance = np.abs(d) / np.where(sd > 0, sd, np.nan)
-            singular = present & ((np.abs(d) <= 2 * sd) | (d == 0))
+            denominators = [denominator]
+        for d, sd in denominators:
+            missing = ~np.isfinite(sd)
+            z = np.abs(d) / np.where(sd > 0, sd, np.nan)
+            distance = z if distance is None else np.fmin(distance, z)
+            singular = present & ((d == 0) | (~missing & (np.abs(d) <= 2 * sd)))
             reasons["DENOMINATOR_NOT_DISTINGUISHABLE_FROM_ZERO"] += int(singular.sum())
+            reasons["DENOMINATOR_UNCERTAINTY_MISSING"] += int((present & ~singular & missing).sum())
             present = present & ~singular
         condition = sum(np.abs(g * x) for g, x in zip(grads, xs)) / np.abs(value)
     finite = np.isfinite(value)

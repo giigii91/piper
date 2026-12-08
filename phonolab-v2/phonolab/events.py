@@ -70,7 +70,7 @@ import numpy as np
 from .measurement import LOBE_HALF_WIDTH, MEASUREMENT_REVISION, MeasureConfig
 from .surfaces import (MODES, PRESENT, UNMEASURABLE, energy_spectrum, floor_energy, frame_centres,
                        select_frames, unresolved_coverage)
-from .trajectory import (DYNAMIC_FEATURES, PAIR_DYNAMIC_FEATURES, TRAJECTORY_REVISION, _design,
+from .trajectory import (DYNAMIC_FEATURES, PAIR_DYNAMIC_FEATURES, TRAJECTORY_REVISION, _design, shape_unit,
                          bartlett, component_dynamics, pair_dynamics)
 
 EVENTS_REVISION = "D4"
@@ -142,8 +142,8 @@ CROSS_FEATURES = {"lf": "1", "lf_se": "1", "dL": "dB", "dL_se": "dB", "dfs": "Hz
                   "match_reliab": "1", "glf": "1", "gdL": "dB", "gn_count": "count", "slf": "1", "sn_count": "count"}
 SELECTORS = ("rank", "crank", "lrank", "brank")
 PAIR_SELECTORS = ("rank", "crank", "lrank")
-#: pairs among the strongest certain components (lrank); every pair is already present through crank
-LRANK_PAIRS = 4
+#: pairs among the certain components ordered by level (lrank): D5 removed the limit of 4 (None = every pair)
+LRANK_PAIRS = None
 
 
 # ----------------------------------------------------------------------------------------- helpers
@@ -835,7 +835,7 @@ def segment_features(events: dict) -> dict[str, tuple[int, float]]:
                         out[f"{prefix}:{selector}{k}:{suffix}"] = (PRESENT, value)
             if selector in PAIR_SELECTORS:
                 listed = list(enumerate(order, 1))
-                if selector == "lrank":
+                if selector == "lrank" and LRANK_PAIRS is not None:
                     listed = listed[:LRANK_PAIRS]
                 for (ka, (i, ok_a)), (kb, (j, ok_b)) in combinations(listed, 2):
                     if not (ok_a and ok_b):
@@ -844,13 +844,13 @@ def segment_features(events: dict) -> dict[str, tuple[int, float]]:
                         if np.isfinite(value):
                             out[f"{prefix}:{selector}{ka}~{kb}:{suffix}"] = (PRESENT, value)
             if selector in ("rank", "crank"):
-                # relations of more than two components: consecutive triplets in frequency order
-                for k in range(len(order) - 2):
-                    (i, ok_i), (j, ok_j), (m, ok_m) = order[k], order[k + 1], order[k + 2]
-                    if ok_i and ok_j and ok_m:
-                        for suffix, value in triplet_relations(relation(i, j), relation(j, m)).items():
-                            if np.isfinite(value):
-                                out[f"{prefix}:{selector}{k + 1}~{k + 2}~{k + 3}:{suffix}"] = (PRESENT, value)
+                # relations of three components: every triplet a < b < c of certain components in the order of
+                # the selector (D5: not only consecutive ones), each from the pair relations on common frames
+                certain = [(k, i) for k, (i, ok) in enumerate(order, 1) if ok]
+                for (ka, i), (kb, j), (kc, m) in combinations(certain, 3):
+                    for suffix, value in triplet_relations(relation(i, j), relation(j, m)).items():
+                        if np.isfinite(value):
+                            out[f"{prefix}:{selector}{ka}~{kb}~{kc}:{suffix}"] = (PRESENT, value)
         # the set of components as a whole (exploratory, like crank: a hidden component would change it)
         if len(components) >= 2 and components[0, 0] > 0:
             out[f"{prefix}:fspan"] = (PRESENT, float(math.log(components[-1, 0] / components[0, 0])))
@@ -959,6 +959,9 @@ def feature_units(name: str) -> str:
     prop = info["property"]
     if info["kind"] == "aggregated":
         return aggregated_unit(prop)
+    shape = shape_unit(prop) if prop else None
+    if shape is not None and info["kind"] in ("pair", "component"):
+        return shape
     if info["kind"] == "pair":
         return PAIR_FEATURES.get(prop, "?")
     if info["kind"] == "triplet":

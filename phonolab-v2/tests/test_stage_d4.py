@@ -639,7 +639,9 @@ def test_mixed_event_chains_require_the_same_middle_event():
     cols = {rel["inputs"][0]: (np.array([1.0, 1.0, -1.0, 1.0]), np.ones(4, bool)),
             rel["inputs"][1]: (np.array([1.0, -1.0, -1.0, 0.0]), np.ones(4, bool))}
     values, _ = evaluate(rel, cols, np.ones(4))
-    assert values.tolist() == [1.0, 0.0, -1.0, 0.0]
+    # D5: distinct states -- strict succession (+1 / -1), mixed directions or simultaneity (2); all links
+    # simultaneous is 0 (tests/test_stage_d5.py)
+    assert values.tolist() == [1.0, 2.0, -1.0, 2.0]
 
 
 def test_analytic_limits_scale_with_the_window_and_bound_the_time_frequency_product():

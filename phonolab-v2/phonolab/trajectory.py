@@ -47,11 +47,12 @@ differences. Each located event carries the time uncertainty of half a window.
 from __future__ import annotations
 
 import math
+import re
 from functools import lru_cache
 
 import numpy as np
 
-TRAJECTORY_REVISION = "D4"
+TRAJECTORY_REVISION = "D5"
 #: points used by the GLS fits: a quarter of a window apart
 GLS_STRIDE = 0.25
 #: grid of the window autocorrelations (lag as a fraction of the window)
@@ -381,11 +382,107 @@ def shape_events(times: np.ndarray, values: np.ndarray, sd: np.ndarray, picked: 
         lim2 = 2 * np.sqrt(s[2:] ** 2 + 4 * s[1:-1] ** 2 + s[:-2] ** 2)
         curv = np.where(d2 > lim2, 1, np.where(d2 < -lim2, -1, 0))
         signed = [(i, c) for i, c in enumerate(curv) if c != 0]
-        flips = [signed[k][0] for k in range(1, len(signed)) if signed[k][1] != signed[k - 1][1]]
+        flips = [k for k in range(1, len(signed)) if signed[k][1] != signed[k - 1][1]]
         out["ninf"] = float(len(flips))
         if flips:
-            out["tinf"] = float(t[flips[0] + 1])
+            # D5: the change happens between the last window of the old sign and the first of the new one
+            k = flips[0]
+            out["tinf"] = float((t[signed[k - 1][0] + 1] + t[signed[k][0] + 1]) / 2)
     return out
+
+
+#: indexed shape properties (D5): ``<q><kind><k>_<field>`` with q a trajectory (``f``, ``L``, or a pair
+#: relation ``lr_`` / ``dL_`` / ``df_``), k = 1, 2, ... (every event present, no cap)
+SHAPE_INDEXED = re.compile(r"^(f|L|lr_|dL_|df_)(max|min|inf|run)(\d+)_(t|t_se|v|dir|dur|rate|rate_se)$")
+_VALUE_UNITS = {"f": ("Hz", "Hz/s"), "L": ("dB", "dB/s"), "lr_": ("1", "1/s"), "dL_": ("dB", "dB/s"),
+                "df_": ("Hz", "Hz/s")}
+
+
+def shape_unit(prop: str) -> str | None:
+    """Unit of an indexed shape property (:data:`SHAPE_INDEXED`), None if ``prop`` is not one."""
+    match = SHAPE_INDEXED.match(prop)
+    if not match:
+        return None
+    q, _, _, field = match.groups()
+    if field in ("t", "t_se", "dur"):
+        return "s"
+    if field == "dir":
+        return "order"
+    value, rate = _VALUE_UNITS[q]
+    return value if field == "v" else rate
+
+
+def shape_event_list(times: np.ndarray, values: np.ndarray, sd: np.ndarray, picked: np.ndarray) -> dict:
+    """Every located event of one trajectory on its independent windows ``picked`` (the same significance
+    rules as :func:`shape_events`, without keeping only the first / global ones): all maxima and minima
+    (time, value, time bound), all inflections, and every rising / falling / stable interval with its
+    start, end, duration and local rate (end-point difference over the interval, standard error from the
+    two independent windows). Searchable: nothing is summarised away."""
+    out = {"max": [], "min": [], "inf": [], "run": []}
+    picked = np.asarray(picked, dtype=np.int64)
+    if len(picked) < 2:
+        return out
+    t, v, s = np.asarray(times)[picked], np.asarray(values)[picked], np.asarray(sd)[picked]
+    step = np.diff(v)
+    limit = 2 * np.sqrt(s[1:] ** 2 + s[:-1] ** 2)
+    sign = np.where(step > limit, 1, np.where(step < -limit, -1, 0))
+    half = float(np.median(np.diff(t))) / 2
+    for sg, a, b in _runs(sign):
+        t0, t1 = float(t[a]), float(t[b + 1])
+        rate = float((v[b + 1] - v[a]) / (t1 - t0)) if t1 > t0 else math.nan
+        rate_se = float(math.hypot(s[b + 1], s[a]) / (t1 - t0)) if t1 > t0 else math.nan
+        out["run"].append({"dir": float(sg), "t": t0, "dur": t1 - t0, "rate": rate, "rate_se": rate_se})
+    nonzero = [(sg, a, b) for sg, a, b in _runs(sign) if sg != 0]
+    if len(picked) >= 3:
+        for (s1, _, b1), (s2, _, _) in zip(nonzero[:-1], nonzero[1:]):
+            i = b1 + 1
+            kind = "max" if (s1, s2) == (1, -1) else "min" if (s1, s2) == (-1, 1) else None
+            if kind:
+                near = (v >= v[i] - 2 * np.hypot(s, s[i])) if kind == "max" else (v <= v[i] + 2 * np.hypot(s, s[i]))
+                # contiguous plateau of windows not distinguishable from the extreme (another extremum of
+                # the same height further away is a separate event, not part of this one's bound)
+                lo = hi = i
+                while lo > 0 and near[lo - 1]:
+                    lo -= 1
+                while hi < len(v) - 1 and near[hi + 1]:
+                    hi += 1
+                out[kind].append({"t": float(t[i]), "v": float(v[i]),
+                                  "t_se": float(max(t[i] - t[lo], t[hi] - t[i])) + half})
+    if len(picked) >= 4:
+        d2 = v[2:] - 2 * v[1:-1] + v[:-2]
+        lim2 = 2 * np.sqrt(s[2:] ** 2 + 4 * s[1:-1] ** 2 + s[:-2] ** 2)
+        curv = np.where(d2 > lim2, 1, np.where(d2 < -lim2, -1, 0))
+        signed = [(i, c) for i, c in enumerate(curv) if c != 0]
+        for k in range(1, len(signed)):
+            if signed[k][1] != signed[k - 1][1]:
+                # the change of curvature happens between the last window of one sign and the first of the
+                # other (curvature of window j is centred on window j + 1): located only to that interval
+                a, b = float(t[signed[k - 1][0] + 1]), float(t[signed[k][0] + 1])
+                out["inf"].append({"t": (a + b) / 2, "t_se": (b - a) / 2 + half})
+    return out
+
+
+def indexed_shape_features(q: str, listing: dict, origin: float = 0.0) -> dict[str, float]:
+    """Scalar features of :func:`shape_event_list` (names :data:`SHAPE_INDEXED`; times relative to ``origin``)."""
+    out = {}
+    for kind, items in listing.items():
+        for k, item in enumerate(items, 1):
+            for field, value in item.items():
+                if field == "t":
+                    value = value - origin
+                out[f"{q}{kind}{k}_{field}"] = float(value)
+    return out
+
+
+def pieces(frames: np.ndarray, window_frames: int) -> list[np.ndarray]:
+    """Positions of the continuously measurable pieces of one trajectory: a jump of more than one window
+    between consecutive measured frames leaves an interval that no measured window covers -- nothing is
+    known there, so no derivative or fit spans it."""
+    frames = np.asarray(frames)
+    if not len(frames):
+        return []
+    cut = np.flatnonzero(np.diff(frames) > max(1, window_frames)) + 1
+    return [np.asarray(piece, dtype=np.int64) for piece in np.split(np.arange(len(frames)), cut)]
 
 
 def interruptions(frames: np.ndarray, times: np.ndarray, hop_s: float) -> dict:
@@ -474,6 +571,7 @@ DYNAMIC_FEATURES = {
     "tfmax_se": "s", "tfmin_se": "s", "tLmax_se": "s", "tLmin_se": "s", "tmax_se": "s",
     "ton_se": "s", "toff_se": "s",
     "gaps": "count", "gapmax": "s", "cover": "1",
+    "pieces_count": "count", "fs_t": "s", "Ls_t": "s", "fs_ub": "Hz/s", "Ls_ub": "dB/s",
     "phv": "1", "phj": "count", "tphj": "s", "apc": "1", "gd": "s", "gd_on": "s", "gd_off": "s", "gd_sd": "s",
 }
 _SHAPE_KEYS = {"nmax": "nmax", "nmin": "nmin", "ninf": "ninf", "tmax": "t{q}max", "tmin": "t{q}min",
@@ -498,16 +596,28 @@ def component_dynamics(points: np.ndarray, *, lobe_hz: float, hop_s: float, wind
     sd_f, sd_l = _sd_points(snr, lobe_hz)
     step = max(1, int(round(window_s / hop_s)))
     picked = stride_points(frames, step)
+    # derivatives only inside a continuously measurable piece (no fit across an unmeasured interval): the
+    # piece with the most information; its centre time is reported (non-uniform grid: real times)
+    parts = pieces(frames, step)
+    main = max(parts, key=len) if parts else np.arange(len(frames))
+    out["pieces_count"] = float(len(parts))
     for q, values, sd, kind in (("f", f, sd_f, "frequency"), ("L", level, sd_l, "level")):
-        d = derivatives(times, values, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind)
+        d = derivatives(times[main], values[main], sd[main], frames[main], hop_s=hop_s, window_s=window_s,
+                        window=window, kind=kind)
         for k, suffix in ((1, "s"), (2, "c"), (3, "3")):
             out[f"{q}{suffix}"], out[f"{q}{suffix}_se"] = d[f"d{k}"], d[f"d{k}_se"]
+        if math.isfinite(d["d1"]):
+            out[f"{q}s_t"] = float(np.mean(times[main]) - times[0])
+            # demonstrated bound of the rate: |d1| + 2 SE (stability is shown only down to this bound;
+            # NaN = change not detectable because the slope is not measurable)
+            out[f"{q}s_ub"] = abs(d["d1"]) + 2 * d["d1_se"]
         if q == "L":
             out["neff_count"] = d["n_eff"]
         shape = shape_events(times, values, sd, picked)
         for key, pattern in _SHAPE_KEYS.items():
             name = pattern.format(q=q) if "{q}" in pattern else f"{q}{pattern}"
             out[name] = shape[key]
+        out.update(indexed_shape_features(q, shape_event_list(times, values, sd, picked), float(times[0])))
     # time of the level maximum of the table (``tmax``): located only to within the plateau of points not
     # distinguishable from the maximum, plus the half window of the measurement
     i = int(np.argmax(level))
@@ -575,6 +685,8 @@ def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float,
             shape = shape_events(times, values, sd, picked)
             for key in ("nmax", "nmin", "tmax", "tmin", "stable", "up", "down") + (("ninf",) if name == "lr" else ()):
                 out[f"{name}_{key}"] = shape[key]
+        # the relation as a searchable trajectory of its own: every event, interval and local rate
+        out.update(indexed_shape_features(f"{name}_", shape_event_list(times, values, sd, picked), float(times[0])))
     # approach (-1) / separation (+1) of the two frequencies: the slope of |log(f_b / f_a)| beyond twice its SE
     if math.isfinite(out["lr_s_se"]):
         slope = out["lr_s"] if np.mean(series["lr"][0]) >= 0 else -out["lr_s"]
@@ -604,4 +716,5 @@ def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float,
 
 __all__ = ["TRAJECTORY_REVISION", "RHO_F", "DYNAMIC_FEATURES", "PAIR_DYNAMIC_FEATURES", "noise_correlation", "gls",
            "gls_fits", "derivatives", "mean_se", "bartlett", "shape_events", "interruptions", "phase_properties",
-           "stride_points", "component_dynamics", "pair_dynamics", "phase_steps"]
+           "stride_points", "component_dynamics", "pair_dynamics", "phase_steps", "shape_event_list",
+           "indexed_shape_features", "shape_unit", "SHAPE_INDEXED", "pieces"]

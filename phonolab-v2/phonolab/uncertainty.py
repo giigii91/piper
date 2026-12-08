@@ -125,6 +125,36 @@ def _verdict(n: int, sd: float, se: float) -> str:
     return "CONSISTENT"
 
 
+def _verdict_each(values: np.ndarray, se: np.ndarray) -> str:
+    """The same chi-square test with one predicted SE per realisation (heteroscedastic): the statistic is
+    sum(((x_i - x_w) / se_i)^2) with x_w the inverse-variance mean, chi-square with n - 1 degrees of freedom
+    if every se_i is right. With equal SEs it is exactly :func:`_verdict` (no relaxation): a realisation
+    whose own measurement is poorer is compared with its own SE instead of the pooled one."""
+    values, se = np.asarray(values, dtype=np.float64), np.asarray(se, dtype=np.float64)
+    known = np.isfinite(se) & np.isfinite(values)
+    values, se = values[known], se[known]
+    if len(values) < 2:
+        return None
+    zero = se == 0
+    if zero.any():
+        # an exact claim fixes the centre: other exact claims must equal it, the rest must agree within SE
+        if np.ptp(values[zero]) > 0:
+            return "UNDERESTIMATED"
+        centre, df = float(values[zero][0]), int((~zero).sum())
+        if df == 0:
+            return "CONSISTENT"
+        values, se = values[~zero], se[~zero]
+    else:
+        w = 1.0 / se ** 2
+        centre, df = float(np.sum(w * values) / np.sum(w)), len(values) - 1
+    stat = float(np.sum(((values - centre) / se) ** 2))
+    if stat > chi2.ppf(1 - ALPHA, df):
+        return "UNDERESTIMATED"
+    if stat < chi2.ppf(ALPHA, df):
+        return "OVERESTIMATED"
+    return "CONSISTENT"
+
+
 def _summarise(items: list[dict]) -> dict:
     out = {}
     by = defaultdict(list)
@@ -200,7 +230,7 @@ def perturbation_sensitivity(sr: int = 16000, seconds: float = 0.3, resolutions=
                 if both.sum() >= realizations - 2:
                     se = float(np.sqrt(np.mean((se_v[both] * factor) ** 2)))
                     item.update({"se": se, "ratio": sd / se if se > 0 else (0.0 if sd == 0 else math.inf),
-                                 "verdict": _verdict(int(both.sum()), float(np.std(values[both], ddof=1)), se)})
+                                 "verdict": _verdict_each(values[both], se_v[both] * factor)})
             if status in ("DISCRETE", "BOUNDED"):
                 item["modal_share"] = Counter(v.tolist()).most_common(1)[0][1] / n
             features.append(item)
@@ -227,7 +257,7 @@ def perturbation_sensitivity(sr: int = 16000, seconds: float = 0.3, resolutions=
             if extra["propagated"]:
                 se = float(np.sqrt(np.nanmean(extra["se"][present] ** 2)))
                 item.update({"se": se, "ratio": sd / se if se > 0 else (0.0 if sd == 0 else math.inf),
-                             "verdict": _verdict(n, sd, se), "dependent_inputs": bool(extra["dependent_inputs"])})
+                             "verdict": _verdict_each(values[present], extra["se"][present]), "dependent_inputs": bool(extra["dependent_inputs"])})
             relation_items.append(item)
     verdicts = Counter(i["verdict"] for i in features if i.get("verdict"))
     rel_verdicts = Counter(i["verdict"] for i in relation_items if i.get("verdict"))
