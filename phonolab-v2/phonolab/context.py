@@ -457,6 +457,9 @@ class ContextTable:
     support_names: list[str] = field(default_factory=list)
     support: np.ndarray | None = None
     stats: dict = field(default_factory=dict)
+    #: D5: where the values come from -- revisions, full configuration, modes and the PCM identity of every
+    #: source; :func:`verify_provenance` recomputes every row's measurement key from it
+    provenance: dict = field(default_factory=dict)
 
     def column(self, name: str) -> tuple[np.ndarray, np.ndarray]:
         index = self.names.index(name)
@@ -474,15 +477,17 @@ class ContextTable:
         support = self.support if self.support is not None else np.zeros((len(self.meta), 0))
         np.savez_compressed(path, names=np.asarray(self.names), values=self.values, states=self.states,
                             meta=np.asarray(json.dumps(self.meta, ensure_ascii=False)),
-                            support_names=np.asarray(self.support_names, dtype=str), support=support)
+                            support_names=np.asarray(self.support_names, dtype=str), support=support,
+                            provenance=np.asarray(json.dumps(self.provenance, ensure_ascii=False, sort_keys=True)))
 
     @classmethod
     def load(cls, path: str | Path) -> "ContextTable":
         with np.load(path, allow_pickle=False) as data:
             support_names = [str(name) for name in data["support_names"]] if "support_names" in data else []
             support = data["support"] if "support" in data else None
+            provenance = json.loads(str(data["provenance"])) if "provenance" in data else {}
             return cls([str(name) for name in data["names"]], data["values"], data["states"],
-                       json.loads(str(data["meta"])), support_names, support)
+                       json.loads(str(data["meta"])), support_names, support, provenance=provenance)
 
 
 def measure_context(corpus: ContextCorpus, cache: str | Path, *, config: MeasureConfig | None = None,
@@ -575,8 +580,56 @@ def measure_context(corpus: ContextCorpus, cache: str | Path, *, config: Measure
                     "unit": item["speaker_unit"], "excluded_reason": item["reason"], "duration_s": math.nan})
                 stats["excluded_rows"] += 1
     check_inputs(all_names or [])
+    provenance = {"measurement": MEASUREMENT_REVISION, "surfaces": SURFACES_REVISION, "context": CONTEXT_REVISION,
+                  "config": config.to_dict(), "modes": list(modes),
+                  "sources": {name: identities[name] for name in names_sorted if name in identities}}
     return ContextTable(all_names or [], np.asarray(values), np.asarray(states, dtype=np.int8), meta,
-                        support_names or [], np.asarray(support), dict(stats))
+                        support_names or [], np.asarray(support), dict(stats), provenance=provenance)
+
+
+#: fields of a row that must equal the event set's segment for the row to describe the same audio
+PROVENANCE_ROW_FIELDS = ("source_pcm_sha256", "segment_pcm_sha256", "start", "stop", "sample_rate")
+
+
+def verify_provenance(table: "ContextTable", segments: Mapping[str, Mapping] | None = None) -> dict:
+    """Is the table measured by the current stage C on the same audio (D5)? A matching ``segment_id`` is not
+    enough: the revisions must be the current ones, every row's stored measurement key must be the key
+    recomputed from the stored configuration, the source PCM identity and the row's interval, and (with
+    ``segments``: segment_id -> metadata of the event set) the PCM hashes and the interval must equal the
+    event set's. Status VERIFIED, or the first reason found with its counts; a table without provenance
+    (written before D5) is PROVENANCE_MISSING and is not used."""
+    out = {"status": "VERIFIED", "rows_checked": 0, "key_mismatch": 0, "segment_mismatch": 0, "unknown_source": 0}
+    prov = table.provenance or {}
+    if not prov:
+        return {**out, "status": "PROVENANCE_MISSING"}
+    current = {"measurement": MEASUREMENT_REVISION, "surfaces": SURFACES_REVISION, "context": CONTEXT_REVISION}
+    changed = {k: [prov.get(k), v] for k, v in current.items() if prov.get(k) != v}
+    if changed:
+        return {**out, "status": "REVISION_CHANGED", "revisions": changed}
+    config = MeasureConfig.from_dict(prov["config"])
+    sources = prov.get("sources", {})
+    for item in table.meta:
+        if item.get("excluded_reason"):
+            continue
+        out["rows_checked"] += 1
+        identity = sources.get(item.get("source") or item.get("source_record_id"))
+        if identity is None:
+            out["unknown_source"] += 1
+            continue
+        for mode, key in (item.get("measurement_keys") or {}).items():
+            if measurement_key(config, identity, mode, int(item["start"]), int(item["stop"])) != key:
+                out["key_mismatch"] += 1
+                break
+        if segments is not None:
+            other = segments.get(item.get("segment_id"))
+            if other is not None and any(str(other.get(f, "")) != str(item.get(f, "")) for f in PROVENANCE_ROW_FIELDS
+                                         if f in other):
+                out["segment_mismatch"] += 1
+    for reason in ("unknown_source", "key_mismatch", "segment_mismatch"):
+        if out[reason]:
+            out["status"] = reason.upper()
+            break
+    return out
 
 
 # ------------------------------------------------------------------------------------------------- analysis

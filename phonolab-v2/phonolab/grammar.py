@@ -40,11 +40,13 @@ from __future__ import annotations
 import hashlib
 import math
 from collections import Counter, defaultdict
+from functools import lru_cache
 from itertools import combinations
 
 import numpy as np
 
 from .events import ORDERS, parse_feature, feature_units
+from .trajectory import SHAPE_INDEXED
 
 #: unit -> (dimension exponents (s, dB), scale): "ratio" (positive, true zero), "interval" (arbitrary
 #: reference), "signed" (any sign, true zero), "order" (+1 / 0 / -1)
@@ -108,6 +110,10 @@ def se_name(name: str) -> tuple[str | None, float]:
     if info["kind"] == "band" and prop.endswith("_db"):
         return f"{name}_se", 1.0
     if prop in SE_OWN.get(info["kind"], ()):
+        return f"{stem}:{prop}_se", 1.0
+    # indexed trajectory events (D5): time, value, duration and rate carry their own SE
+    match = SHAPE_INDEXED.match(prop or "")
+    if match and match.group(4) in ("t", "v", "dur", "rate"):
         return f"{stem}:{prop}_se", 1.0
     return None, 1.0
 
@@ -202,12 +208,16 @@ def generate(names: list[str]) -> list[dict]:
                 by_mode[mode][float(res[3:])] = props
         for mode, per_res in by_mode.items():
             ordered = sorted(per_res)
-            for a_res, b_res in zip(ordered[:-1], ordered[1:]):
+            # D5: every pair of resolutions, not only adjacent ones (a change between 4 and 64 ms can be
+            # invisible between neighbours); non-adjacent pairs form their own family
+            for i_a, i_b in combinations(range(len(ordered)), 2):
+                a_res, b_res = ordered[i_a], ordered[i_b]
+                fam = family if i_b == i_a + 1 else f"{family} (non-adjacent)"
                 for prop in sorted(set(per_res[a_res]) & set(per_res[b_res])):
                     if prop.startswith("band") and not prop.endswith("rel_db"):
                         continue
                     a, b = per_res[a_res][prop], per_res[b_res][prop]
-                    out.append(_rel(f"{mode}:res{a_res:g}~res{b_res:g}:{prop}", "diff", [a, b], family))
+                    out.append(_rel(f"{mode}:res{a_res:g}~res{b_res:g}:{prop}", "diff", [a, b], fam))
     # stage C aggregated descriptors of one interval and resolution: dimensional pairs of the same unit
     for (mode, res), props in aggregated.items():
         by_unit: dict = defaultdict(list)
@@ -332,6 +342,98 @@ def dependence_group(name: str) -> str:
     return name
 
 
+#: window assumed for the inputs' STFT (the names do not carry it; MeasureConfig default)
+DEFAULT_WINDOW = "blackman-harris"
+_CORR_GRID = 2048
+
+
+@lru_cache(maxsize=None)
+def _window_pair(window: str, ratio: float, kind: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Two centred windows on a common grid spanning the longer one (``ratio`` = short / long length) and
+    the time axis in units of the long window; ``kind`` frequency uses the window derivatives."""
+    from .measurement import COSINE_WINDOWS
+
+    coefficients = COSINE_WINDOWS[window]
+    n = np.arange(_CORR_GRID) + 0.5
+    u_long = n / _CORR_GRID
+    u_short = (u_long - 0.5) / ratio + 0.5
+    out = []
+    for u in (u_long, u_short):
+        inside = (u >= 0) & (u < 1)
+        if kind == "frequency":
+            w = sum(-(-1) ** k * a * k * np.sin(2 * np.pi * k * u) for k, a in enumerate(coefficients))
+        else:
+            w = sum((-1) ** k * a * np.cos(2 * np.pi * k * u) for k, a in enumerate(coefficients))
+        out.append(np.where(inside, w, 0.0))
+    return out[0], out[1], u_long
+
+
+@lru_cache(maxsize=200000)
+def _coefficient_correlation(window: str, ratio: float, cycles: float, kind: str) -> float:
+    """``|sum w1 w2 e^(-i 2 pi d t)| / sqrt(sum w1^2 sum w2^2)``: correlation of the white-noise errors of
+    two STFT coefficients of the same instant, windows of lengths in ``ratio`` (short / long), ``cycles`` =
+    frequency separation times the long window."""
+    w1, w2, u = _window_pair(window, ratio, kind)
+    norm = math.sqrt(float(np.sum(w1 ** 2) * np.sum(w2 ** 2)))
+    if norm <= 0:
+        return 1.0
+    return float(min(1.0, abs(np.sum(w1 * w2 * np.exp(-2j * np.pi * cycles * u))) / norm))
+
+
+def _components_of(info: dict) -> tuple | None:
+    if info["kind"] == "component":
+        return (info["rank"],)
+    if info["kind"] == "pair":
+        return info["pair"]
+    if info["kind"] == "triplet":
+        return info["triplet"]
+    return None
+
+
+def input_correlation(name_a: str, name_b: str, columns: dict, rows: int) -> np.ndarray | None:
+    """Per-row bound on |correlation| of the measurement errors of two inputs (D5; D4 used only the name).
+
+    Inputs on component(s) of the same mode measured by STFT share samples: the errors of two coefficients
+    of one instant correlate as :func:`_coefficient_correlation` of their windows at their frequency
+    separation (the larger of the level- and frequency-type values; sign unknown, so the bound enters as a
+    worst case). Same resolution and the same frequency gives 1 (the same physical component under two
+    selectors), different resolutions give the overlap of the two windows. A needed frequency that is not
+    measured gives the bound 1. None: no shared measurement is known (other kinds, other modes)."""
+    ia, ib = parse_feature(name_a), parse_feature(name_b)
+    ca, cb = _components_of(ia), _components_of(ib)
+    if ca is None or cb is None or ia["mode"] != ib["mode"]:
+        return None
+    if not (ia["resolution"].startswith("res") and ib["resolution"].startswith("res")):
+        return None
+    try:
+        ta, tb = float(ia["resolution"][3:]) / 1000, float(ib["resolution"][3:]) / 1000
+    except ValueError:
+        return None
+    long_s, ratio = max(ta, tb), round(min(ta, tb) / max(ta, tb), 3)
+
+    def freq(info, k):
+        col = columns.get(f"{info['mode']}:{info['resolution']}:{info['selector']}{k}:f")
+        if col is None:
+            return np.full(rows, np.nan)
+        return np.where(col[1], np.asarray(col[0], dtype=float), np.nan)
+
+    bound = np.zeros(rows)
+    for a in ca:
+        for b in cb:
+            fa, fb = freq(ia, a), freq(ib, b)
+            cycles = np.round(np.abs(fa - fb) * long_s, 2)
+            rho = np.ones(rows)
+            known = np.isfinite(cycles)
+            if known.any():
+                unique, inverse = np.unique(cycles[known], return_inverse=True)
+                table = np.array([max(_coefficient_correlation(DEFAULT_WINDOW, ratio, float(c), "level"),
+                                      _coefficient_correlation(DEFAULT_WINDOW, ratio, float(c), "frequency"))
+                                  for c in unique])
+                rho[known] = table[inverse]
+            bound = np.maximum(bound, rho)
+    return bound
+
+
 def _se_column(name: str, columns: dict) -> np.ndarray | None:
     se, factor = se_name(name)
     if se is None or se not in columns:
@@ -427,7 +529,19 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
         by_group = defaultdict(lambda: 0.0)
         for g, s, key in zip(grads, known, groups):
             by_group[key] = by_group[key] + np.abs(g * s)
-        se = np.sqrt(sum(v ** 2 for v in by_group.values())) if dependent else independent
+        # D5: different groups measured on the same samples (other components of the same frames, the same
+        # component at another resolution) correlate through the window spectra: worst-case cross terms
+        keys = list(by_group)
+        first = {key: relation["inputs"][groups.index(key)] for key in keys}
+        variance = sum(v ** 2 for v in by_group.values())
+        rho_max = 0.0
+        for ga, gb in combinations(keys, 2):
+            rho = input_correlation(first[ga], first[gb], columns, len(xs[0]))
+            if rho is not None:
+                variance = variance + 2 * rho * by_group[ga] * by_group[gb]
+                rho_max = max(rho_max, float(np.nanmax(rho)) if rho.size else 0.0)
+        correlated = dependent or rho_max > 0
+        se = np.sqrt(variance) if correlated else independent
         if op in ("logratio", "power", "reldiff"):
             # logarithm / positive-sum arguments distinguishable from zero
             for x, s in zip(xs[:2], known[:2]):
@@ -456,7 +570,8 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
     if not with_uncertainty:
         return values, present
     return values, present, {"se": np.where(present, se, np.nan), "se_independent": np.where(present, independent, np.nan),
-                             "dependent_inputs": dependent, "propagated": propagated, "reasons": dict(reasons),
+                             "dependent_inputs": dependent or rho_max > 0, "input_rho_max": rho_max,
+                             "propagated": propagated, "reasons": dict(reasons),
                              "denominator_z": None if distance is None else np.where(present, distance, np.nan),
                              "condition": np.where(present, condition, np.nan)}
 

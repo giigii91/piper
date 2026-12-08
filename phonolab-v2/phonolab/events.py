@@ -73,7 +73,7 @@ from .surfaces import (MODES, PRESENT, UNMEASURABLE, energy_spectrum, floor_ener
 from .trajectory import (DYNAMIC_FEATURES, PAIR_DYNAMIC_FEATURES, TRAJECTORY_REVISION, _design, shape_unit,
                          bartlett, component_dynamics, pair_dynamics)
 
-EVENTS_REVISION = "D4"
+EVENTS_REVISION = "D5"
 #: revision of the features derived from the stored events (:func:`segment_features`): part of the identity of
 #: an event set (analysis checkpoint), not of the measurement cache (no STFT is recomputed when it changes)
 FEATURES_REVISION = f"{EVENTS_REVISION}+{TRAJECTORY_REVISION}"
@@ -139,7 +139,8 @@ GROUP_FEATURES = {"fspan": "1", "Lmed": "dB", "gcm": "1", "gcm_n_count": "count"
 #: cross-resolution suffix -> unit (one-to-one matches by crank at the longer window; groups by the
 #: component at the shorter window, ``brank``)
 CROSS_FEATURES = {"lf": "1", "lf_se": "1", "dL": "dB", "dL_se": "dB", "dfs": "Hz/s", "dfs_se": "Hz/s",
-                  "match_reliab": "1", "glf": "1", "gdL": "dB", "gn_count": "count", "slf": "1", "sn_count": "count"}
+                  "match_reliab": "1", "glf": "1", "gdL": "dB", "gn_count": "count", "slf": "1", "sn_count": "count",
+                  "gvalid": "order", "svalid": "order"}
 SELECTORS = ("rank", "crank", "lrank", "brank")
 PAIR_SELECTORS = ("rank", "crank", "lrank")
 #: pairs among the certain components ordered by level (lrank): D5 removed the limit of 4 (None = every pair)
@@ -650,8 +651,65 @@ def triplet_relations(ab: dict, bc: dict) -> dict[str, float]:
     return out
 
 
+#: physical states of a correspondence group (D5); only VALID groups give group relations
+GROUP_STATES = ("VALID", "SUCCESSIVE", "RESOLVABLE", "ENERGY_EXCESS", "ENERGY_DEFICIT", "SIMULTANEOUS_PIECES")
+
+
+def _spans_overlap(rows: np.ndarray, half: float) -> bool:
+    """Every two of the components overlap in time (each span widened by the half window)."""
+    return float(np.min(rows[:, CF["last_s"]]) + half) >= float(np.max(rows[:, CF["first_s"]]) - half)
+
+
+def _group_state(kind: str, single: np.ndarray, members: np.ndarray, *, window_b: str | None, bin_b: float,
+                 half_a: float, half_b: float) -> str:
+    """Physical validation of one correspondence group (D5).
+
+    ``many_one`` (one component of the shorter window B covering several of the longer window A): the
+    members must be simultaneous (otherwise B saw successive components, not a merge: SUCCESSIVE); their
+    frequency spread must lie within B's two-component resolution (the -6 dB width of its main lobe, plus
+    twice the largest SE; otherwise B would have separated them: RESOLVABLE); and B's level -- the median
+    of a beating sum, which for random relative phase is the power sum of the members seen through B's
+    window response -- must lie between the power sum attenuated by the window at each member's offset and
+    the plain power sum, within three combined standard errors (ENERGY_DEFICIT / ENERGY_EXCESS).
+    ``one_many`` (one component of A seen as several of B): the pieces must follow each other in time;
+    simultaneous pieces in one A lobe contradict A's finer frequency resolution (SIMULTANEOUS_PIECES)."""
+    if kind == "one_many":
+        order = members[np.argsort(members[:, CF["first_s"]])]
+        for a, b in zip(order[:-1], order[1:]):
+            # overlapping beyond the two half windows (the smearing of each span) = simultaneous
+            if float(a[CF["last_s"]]) - float(b[CF["first_s"]]) > 2 * half_b:
+                return "SIMULTANEOUS_PIECES"
+        return "VALID"
+    if not _spans_overlap(members, half_a):
+        return "SUCCESSIVE"
+    if window_b is not None and bin_b > 0:
+        from .crossres import resolution_bins
+
+        limit = resolution_bins(window_b) * bin_b + 2 * float(np.max(members[:, CF["frequency_se_hz"]]))
+        if float(np.ptp(members[:, 0])) > limit:
+            return "RESOLVABLE"
+    power = 10 ** (members[:, CF["level_db"]] / 10)
+    upper = 10 * math.log10(power.sum())
+    lower = upper
+    if window_b is not None and bin_b > 0:
+        from .measurement import cosine_window_response
+
+        size = 4096
+        gain = np.abs(cosine_window_response(window_b, size, size * bin_b, members[:, 0] - single[0]))
+        gain /= abs(cosine_window_response(window_b, size, size * bin_b, 0.0))
+        lower = 10 * math.log10(max(float(np.sum(power * gain ** 2)), 1e-300))
+    sigma = 3 * math.hypot(float(single[CF["level_se_db"]]), float(np.max(members[:, CF["level_se_db"]])))
+    level = float(single[CF["level_db"]])
+    if level > upper + sigma:
+        return "ENERGY_EXCESS"
+    if level < lower - sigma:
+        return "ENERGY_DEFICIT"
+    return "VALID"
+
+
 def _match(ca: np.ndarray, cb: np.ndarray, lobe_a: float, lobe_b: float, half_a: float, half_b: float,
-           *, dyn_a: list | None = None, dyn_b: list | None = None) -> tuple[dict, dict, dict]:
+           *, dyn_a: list | None = None, dyn_b: list | None = None, window_b: str | None = None,
+           bin_b: float = 0.0) -> tuple[dict, dict, dict]:
     """Physical correspondence of the components of two resolutions (A = the longer window). A candidate
     pair needs a frequency within the larger main lobe plus twice the combined standard error and
     overlapping time spans (each widened by its half window); it is *consistent* when, in addition, the
@@ -696,6 +754,14 @@ def _match(ca: np.ndarray, cb: np.ndarray, lobe_a: float, lobe_b: float, half_a:
             groups["one_many"][i] = sorted(j for ii, j, _, _ in candidates if ii == i)
     counts["one_many"] = len(groups["one_many"])
     counts["many_one"] = len(groups["many_one"])
+    # physical validation of every group (D5): the state of each, and the count per state
+    groups["state"] = {}
+    for kind, single, other in (("many_one", cb, ca), ("one_many", ca, cb)):
+        for key, members in groups[kind].items():
+            state = _group_state(kind, single[key], other[members], window_b=window_b, bin_b=bin_b,
+                                 half_a=half_a, half_b=half_b)
+            groups["state"][(kind, key)] = state
+            counts[f"group_{state.lower()}"] = counts.get(f"group_{state.lower()}", 0) + 1
     counts["unmatched"] = (len(ca) - len(degree_a)) + (len(cb) - len(degree_b))
     return matches, groups, counts
 
@@ -892,7 +958,8 @@ def segment_features(events: dict) -> dict[str, tuple[int, float]]:
             continue
         prefix = f"{mode}:x{ea['label']}~{eb['label']}"
         matches, groups, counts = _match(ca, cb, float(ea["lobe_hz"]), float(eb["lobe_hz"]), float(ea["window_s"]) / 2,
-                                         float(eb["window_s"]) / 2, dyn_a=dyn_a, dyn_b=dyn_b)
+                                         float(eb["window_s"]) / 2, dyn_a=dyn_a, dyn_b=dyn_b, window_b=eb.get("window"),
+                                         bin_b=1.0 / float(eb["window_s"]))
         for key, value in counts.items():
             out[f"{prefix}:{key}_count"] = (PRESENT, float(value))
         for i, (j, reliability) in matches.items():
@@ -909,18 +976,27 @@ def segment_features(events: dict) -> dict[str, tuple[int, float]]:
                 if np.isfinite(value):
                     out[f"{prefix}:crank{i + 1}:{suffix}"] = (PRESENT, float(value))
         # one coarse component (B) covering several fine ones (A): energy conservation and frequency centre
+        # (D5: only physically validated groups; the state of every group is a feature of its own)
         for j, members in groups["many_one"].items():
+            valid = groups["state"][("many_one", j)] == "VALID"
+            out[f"{prefix}:brank{j + 1}:gvalid"] = (PRESENT, float(valid))
+            out[f"{prefix}:brank{j + 1}:gn_count"] = (PRESENT, float(len(members)))
+            if not valid:
+                continue
             level, centre = _power_mean(ca[members])
             if centre > 0 and cb[j, 0] > 0:
                 out[f"{prefix}:brank{j + 1}:glf"] = (PRESENT, float(math.log(cb[j, 0] / centre)))
             out[f"{prefix}:brank{j + 1}:gdL"] = (PRESENT, float(cb[j, CF["level_db"]] - level))
-            out[f"{prefix}:brank{j + 1}:gn_count"] = (PRESENT, float(len(members)))
         # one fine component (A) seen as several pieces at the shorter window (B)
         for i, members in groups["one_many"].items():
+            valid = groups["state"][("one_many", i)] == "VALID"
+            out[f"{prefix}:crank{i + 1}:svalid"] = (PRESENT, float(valid))
+            out[f"{prefix}:crank{i + 1}:sn_count"] = (PRESENT, float(len(members)))
+            if not valid:
+                continue
             _, centre = _power_mean(cb[members])
             if centre > 0 and ca[i, 0] > 0:
                 out[f"{prefix}:crank{i + 1}:slf"] = (PRESENT, float(math.log(centre / ca[i, 0])))
-            out[f"{prefix}:crank{i + 1}:sn_count"] = (PRESENT, float(len(members)))
     return out
 
 

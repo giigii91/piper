@@ -41,6 +41,7 @@ from scipy.stats import chi2
 from .events import feature_units, measure_events, parse_feature, segment_features
 from .grammar import evaluate, generate, se_name
 from .measurement import MeasureConfig
+from .trajectory import SHAPE_INDEXED
 
 ALPHA = 0.001
 STATUSES = ("PROPAGATED", "SE_NAMED_MISSING", "BOUNDED", "DISCRETE", "IS_UNCERTAINTY", "UNDETERMINED")
@@ -48,17 +49,25 @@ _CRANK = re.compile(r"^(?P<stem>[^:]+:res\d+):crank(?P<k>\d+):f$")
 
 
 def family(name: str) -> str:
+    """Family of a feature: kind and property; the indexed trajectory events (D5) of every index k are one
+    family (``fmax<k>_t``), never one family per index."""
     info = parse_feature(name)
     if info["kind"] == "band":
         return "band"
-    return f"{info['kind']}:{info['property']}"
+    prop = info["property"] or ""
+    match = SHAPE_INDEXED.match(prop)
+    if match:
+        q, kind, _, field = match.groups()
+        prop = f"{q}{kind}<k>_{field}"
+    return f"{info['kind']}:{prop}"
 
 
 def status_of(name: str, names: set) -> str:
     """Uncertainty status of one feature (module docstring)."""
     info = parse_feature(name)
     prop = info["property"] or ""
-    if prop.endswith("_se"):
+    if prop.endswith("_se") or prop.endswith("_ub") or prop in ("rho_f", "rho_L"):
+        # standard errors, demonstrated bounds (|d1| + 2 SE) and the error-correlation bounds of a pair
         return "IS_UNCERTAINTY"
     se, _ = se_name(name)
     if se is not None:

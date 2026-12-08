@@ -84,6 +84,25 @@ def _autocorrelations(window: str) -> tuple[np.ndarray, np.ndarray]:
     return out[0], out[1]
 
 
+def pair_noise_correlation(separation_hz: float, window_s: float, window: str = "blackman-harris", *,
+                           kind: str = "level") -> float:
+    """Bound on the correlation of the measurement errors of two components ``separation_hz`` apart in the
+    same frame (D5; D4 assumed them independent). White noise gives the coefficients of one frame at two
+    frequencies the correlation ``|sum w^2 e^(-i 2 pi d t)| / sum w^2`` (``w'`` for the frequency, which is
+    measured through the derivative window): 1 for coincident lines, about 0 beyond the main lobe. The sign
+    of the correlation of the derived errors is not known, so relations use it as a worst case."""
+    from .measurement import COSINE_WINDOWS
+
+    coefficients = COSINE_WINDOWS[window]
+    n = np.arange(_GRID)
+    if kind == "frequency":
+        x = sum(-(-1) ** k * a * k * np.sin(2 * np.pi * k * n / _GRID) for k, a in enumerate(coefficients))
+    else:
+        x = sum((-1) ** k * a * np.cos(2 * np.pi * k * n / _GRID) for k, a in enumerate(coefficients))
+    phase = np.exp(-2j * np.pi * float(separation_hz) * window_s * n / _GRID)
+    return float(min(1.0, abs(np.sum(x ** 2 * phase)) / np.sum(x ** 2)))
+
+
 def noise_correlation(lag_s: np.ndarray, window_s: float, window: str = "blackman-harris", *,
                       kind: str = "level") -> np.ndarray:
     """Correlation of the measurement errors of two frames ``lag_s`` apart (``kind``: ``level`` / ``phase``
@@ -393,7 +412,7 @@ def shape_events(times: np.ndarray, values: np.ndarray, sd: np.ndarray, picked: 
 
 #: indexed shape properties (D5): ``<q><kind><k>_<field>`` with q a trajectory (``f``, ``L``, or a pair
 #: relation ``lr_`` / ``dL_`` / ``df_``), k = 1, 2, ... (every event present, no cap)
-SHAPE_INDEXED = re.compile(r"^(f|L|lr_|dL_|df_)(max|min|inf|run)(\d+)_(t|t_se|v|dir|dur|rate|rate_se)$")
+SHAPE_INDEXED = re.compile(r"^(f|L|lr_|dL_|df_)(max|min|inf|run)(\d+)_(t|t_se|v|v_se|dir|dur|dur_se|rate|rate_se)$")
 _VALUE_UNITS = {"f": ("Hz", "Hz/s"), "L": ("dB", "dB/s"), "lr_": ("1", "1/s"), "dL_": ("dB", "dB/s"),
                 "df_": ("Hz", "Hz/s")}
 
@@ -404,12 +423,12 @@ def shape_unit(prop: str) -> str | None:
     if not match:
         return None
     q, _, _, field = match.groups()
-    if field in ("t", "t_se", "dur"):
+    if field in ("t", "t_se", "dur", "dur_se"):
         return "s"
     if field == "dir":
         return "order"
     value, rate = _VALUE_UNITS[q]
-    return value if field == "v" else rate
+    return value if field in ("v", "v_se") else rate
 
 
 def shape_event_list(times: np.ndarray, values: np.ndarray, sd: np.ndarray, picked: np.ndarray) -> dict:
@@ -431,7 +450,9 @@ def shape_event_list(times: np.ndarray, values: np.ndarray, sd: np.ndarray, pick
         t0, t1 = float(t[a]), float(t[b + 1])
         rate = float((v[b + 1] - v[a]) / (t1 - t0)) if t1 > t0 else math.nan
         rate_se = float(math.hypot(s[b + 1], s[a]) / (t1 - t0)) if t1 > t0 else math.nan
-        out["run"].append({"dir": float(sg), "t": t0, "dur": t1 - t0, "rate": rate, "rate_se": rate_se})
+        # each boundary is a window: located to half a window; the duration from two such boundaries
+        out["run"].append({"dir": float(sg), "t": t0, "t_se": half, "dur": t1 - t0, "dur_se": math.sqrt(2) * half,
+                           "rate": rate, "rate_se": rate_se})
     nonzero = [(sg, a, b) for sg, a, b in _runs(sign) if sg != 0]
     if len(picked) >= 3:
         for (s1, _, b1), (s2, _, _) in zip(nonzero[:-1], nonzero[1:]):
@@ -446,7 +467,7 @@ def shape_event_list(times: np.ndarray, values: np.ndarray, sd: np.ndarray, pick
                     lo -= 1
                 while hi < len(v) - 1 and near[hi + 1]:
                     hi += 1
-                out[kind].append({"t": float(t[i]), "v": float(v[i]),
+                out[kind].append({"t": float(t[i]), "v": float(v[i]), "v_se": float(s[i]),
                                   "t_se": float(max(t[i] - t[lo], t[hi] - t[i])) + half})
     if len(picked) >= 4:
         d2 = v[2:] - 2 * v[1:-1] + v[:-2]
@@ -638,6 +659,7 @@ PAIR_DYNAMIC_FEATURES = {
     "lr_up": "s", "lr_down": "s", "dL_nmax": "count", "dL_nmin": "count", "dL_tmax": "s", "dL_tmin": "s",
     "dL_stable": "s", "dL_up": "s", "dL_down": "s",
     "fcor": "1", "fcof": "1", "fopp": "1", "Lcor": "1", "Lcof": "1", "Lopp": "1", "flag": "s", "ovl": "1",
+    "rho_f": "1", "rho_L": "1",
 }
 
 
@@ -654,8 +676,9 @@ def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float,
     (exact under the overlap covariance), GLS slopes / curvatures of ``log(f_b / f_a)``, ``f_b - f_a`` and
     ``L_b - L_a``, the located extremes and stable / rising / falling durations of the relations
     (approach / separation), co-rising / co-falling / opposite steps between independent windows and the
-    frequency lag. The two components' errors are independent of each other; each is correlated across
-    overlapping frames (same covariance model as one component)."""
+    frequency lag. The two components' errors are correlated with each other through the window spectrum
+    at their separation (:func:`pair_noise_correlation`, worst-case sign; D4 assumed independence); each is
+    correlated across overlapping frames (same covariance model as one component)."""
     from .events import _sd_points
 
     out = {name: math.nan for name in PAIR_DYNAMIC_FEATURES}
@@ -664,10 +687,20 @@ def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float,
     frames, times = a[:, 1], a[:, 2]
     sfa, sla = _sd_points(a[:, 6], lobe_hz)
     sfb, slb = _sd_points(b[:, 6], lobe_hz)
+    # D5: errors of two components in the same frame are correlated through the window spectrum at their
+    # separation; the sign is unknown, so the variance of a difference takes the worst case +2|rho| sa sb
+    separation = float(np.median(np.abs(b[:, 3] - a[:, 3])))
+    rho_f = pair_noise_correlation(separation, window_s, window, kind="frequency")
+    rho_l = pair_noise_correlation(separation, window_s, window, kind="level")
+    out["rho_f"], out["rho_L"] = rho_f, rho_l
+
+    def worst(x, y, rho):
+        return np.sqrt(x ** 2 + y ** 2 + 2 * rho * np.abs(x * y))
+
     series = {
-        "lr": (np.log(b[:, 3] / a[:, 3]), np.sqrt((sfa / a[:, 3]) ** 2 + (sfb / b[:, 3]) ** 2), "frequency"),
-        "df": (b[:, 3] - a[:, 3], np.hypot(sfa, sfb), "frequency"),
-        "dL": (b[:, 4] - a[:, 4], np.hypot(sla, slb), "level"),
+        "lr": (np.log(b[:, 3] / a[:, 3]), worst(sfa / a[:, 3], sfb / b[:, 3], rho_f), "frequency"),
+        "df": (b[:, 3] - a[:, 3], worst(sfa, sfb, rho_f), "frequency"),
+        "dL": (b[:, 4] - a[:, 4], worst(sla, slb, rho_l), "level"),
     }
     step = max(1, int(round(window_s / hop_s)))
     picked = stride_points(frames, step)
@@ -717,4 +750,4 @@ def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float,
 __all__ = ["TRAJECTORY_REVISION", "RHO_F", "DYNAMIC_FEATURES", "PAIR_DYNAMIC_FEATURES", "noise_correlation", "gls",
            "gls_fits", "derivatives", "mean_se", "bartlett", "shape_events", "interruptions", "phase_properties",
            "stride_points", "component_dynamics", "pair_dynamics", "phase_steps", "shape_event_list",
-           "indexed_shape_features", "shape_unit", "SHAPE_INDEXED", "pieces"]
+           "indexed_shape_features", "shape_unit", "SHAPE_INDEXED", "pieces", "pair_noise_correlation"]

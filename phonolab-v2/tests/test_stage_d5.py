@@ -185,3 +185,118 @@ def test_heteroscedastic_check_equals_the_pooled_one_for_equal_errors():
     assert _verdict(8, float(np.std(values, ddof=1)), float(np.sqrt(np.mean(errors ** 2)))) == "UNDERESTIMATED"
     assert _verdict_each(np.array([1.0, 2.0]), np.zeros(2)) == "UNDERESTIMATED"
     assert _verdict_each(np.array([1.0, np.nan]), np.ones(2)) is None
+
+
+# ----------------------------------------------------------------------------- group correspondence
+
+def _row(f, level, first=0.0, last=0.3, f_se=1.0, l_se=0.3):
+    from phonolab.events import COMPONENT_FIELDS
+
+    row = np.full(len(COMPONENT_FIELDS), np.nan)
+    idx = {name: k for k, name in enumerate(COMPONENT_FIELDS)}
+    row[idx["frequency_hz"]], row[idx["frequency_se_hz"]] = f, f_se
+    row[idx["level_db"]], row[idx["level_se_db"]] = level, l_se
+    row[idx["first_s"]], row[idx["last_s"]] = first, last
+    return row
+
+
+def test_group_correspondence_is_validated_physically():
+    from phonolab.events import _group_state
+
+    kw = dict(window_b="blackman-harris", bin_b=125.0, half_a=0.032, half_b=0.004)       # B = 8 ms, A = 64 ms
+    # two simultaneous components 30 Hz apart, B's level = their power sum: a merge B cannot resolve
+    a = np.array([_row(1000, -20), _row(1030, -20)])
+    power_sum = 10 * np.log10(2 * 10 ** -2)
+    assert _group_state("many_one", _row(1015, power_sum), a, **kw) == "VALID"
+    # more energy than both parts together
+    assert _group_state("many_one", _row(1015, power_sum + 6), a, **kw) == "ENERGY_EXCESS"
+    # far less than even the attenuated sum
+    assert _group_state("many_one", _row(1015, power_sum - 12), a, **kw) == "ENERGY_DEFICIT"
+    # successive components (not simultaneous): not a merge
+    succ = np.array([_row(1000, -20, 0.0, 0.1), _row(1030, -20, 0.2, 0.3)])
+    assert _group_state("many_one", _row(1015, -20), succ, **kw) == "SUCCESSIVE"
+    # 600 Hz apart: B (8 ms, -6 dB width ~ 333 Hz) would have separated them
+    wide = np.array([_row(1000, -20), _row(1600, -20)])
+    assert _group_state("many_one", _row(1300, power_sum), wide, **kw) == "RESOLVABLE"
+    # one A component in pieces at B: successive pieces are valid, simultaneous ones are not
+    pieces = np.array([_row(1000, -20, 0.0, 0.1), _row(1002, -20, 0.104, 0.2)])
+    assert _group_state("one_many", _row(1001, -20), pieces, **kw) == "VALID"
+    both = np.array([_row(1000, -20, 0.0, 0.2), _row(1040, -20, 0.05, 0.25)])
+    assert _group_state("one_many", _row(1020, -20), both, **kw) == "SIMULTANEOUS_PIECES"
+
+
+def test_only_valid_groups_give_group_relations():
+    from phonolab.events import _match
+
+    ca = np.array([_row(1000, -20, 0.0, 0.1), _row(1030, -20, 0.2, 0.3)])     # successive, A = 64 ms
+    cb = np.array([_row(1015, -20)])
+    matches, groups, counts = _match(ca, cb, 62.5, 500.0, 0.032, 0.004, window_b="blackman-harris", bin_b=125.0)
+    assert groups["many_one"] == {0: [0, 1]} and groups["state"][("many_one", 0)] == "SUCCESSIVE"
+    assert counts["group_successive"] == 1 and "group_valid" not in counts
+
+
+# ----------------------------------------------------------------------------- aggregated provenance
+
+def _table(tmp_path, *, provenance=True, revision=None):
+    from phonolab.context import CONTEXT_REVISION, ContextTable, measurement_key
+    from phonolab.measurement import MEASUREMENT_REVISION
+    from phonolab.surfaces import SURFACES_REVISION
+
+    config = MeasureConfig()
+    identity = {"pcm_sha256": "a" * 64, "sample_rate": 16000, "length": 48000, "channels": 1, "channel_used": 0}
+    meta = [{"segment_id": f"s{k}", "source": "rec", "source_pcm_sha256": "a" * 64, "segment_pcm_sha256": f"h{k}",
+             "start": 1000 * k, "stop": 1000 * k + 800, "sample_rate": 16000, "split": "train",
+             "measurement_keys": {"isolated": measurement_key(config, identity, "isolated", 1000 * k, 1000 * k + 800)}}
+            for k in range(3)]
+    prov = {"measurement": revision or MEASUREMENT_REVISION, "surfaces": SURFACES_REVISION,
+            "context": CONTEXT_REVISION, "config": config.to_dict(), "modes": ["isolated"],
+            "sources": {"rec": identity}} if provenance else {}
+    table = ContextTable(["isolated:res16:centroid_hz"], np.ones((3, 1)), np.ones((3, 1), dtype=np.int8), meta,
+                         provenance=prov)
+    path = tmp_path / "ctx.npz"
+    table.save(path)
+    return ContextTable.load(path), meta
+
+
+def test_aggregated_table_is_reused_only_with_verified_provenance(tmp_path):
+    from phonolab.context import verify_provenance
+
+    table, meta = _table(tmp_path)
+    segments = {m["segment_id"]: dict(m) for m in meta}
+    assert verify_provenance(table, segments)["status"] == "VERIFIED"
+    # same segment_id, other audio interval: not the same measurement
+    segments["s1"]["start"] = 999
+    result = verify_provenance(table, segments)
+    assert result["status"] == "SEGMENT_MISMATCH" and result["segment_mismatch"] == 1
+    # a stored key that the stored configuration / PCM / interval does not reproduce
+    table.meta[2]["measurement_keys"]["isolated"] = "0" * 64
+    assert verify_provenance(table)["status"] == "KEY_MISMATCH"
+    # written by an older stage C revision, or before provenance existed
+    old, _ = _table(tmp_path, revision="C4")
+    assert verify_provenance(old)["status"] == "REVISION_CHANGED"
+    bare, _ = _table(tmp_path, provenance=False)
+    assert verify_provenance(bare)["status"] == "PROVENANCE_MISSING"
+
+
+# ----------------------------------------------------------------------------- correlated inputs
+
+def test_inputs_on_shared_samples_carry_their_correlation():
+    from phonolab.grammar import evaluate, generate, input_correlation
+
+    n = 4
+    base = "isolated:res16:crank"
+    cols = {f"{base}1:f": (np.array([1000.0, 1000, 1000, 1000]), np.ones(n, bool)),
+            f"{base}2:f": (np.array([1010.0, 1100, 1500, 3000]), np.ones(n, bool)),
+            f"{base}1:f_se": (np.ones(n), np.ones(n, bool)), f"{base}2:f_se": (np.ones(n), np.ones(n, bool))}
+    rho = input_correlation(f"{base}1:f", f"{base}2:f", cols, n)
+    # coincident lines correlate fully; beyond the main lobe (62.5 Hz half width at 16 ms) almost nothing
+    assert rho[0] > 0.9 and rho[2] < 1e-3 and rho[3] < 1e-3 and rho[0] > rho[1] > rho[2]
+    # the same component at another resolution: the overlap of the two windows
+    cols["isolated:res64:crank1:f"] = (np.full(n, 1000.0), np.ones(n, bool))
+    cross = input_correlation(f"{base}1:f", "isolated:res64:crank1:f", cols, n)
+    assert np.all((cross > 0.1) & (cross < 0.9))
+    # an unmeasured frequency gives the worst case
+    assert input_correlation(f"{base}1:f", f"{base}3:f", cols, n).tolist() == [1.0] * n
+    rel = next(r for r in generate([f"{base}1:f", f"{base}2:f"]) if r["op"] == "diff")
+    _, _, extra = evaluate(rel, cols, np.ones(n), with_uncertainty=True)
+    assert extra["se"][0] > np.sqrt(2) * 1.3 and abs(extra["se"][3] - np.sqrt(2)) < 1e-3

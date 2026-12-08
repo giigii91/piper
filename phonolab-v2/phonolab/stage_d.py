@@ -1463,12 +1463,23 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     phase("decompose_events_held_out", start)
     # 6. aggregated descriptors (ContextTable, same TRAIN segments): discovery, then held-out of the same names
     agg_columns: dict = {}
+    provenance = None
+    if context_table is not None:
+        from .context import verify_provenance
+
+        provenance = verify_provenance(context_table, {str(item.get("segment_id")): item for item in eventset.meta})
+        report["aggregated_provenance"] = provenance
     if context_table is not None:
         start = time.time()
         index = {item.get("segment_id"): i for i, item in enumerate(context_table.meta)}
         ids = [str(s) for s in design.segment_id]
         missing = [s for s in ids if s not in index]
-        if missing:
+        if provenance["status"] != "VERIFIED":
+            # D5: values of another stage C revision / configuration / audio are never reused
+            report["aggregated"] = {"status": "PROVENANCE_" + provenance["status"]
+                                    if not provenance["status"].startswith("PROVENANCE") else provenance["status"],
+                                    "provenance": provenance}
+        elif missing:
             report["aggregated"] = {"status": "NOT_ALIGNED", "missing_segments": len(missing)}
         else:
             take = np.asarray([index[s] for s in ids])
