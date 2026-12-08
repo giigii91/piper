@@ -883,7 +883,7 @@ Ieșirile reluate din checkpoint sunt identice octet cu octet cu rularea complet
 ### 13.14 Ce este implementat, parțial, netestat
 
 * **Implementat și testat sintetic, rulat pe TRAIN**: cerințele 21–28, 31–33.
-  * Bootstrap pereche (calibrat: 5,3 % respingeri pe 1 000 de simulări nule).
+  * Bootstrap pereche (calibrat: 4,8 % respingeri sub nul = 48 / 1 000 de simulări nule (5 scenarii nule × 200: 10, 11, 10, 8, 9; pe scenariu 4,0–5,5 %); corectat în D5 (D4 scria greșit 5,3 %)).
   * φ și tipurile de reducere; fără CI înlocuit.
   * Acoperirea pe stări; λ; stabilitatea numerică cu erori dependente.
   * Contrastele; cele trei căi; protocolul; verificarea pe ranguri; checkpoint / RESUME, registru, minim

@@ -86,7 +86,7 @@ este înregistrarea; unitățile reținute sunt compromise de D1).
 | 18 | Motorul final | **ETAPA J** | — | — | — |
 | 19 | Teste sintetice | **INTEGRAL** | 42 de teste D4 (familii noi, flux complet, checkpoint incompatibil, ledger, perturbare, fază, rezoluții, exclusivitate) | suita completă 542 trecute | GPU / Windows nerulate aici |
 | 20 | Documentul | **INTEGRAL** | `ETAPA-D.md` §14, acest registru, `AUDIT.md`, `LIMITARI.md`, `README.md` | — | — |
-| 21 | Bootstrap pereche | **INTEGRAL** | reverificat: `cancellation.confirm` → `inference.paired_unit_bootstrap`, IUT, BH | audit: calibrare 4,0–5,5 % sub nul | — |
+| 21 | Bootstrap pereche | **INTEGRAL** | reverificat: `cancellation.confirm` → `inference.paired_unit_bootstrap`, IUT, BH | audit: calibrare 48 / 1 000 = 4,8 % sub nul (pe scenariu 4,0–5,5 %; D4 scria greșit 5,3 %) | — |
 | 22 | Fără CI înlocuit | **INTEGRAL** | reverificat | `test_stage_d3` | — |
 | 23 | Reduceri artificiale | **INTEGRAL** | reverificat; pe TRAIN apar 2 ARTIFICIAL_RESIDUAL_INFLATION și 1 JOINT_REMOVAL | audit `artificial_reduction` (4 cazuri) | — |
 | 24 | Trei căi | **INTEGRAL** | reverificat; agregații intră acum în căi | `test_stage_d3` | — |
