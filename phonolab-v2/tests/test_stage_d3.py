@@ -202,7 +202,14 @@ def test_dependent_inputs_use_the_worst_case_propagation():
     _, _, e2 = evaluate(other, cols, np.ones(n), with_uncertainty=True)
     s = 2.0 * math.sqrt(3)
     assert e1["dependent_inputs"] and np.allclose(e1["se"], 2 * s) and np.allclose(e1["se_independent"], math.hypot(s, s))
-    assert not e2["dependent_inputs"] and np.allclose(e2["se"], math.hypot(s, s))
+    # D5: components of the same resolution share the STFT noise through leakage; with their frequencies
+    # unknown the worst case (rho = 1) is used -- a missing separation is never taken as independence
+    assert e2["dependent_inputs"] and e2["input_rho_max"] == 1.0 and np.allclose(e2["se"], 2 * s)
+    cols[f"{F}:crank1:f"] = (np.full(n, 500.0), present)
+    cols[f"{F}:crank2:f"] = (np.full(n, 900.0), present)
+    _, _, e3 = evaluate(other, cols, np.ones(n), with_uncertainty=True)
+    # 400 Hz apart in a 64 ms window: far outside the main lobe, the correlation is negligible
+    assert e3["input_rho_max"] < 1e-3 and np.allclose(e3["se"], math.hypot(s, s), rtol=1e-3)
 
 
 def _contrast_corpus(seed=0, units=30):

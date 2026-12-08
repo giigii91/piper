@@ -273,6 +273,7 @@ def phase_sensitivity(sr: int = 16000, seconds: float = 0.35, resolutions=(0.032
     per_property = defaultdict(lambda: defaultdict(lambda: {"measured": 0, "sensitive": 0, "lost": 0}))
     details = {}
     base_counts = defaultdict(int)
+    base_resolutions = defaultdict(set)
     for kind in signals:
         measured = {}
         for name, x in _transforms(kind, sr, seconds, rng).items():
@@ -289,6 +290,7 @@ def phase_sensitivity(sr: int = 16000, seconds: float = 0.35, resolutions=(0.032
             comparisons["resolution"] = _compare(base, base, same_resolution=False)
         for key in base[0]:
             base_counts[key[3]] += 1
+            base_resolutions[key[3]].add(key[1])
         for transform, changes in comparisons.items():
             for key, d in changes.items():
                 mode, res, sel, prop = key
@@ -309,6 +311,15 @@ def phase_sensitivity(sr: int = 16000, seconds: float = 0.35, resolutions=(0.032
         sensitive_to = sorted(t for t, f in by_t.items() if f["sensitive"] > 0 and t != "resolution")
         noise_first = next((t for t in NOISE_TRANSFORMS if by_t.get(t, {}).get("sensitive", 0) > 0), None)
         res = by_t.get("resolution", {})
+        longest = max(int(round(r * 1000)) for r in resolutions)
+        if res.get("measured"):
+            res_state = "MEASURED"
+        elif res.get("lost"):
+            res_state = "LOST_AT_THE_LONGER_RESOLUTION"
+        elif base_counts.get(prop, 0) and all(r >= longest for r in base_resolutions[prop]):
+            res_state = "ONLY_AT_THE_LONGEST_RESOLUTION"      # nothing longer to compare with
+        else:
+            res_state = "NOT_MEASURED" if not base_counts.get(prop, 0) else "NOT_COMPARED"
         summary[prop] = {
             "kind": _KIND[prop], "features": base_counts.get(prop, 0), "by_transform": by_t,
             "sensitive_to": sensitive_to,
@@ -319,6 +330,7 @@ def phase_sensitivity(sr: int = 16000, seconds: float = 0.35, resolutions=(0.032
             "first_moved_by_noise": noise_first,
             "lost_under": sorted(t for t, f in by_t.items() if f["lost"] > 0),
             "resolution_dependent": (res.get("sensitive", 0) / res["measured"]) if res.get("measured") else None,
+            "resolution_dependence_state": res_state,
             "measured_in_audit": base_counts.get(prop, 0) > 0,
             # D5: the type of each sensitivity and, separately, of each loss of measurability
             "sensitivity_types": sorted({CATEGORY[t] for t in sensitive_to}),

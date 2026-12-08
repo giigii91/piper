@@ -445,8 +445,8 @@ def d3_checks(checks: list, *, sims: int = 200) -> list[dict]:
     _check(checks, "phase_all_properties_audited", "every phase property measured on the audit signals",
            not measured, unmeasured=measured)
     _check(checks, "phase_resolution_reported", "resolution dependence reported per property",
-           all(v["resolution_dependent"] is not None for p, v in phase.items() if v["features"] and p != "phx"),
-           dependence={p: v["resolution_dependent"] for p, v in phase.items()})
+           all(v["resolution_dependence_state"] != "NOT_COMPARED" for p, v in phase.items() if v["features"] and p != "phx"),
+           dependence={p: (v["resolution_dependent"], v["resolution_dependence_state"]) for p, v in phase.items()})
     from .uncertainty import perturbation_sensitivity
 
     pert = perturbation_sensitivity(signals=("vibrato", "steady"), realizations=10, relations=300, seed=1)

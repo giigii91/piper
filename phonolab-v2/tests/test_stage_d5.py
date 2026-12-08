@@ -433,3 +433,21 @@ def test_ledger_cursor_persists_and_continues_without_abandoning_families(tmp_pa
     ledger.set_state(pending_target=resume["cursor"] + 30)
     assert ledger.target(10) == resume["cursor"] + 30
     ledger.close()
+
+
+def test_intervals_exist_only_where_a_step_decides_them():
+    t = np.arange(0, 0.40, 0.04)
+    v = np.array([0.0, 10, 20, 30, 31, 30, 20, 10, 0, -10])          # rise, crest (one small step), fall
+    sd = np.full(len(t), 1.0)
+    runs = tj.shape_event_list(t, v, sd, np.arange(len(t)))["run"]
+    # the crest's small step is a turning point, not a stable interval; its boundary is located over it
+    assert [r["dir"] for r in runs] == [1.0, -1.0]
+    assert runs[1]["t"] > 0.12 and runs[1]["t_se"] >= 0.02
+    # an edge step never creates an interval alone
+    v2 = np.array([0.0, 10, 10.2, 10.1, 10.3, 10.2, 10.1, 10.2, 10.0, 10.1])
+    runs2 = tj.shape_event_list(t, v2, sd, np.arange(len(t)))["run"]
+    assert [r["dir"] for r in runs2] == [0.0]
+    # three or more small steps with no total change: a stable interval
+    v3 = np.array([0.0, 10, 20, 30, 30.2, 30.1, 30.3, 40, 50, 60])
+    runs3 = tj.shape_event_list(t, v3, sd, np.arange(len(t)))["run"]
+    assert [r["dir"] for r in runs3] == [1.0, 0.0, 1.0]

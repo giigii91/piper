@@ -431,12 +431,92 @@ def shape_unit(prop: str) -> str | None:
     return value if field in ("v", "v_se") else rate
 
 
+#: a step decides its direction beyond this many standard deviations, and "stable" below RUN_STABLE_Z; in
+#: between it is ambiguous (noise alone can move it to either side)
+RUN_DECISIVE_Z, RUN_STABLE_Z = 3.0, 1.0
+#: identity margin: an interval exists (and gets an index) only where a step is decided with this many more
+#: standard deviations, so that another noise realisation still decides it (P(z drops below RUN_DECISIVE_Z)
+#: ~ 2 %); the steps between RUN_STABLE_Z and that level only locate boundaries
+RUN_IDENTITY_MARGIN = 2.0
+#: consecutive small steps that decide a stable interval
+RUN_STABLE_STEPS = 3
+
+
+def _decided_runs(t: np.ndarray, v: np.ndarray, s: np.ndarray, step: np.ndarray, half: float) -> list[dict]:
+    """Rising / falling / stable intervals whose identity does not depend on the noise: an interval exists
+    only where at least one step decides its class (|z| > RUN_DECISIVE_Z + RUN_IDENTITY_MARGIN; stable: RUN_STABLE_STEPS
+    consecutive steps with |z| < RUN_STABLE_Z and a total change below it);
+    ambiguous steps never create or split an interval (decided cores of the same class around them are one
+    interval), they locate its boundaries: a boundary lies anywhere between the last decided step of one
+    interval and the first decided step of the next (time = middle, bound = half that zone + half a window).
+    The rate is the end-point slope of the decided core; its SE adds the largest change of that slope when
+    the ends move anywhere inside their zones or by half a window (the location of a window's value)."""
+    sigma = np.sqrt(s[1:] ** 2 + s[:-1] ** 2)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        z = np.where(sigma > 0, step / sigma, np.sign(step) * np.inf)
+    level = RUN_DECISIVE_Z + RUN_IDENTITY_MARGIN
+    decided = np.where(z > level, 1, np.where(z < -level, -1, 9))
+    # the first / last step involves a window at the edge of the trajectory (partly outside what was measured,
+    # its SE the least reliable): it never decides an interval alone, only together with its neighbour
+    if len(decided) > 1:
+        for edge, inner in ((0, 1), (len(decided) - 1, len(decided) - 2)):
+            if decided[edge] != 9 and decided[inner] != decided[edge]:
+                decided[edge] = 9
+    elif len(decided) == 1:
+        decided[0] = 9
+    # stability is decided only by RUN_STABLE_STEPS consecutive steps below RUN_STABLE_Z whose total change is
+    # also below it (one small step is what any turning point shows: never a stable interval by itself)
+    small = np.abs(z) < RUN_STABLE_Z
+    for a, b in ((a, b) for c, a, b in _runs(small.astype(int)) if c == 1 and b - a + 1 >= RUN_STABLE_STEPS):
+        total = abs(v[b + 1] - v[a]) / max(math.hypot(s[b + 1], s[a]), 1e-300)
+        if total < RUN_STABLE_Z:
+            decided[a:b + 1] = 0
+    cores = []                                       # [class, first decided step, last decided step]
+    for j in np.flatnonzero(decided != 9):
+        if cores and cores[-1][0] == decided[j]:
+            cores[-1][2] = int(j)
+        else:
+            cores.append([int(decided[j]), int(j), int(j)])
+    out = []
+    for k, (cls, j0, j1) in enumerate(cores):
+        # boundary zones: from the previous core's last decided step (or the trajectory start) to this core
+        lo_start = float(t[cores[k - 1][2] + 1]) if k else float(t[0])
+        hi_start = float(t[j0])
+        lo_end = float(t[j1 + 1])
+        hi_end = float(t[cores[k + 1][1]]) if k + 1 < len(cores) else float(t[-1])
+        start, end = (lo_start + hi_start) / 2, (lo_end + hi_end) / 2
+        start_se, end_se = (hi_start - lo_start) / 2 + half, (hi_end - lo_end) / 2 + half
+        dt = float(t[j1 + 1] - t[j0])
+        rate = float((v[j1 + 1] - v[j0]) / dt) if dt > 0 else math.nan
+        rate_se = float(math.hypot(s[j1 + 1], s[j0]) / dt) if dt > 0 else math.nan
+        index = {float(x): i for i, x in enumerate(t)}
+        moved = []
+        for a in (lo_start, hi_start):
+            for b in (lo_end, hi_end):
+                ia, ib = index[a], index[b]
+                if t[ib] > t[ia]:
+                    moved.append(abs((v[ib] - v[ia]) / (t[ib] - t[ia]) - rate))
+        # each end is a window, located only to half a window: on a curved trajectory the slope changes when
+        # the ends move inside it (interpolated between the independent windows)
+        ta, tb = float(t[j0]), float(t[j1 + 1])
+        for da in (-half, half):
+            for db in (-half, half):
+                a2, b2 = min(max(ta + da, float(t[0])), float(t[-1])), min(max(tb + db, float(t[0])), float(t[-1]))
+                if b2 > a2:
+                    moved.append(abs((np.interp(b2, t, v) - np.interp(a2, t, v)) / (b2 - a2) - rate))
+        if moved and math.isfinite(rate_se):
+            rate_se = float(math.hypot(rate_se, max(moved)))
+        out.append({"dir": float(cls), "t": start, "t_se": start_se, "dur": end - start,
+                    "dur_se": float(math.hypot(start_se, end_se)), "rate": rate, "rate_se": rate_se})
+    return out
+
+
 def shape_event_list(times: np.ndarray, values: np.ndarray, sd: np.ndarray, picked: np.ndarray) -> dict:
     """Every located event of one trajectory on its independent windows ``picked`` (the same significance
     rules as :func:`shape_events`, without keeping only the first / global ones): all maxima and minima
     (time, value, time bound), all inflections, and every rising / falling / stable interval with its
-    start, end, duration and local rate (end-point difference over the interval, standard error from the
-    two independent windows). Searchable: nothing is summarised away."""
+    start, end, duration and local rate (:func:`_decided_runs`: only intervals whose class a step decides,
+    boundaries located over their ambiguous zones). Searchable: nothing is summarised away."""
     out = {"max": [], "min": [], "inf": [], "run": []}
     picked = np.asarray(picked, dtype=np.int64)
     if len(picked) < 2:
@@ -446,13 +526,7 @@ def shape_event_list(times: np.ndarray, values: np.ndarray, sd: np.ndarray, pick
     limit = 2 * np.sqrt(s[1:] ** 2 + s[:-1] ** 2)
     sign = np.where(step > limit, 1, np.where(step < -limit, -1, 0))
     half = float(np.median(np.diff(t))) / 2
-    for sg, a, b in _runs(sign):
-        t0, t1 = float(t[a]), float(t[b + 1])
-        rate = float((v[b + 1] - v[a]) / (t1 - t0)) if t1 > t0 else math.nan
-        rate_se = float(math.hypot(s[b + 1], s[a]) / (t1 - t0)) if t1 > t0 else math.nan
-        # each boundary is a window: located to half a window; the duration from two such boundaries
-        out["run"].append({"dir": float(sg), "t": t0, "t_se": half, "dur": t1 - t0, "dur_se": math.sqrt(2) * half,
-                           "rate": rate, "rate_se": rate_se})
+    out["run"] = _decided_runs(t, v, s, step, half)
     nonzero = [(sg, a, b) for sg, a, b in _runs(sign) if sg != 0]
     if len(picked) >= 3:
         for (s1, _, b1), (s2, _, _) in zip(nonzero[:-1], nonzero[1:]):
