@@ -15,8 +15,10 @@ operator           value                                        allowed when
 ``distratio``      ``(c - b) / (b - a)``                         three of the same unit
 ``relrate``        ``p_b / f_b - p_a / f_a``                     rates over their (positive) frequencies
 ``per_duration``   ``(b - a) / duration``                        times (speaking-rate normalised)
-``chain``          ``+1`` / ``-1`` if every consecutive order    event orders (+1, 0, -1) of 2, 3, 4 ... events
-                   agrees, else ``0``
+``abs_per_duration`` ``((b + on_b) - (a + on_a)) / duration``      event times relative to their own component's
+                                                                 onset, placed on one time axis (D8)
+``chain``          state of a succession of identified events      event times with their bounds and censoring
+                   (+1, -1, 0, +-0.5, 2; see :func:`_evaluate_chain`) of 2, 3, 4 ... events (D8, lazy)
 ``interaction``    ``(a - m_a)(b - m_b)``                        dimensionless signed (medians fitted)
 =================  ==========================================  ===============================================
 
@@ -45,7 +47,7 @@ from itertools import combinations
 
 import numpy as np
 
-from .events import GROUP_EVENTS, ORDERS, _alt_base, _group_base, parse_feature, feature_units
+from .events import GROUP_EVENTS, _alt_base, _group_base, parse_feature, feature_units
 from .trajectory import SHAPE_INDEXED
 
 #: unit -> (dimension exponents (s, dB), scale): "ratio" (positive, true zero), "interval" (arbitrary
@@ -86,8 +88,8 @@ SE_OWN = {"pair": {"lr", "lr_s", "lr_c", "dL", "dL_s", "dL_c", "df", "df_s", "rs
 REFERENCE = {"Hz": 1000.0, "s": 1.0, "count": 1.0}
 #: robust |z| beyond which a value is listed by the extreme audit (diagnostic only: nothing is removed)
 EXTREME_Z = 5.0
-OPERATORS = ("diff", "logratio", "reldiff", "ratio", "power", "lin", "distratio", "relrate", "per_duration", "chain",
-             "interaction")
+OPERATORS = ("diff", "logratio", "reldiff", "ratio", "power", "lin", "distratio", "relrate", "per_duration",
+             "abs_per_duration", "chain", "interaction")
 #: families described in docs/ARHITECTURA-INVARIANTI.md that this grammar does not generate yet (stage)
 NOT_GENERATED = {"conditions / inequalities / AND-OR with fitted thresholds": "F",
                  "deep compositions and AND / OR optimisation of relations": "F-G",
@@ -131,9 +133,9 @@ def _rel(name, op, inputs, family, **extra):
 
 
 def generate(names: list[str]) -> list[dict]:
-    """Every typed candidate relation over ``names`` (definitions only; no fixed rank or band span).
-
-    Event chains of three and more events are built progressively by :func:`extend_chains`."""
+    """Every typed candidate relation over ``names`` that is listed eagerly (definitions only; no fixed rank
+    or band span). D8: event chains of any length (:class:`ChainSpace`) and the families of every other
+    measured stage D property (:func:`lazy_families`) are generated lazily, on demand."""
     parsed = [parse_feature(name) for name in names]
     groups: dict = defaultdict(lambda: defaultdict(dict))
     single: dict = defaultdict(dict)
@@ -187,11 +189,15 @@ def generate(names: list[str]) -> list[dict]:
             # located events only: runs and measurable segments are intervals (their starts are boundaries)
             if match and match.group(4) == "t" and match.group(2) not in ("run", "seg"):
                 indexed[(match.group(1), match.group(2), int(match.group(3)))] = ranks
+        onset = props.get("ton", {})
         for (q, kind, idx), ranks in sorted(indexed.items()):
             prop = f"{q}{kind}{idx}_t"
-            for a, b in combinations(sorted(ranks), 2):
-                out.append(_rel(f"{base}:({prop}{b}-{prop}{a})/duration", "per_duration", [ranks[a], ranks[b]],
-                                "indexed event timing"))
+            # D8: the indexed times are relative to each component's own onset; two components are compared on
+            # one time axis (onset added back, an exact offset: it adds no uncertainty)
+            for a, b in combinations(sorted(set(ranks) & set(onset)), 2):
+                out.append(_rel(f"{base}:(({prop}{b}+ton{b})-({prop}{a}+ton{a}))/duration", "abs_per_duration",
+                                [ranks[a], onset[a], ranks[b], onset[b]], "indexed event timing", exact=[1, 3],
+                                cancelled=[ranks[a], ranks[b]]))
             if q == "f" and ("L", kind, idx) in indexed:
                 other = indexed[("L", kind, idx)]
                 for k in sorted(set(ranks) & set(other)):
@@ -268,23 +274,6 @@ def generate(names: list[str]) -> list[dict]:
             if other and prop != "lr_s":
                 out.append(_rel(f"{mode}:{res}:{selector}{pair[0]}~{pair[1]}:{prop}*lr_s", "interaction", [name, other],
                                 "combination"))
-    # event successions of two events are the pair orders themselves; chains of three events here. Two orders
-    # chain when the event of the middle component is the same one (``o_on_max`` a~b: on(a) vs max(b), then
-    # ``o_max`` b~c: max(b) vs max(c) -> on(a) < max(b) < max(c)); mixed chains are named by their orders
-    by_stem = defaultdict(dict)
-    for (mode, res, selector, prop), found in pairs.items():
-        if prop in ORDER_EVENTS:
-            by_stem[(mode, res, selector)][prop] = found
-    for (mode, res, selector), props in by_stem.items():
-        for p1, found1 in props.items():
-            for p2, found2 in props.items():
-                if ORDER_EVENTS[p1][1] != ORDER_EVENTS[p2][0]:
-                    continue
-                for (a, b), first in found1.items():
-                    for (b2, c), second in found2.items():
-                        if b2 == b and c > b:
-                            out.append(_rel(_chain_name(mode, res, selector, [a, b, c], [p1, p2]), "chain",
-                                            [first, second], "event succession", events=3, orders=[p1, p2]))
     return [r for r in out if _typed(r)]
 
 
@@ -292,7 +281,9 @@ def inventory(names: list[str], relations: list[dict] | None = None) -> dict:
     """Inventory of the grammar over ``names`` (D5): per operator and per family the relations generated and
     how many of them carry a propagated SE (every input has its SE feature); and every measured property
     that enters no relation at all, by kind and property -- what the grammar cannot yet say anything about
-    is listed, never hidden. ``relations`` defaults to :func:`generate` (chains of 3 events included)."""
+    is listed, never hidden. ``relations`` defaults to :func:`generate`; D8: the properties the lazy families
+    (:func:`lazy_families`) and the event chains (:class:`ChainSpace`) can reach are reported apart, as
+    reachable (not as unused)."""
     relations = generate(names) if relations is None else relations
     pool = set(names)
     by_op, by_family = Counter(), defaultdict(Counter)
@@ -306,6 +297,9 @@ def inventory(names: list[str], relations: list[dict] | None = None) -> dict:
         fam["propagated" if propagated else "uncertainty_undetermined"] += 1
         used.update(r["inputs"])
     unused = Counter()
+    lazily = Counter()
+    reachable = lazy_coverage(names)
+    in_chains = {item["time"] for items in chain_events(names).values() for item in items}
     for name in names:
         if name in used:
             continue
@@ -314,54 +308,341 @@ def inventory(names: list[str], relations: list[dict] | None = None) -> dict:
         if prop.endswith("_se") or prop.endswith("_ub"):
             continue                                       # uncertainties enter through their value
         match = SHAPE_INDEXED.match(prop)
-        unused[f"{info['kind']}:{match.group(1) + match.group(2) + '<k>_' + match.group(4) if match else prop}"] += 1
+        key = f"{info['kind']}:{match.group(1) + match.group(2) + '<k>_' + match.group(4) if match else prop}"
+        if name in in_chains or f"{info['kind']}:{prop}" in reachable:
+            lazily[key] += 1
+        else:
+            unused[key] += 1
     return {"relations": len(relations), "by_operator": dict(by_op.most_common()),
             "by_family": {f: dict(c) for f, c in sorted(by_family.items())},
             "inputs_used": len(used & pool), "features": len(pool),
             "features_in_no_relation": sum(unused.values()),
-            "properties_in_no_relation": dict(unused.most_common()), "not_generated": NOT_GENERATED}
+            "properties_in_no_relation": dict(unused.most_common()),
+            "properties_reached_lazily": dict(lazily.most_common()),
+            "lazy_families": sorted(lazy_families(names)), "not_generated": NOT_GENERATED}
 
 
-#: order property -> (event of the first component, event of the second component)
-ORDER_EVENTS = {key: (ea, eb) for key, ea, eb in ORDERS}
+# ----------------------------------------------------------------------------------------- event chains (D8)
+
+#: event time properties of one component -> event identity (the located events of
+#: :func:`phonolab.trajectory.component_dynamics` / the component table; ``ton`` / ``toff`` can be censored by
+#: the interval edge, ``ton_lim`` / ``toff_lim``)
+EVENT_TIMES = {"ton": "on", "toff": "off", "tmax": "peak", "tLmax": "max", "tLmin": "Lmin", "tfmax": "fmax",
+               "tfmin": "fmin", "tfturn": "fturn", "tLturn": "Lturn", "tfinf": "finf", "tLinf": "Linf"}
+#: censoring evidence of an event (feature suffix, side): an onset at the first frame may be earlier, an
+#: offset at the last frame later (:func:`phonolab.events._order3`)
+EVENT_CENSOR = {"on": ("ton_lim", "early"), "off": ("toff_lim", "late")}
+#: events that bound every other event of the same component (on <= e <= off): a chain that implies the
+#: contrary is INCOMPATIBLE (a measurement / association contradiction, never a succession)
+_CHAIN_STATES = {"plus": 1.0, "minus": -1.0, "simultaneous": 0.0, "mixed": 2.0, "partial_plus": 0.5,
+                 "partial_minus": -0.5}
 
 
-def _chain_name(mode, res, selector, indices, orders) -> str:
-    props = orders[0] if len(set(orders)) == 1 else "+".join(orders)
-    return f"{mode}:{res}:{selector}{'<'.join(map(str, indices))}:{props}"
+def _evidence_like(prop: str) -> bool:
+    """Uncertainties, bounds and evidence counters never enter a relation as a value."""
+    return (prop.endswith("_se") or prop.endswith("_ub") or any(t in prop for t in ("_count", "_lim", "chi", "reliab")))
 
 
-def extend_chains(relations: list[dict], names: set) -> list[dict]:
-    """Chains of k + 1 events from chosen chains of k events (progressive combination); the next order must
-    start with the event the chain ends with (mixed orders allowed, as in :func:`generate`)."""
-    out = []
-    # every continuation present among the names (D5: no limit on the rank of the next component)
-    following: dict = defaultdict(list)
-    for name in names:
+def chain_events(names) -> dict:
+    """Every located event of every component, by stem (mode, resolution, selector) (D8): the event identity
+    is the component *and* the event (``on@2``, ``fmax@1``; the k-th repeated maximum / minimum / inflection
+    of f or L: ``fmax#k@2`` with its absolute time = the component's onset + the time relative to it). Each:
+    token, rank, kind, time feature, offset feature (indexed events), censoring feature and side, margin
+    (the window, from the resolution label: simultaneity within one window)."""
+    pool = set(names)
+    out: dict = defaultdict(list)
+    for name in sorted(pool):
         info = parse_feature(name)
-        if info["kind"] == "pair" and info["property"] in ORDER_EVENTS:
-            stem = name.rsplit(":", 2)[0]
-            following[(stem, info["selector"], info["pair"][0], info["property"])].append(info["pair"][1])
-    for rel in relations:
-        if rel["op"] != "chain":
+        if info["kind"] != "component" or info["selector"] not in ("rank", "crank", "lrank"):
             continue
-        inputs = [parse_feature(name) for name in rel["inputs"]]
-        last = inputs[-1]
-        orders = rel.get("orders") or [item["property"] for item in inputs]
-        indices = [inputs[0]["pair"][0]] + [item["pair"][1] for item in inputs]
-        b = last["pair"][1]
-        stem = rel["inputs"][-1].rsplit(":", 2)[0]
-        end_event = ORDER_EVENTS.get(last["property"], (None, None))[1]
-        for prop, (start_event, _) in ORDER_EVENTS.items():
-            if start_event != end_event:
+        prop = info["property"] or ""
+        stem = name.rsplit(":", 1)[0]
+        kind, offset = EVENT_TIMES.get(prop), None
+        if kind is None:
+            match = SHAPE_INDEXED.match(prop)
+            if not (match and match.group(4) == "t" and match.group(1) in ("f", "L")
+                    and match.group(2) in ("max", "min", "inf")):
                 continue
-            for c in sorted(following.get((stem, last["selector"], b, prop), ())):
-                nxt = f"{stem}:{last['selector']}{b}~{c}:{prop}"
-                if c > b and nxt in names:
-                    out.append(_rel(_chain_name(last["mode"], last["resolution"], last["selector"], indices + [c],
-                                                orders + [prop]), "chain", rel["inputs"] + [nxt], "event succession",
-                                    events=rel.get("events", len(rel["inputs"]) + 1) + 1, orders=orders + [prop]))
+            kind = f"{match.group(1)}{match.group(2)}#{match.group(3)}"
+            offset = f"{stem}:ton"
+            if offset not in pool:
+                continue                                 # no absolute placement without the onset
+        censor, side = EVENT_CENSOR.get(kind, (None, None))
+        try:
+            margin = float(info["resolution"][3:]) / 1000 if info["resolution"].startswith("res") else math.nan
+        except ValueError:
+            margin = math.nan
+        out[(info["mode"], info["resolution"], info["selector"])].append({
+            "token": f"{kind}@{info['rank']}", "rank": info["rank"], "kind": kind, "time": name, "offset": offset,
+            "censor": f"{stem}:{censor}" if censor else None, "side": side, "margin": margin})
+    return {stem: sorted(items, key=lambda e: (e["rank"], e["kind"])) for stem, items in sorted(out.items())}
+
+
+def canonical_chain(tokens: tuple) -> tuple:
+    """Orientation of a chain kept among the two (D8 equivalence): the reversed chain has the opposite state
+    (+1 <-> -1, +0.5 <-> -0.5; 0 and 2 unchanged), identical variance shares, so one is enough."""
+    tokens = tuple(tokens)
+    return min(tokens, tokens[::-1])
+
+
+def chain_relation(stem: tuple, tokens: tuple, events: dict) -> dict:
+    """The relation of the chain of events ``tokens`` (identities, in order) of one stem."""
+    mode, res, selector = stem
+    items = [events[t] for t in tokens]
+    inputs, cancelled = [], []
+    for item in items:
+        inputs.append(item["time"])
+        cancelled.append(item["time"])
+        if item["offset"] and item["offset"] not in inputs:
+            inputs.append(item["offset"])
+    return _rel(f"{mode}:{res}:{selector}:chain({','.join(tokens)})", "chain", inputs, "event succession",
+                events=len(tokens), chain=[dict(item) for item in items], cancelled=cancelled,
+                stem=list(stem), tokens=list(tokens))
+
+
+class ChainSpace:
+    """Lazy space of event chains (D8): no rank condition (indices may rise, fall or come back to a
+    component), any events of the same component, repeated events, each event used once per chain. A chain of
+    length n + 1 comes from a chain of length n by adding one event at *either* end (every canonical chain of
+    length n + 1 is reachable from a canonical one of length n), the seeds are every two events of a stem.
+    Nothing is listed before it is needed: :meth:`candidates` gives the i-th candidate of a node on demand."""
+
+    def __init__(self, names):
+        self.events = chain_events(names)
+        self.by_token = {stem: {e["token"]: e for e in items} for stem, items in self.events.items()}
+        self.tokens = {stem: [e["token"] for e in items] for stem, items in self.events.items()}
+
+    def seed_nodes(self) -> list[dict]:
+        return [{"id": f"seed:{':'.join(stem)}", "stem": list(stem), "tokens": None, "priority": 0.0, "served": 0,
+                 "cursor": 0, "exhausted": len(self.tokens[stem]) < 2} for stem in self.tokens]
+
+    def size(self, node: dict) -> int:
+        """Number of candidates of a node (seed: every two events; chain: every free event at both ends)."""
+        n = len(self.tokens.get(tuple(node["stem"]), ()))
+        if node["tokens"] is None:
+            return n * (n - 1) // 2
+        return 2 * (n - len(node["tokens"]))
+
+    def candidate(self, node: dict, i: int) -> tuple | None:
+        """The i-th candidate chain (canonical token tuple) of ``node``."""
+        tokens = self.tokens[tuple(node["stem"])]
+        if node["tokens"] is None:
+            n = len(tokens)
+            a = 0
+            while i >= n - 1 - a:                        # row a holds the pairs (a, a+1) ... (a, n-1)
+                i -= n - 1 - a
+                a += 1
+            return canonical_chain((tokens[a], tokens[a + 1 + i]))
+        chain = tuple(node["tokens"])
+        free = [t for t in tokens if t not in chain]
+        x = free[i // 2]
+        return canonical_chain(chain + (x,) if i % 2 == 0 else (x,) + chain)
+
+    def relation(self, stem, tokens) -> dict:
+        return chain_relation(tuple(stem), tuple(tokens), self.by_token[tuple(stem)])
+
+
+def _order_rows(ta, sa, early_a, late_a, tb, sb, early_b, late_b, margin):
+    """:func:`phonolab.events._order3` per row: +1 / -1 demonstrated beyond both bounds and not undone by a
+    censoring, 0 simultaneous within ``margin`` (neither censored), NaN not decidable."""
+    with np.errstate(invalid="ignore"):
+        d, bound = tb - ta, sa + sb
+        plus = (d > bound) & ~late_a & ~early_b
+        minus = (d < -bound) & ~early_a & ~late_b
+        zero = ~(early_a | late_a | early_b | late_b) & (np.abs(d) + bound <= margin)
+    out = np.where(plus, 1.0, np.where(minus, -1.0, np.where(zero, 0.0, np.nan)))
+    out[~(np.isfinite(d) & np.isfinite(bound))] = np.nan
     return out
+
+
+def _evaluate_chain(relation: dict, columns: dict, with_uncertainty: bool):
+    """States of a chain of events per row (D8), kept apart:
+
+    * +1 / -1: every link a demonstrated succession in one direction; 0: every link simultaneous;
+    * +0.5 / -0.5: one direction with some simultaneous links; 2: mixed directions (a mixed succession);
+    * INCOMPATIBLE (not present, counted): the decided links imply an order that a measured order between
+      two events of the chain or the bounds of a component (on <= event <= off) contradict;
+    * UNDECIDABLE (not present): every event measured but some link not decidable within the bounds
+      (insufficient information, also a missing uncertainty); INCOMPLETE (not present): an event not measured."""
+    items = relation["chain"]
+    n_rows = len(next(iter(columns.values()))[0]) if columns else 0
+    t, s, early, late, present = [], [], [], [], []
+    some = np.zeros(n_rows, dtype=bool)
+    missing_se = np.zeros(n_rows, dtype=bool)
+    for item in items:
+        values, mask = columns[item["time"]]
+        values = np.asarray(values, dtype=float)
+        mask = np.asarray(mask, dtype=bool)
+        if item["offset"]:
+            ov, om = columns[item["offset"]]
+            values, mask = values + np.asarray(ov, dtype=float), mask & np.asarray(om, dtype=bool)
+        se = _se_column(item["time"], columns)
+        se = np.full(n_rows, np.nan) if se is None else se
+        missing_se |= mask & ~np.isfinite(se)
+        censored = np.zeros(n_rows, dtype=bool)
+        if item["censor"]:
+            if item["censor"] in columns:
+                cv, cm = columns[item["censor"]]
+                censored = ~np.asarray(cm, dtype=bool) | (np.asarray(cv, dtype=float) > 0.5)
+            else:
+                censored = np.ones(n_rows, dtype=bool)    # censoring unknown: as if censored (conservative)
+        early.append(censored if item["side"] == "early" else np.zeros(n_rows, dtype=bool))
+        late.append(censored if item["side"] == "late" else np.zeros(n_rows, dtype=bool))
+        t.append(values)
+        s.append(se)
+        present.append(mask)
+        some |= mask
+    margin = float(items[0]["margin"]) if math.isfinite(items[0]["margin"]) else 0.0
+    complete = np.logical_and.reduce(present)
+
+    def order(i, j):
+        return _order_rows(t[i], s[i], early[i], late[i], t[j], s[j], early[j], late[j], margin)
+
+    n = len(items)
+    links = np.vstack([order(i, i + 1) for i in range(n - 1)])
+    decided = np.all(np.isfinite(links), axis=0)
+    incompatible = np.zeros(n_rows, dtype=bool)
+    for i in range(n):
+        for j in range(i + 1, n):
+            path = links[i:j]
+            implied = np.where(np.all(path == 1, axis=0), 1.0, np.where(np.all(path == -1, axis=0), -1.0, 0.0))
+            if j > i + 1:
+                direct = order(i, j)
+                incompatible |= np.isfinite(direct) & (implied * direct == -1)
+            if items[i]["rank"] == items[j]["rank"]:
+                ki, kj = items[i]["kind"], items[j]["kind"]
+                # t_i < t_j: an offset before another event of the component, or an event before its onset
+                before = (implied == 1) & ((ki == "off") | (kj == "on"))
+                after = (implied == -1) & ((kj == "off") | (ki == "on"))
+                incompatible |= before | after
+    ok = complete & decided
+    incompatible &= ok
+    plus, minus, zero = (np.all(links == v, axis=0) for v in (1, -1, 0))
+    has_plus, has_minus = np.any(links == 1, axis=0), np.any(links == -1, axis=0)
+    value = np.where(plus, 1.0, np.where(minus, -1.0, np.where(zero, 0.0, np.where(
+        has_plus & has_minus, 2.0, np.where(has_plus, 0.5, -0.5)))))
+    mask = ok & ~incompatible
+    values = np.where(mask, value, np.nan)
+    if not with_uncertainty:
+        return values, mask
+    reasons = Counter({"CHAIN_INCOMPLETE": int((some & ~complete).sum()),
+                       "CHAIN_UNDECIDABLE": int((complete & ~decided).sum()),
+                       "CHAIN_UNCERTAINTY_MISSING": int((complete & missing_se).sum()),
+                       "CHAIN_INCOMPATIBLE": int(incompatible.sum()),
+                       "CHAIN_SIMULTANEOUS": int((mask & zero).sum()),
+                       "CHAIN_PARTIAL_SIMULTANEITY": int((mask & (np.abs(value) == 0.5)).sum()),
+                       "CHAIN_MIXED": int((mask & (value == 2.0)).sum())})
+    zeros = np.where(mask, 0.0, np.nan)
+    return values, mask, {"se": zeros, "se_independent": zeros, "dependent_inputs": False, "input_rho_max": 0.0,
+                          "propagated": not bool((mask & missing_se).any()), "reasons": dict(reasons),
+                          "denominator_z": None, "condition": np.where(mask, 1.0, np.nan)}
+
+
+# ----------------------------------------------------------------------------------------- lazy families (D8)
+
+def _members(names) -> dict:
+    """Measured value features by kind: member stem -> {property: name}, and the scope of each member (the
+    members whose same property can be contrasted: the components / pairs / groups / correspondences of one
+    selector at one resolution and mode)."""
+    members: dict = defaultdict(dict)
+    scope_of: dict = {}
+    for name in sorted(set(names)):
+        info = parse_feature(name)
+        prop = info["property"] or ""
+        if info["kind"] not in ("component", "pair", "group", "cross", "segment") or _evidence_like(prop):
+            continue
+        if prop.startswith("o_") or feature_units(name) in ("?", "order"):
+            continue                                       # orders are chained (event chains), not differenced
+        stem = name.rsplit(":", 1)[0]
+        if info["kind"] == "segment":
+            stem = f"{name.rsplit(':', 1)[0]}"
+        members[(info["kind"], stem)][prop] = name
+        if info["kind"] in ("component", "pair", "group", "cross") and info.get("selector"):
+            scope_of[(info["kind"], stem)] = f"{info['mode']}:{info['resolution']}:{info['selector']}"
+    return {"members": members, "scope_of": scope_of}
+
+
+def _member_label(kind: str, stem: str) -> str:
+    return stem.rsplit(":", 1)[-1]
+
+
+def lazy_families(names) -> dict:
+    """Relation families of every measured stage D property that the eager grammar (:func:`generate`) does not
+    enumerate (D8, requirement 10): for components, pairs, groups of k >= 3, cross-resolution correspondences
+    and segment-level quantities,
+
+    * *same property across members* of one scope (two components / pairs / groups / correspondences): ``diff``;
+    * *same unit within a member* (two properties of one component / pair / group): ``diff``;
+    * *dimensionless interaction within a member* (two dimensionless signed properties, ``1`` or ``1/s``):
+      ``interaction``.
+
+    Every family is a *lazy*, deterministic stream (nothing is listed before it is drawn); every candidate is
+    type-checked (:func:`_typed`) and canonical (sorted inputs: a sign flip or a symmetric operator is
+    the same relation). Returns family -> zero-argument callable giving a fresh iterator."""
+    found = _members(names)
+    members, scope_of = found["members"], found["scope_of"]
+    scopes: dict = defaultdict(lambda: defaultdict(dict))
+    for (kind, stem), props in members.items():
+        if (kind, stem) in scope_of:
+            for prop, name in props.items():
+                scopes[(kind, scope_of[(kind, stem)], prop)][stem] = name
+
+    def across(kind):
+        def stream():
+            for (k, scope, prop), by_member in sorted(scopes.items()):
+                if k != kind or len(by_member) < 2:
+                    continue
+                for (sa, a), (sb, b) in combinations(sorted(by_member.items()), 2):
+                    rel = _rel(f"{scope}:{prop}[{_member_label(kind, sb)}]-{prop}[{_member_label(kind, sa)}]", "diff",
+                               [a, b], f"{kind}: same property across members")
+                    if _typed(rel):
+                        yield rel
+        return stream
+
+    def within(kind, op):
+        family = f"{kind}: same unit within a member" if op == "diff" else f"{kind}: dimensionless interaction"
+
+        def stream():
+            for (k, stem), props in sorted(members.items()):
+                if k != kind or len(props) < 2:
+                    continue
+                for (pa, a), (pb, b) in combinations(sorted(props.items()), 2):
+                    ua, ub = feature_units(a), feature_units(b)
+                    if op == "diff" and ua != ub:
+                        continue
+                    if op == "interaction" and not all(UNITS.get(u, ((9, 9), ""))[0] == (0, 0) or u == "1/s"
+                                                       for u in (ua, ub)):
+                        continue
+                    label = f"{stem}:{pb}-{pa}" if op == "diff" else f"{stem}:{pa}*{pb}"
+                    rel = _rel(label, op, [a, b], family)
+                    if _typed(rel):
+                        yield rel
+        return stream
+
+    out = {}
+    for kind in ("component", "pair", "group", "cross"):
+        out[f"{kind}: same property across members"] = across(kind)
+    for kind in ("component", "pair", "group", "cross", "segment"):
+        out[f"{kind}: same unit within a member"] = within(kind, "diff")
+        out[f"{kind}: dimensionless interaction"] = within(kind, "interaction")
+    return out
+
+
+def lazy_coverage(names) -> dict:
+    """Properties a lazy family can reach (without listing its relations): kind:property -> families."""
+    found = _members(names)
+    members, scope_of = found["members"], found["scope_of"]
+    count: dict = defaultdict(set)
+    per_scope = Counter((kind, scope_of.get((kind, stem)), prop) for (kind, stem), props in members.items()
+                        for prop in props)
+    for (kind, stem), props in members.items():
+        units = Counter(feature_units(name) for name in props.values())
+        for prop, name in props.items():
+            if per_scope[(kind, scope_of.get((kind, stem)), prop)] >= 2 and (kind, stem) in scope_of:
+                count[f"{kind}:{prop}"].add(f"{kind}: same property across members")
+            if units[feature_units(name)] >= 2:
+                count[f"{kind}:{prop}"].add(f"{kind}: same unit within a member")
+    return {k: sorted(v) for k, v in count.items()}
 
 
 def _typed(relation: dict) -> bool:
@@ -383,8 +664,10 @@ def _typed(relation: dict) -> bool:
         return props[1] in POSITIVE and props[3] in POSITIVE and units[0] == units[2] and "dB" not in units
     if op == "per_duration":
         return units == ["s", "s"]
+    if op == "abs_per_duration":
+        return units == ["s"] * 4
     if op == "chain":
-        return all(k == "order" for k in kinds)
+        return all(u == "s" for u in units)
     if op == "interaction":
         return all(UNITS[u][0] == (0, 0) or u in ("1/s",) for u in units) and "interval" not in kinds
     return False
@@ -506,13 +789,17 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
     """Values and PRESENT mask of one relation (``columns[name] = (values, present)``); with
     ``with_uncertainty`` also a dict with the propagated standard error, the rows refused per reason, the
     denominator distance from zero (in its standard errors) and the condition number per row."""
+    if relation["op"] == "chain":
+        return _evaluate_chain(relation, columns, with_uncertainty)
     xs = [np.asarray(columns[name][0], dtype=float) for name in relation["inputs"]]
     present = np.logical_and.reduce([columns[name][1] for name in relation["inputs"]])
     ses = [_se_column(name, columns) for name in relation["inputs"]]
     # a missing standard error is unknown, not zero (D5): it is NaN in every propagated quantity, and the
     # domain / denominator checks that need it say so instead of treating the input as exact
     known = [s if s is not None else np.full_like(xs[0], np.nan) for s in ses]
-    propagated = all(s is not None for s in ses)
+    for i in relation.get("exact") or ():
+        known[i] = np.zeros_like(xs[0])                  # an exact offset (D8: the onset of an indexed event)
+    propagated = all(s is not None or i in (relation.get("exact") or ()) for i, s in enumerate(ses))
     op = relation["op"]
     reasons = Counter()
     denominator = None
@@ -564,18 +851,9 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
         elif op == "per_duration":
             value = (xs[1] - xs[0]) / duration
             grads = [-1 / duration, 1 / duration]
-        elif op == "chain":
-            # distinct states (D5): +1 / -1 every link in one direction (a strict succession), 0 every link
-            # simultaneous, 2 mixed (directions or simultaneity differ between links); a chain with a link
-            # missing is incomplete (not present, counted)
-            stacked = np.vstack(xs)
-            value = np.where(np.all(stacked == 1, axis=0), 1.0, np.where(np.all(stacked == -1, axis=0), -1.0,
-                             np.where(np.all(stacked == 0, axis=0), 0.0, 2.0)))
-            grads = [np.zeros_like(value) for _ in xs]
-            some = np.logical_or.reduce([columns[name][1] for name in relation["inputs"]])
-            reasons["CHAIN_INCOMPLETE"] += int((some & ~present).sum())
-            reasons["CHAIN_MIXED"] += int((present & (value == 2.0)).sum())
-            reasons["CHAIN_SIMULTANEOUS"] += int((present & (value == 0.0)).sum())
+        elif op == "abs_per_duration":
+            value = ((xs[2] + xs[3]) - (xs[0] + xs[1])) / duration
+            grads = [-1 / duration, -1 / duration, 1 / duration, 1 / duration]
         elif op == "interaction":
             m = medians or [0.0, 0.0]
             value = (xs[0] - m[0]) * (xs[1] - m[1])
@@ -723,5 +1001,6 @@ def fingerprint(values: np.ndarray, present: np.ndarray) -> str | None:
     return hashlib.sha1(np.packbits(present).tobytes() + z.tobytes()).hexdigest()
 
 
-__all__ = ["UNITS", "OPERATORS", "NOT_GENERATED", "EXTREME_Z", "generate", "extend_chains", "evaluate", "stability",
-           "extreme_audit", "ambiguity", "fingerprint", "se_name", "scale_of"]
+__all__ = ["UNITS", "OPERATORS", "NOT_GENERATED", "EXTREME_Z", "generate", "evaluate", "stability",
+           "extreme_audit", "ambiguity", "fingerprint", "se_name", "scale_of", "EVENT_TIMES", "chain_events",
+           "canonical_chain", "chain_relation", "ChainSpace", "lazy_families", "lazy_coverage"]

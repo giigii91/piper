@@ -61,7 +61,10 @@ def evaluate(relation: dict, columns: dict, duration: np.ndarray, lam: float | N
 
 
 def cancelled_inputs(relation: dict) -> list[str]:
-    """Inputs whose unit effect the relation is meant to cancel (denominators of rates are context)."""
+    """Inputs whose unit effect the relation is meant to cancel (denominators of rates are context; D8: the
+    onsets that only place an indexed event on the time axis are context too)."""
+    if relation.get("cancelled"):
+        return list(relation["cancelled"])
     if relation["op"] == "relrate":
         return relation["inputs"][0::2]
     if relation["op"] == "ratio":

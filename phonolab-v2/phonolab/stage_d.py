@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import heapq
 import json
 import math
 import os
@@ -43,7 +44,7 @@ from typing import Callable, Sequence
 import numpy as np
 from scipy.stats import binomtest, spearmanr
 
-from itertools import combinations
+from itertools import combinations, islice
 
 from .cancellation import confirm, discover, evaluate, rank_normal, select, split_units, _unit_effects
 from .contrasts import analyze_contrasts, paths
@@ -55,9 +56,9 @@ from .resolution_study import analytic_limits, coverage_by_duration, empirical_c
 from .context import ContextCorpus, ContextError, ContextTable, _mono, pcm_identity
 from .dataset import read_audio
 from .decompose import EFFECT_SIZE, UNIT_LABEL, Design, classify, decompose
-from .events import (EVENTS_REVISION, FEATURES_REVISION, EventCache, events_key, measure_events, parse_feature,
-                     segment_features)
-from .grammar import NOT_GENERATED, extend_chains, generate, se_name
+from .events import (EVENTS_REVISION, FEATURES_REVISION, EventCache, GroupLedger, events_key, measure_events,
+                     parse_feature, segment_features)
+from .grammar import NOT_GENERATED, ChainSpace, generate, lazy_families, se_name
 from .grammar import inventory as grammar_inventory
 from .measurement import MeasureConfig, analyze as analyze_signal
 from .profiles import ProfileStore, recurrent_frequencies
@@ -293,7 +294,8 @@ class EventBuilder:
 
 def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureConfig | None = None,
                    splits: Sequence[str] = ("train",), modes: Sequence[str] = MODES, workers: int = 1,
-                   max_sources: int | None = None, progress: Callable | None = None) -> EventSet:
+                   max_sources: int | None = None, progress: Callable | None = None,
+                   group_budget: int | None = None) -> EventSet:
     """Events of every TRAIN segment in every mode (RESUME: stored identities are not recomputed)."""
     _refuse(splits)
     config = config or MeasureConfig()
@@ -301,6 +303,9 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
         if mode not in MODES:
             raise StageDError(f"Unknown mode {mode!r}")
     store = EventCache(cache)
+    # D8 (requirement 33): persistent registry of the multicomponent groups, next to the event cache (cursor
+    # per segment, resolution and selector; a later run continues the same order, nothing is recomputed)
+    group_ledger = GroupLedger(Path(cache).with_suffix(".groups.sqlite"))
     grouped = {name: items for name, items in corpus.by_source().items() if items[0].split in set(splits)}
     names_sorted = sorted(grouped)[:max_sources] if max_sources else sorted(grouped)
     tasks, keys = [], {}
@@ -344,7 +349,8 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
             row: dict = {}
             for mode in modes:
                 events = store.get(keys[(segment.file, mode)])
-                row.update(segment_features(events))
+                row.update(segment_features(events, group_budget=group_budget, group_ledger=group_ledger,
+                                            key=keys[(segment.file, mode)]))
                 for entry in events["resolutions"]:
                     clusters[(mode, entry["label"])].append({"clusters": np.asarray(entry["clusters"]).reshape(-1, 4),
                                                              "lobe_hz": float(entry["lobe_hz"]),
@@ -354,6 +360,7 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
             item["event_keys"] = {mode: keys[(segment.file, mode)] for mode in modes}
             meta.append(item)
     store.close()
+    group_ledger.close()
     stats["sources"] = len(names_sorted)
     stats["events_revision"] = EVENTS_REVISION
     stats["features_revision"] = FEATURES_REVISION
@@ -892,18 +899,209 @@ def relation_schedule(relations: list[dict], *, block: int, family_floor: float,
     return order, floor
 
 
+#: candidates examined per serve of a chain frontier node / of a lazy family (round-robin, requirement 33)
+CHAIN_QUOTA = 8
+LAZY_QUOTA = 32
+
+
+def _chain_search(space: ChainSpace, label_share: dict, evaluate_all: Callable, done: dict, *, ledger, budget: int,
+                  advance: int, min_units: int, step: int) -> dict:
+    """Progressive event chains (D8, requirements 4 and 33), without a top-k cut and without a fixed budget that
+    abandons chains for good.
+
+    The frontier holds every chain that can still be extended (and the seeds: every two events of a stem). It
+    is served *round-robin*: the node served the fewest times first (a new chain starts at the count of its
+    parent: virtual time, so neither the seeds nor the old chains are starved by the new ones), the priority
+    (discovery label share) only breaks ties; each serve examines the next ``CHAIN_QUOTA`` candidates of the
+    node (its lazy cursor, :class:`phonolab.grammar.ChainSpace`). A chain enters the frontier when it is present
+    in >= ``min_units`` discovery units: an extension is present only where the chain is (exact pruning, never
+    a ranking cut). A candidate already evaluated (ledger, or reached through another parent) costs no budget.
+
+    The frontier, the per-node cursors and the number of evaluated chains are persisted in the relation ledger
+    after each batch is committed (inclusive cursor): a larger budget or ``advance`` continues the same
+    search, an interrupted one resumes without evaluating a chain twice."""
+    nodes = ledger.frontier() if ledger is not None else {}
+    nodes = {k: n for k, n in nodes.items() if tuple(n["stem"]) in space.tokens
+             and (n["tokens"] is None or all(t in space.by_token[tuple(n["stem"])] for t in n["tokens"]))}
+    dirty = set()
+    for seed in space.seed_nodes():
+        if seed["id"] not in nodes:
+            seed["priority"] = max((label_share.get(e["time"], 0.0) for e in space.events[tuple(seed["stem"])]),
+                                   default=0.0)
+            nodes[seed["id"]] = seed
+            dirty.add(seed["id"])
+    spent = int(ledger.state("chain_cursor", 0) or 0) if ledger is not None else 0
+    if ledger is not None:
+        target = ledger.target(budget, advance, prefix="chain_")
+        ledger.set_state(chain_pending_target=target)
+    else:
+        target = budget + max(int(advance), 0)
+    heap = [(n["served"], -n["priority"], n["id"]) for n in nodes.values() if not n["exhausted"]]
+    heapq.heapify(heap)
+    fresh = reused = pruned = rounds = 0
+
+    def admit(item: dict, parent: dict) -> None:
+        nonlocal pruned
+        cid = f"chain:{item['name']}"
+        if cid in nodes:
+            return
+        if (item.get("units") or 0) < min_units:
+            pruned += 1                                  # its extensions cannot reach min_units either
+            return
+        node = {"id": cid, "stem": list(item["stem"]), "tokens": list(item["tokens"]),
+                "priority": float(item.get("label_share") or 0.0), "served": parent["served"], "cursor": 0,
+                "exhausted": False}
+        node["exhausted"] = space.size(node) == 0
+        nodes[cid] = node
+        dirty.add(cid)
+        if not node["exhausted"]:
+            heapq.heappush(heap, (node["served"], -node["priority"], cid))
+
+    if ledger is not None and dirty:
+        ledger.save_frontier([nodes[i] for i in sorted(dirty)])
+        dirty.clear()
+    while heap and spent + fresh < target:
+        batch, parent_of, known = [], {}, []
+        while heap and len(batch) < step and spent + fresh + len(batch) < target:
+            _, _, nid = heapq.heappop(heap)
+            node = nodes[nid]
+            size, start = space.size(node), node["cursor"]
+            i = start
+            while i < size and i - start < CHAIN_QUOTA and spent + fresh + len(batch) < target:
+                relation = space.relation(node["stem"], space.candidate(node, i))
+                i += 1
+                name = relation["name"]
+                if f"chain:{name}" in nodes or name in parent_of:
+                    continue                             # reached through another parent
+                parent_of[name] = node
+                if name in done:
+                    known.append(done[name])             # evaluated before: no budget
+                    reused += 1
+                else:
+                    relation["priority"] = node["priority"]
+                    batch.append(relation)
+            node["cursor"], node["served"] = i, node["served"] + 1
+            node["exhausted"] = i >= size
+            dirty.add(nid)
+            if not node["exhausted"]:
+                heapq.heappush(heap, (node["served"], -node["priority"], nid))
+        items = evaluate_all(batch) if batch else []    # committed to the ledger before the cursor moves
+        for item in known + items:
+            admit(item, parent_of[item["name"]])
+        fresh += len(batch)
+        rounds += 1
+        if ledger is not None:
+            ledger.save_frontier([nodes[i] for i in sorted(dirty)])
+            ledger.set_state(chain_cursor=spent + fresh)
+        dirty.clear()
+    if ledger is not None:
+        ledger.set_state(chain_cursor=spent + fresh, chain_pending_target=0)
+    open_nodes = [n for n in nodes.values() if not n["exhausted"]]
+    by_length = Counter(len(n["tokens"]) for n in nodes.values() if n["tokens"] is not None)
+    return {"budget": int(budget), "advance": int(advance), "target": target, "cursor_before": spent,
+            "cursor": spent + fresh, "evaluated_this_search": fresh, "reused_without_budget": reused,
+            "pruned_below_min_units": pruned, "rounds": rounds, "stems": len(space.tokens),
+            "events_by_stem_max": max((len(v) for v in space.tokens.values()), default=0),
+            "frontier_nodes": len(nodes), "frontier_open": len(open_nodes),
+            "frontier_open_seeds": sum(1 for n in open_nodes if n["tokens"] is None),
+            "frontier_chains_by_length": {str(k): v for k, v in sorted(by_length.items())},
+            "min_served_open": min((n["served"] for n in open_nodes), default=None),
+            "max_served_open": max((n["served"] for n in open_nodes), default=None),
+            "complete": not open_nodes,
+            "rule": "round-robin over the persistent frontier (fewest serves first, priority only breaks ties), "
+                    f"{CHAIN_QUOTA} candidates per serve; no top-k, no rank condition; a chain is extended at "
+                    "either end while present in >= min_units discovery units (exact pruning); the budget only "
+                    "moves the persistent cursor: --continue-search continues the same frontier"}
+
+
+def _lazy_search(families: dict, label_share: dict, evaluate_all: Callable, done: dict, seen: set, *, ledger,
+                 budget: int, advance: int, step: int) -> dict:
+    """The lazy relation families of :func:`phonolab.grammar.lazy_families` (D8, requirement 10), served
+    round-robin (the family drawn the fewest times first, then by name), ``LAZY_QUOTA`` candidates per serve
+    from each family's persistent stream position; a relation already evaluated costs no budget. Per-family
+    cursors, serve counts and exhaustion are persisted in the ledger after each batch is committed: a larger
+    budget continues every family where it stopped, none is abandoned (each is reached again after at most
+    one turn of the others)."""
+    state = (lambda key, default: ledger.state(key, default)) if ledger is not None else (lambda key, default: default)
+    cursors = {f: int(v) for f, v in (state("lazy_cursors", {}) or {}).items()}
+    served = {f: int(v) for f, v in (state("lazy_served", {}) or {}).items()}
+    exhausted = set(state("lazy_exhausted", []) or []) & set(families)
+    spent = int(state("lazy_cursor", 0) or 0)
+    if ledger is not None:
+        target = ledger.target(budget, advance, prefix="lazy_")
+        ledger.set_state(lazy_pending_target=target)
+    else:
+        target = budget + max(int(advance), 0)
+    heap = [(served.get(f, 0), f) for f in sorted(families) if f not in exhausted]
+    heapq.heapify(heap)
+    streams, fresh, reused, rounds = {}, 0, 0, 0
+    evaluated_by_family = Counter()
+    while heap and spent + fresh < target:
+        batch = []
+        while heap and len(batch) < step and spent + fresh + len(batch) < target:
+            _, family = heapq.heappop(heap)
+            if family not in streams:
+                streams[family] = islice(families[family](), cursors.get(family, 0), None)
+            taken = 0
+            while taken < LAZY_QUOTA and spent + fresh + len(batch) < target:
+                relation = next(streams[family], None)
+                if relation is None:
+                    exhausted.add(family)
+                    break
+                cursors[family] = cursors.get(family, 0) + 1
+                taken += 1
+                name = relation["name"]
+                if name in seen or any(r["name"] == name for r in batch):
+                    continue
+                if name in done:
+                    reused += 1
+                    continue
+                relation["priority"] = max(label_share.get(n, 0.0) for n in relation["inputs"])
+                batch.append(relation)
+                evaluated_by_family[family] += 1
+            served[family] = served.get(family, 0) + 1
+            if family not in exhausted:
+                heapq.heappush(heap, (served[family], family))
+        if batch:
+            evaluate_all(batch)                          # committed to the ledger before the cursors move
+        fresh += len(batch)
+        rounds += 1
+        if ledger is not None:
+            ledger.set_state(lazy_cursors=cursors, lazy_served=served, lazy_exhausted=sorted(exhausted),
+                             lazy_cursor=spent + fresh)
+        if not batch and not heap:
+            break
+    if ledger is not None:
+        ledger.set_state(lazy_cursor=spent + fresh, lazy_pending_target=0)
+    return {"budget": int(budget), "advance": int(advance), "target": target, "cursor_before": spent,
+            "cursor": spent + fresh, "evaluated_this_search": fresh, "reused_without_budget": reused,
+            "rounds": rounds,
+            "families": {f: {"stream_position": cursors.get(f, 0), "served": served.get(f, 0),
+                             "exhausted": f in exhausted, "evaluated_this_search": evaluated_by_family.get(f, 0)}
+                         for f in sorted(families)},
+            "families_open": sorted(set(families) - exhausted),
+            "rule": f"round-robin over the families (fewest serves first), {LAZY_QUOTA} candidates per serve from the "
+                    "persistent stream position; lazy streams (nothing listed before it is drawn); the budget only "
+                    "moves the persistent cursors: --continue-search continues every family"}
+
+
 def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: str, top: int, bootstrap: int,
                  test_bootstrap: int, min_units: int, workers: int, seed: int = 0, discovery: set | None = None,
                  held_out: set | None = None, budget: int = 6000, exploration: float = 0.1,
                  label_share: dict | None = None, independence: str = "INDEPENDENT", progress: Callable | None = None,
                  family_floor: float = 0.3, sensitive: set | None = None, lambda_bootstrap: int = 200,
                  ledger: "RelationLedger | None" = None, schedule_block: int | None = None,
-                 chain_budget: int = 2000, advance: int = 0) -> dict:
+                 chain_budget: int = 2000, advance: int = 0, chain_advance: int | None = None,
+                 lazy_budget: int = 4000, lazy_advance: int | None = None) -> dict:
     """Cancellation search (see :mod:`phonolab.cancellation`): typed relations (:mod:`phonolab.grammar`),
     prioritised on discovery units, at most ``budget`` evaluated (a share ``exploration`` drawn at random from
-    the lower priorities so no region stays unexplored), event chains extended progressively, affinely
+    the lower priorities so no region stays unexplored), event chains searched progressively over a persistent
+    frontier (:func:`_chain_search`), the lazy families drawn round-robin (:func:`_lazy_search`), affinely
     equivalent relations removed, the selected ones re-estimated on held-out units. The ledger lists what
-    was generated, evaluated and left unevaluated per family."""
+    was generated, evaluated and left unevaluated per family. ``chain_advance`` / ``lazy_advance`` default to
+    ``advance`` (a continuation continues every search)."""
+    chain_advance = advance if chain_advance is None else chain_advance
+    lazy_advance = advance if lazy_advance is None else lazy_advance
     if discovery is None or held_out is None:
         discovery, held_out = split_units(design.unit)
     in_disc = np.isin(design.unit, list(discovery))
@@ -970,25 +1168,26 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
     rest = [r for r in order if r["name"] not in chosen_names]
     if progress:
         progress("cancellation_round1", {"relations": len(chosen), "resumed": resumed})
-    # progressive event chains: extend the most distinctive chains by one event, round after round, until no
-    # chain can be extended or the chain budget is spent (no fixed chain length)
-    extended_total = []
+    # D8: event chains over a persistent frontier (no top-k, no fixed abandoning budget) and the lazy
+    # families of every remaining measurable property; both continue from their ledger cursors
     seen_names = {s["name"] for s in scored}
-    rounds = 0
-    while len(extended_total) < chain_budget:
-        chains = sorted((s for s in scored if s["op"] == "chain" and s.get("label_share") is not None),
-                        key=lambda s: (-s["label_share"], s["name"]))[:50]
-        extended = [r for r in extend_chains(chains, set(columns)) if r["name"] not in seen_names]
-        extended = extended[:chain_budget - len(extended_total)]
-        if not extended:
-            break
-        for r in extended:
-            r["priority"] = None
-        rounds += 1
-        new_items = evaluate_all(extended)
-        scored += new_items
-        extended_total += extended
-        seen_names.update(r["name"] for r in extended)
+    step = max(32 * max(workers, 1), 256)
+    space = ChainSpace([n for n in columns if not n.startswith("aggregated:")])
+    chain_report = _chain_search(space, label_share, evaluate_all, done, ledger=ledger, budget=chain_budget,
+                                 advance=chain_advance, min_units=min_units, step=step)
+    if progress:
+        progress("cancellation_chains", {"evaluated": chain_report["evaluated_this_search"],
+                                         "frontier_open": chain_report["frontier_open"]})
+    families_lazy = lazy_families(names)
+    lazy_report = _lazy_search(families_lazy, label_share, evaluate_all, done, seen_names, ledger=ledger,
+                               budget=lazy_budget, advance=lazy_advance, step=step)
+    if progress:
+        progress("cancellation_lazy", {"evaluated": lazy_report["evaluated_this_search"]})
+    # every chain and lazy relation evaluated so far (this search and the previous ones of the ledger)
+    reached = sorted((item for name, item in done.items() if name not in seen_names
+                      and (item["op"] == "chain" or item["family"] in families_lazy)), key=lambda item: item["name"])
+    scored += reached
+    seen_names.update(item["name"] for item in reached)
     # equivalent expressions (affinely identical discovery values): keep the first in priority order
     seen = {}
     for item in scored:
@@ -1042,6 +1241,10 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
         audits.append(entry)
     confirmed["lambda_audit"] = audits
     evaluated = Counter(item["family"] for item in scored)
+    # generated on demand (D8): the lazy families up to their stream positions, the chains reached so far
+    for family in families_lazy:
+        generated[family] = lazy_report["families"][family]["stream_position"]
+    generated["event succession"] = evaluated.get("event succession", 0)
     by_family = defaultdict(Counter)
     for item in scored:
         by_family[item["family"]][item["status"]] += 1
@@ -1055,8 +1258,14 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
             extremes[kind] += count
     confirmed["summary"].update({
         "relations_generated": len(relations), "relations_evaluated": len(scored), "inputs": len(names),
+        "relations_generated_eagerly": len(relations),
+        "note_generated": "relations_generated counts the eager grammar; chains and lazy families are generated "
+                          "on demand (chain_search, lazy_search: cursors, open frontier and families)",
         "discovery_units": len(discovery), "budget": budget, "exploration_share": exploration,
-        "explored_at_random": len(explore), "chains_extended": len(extended_total), "chain_rounds": rounds,
+        "explored_at_random": len(explore),
+        "chains_evaluated": sum(1 for item in scored if item["op"] == "chain"),
+        "lazy_relations_evaluated": sum(1 for item in scored if item["family"] in families_lazy),
+        "chain_search": chain_report, "lazy_search": lazy_report,
         "cursor": len(chosen), "schedule_block": block, "resumed_from_ledger": resumed,
         "ledger_evaluated_total": None if ledger is None else ledger.count(),
         "by_status_discovery": dict(Counter(item["status"] for item in scored).most_common()),
@@ -1301,6 +1510,8 @@ class RelationLedger:
                                 "PRIMARY KEY (code, name))")
         self.connection.execute("CREATE TABLE IF NOT EXISTS state (code TEXT, key TEXT, value TEXT, "
                                 "PRIMARY KEY (code, key))")
+        self.connection.execute("CREATE TABLE IF NOT EXISTS frontier (code TEXT, id TEXT, node TEXT, "
+                                "PRIMARY KEY (code, id))")
 
     def state(self, key: str, default=None):
         row = self.connection.execute("SELECT value FROM state WHERE code = ? AND key = ?", (self.code, key)).fetchone()
@@ -1311,11 +1522,25 @@ class RelationLedger:
             self.connection.executemany("INSERT OR REPLACE INTO state VALUES (?, ?, ?)",
                                         [(self.code, k, json.dumps(v, sort_keys=True)) for k, v in values.items()])
 
-    def target(self, budget: int, advance: int = 0) -> int:
+    def target(self, budget: int, advance: int = 0, prefix: str = "") -> int:
         """Schedule position this search must reach: never below the persistent cursor nor below the target
-        of an interrupted search; ``advance`` more relations beyond them."""
-        base = max(int(budget), int(self.state("cursor", 0)), int(self.state("pending_target", 0) or 0))
+        of an interrupted search; ``advance`` more relations beyond them. ``prefix`` names the search
+        (``""`` the relation schedule, ``"chain_"`` the chain frontier, ``"lazy_"`` the lazy families)."""
+        base = max(int(budget), int(self.state(f"{prefix}cursor", 0) or 0),
+                   int(self.state(f"{prefix}pending_target", 0) or 0))
         return base + max(int(advance), 0)
+
+    def frontier(self) -> dict:
+        """The persisted chain frontier (D8): node id -> node (stem, tokens, priority, serves, cursor)."""
+        rows = self.connection.execute("SELECT id, node FROM frontier WHERE code = ?", (self.code,)).fetchall()
+        return {node_id: json.loads(node) for node_id, node in rows}
+
+    def save_frontier(self, nodes: list[dict]) -> None:
+        if not nodes:
+            return
+        with self.connection:
+            self.connection.executemany("INSERT OR REPLACE INTO frontier VALUES (?, ?, ?)",
+                                        [(self.code, n["id"], json.dumps(n, sort_keys=True)) for n in nodes])
 
     def evaluated(self) -> dict:
         import pickle
@@ -1339,7 +1564,8 @@ class RelationLedger:
         self.connection.close()
 
 
-ANALYSIS_DEFAULTS = {"bootstrap_budget": 1500, "relation_budget": 6000, "exploration": 0.1, "held_out_features": 200}
+ANALYSIS_DEFAULTS = {"bootstrap_budget": 1500, "relation_budget": 6000, "exploration": 0.1, "held_out_features": 200,
+                     "chain_budget": 2000, "lazy_budget": 4000}
 #: the held-out units of the D1 run (e0d6401) were seen and the method was changed afterwards
 HELD_OUT_INDEPENDENCE = ("COMPROMISED: these held-out units were seen in the D1 analysis (e0d6401) before the method "
                          "was changed; they are not an independent confirmation (a one-time validation on unused "
@@ -1358,7 +1584,7 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
             bootstrap: int = 100, test_bootstrap: int = 199, top: int = 40, min_units: int = 12, workers: int = 1,
             seed: int = 0, cancel: bool = True, profiles: bool = True, progress: Callable | None = None,
             bootstrap_budget: int | None = None, relation_budget: int | None = None, exploration: float | None = None,
-            relation_advance: int = 0,
+            relation_advance: int = 0, chain_budget: int | None = None, lazy_budget: int | None = None,
             held_out_features: int | None = None, held_out_independence: str = HELD_OUT_INDEPENDENCE,
             checkpoint: str | Path | None = None, coverage_rule: "CoverageRule | None" = None,
             harmonic_rounds: int = 20, synthetic_audits: bool = True) -> dict:
@@ -1376,6 +1602,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     relation_budget = ANALYSIS_DEFAULTS["relation_budget"] if relation_budget is None else relation_budget
     exploration = ANALYSIS_DEFAULTS["exploration"] if exploration is None else exploration
     held_out_features = ANALYSIS_DEFAULTS["held_out_features"] if held_out_features is None else held_out_features
+    chain_budget = ANALYSIS_DEFAULTS["chain_budget"] if chain_budget is None else chain_budget
+    lazy_budget = ANALYSIS_DEFAULTS["lazy_budget"] if lazy_budget is None else lazy_budget
 
     def phase(name, start):
         phases[name] = {"seconds": round(time.time() - start, 2), **_usage()}
@@ -1409,6 +1637,7 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
               "effect_size": EFFECT_SIZE, "min_coverage_per_label": MIN_COVERAGE, "min_units": min_units,
               "bootstrap": bootstrap, "test_bootstrap": test_bootstrap, "bootstrap_budget": bootstrap_budget,
               "relation_budget": relation_budget, "relation_advance": int(relation_advance), "exploration": exploration,
+              "chain_budget": chain_budget, "lazy_budget": lazy_budget,
               "checkpoint": None if checkpoint is None else str(checkpoint), "checkpoint_key": store.key,
               "features_revision": (eventset.stats or {}).get("features_revision")}
     if design is None:
@@ -1615,7 +1844,10 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
                 se_needed.add(se)
             info = parse_feature(name)
             if info["kind"] == "component":
-                se_needed.add(name.rsplit(":", 1)[0] + ":cross_count")
+                stem = name.rsplit(":", 1)[0]
+                se_needed.add(stem + ":cross_count")
+                # D8 event chains: the onset (absolute placement of indexed events) and the censoring flags
+                se_needed.update((stem + ":ton", stem + ":ton_lim", stem + ":toff_lim"))
         extra = [n for n in sorted(se_needed) if n in position and n not in columns]
         columns.update(_columns(eventset, extra, rows))
         shares = {n: _label_share(point[n]) for n in eligible if point[n].get("status") == "ESTIMATED"}
@@ -1634,14 +1866,17 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
         report["ledger_aggregated_in_grammar"] = len(cancel_names) - len(eligible)
         relation_ledger = store.ledger()
         try:
-            target = (relation_ledger.target(relation_budget, relation_advance) if relation_ledger is not None
-                      else relation_budget + max(int(relation_advance), 0))
-            report["cancellation"] = cached(f"cancellation-t{target}", lambda: cancellation(
+            # every search continues from its own persistent cursor; the checkpoint key holds all three targets
+            targets = [(relation_ledger.target(b, relation_advance, prefix) if relation_ledger is not None
+                        else b + max(int(relation_advance), 0))
+                       for b, prefix in ((relation_budget, ""), (chain_budget, "chain_"), (lazy_budget, "lazy_"))]
+            report["cancellation"] = cached("cancellation-t{}-c{}-l{}".format(*targets), lambda: cancellation(
                 columns, design, cancel_names, unit_mode=unit_mode, top=top, bootstrap=bootstrap,
                 test_bootstrap=test_bootstrap, min_units=min_units, workers=workers, seed=seed, discovery=discovery,
                 held_out=held_out, budget=relation_budget, exploration=exploration, label_share=shares,
                 independence=held_out_independence, progress=progress, sensitive=sensitive, ledger=relation_ledger,
-                schedule_block=ANALYSIS_DEFAULTS["relation_budget"], advance=relation_advance))
+                schedule_block=ANALYSIS_DEFAULTS["relation_budget"], advance=relation_advance,
+                chain_budget=chain_budget, lazy_budget=lazy_budget))
         finally:
             if relation_ledger is not None:
                 relation_ledger.close()

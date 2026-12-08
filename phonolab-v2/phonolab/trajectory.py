@@ -896,6 +896,9 @@ DYNAMIC_FEATURES = {
     "Ldir1": "order", "LdirN": "order", "Lup": "s", "Ldown": "s", "Lstable": "s", "Lundec": "s", "Lsub": "count",
     "tfmax_se": "s", "tfmin_se": "s", "tLmax_se": "s", "tLmin_se": "s", "tmax_se": "s",
     "ton_se": "s", "toff_se": "s",
+    # D8: an onset at the first frame / an offset at the last frame of the interval (censored: the true time may
+    # be earlier / later), evidence for the order of events (``_lim``)
+    "ton_lim": "order", "toff_lim": "order",
     "gaps": "count", "gapmax": "s", "cover": "1",
     "pieces_count": "count", "fs_t": "s", "Ls_t": "s", "fs_ub": "Hz/s", "Ls_ub": "dB/s",
     # D6: stability state of the most informative segment (1 variation shown, 0 stable down to *_ub, absent =

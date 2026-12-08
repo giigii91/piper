@@ -96,7 +96,9 @@ from .trajectory import (DYNAMIC_FEATURES, PAIR_DYNAMIC_FEATURES, TRAJECTORY_REV
 EVENTS_REVISION = "D8"
 #: revision of the features derived from the stored events (:func:`segment_features`): part of the identity of
 #: an event set (analysis checkpoint), not of the measurement cache (no STFT is recomputed when it changes)
-FEATURES_REVISION = f"{EVENTS_REVISION}+{TRAJECTORY_REVISION}"
+#: (S9: censoring flags ``ton_lim`` / ``toff_lim`` for the event chains, complete-level group order with a
+#: persistent registry; the stored measurements are unchanged)
+FEATURES_REVISION = f"{EVENTS_REVISION}+{TRAJECTORY_REVISION}+S9"
 #: clean points inside the interval for a trajectory to count as a component
 MIN_COMPONENT_POINTS = 3
 #: independent windows (one window apart) needed for correlations / lags between trajectories
@@ -956,7 +958,10 @@ def group_candidates(frame_sets: dict, members: list, *, evaluate: int | None = 
     size limit. Order of examination: by size, then by the number of common frames (the most information
     first). Cost control by budgets, never by structure: ``generate`` (frame intersections computed) and
     ``evaluate`` (groups examined; default :data:`GROUP_BUDGET`); what they leave out is counted
-    (``pending``; ``truncated`` = 1 when generation stopped, the pending count is then a lower bound).
+    (``pending``; ``truncated`` = 1 when generation stopped, the pending count is then a lower bound). D8: a
+    size level enters the order only when it was generated completely, so the order never depends on the
+    budgets -- a larger budget continues it (the persistent cursor of :class:`GroupLedger`), it never
+    reorders what was already examined.
 
     Returns ([(members tuple, common frame count)], {"groups", "pending", "truncated", "kmax"})."""
     evaluate = GROUP_BUDGET if evaluate is None else evaluate
@@ -991,6 +996,8 @@ def group_candidates(frame_sets: dict, members: list, *, evaluate: int | None = 
                     following[candidate] = common
             if truncated:
                 break
+        if truncated:
+            break                                        # an incomplete level would make the order budget-dependent
         ordered += sorted(((key, len(common)) for key, common in following.items()), key=lambda kv: (-kv[1], kv[0]))
         level = following
     chosen = ordered[:evaluate] if evaluate is not None else ordered
@@ -1561,6 +1568,9 @@ def entry_dynamics(entry: dict) -> tuple[np.ndarray, list[np.ndarray], list[dict
         for field, key in _TABLE_DYNAMICS:
             components[i, CF[field]] = d[key]
         d["ton_se"], d["toff_se"] = _edge_bounds(components[i], d, window_s, hop_s, edges)
+        if edges is not None:
+            d["ton_lim"] = float(components[i, CF["first_s"]] <= edges[0] + hop_s / 2)
+            d["toff_lim"] = float(components[i, CF["last_s"]] >= edges[1] - hop_s / 2)
     return components, parts, dynamics
 
 
@@ -1581,7 +1591,8 @@ def _edge_bounds(row: np.ndarray, dynamics: dict, window_s: float, hop_s: float,
     return on, off
 
 
-def segment_features(events: dict) -> dict[str, tuple[int, float]]:
+def segment_features(events: dict, *, group_budget: int | None = None, group_ledger: "GroupLedger | None" = None,
+                     key: str | None = None) -> dict[str, tuple[int, float]]:
     """Named scalar features (state, value) of one segment-mode (see the module docstring). Only features
     with something to say are emitted; a feature not emitted is UNMEASURABLE (``ABSENT`` of a rank above
     the certain component count is implied, see :func:`implied_absent`)."""
@@ -1642,16 +1653,35 @@ def segment_features(events: dict) -> dict[str, tuple[int, float]]:
                 # within the budgets (what is left is counted as evidence, never silently dropped)
                 certain = [(k, i) for k, (i, ok) in enumerate(order, 1) if ok]
                 index_of = dict(certain)
-                chosen_groups, info = group_candidates({k: parts[i][:, 1] for k, i in certain}, [k for k, _ in certain])
-                for key, value in info.items():
-                    out[f"{prefix}:g{key}_{selector}_count"] = (PRESENT, float(value))
+                # D8: persistent registry with an inclusive cursor per segment, resolution and selector: the
+                # examination continues where the previous run stopped (a smaller budget never drops what was
+                # reached), stored results are reused, a group is committed before the cursor moves past it
+                scope = f"{mode}:res{entry['label']}:{selector}"
+                budget = GROUP_BUDGET if group_budget is None else group_budget
+                # the generation budget grows with the evaluation budget (deeper levels are reached by a larger
+                # budget, never abandoned for good) and never goes below the one already used
+                generation = max(GROUP_GENERATION_BUDGET, GROUP_GENERATION_BUDGET * budget // max(GROUP_BUDGET, 1))
+                if group_ledger is not None and key is not None:
+                    budget = max(budget, group_ledger.cursor(key, scope))
+                    generation = max(generation, group_ledger.cursor(key, scope + ":generate"))
+                chosen_groups, info = group_candidates({k: parts[i][:, 1] for k, i in certain},
+                                                       [k for k, _ in certain], evaluate=budget, generate=generation)
+                for name_, value in info.items():
+                    out[f"{prefix}:g{name_}_{selector}_count"] = (PRESENT, float(value))
                 for ranks, _ in chosen_groups:
                     members = tuple(index_of[k] for k in ranks)
                     if members not in group_cache:
-                        group_cache[members] = group_relations(
+                        stored = (group_ledger.get(key, f"{mode}:res{entry['label']}", members)
+                                  if group_ledger is not None and key is not None else None)
+                        group_cache[members] = stored if stored is not None else group_relations(
                             [parts[i] for i in members], [components[i] for i in members],
                             [dynamics[i] for i in members], hop_s=hop_s, window_s=window_s, lobe_hz=lobe,
                             window=window, edges=edges)
+                        if stored is None and group_ledger is not None and key is not None:
+                            group_ledger.put(key, f"{mode}:res{entry['label']}", members, group_cache[members])
+                if group_ledger is not None and key is not None:
+                    group_ledger.set_cursor(key, scope, len(chosen_groups))
+                    group_ledger.set_cursor(key, scope + ":generate", generation)
                     name = "~".join(map(str, ranks))
                     for suffix, value in group_cache[members].items():
                         if np.isfinite(value):
@@ -1878,6 +1908,47 @@ def _unpack(blob: bytes) -> dict:
     return meta
 
 
+class GroupLedger:
+    """Persistent registry of the group relations of every segment (D8, requirement 33): one SQLite row per
+    examined group (segment key, resolution, member components), and per segment, resolution and selector the
+    inclusive cursor of :func:`group_candidates` (the number of groups of its budget-independent order
+    already examined and stored). A later run starts at least at the cursor and continues the same order;
+    nothing examined is recomputed or dropped. Keyed by :data:`FEATURES_REVISION` (the code that computed it)."""
+
+    def __init__(self, path: str | Path):
+        self.connection = sqlite3.connect(str(path))
+        self.connection.execute("CREATE TABLE IF NOT EXISTS groups (revision TEXT, key TEXT, scope TEXT, members TEXT, "
+                                "item TEXT, PRIMARY KEY (revision, key, scope, members))")
+        self.connection.execute("CREATE TABLE IF NOT EXISTS cursors (revision TEXT, key TEXT, scope TEXT, cursor INTEGER, "
+                                "PRIMARY KEY (revision, key, scope))")
+
+    def cursor(self, key: str, scope: str) -> int:
+        row = self.connection.execute("SELECT cursor FROM cursors WHERE revision = ? AND key = ? AND scope = ?",
+                                      (FEATURES_REVISION, key, scope)).fetchone()
+        return int(row[0]) if row else 0
+
+    def set_cursor(self, key: str, scope: str, value: int) -> None:
+        """Never moves back (a smaller budget does not drop what was reached)."""
+        value = max(int(value), self.cursor(key, scope))
+        with self.connection:
+            self.connection.execute("INSERT OR REPLACE INTO cursors VALUES (?, ?, ?, ?)",
+                                    (FEATURES_REVISION, key, scope, value))
+
+    def get(self, key: str, scope: str, members: tuple) -> dict | None:
+        row = self.connection.execute("SELECT item FROM groups WHERE revision = ? AND key = ? AND scope = ? AND members = ?",
+                                      (FEATURES_REVISION, key, scope, ",".join(map(str, members)))).fetchone()
+        return None if row is None else {k: float(v) for k, v in json.loads(row[0]).items()}
+
+    def put(self, key: str, scope: str, members: tuple, item: dict) -> None:
+        clean = {k: float(v) for k, v in item.items() if math.isfinite(v)}
+        with self.connection:
+            self.connection.execute("INSERT OR REPLACE INTO groups VALUES (?, ?, ?, ?, ?)",
+                                    (FEATURES_REVISION, key, scope, ",".join(map(str, members)), json.dumps(clean)))
+
+    def close(self) -> None:
+        self.connection.close()
+
+
 class EventCache:
     """SQLite store of :func:`segment_events` keyed by acoustic identity (:func:`events_key`)."""
 
@@ -1908,6 +1979,7 @@ class EventCache:
 __all__ = ["EVENTS_REVISION", "FEATURES_REVISION", "MIN_COMPONENT_POINTS", "KAPPA_F", "KAPPA_L", "BAND_EDGES", "COMPONENT_FIELDS",
            "TRAJECTORY_FIELDS", "CLUSTER_FIELDS", "COMPONENT_FEATURES", "PAIR_FEATURES", "CROSS_FEATURES", "SELECTORS",
            "COMPONENT_GROUP_FEATURES", "GROUP_FEATURES", "GROUP_EVENTS", "GROUP_STATES", "ORDERS", "entry_dynamics",
-           "group_relations", "group_series", "group_candidates", "relation_trajectories", "aggregated_unit",
+           "group_relations", "group_series", "group_candidates", "relation_trajectories", "GroupLedger",
+           "aggregated_unit",
            "segment_events", "measure_events", "segment_features", "parse_feature", "pair_relations", "selections",
            "implied_absent", "feature_units", "events_key", "EventCache"]
