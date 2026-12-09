@@ -16,7 +16,8 @@ from typing import Any, Iterable, Mapping
 import numpy as np
 from scipy import signal
 
-from .dataset import Audio, Dataset, Record, SPLITS, normalize_split, pcm_digest, read_audio, resample_audio
+from .dataset import (Audio, Dataset, Record, SPLITS, file_sha256, normalize_split, pcm_digest, read_audio,
+                      resample_audio)
 
 _AUGMENTATION_VERSION = 2
 _MIXTURES = {"mixture", "mix_phonemes", "mix_speakers"}
@@ -280,8 +281,7 @@ def plan_augmentations(
             if kind == "ambient_noise":
                 path = Path(params["path"]).resolve()
                 if path not in ambient_hashes:
-                    with path.open("rb") as handle:
-                        file_hash = hashlib.file_digest(handle, "sha256").hexdigest()
+                    file_hash = file_sha256(path)
                     pcm_hash = pcm_digest(read_audio(path))
                     if any(record.file_hash == file_hash or record.pcm_hash == pcm_hash for record in dataset.records):
                         raise ValueError("An ambient recording duplicates a dataset example. Use a split-safe mixture for speech.")

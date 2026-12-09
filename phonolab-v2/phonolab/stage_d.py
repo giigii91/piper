@@ -332,11 +332,27 @@ def _dataset_digest(sources: dict, segments: list[dict], splits: Sequence[str], 
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
+def _selected_sources(corpus: ContextCorpus, splits: Sequence[str]) -> dict[str, list]:
+    """DSR-33: the sources stage D may read, decided on the metadata of *every* segment before any PCM access or
+    write. A source whose segments are in several partitions is refused (whatever the order of its segments);
+    a source is selected only when all its segments are in ``splits``; the others are never opened."""
+    allowed = set(splits)
+    grouped = corpus.by_source()
+    mixed = {name: sorted({segment.split for segment in items}) for name, items in grouped.items()
+             if len({segment.split for segment in items}) > 1}
+    if mixed:
+        raise StageDError(f"source recordings with segments in several partitions (refused before reading): "
+                          f"{dict(sorted(mixed.items())[:10])}")
+    return {name: items for name, items in grouped.items() if items[0].split in allowed}
+
+
 def dataset_identity(corpus: ContextCorpus, *, splits: Sequence[str] = ("train",), max_sources: int | None = None) -> dict:
     """Identity of the dataset :func:`collect_events` would collect (D11): the PCM of every selected source is
     read and hashed (:func:`phonolab.context.pcm_identity`), the segments' metadata taken from the corpus; the
-    digest is the one stored as ``stats["dataset_digest"]`` (:func:`_dataset_digest`)."""
-    grouped = {name: items for name, items in corpus.by_source().items() if items[0].split in set(splits)}
+    digest is the one stored as ``stats["dataset_digest"]`` (:func:`_dataset_digest`). TRAIN only; partitions
+    checked before any read (:func:`_selected_sources`)."""
+    _refuse(splits)
+    grouped = _selected_sources(corpus, splits)
     names = sorted(grouped)[:max_sources] if max_sources else sorted(grouped)
     sources = {}
     segments = []
@@ -358,6 +374,8 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
     for mode in modes:
         if mode not in MODES:
             raise StageDError(f"Unknown mode {mode!r}")
+    # DSR-33: the partition of every segment is verified before any PCM access and before anything is written
+    grouped = _selected_sources(corpus, splits)
     store = EventCache(cache)
     # D10: the stored events of this revision must come from the current producing code (else refused)
     producer = store.verify_producer()
@@ -368,7 +386,6 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
     group_plan = group_ledger.plan(group_budget)
     group_ledger.begin(group_plan)
     group_target = group_plan["target"]
-    grouped = {name: items for name, items in corpus.by_source().items() if items[0].split in set(splits)}
     names_sorted = sorted(grouped)[:max_sources] if max_sources else sorted(grouped)
     tasks, keys, identities = [], {}, {}
     stats = Counter()
@@ -430,6 +447,9 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
     store.close()
     group_ledger.finish(group_plan)
     group_ledger.close()
+    # N-4: the counters become a plain dictionary before the provenance (dictionaries, lists) is added -- a
+    # Counter would *add* the new values to the existing keys and fails on any non-empty collection
+    stats = dict(stats)
     stats["sources"] = len(names_sorted)
     stats["events_revision"] = EVENTS_REVISION
     stats["features_revision"] = FEATURES_REVISION

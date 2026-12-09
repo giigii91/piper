@@ -239,9 +239,16 @@ def _identity_confidence(record) -> str:
 
 
 def load_context(root: str | Path, *, segments_info: str | Path | None = None, corpus: str | Path | None = None,
-                 tolerance_lsb: float = 2.0, search_s: float = 0.05, verify: bool = True) -> ContextCorpus:
+                 tolerance_lsb: float = 2.0, search_s: float = 0.05, verify: bool = True,
+                 splits: Iterable[str] | None = None) -> ContextCorpus:
     """Segments located in their source recordings, with the partition of the dataset loader and their
     metadata. Segments a rule excludes are kept in ``corpus.excluded`` with their reason.
+
+    ``splits`` (DSR-33; stage D: ``("train",)``): only these partitions are read. The partition of every row
+    comes from the manifest before any audio is opened (:func:`phonolab.dataset.load_dataset`); a source
+    recording whose rows are in several partitions is refused before it is read; the segment WAVs and the
+    source recordings of the other partitions are never opened (counted in ``report["not_read_by_partition"]``).
+    ``None``: every partition (the general loader, which also checks the audio across partitions).
 
     Raises :class:`ContextLeakError` when a source recording or a speaker unit spans several partitions."""
     root = Path(root)
@@ -258,8 +265,9 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
         if path.name in files:
             raise ContextError(f"Two source recordings named {path.name}")
         files[path.name] = path
-    dataset = load_dataset(root)
+    dataset = load_dataset(root) if splits is None else load_dataset(root, splits=splits)
     records = {Path(record.path).name: record for record in dataset.records}
+    withheld = {item.file: item for item in dataset.withheld}
     report: dict = {"segments_info_rows": len(rows), "source_files": len(files), "excluded": Counter(),
                     "verification": Counter(), "examples_excluded": [], "label_notation": Counter(),
                     "label_examples": []}
@@ -268,6 +276,19 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
     by_source: dict[str, list[tuple[int, dict]]] = defaultdict(list)
     for number, row in enumerate(rows, start=2):
         by_source[row["source"]].append((number, row))
+    not_read: Counter = Counter()
+    if splits is not None:
+        # DSR-33: the partitions of every source are known from the manifest; a mixed source is refused before
+        # any source recording is read
+        mixed = {}
+        for source_name, items in by_source.items():
+            declared = {records[row["file"]].split if row["file"] in records else withheld[row["file"]].split
+                        for _, row in items if row["file"] in records or row["file"] in withheld}
+            if len(declared) > 1:
+                mixed[source_name] = sorted(declared)
+        if mixed:
+            raise ContextLeakError(f"Source recordings in several partitions (from the manifest, nothing read): "
+                                   f"{dict(sorted(mixed.items())[:10])}")
 
     def exclude(row, record, reason):
         report["excluded"][reason] += 1
@@ -279,6 +300,16 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
 
     for source_name in sorted(by_source):
         path = files.get(source_name)
+        if splits is not None:
+            for _, row in by_source[source_name]:
+                if row["file"] in withheld:
+                    not_read[withheld[row["file"]].split] += 1
+            if not any(row["file"] in records for _, row in by_source[source_name]):
+                # no row of a requested partition: the source recording is not opened
+                for _, row in by_source[source_name]:
+                    if row["file"] not in withheld:
+                        exclude(row, None, "not_in_dataset")
+                continue
         if path is None:
             for _, row in by_source[source_name]:
                 exclude(row, records.get(row["file"]), "source_missing")
@@ -291,7 +322,8 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
         for number, row in by_source[source_name]:
             record = records.get(row["file"])
             if record is None:
-                exclude(row, None, "not_in_dataset")
+                if row["file"] not in withheld:
+                    exclude(row, None, "not_in_dataset")
                 continue
             # the dataset label is the reference; a different notation in segments_info is reported, the
             # segment is kept (nothing is removed on a label disagreement, as in stage B)
@@ -351,6 +383,8 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
                    "units_per_source_max": max(units_per_source.values(), default=0),
                    "speaker_units": dataset.speaker_units if hasattr(dataset, "speaker_units") else None,
                    "excluded": dict(report["excluded"]), "verification": dict(report["verification"]),
+                   "partitions_read": None if splits is None else list(dataset.partitions_read),
+                   "not_read_by_partition": dict(sorted(not_read.items())),
                    "label_notation": dict(report["label_notation"])})
     return ContextCorpus(root, segments, files, report, excluded)
 

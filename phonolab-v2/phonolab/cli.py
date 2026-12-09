@@ -876,7 +876,9 @@ def main(argv=None):
             config = MeasureConfig.from_dict(args.config)
             eventset, stale = None, "--recollect" if args.recollect else None
             accepted = ("VERIFIED", "COMPATIBLE_ASSUMED") if args.accept_assumed_cache else ("VERIFIED",)
-            corpus = load_context(args.dataset) if args.dataset else None
+            # DSR-33: stage D reads TRAIN only -- the partition comes from the manifest before any PCM is read; the
+            # audio of VALIDATION / TEST is never opened (the general stage B loader keeps the check of all of them)
+            corpus = load_context(args.dataset, splits=("train",)) if args.dataset else None
             dataset_check = {"status": "NOT_CHECKED", "reason": "no --dataset: the event table's own provenance only"}
             if args.events.exists() and not args.recollect:
                 eventset = EventSet.load(args.events)

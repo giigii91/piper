@@ -163,11 +163,29 @@ class Record:
 
 
 @dataclass(frozen=True)
+class WithheldRecord:
+    """A manifest row of a partition the caller did not request (DSR-33): its metadata only -- its audio is
+    never opened, hashed or decoded."""
+
+    id: str
+    file: str
+    split: str
+    speaker: str
+    phoneme: str
+    source_client_id: str = ""
+    source_aliases: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Dataset:
     records: tuple[Record, ...]
     issues: tuple[Issue, ...]
     fingerprint: str
     roots: tuple[Path, ...]
+    #: DSR-33: the partitions whose audio was read (``None``: every partition, the general stage B loader)
+    partitions_read: tuple[str, ...] | None = None
+    #: DSR-33: manifest rows of the partitions not read (metadata only)
+    withheld: tuple[WithheldRecord, ...] = ()
 
     def by_split(self, split: str) -> tuple[Record, ...]:
         split = normalize_split(split)
@@ -414,6 +432,29 @@ def resample_audio(audio: Audio, target_sr: int | None) -> Audio:
     )
 
 
+#: block size (bytes) of :func:`file_sha256`
+HASH_BLOCK_BYTES = 1 << 20
+
+
+def file_sha256(path: str | Path, block_size: int = HASH_BLOCK_BYTES) -> str:
+    """SHA-256 of the bytes of a file, read incrementally in blocks of ``block_size`` bytes (INT-05).
+
+    ``hashlib.file_digest`` exists only from Python 3.11 and the package supports 3.10: this is the one place
+    where a file digest is computed, identical to ``hashlib.sha256(data).hexdigest()`` on every version."""
+    if block_size < 1:
+        raise ValueError("block_size must be at least one byte")
+    digest = hashlib.sha256()
+    buffer = bytearray(block_size)
+    view = memoryview(buffer)
+    with Path(path).open("rb") as handle:
+        while True:
+            count = handle.readinto(view)
+            if not count:
+                break
+            digest.update(view[:count])
+    return digest.hexdigest()
+
+
 def pcm_digest(audio: Audio, block_frames: int = 65536) -> str:
     """Hash the decoded full-scale waveform and its sampling geometry."""
     digest = hashlib.sha256(struct.pack("<QQQ", audio.sample_rate, audio.frames, audio.channels))
@@ -531,8 +572,32 @@ def split_labels(value: str, separator: str | None, aliases: Mapping[str, str]) 
     return tuple(sorted({aliases.get(part, part) for part in parts if part}))
 
 
+@dataclass(frozen=True)
+class _ManifestRow:
+    """One validated manifest row, before any access to its audio (DSR-33)."""
+
+    record_id: str
+    name: str
+    wav_path: Path
+    row: Mapping[str, str]
+    metadata: dict
+    row_metadata: dict
+    background: bool
+
+    @property
+    def split(self) -> str:
+        return normalize_split(self.metadata.get("split", ""))
+
+
 def _read_root(root: Path, ordinal: int, aliases: Mapping[str, str], threshold: float, issues: list[Issue],
                separator: str | None = "+", scale: str = "full_scale") -> list[Record]:
+    return _read_audio_rows(*_read_manifest(root, ordinal, aliases), ordinal, aliases, threshold, issues,
+                            separator, scale)
+
+
+def _read_manifest(root: Path, ordinal: int, aliases: Mapping[str, str]) -> tuple[list[_ManifestRow], list[str], dict]:
+    """Phase 1 of a root (DSR-33): every row of the tables, validated, without opening any audio file. Returns
+    the rows, the CSV rows without a TXT row (orphans) and the dataset declaration."""
     transcript = root / "transcript.txt"
     details_path = root / "transcript.csv"
     declaration = _declaration(root)
@@ -546,7 +611,7 @@ def _read_root(root: Path, ordinal: int, aliases: Mapping[str, str], threshold: 
 
     rows = _read_table(transcript, "|", ("file", "speaker", "phoneme"))
     seen: set[str] = set()
-    records = []
+    manifest: list[_ManifestRow] = []
     wav_directory = (root / "wav").resolve()
     for row in rows:
         name = _file_name(row["file"])
@@ -577,11 +642,22 @@ def _read_root(root: Path, ordinal: int, aliases: Mapping[str, str], threshold: 
                               and aliases.get(given_in_csv, given_in_csv) == aliases.get(row[field_name], row[field_name]))
                 if not (same_split or same_label):
                     raise DatasetError(f"Conflicting {field_name} in TXT and CSV for {record_id}")
+        manifest.append(_ManifestRow(record_id, name, wav_path, row, metadata, row_metadata, background))
+    return manifest, sorted(details.keys() - seen), declaration
+
+
+def _read_audio_rows(manifest: list[_ManifestRow], orphans: list[str], declaration: dict, ordinal: int,
+                     aliases: Mapping[str, str], threshold: float, issues: list[Issue], separator: str | None = "+",
+                     scale: str = "full_scale") -> list[Record]:
+    """Phase 2 of a root: the audio of the given manifest rows (and only of those)."""
+    records = []
+    for entry in manifest:
+        record_id, name, wav_path, row = entry.record_id, entry.name, entry.wav_path, entry.row
+        metadata, row_metadata, background = entry.metadata, entry.row_metadata, entry.background
         if issue := _metadata_issue(record_id, metadata, threshold):
             issues.append(issue)
         try:
-            with wav_path.open("rb") as handle:
-                file_hash = hashlib.file_digest(handle, "sha256").hexdigest()
+            file_hash = file_sha256(wav_path)
             audio = read_audio(wav_path, scale)
         except (OSError, ValueError) as error:
             raise DatasetError(f"Failed to read audio for {record_id}: {error}") from error
@@ -607,7 +683,7 @@ def _read_root(root: Path, ordinal: int, aliases: Mapping[str, str], threshold: 
     unknown = [record.id for record in records if record.origin == "unknown"]
     if unknown:
         issues.append(Issue("unverified_provenance", f"{len(unknown)} records have unknown audio provenance in corpus {ordinal}", tuple(unknown[:20])))
-    for name in sorted(details.keys() - seen):
+    for name in orphans:
         issues.append(Issue("orphan_metadata", f"CSV metadata without a TXT row for {name}", (f"{ordinal}/{name}",)))
     return records
 
@@ -720,9 +796,17 @@ def _assign_splits(records: list[Record], *, seed: int, strict: bool, issues: li
 def load_dataset(
     roots: str | Path | Sequence[str | Path], *, label_aliases: Mapping[str, str] | None = None,
     seed: int = 0, strict: bool = True, uncertainty_threshold: float = 0.5,
-    label_separator: str | None = "+", input_scale: str = "full_scale",
+    label_separator: str | None = "+", input_scale: str = "full_scale", splits: Iterable[str] | None = None,
 ) -> Dataset:
-    """Load tables and assign entire connected speaker/source/hash groups to a split."""
+    """Load tables and assign entire connected speaker/source/hash groups to a split.
+
+    ``splits`` (DSR-33; stage D reads TRAIN only): read the audio of these partitions only. The partition of
+    every record is then taken from the manifest before any audio file is opened: a record without a declared
+    partition is refused (its partition would come from the audio of every partition), and the speaker,
+    contributor and source links of the manifest may not join two partitions (the metadata part of the
+    stage B check; the physical check on file and PCM hashes across partitions needs every partition's audio
+    and stays with the general loader, ``splits=None``). The other rows are kept as metadata only
+    (:attr:`Dataset.withheld`); their audio is never opened."""
     if isinstance(roots, (str, Path)):
         roots = (roots,)
     resolved = tuple(Path(root).resolve() for root in roots)
@@ -733,14 +817,36 @@ def load_dataset(
     aliases = _label_map(label_aliases)
     issues: list[Issue] = []
     records = []
-    for ordinal, root in enumerate(resolved):
-        try:
-            records.extend(_read_root(root, ordinal, aliases, uncertainty_threshold, issues,
-                                      label_separator, input_scale))
-        except OSError as error:
-            raise DatasetError(f"Cannot read dataset at {root}: {error}") from error
+    withheld: list[WithheldRecord] = []
+    wanted = None if splits is None else _requested_splits(splits)
+    if wanted is None:
+        for ordinal, root in enumerate(resolved):
+            try:
+                records.extend(_read_root(root, ordinal, aliases, uncertainty_threshold, issues,
+                                          label_separator, input_scale))
+            except OSError as error:
+                raise DatasetError(f"Cannot read dataset at {root}: {error}") from error
+    else:
+        manifests = []
+        for ordinal, root in enumerate(resolved):
+            try:
+                manifests.append(_read_manifest(root, ordinal, aliases))
+            except OSError as error:
+                raise DatasetError(f"Cannot read dataset at {root}: {error}") from error
+        _check_declared_partitions([row for manifest, _, _ in manifests for row in manifest], wanted)
+        for ordinal, ((manifest, orphans, declaration), root) in enumerate(zip(manifests, resolved)):
+            kept = [row for row in manifest if row.split in wanted]
+            withheld += [WithheldRecord(row.record_id, row.name, row.split, row.row["speaker"], row.row["phoneme"],
+                                        row.metadata.get("source_client_id", ""), _source_key(row.metadata))
+                         for row in manifest if row.split not in wanted]
+            try:
+                records.extend(_read_audio_rows(kept, orphans, declaration, ordinal, aliases, uncertainty_threshold,
+                                                issues, label_separator, input_scale))
+            except OSError as error:
+                raise DatasetError(f"Cannot read dataset at {root}: {error}") from error
     if not records:
-        raise DatasetError("The dataset contains no audio records")
+        raise DatasetError("The dataset contains no audio records"
+                           + (f" in the partitions {sorted(wanted)}" if wanted is not None else ""))
     def file_order(record):
         dataset_index, _, filename = record.id.partition("/")
         stem = Path(filename).stem
@@ -754,8 +860,48 @@ def load_dataset(
          record.source, record.file_hash, record.pcm_hash, record.origin, record.origin_evidence, record.metadata)
         for record in records
     ]
+    if wanted is not None:
+        # a dataset read on some partitions only never carries the fingerprint of the whole dataset
+        manifest = {"records": manifest, "partitions_read": sorted(wanted),
+                    "withheld": sorted((item.id, item.split) for item in withheld)}
     encoded = json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return Dataset(tuple(records), tuple(issues), hashlib.sha256(encoded).hexdigest(), resolved)
+    return Dataset(tuple(records), tuple(issues), hashlib.sha256(encoded).hexdigest(), resolved,
+                   None if wanted is None else tuple(sorted(wanted)), tuple(withheld))
+
+
+def _requested_splits(splits: Iterable[str]) -> frozenset[str]:
+    if isinstance(splits, str):
+        splits = (splits,)
+    wanted = frozenset(normalize_split(split) for split in splits)
+    if not wanted or "" in wanted:
+        raise DatasetError("The partitions to read must be named (train, val or test)")
+    return wanted
+
+
+def _check_declared_partitions(rows: list[_ManifestRow], wanted: frozenset[str]) -> None:
+    """DSR-33, before any audio access: every row declares its partition, and no speaker, contributor or source
+    link of the manifest joins two partitions (the same links as :func:`_assign_splits`, without the file and
+    PCM hashes, which need the audio)."""
+    undeclared = [row.record_id for row in rows if not row.split]
+    if undeclared:
+        raise DatasetError(f"{len(undeclared)} records have no declared split (first: {undeclared[:5]}); reading "
+                           f"only the partitions {sorted(wanted)} needs every partition declared in the manifest, "
+                           "otherwise it would be assigned from the audio of every partition")
+    groups = _Groups(len(rows))
+    for index, row in enumerate(rows):
+        for value in (row.row["speaker"], row.metadata.get("source_client_id", "")):
+            groups.connect(index, "identity", value)
+        for source in _source_key(row.metadata):
+            groups.connect(index, "source", source)
+    conflicts = []
+    for indices in groups.components().values():
+        declared = sorted({rows[index].split for index in indices})
+        if len(declared) > 1:
+            conflicts.append(Issue("split_conflict", f"Linked examples declare incompatible splits {declared}",
+                                   tuple(rows[index].record_id for index in indices), "error"))
+    if conflicts:
+        raise DatasetError("Explicit split assignments would leak speaker or provenance across partitions "
+                           "(checked on the manifest, before reading any audio)", conflicts)
 
 
 def make_synthetic_dataset(
