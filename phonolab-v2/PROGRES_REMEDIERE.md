@@ -2,55 +2,20 @@
 
 ## Lotul curent
 
-**L02 · INT-05 (HIGH), DSR-33 (MEDIUM) · PREGĂTIT, neautorizat.** Implementarea și testele așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**.
+**Niciun lot autorizat.** L02 este încheiat (secțiunea „Loturi încheiate / L02”).
 
-* **Decizie în așteptare (din analiza regresiei D după L01).** Trei constatări noi, în afara celor 156 de ID-uri, așteaptă hotărârea utilizatorului (secțiunea „Constatări noi”):
-  * **N-1**: etapa C marchează ca INTERFERENCE o singură componentă modulată în frecvență; propunere L28;
-  * **N-2**: stări de periodicitate invalide acceptate tacit; propunere L31;
-  * **N-3**: auditul D se oprește cu `KeyError`; propunere L54.
-
-  Ordinea loturilor nu se schimbă fără această decizie.
-
+* **Următorul în ordinea planului:** L03 · DSR-29 (HIGH), AR-09 (§1.2), fără dependențe.
+  * Nu este pregătit în detaliu: constatările lui nu au fost încă reverificate static.
+  * Pregătirea și implementarea așteaptă autorizarea separată.
+* **Etapele C și D rămân neaprobate.** Etapa E nu începe. Etapa 7 CUDA rămâne suspendată.
+* **Constatările suplimentare N-1…N-3.** Decizia a fost luată: urmărirea este aprobată, cu N-1 în L28, N-2 în L31 și N-3 în L54.
+  * Progresul lor se raportează separat, în secțiunea „Constatări suplimentare urmărite”, fiecare cu criteriul ei de acceptare.
+  * N-4, găsită și remediată în L02, este urmărită în aceeași secțiune.
+  * Bilanțul auditului rămâne **156** de ID-uri. Ordinea loturilor nu se schimbă.
 * **Repere.**
   * Lucru în `giigii91/piper`, ramura `ccr-f01b93b3-6fni21`, directorul `phonolab-v2/`.
-  * Baza este codul de după L01 (commitul `6dba05e`); auditul se referă la `e10e192`. Pentru `dataset.py`, `augment.py`, `context.py` și `cli.py` liniile din audit sunt încă exacte, iar L01 a modificat numai `stage_d.py`, `cancellation.py`, `decompose.py` și `stage_d_audit.py`.
-  * În `stage_d.py`, liniile de după `design_for` s-au deplasat cu aproximativ +4, iar cele de după 1663 cu aproximativ +15.
-* **Constatările, reverificate static în cod (CONFIRMATE).**
-  * **INT-05.** `pyproject.toml:9` declară `requires-python = ">=3.10"`, dar `hashlib.file_digest` (API apărut în Python 3.11) este apelat în:
-    * `phonolab/dataset.py:584` (`_read_root`, pentru fiecare WAV);
-    * `phonolab/augment.py:284` (`plan_augmentations`, zgomotul ambiental).
-
-    Pe Python 3.10 apare un AttributeError, care nu este prins de handlerul `(OSError, ValueError)`.
-  * **DSR-33.**
-    * `stage_d.dataset_identity` (`stage_d.py:339`) și `stage_d.collect_events` (`stage_d.py:371`) aleg sursele după `items[0].split`, adică după primul segment, apoi citesc PCM-ul sursei (`read_audio`) și scriu în cache înainte de a verifica fiecare segment. Un `ContextCorpus` construit în memorie, cu segmente TRAIN și TEST din aceeași sursă, este deci citit și măsurat.
-    * `dataset_identity` nu aplică `_refuse(splits)`.
-    * În CLI, `cli.py:879` cheamă `load_context(args.dataset)`, care decodează toate WAV-urile, inclusiv cele TEST (`dataset.py:582–600`, `context.py:261,280–318`), înainte de filtrul TRAIN din D.
-* **Cerințe afectate.**
-  * INT-05: R15, R16, R17, R31.
-  * DSR-33: R15, R31; PAS 9.9 (identitatea datasetului verificată în CLI).
-  * AUDIT_REMEDIERI.md §1.1 și §1.3.
-* **Funcții de urmărit:**
-  * `phonolab/dataset.py:582–587` `_read_root`;
-  * `phonolab/augment.py:280–286` `plan_augmentations`;
-  * un helper comun de SHA-256 incremental pe flux, pe blocuri, care trebuie să dea același digest ca `hashlib.sha256(bytes)`;
-  * `phonolab/stage_d.py:335–347` `dataset_identity` și `phonolab/stage_d.py:351–392` `collect_events`. Partiția fiecărui segment se validează înainte de orice `read_audio` sau scriere, iar o sursă cu partiții mixte este refuzată;
-  * `phonolab/context.py:135–139` `ContextCorpus.by_source` și `context.py:334–342`, unde încărcătorul detectează sursele mixte;
-  * `phonolab/cli.py:875–882`: partiția trebuie derivată din manifest înainte de citirea PCM; o înregistrare TEST nu trebuie deschisă de `stage-d --dataset`.
-* **Criterii de acceptare pentru cazul defect** (AUDIT_TESTE_PAS_10.md, rândurile INT-05 și DSR-33):
-  * INT-05: fără `hashlib.file_digest`, cum este pe Python 3.10, încărcarea unui corpus sintetic cu un WAV trece de citirea primului fișier. Pentru un fișier gol și unul cu mai multe blocuri, digestul este egal cu SHA-256 calculat independent pe octeți.
-  * DSR-33: un `ContextCorpus` în memorie cu două segmente TRAIN / TEST ale aceleiași surse, în ambele ordini:
-    * `collect_events` și `dataset_identity` refuză înainte de a citi sursa;
-    * o sondă pe `read_audio` sau o cale cu deschidere interzisă rămâne neapelată.
-  * CLI: un manifest sintetic mixt, cu WAV-ul TEST inaccesibil, nu deschide acel fișier.
-* **Criterii de acceptare pentru controlul pozitiv:**
-  * același digest ca înainte pe Python 3.11+;
-  * o sursă numai TRAIN este colectată normal;
-  * o sursă numai TEST este ignorată fără a fi deschisă;
-  * evaluarea generală B (care citește toate partițiile pentru integritate) rămâne distinctă de filtrarea obligatorie din D.
-* **Experiment sau mediu.** Mediul curent are Python 3.11, 3.12 și 3.13, dar nu 3.10.
-  * Cu Python 3.10 real (de exemplu instalat prin `uv`, dacă rețeaua permite), INT-05 poate fi verificat direct.
-  * Altfel, testul simulează lipsa `hashlib.file_digest`, iar rularea pe 3.10 real rămâne marcată ca **necesară**.
-* **După autorizare:** implementare, verificare statică, test pe cazul defect și pe control, actualizarea registrului, commit și push.
+  * Baza este codul de după L02 (commitul `3070d47`); auditul se referă la `e10e192`.
+  * L02 a deplasat liniile din audit pentru `dataset.py` (`_read_root` împărțit în `_read_manifest` și `_read_audio_rows`, de la linia 576), `context.py` (de la 241), `stage_d.py` (de la 335, cu +16) și `cli.py` (de la 879, cu +2). Fiecare constatare se reverifică la începutul lotului ei.
 
 ## Loturi încheiate
 
@@ -199,7 +164,7 @@ Rezultatul celor 63 de teste este **necunoscut**. Nu sunt numărate nici ca trec
 
 #### Constatări noi, în afara celor 156 de ID-uri
 
-Nu primesc ID canonic și nu schimbă numărătoarea registrului. Le consemnez pentru decizia utilizatorului.
+Nu primesc ID canonic și nu schimbă numărătoarea registrului. Textul de mai jos este consemnarea inițială. **Decizia utilizatorului (2026-12-09): urmărire aprobată, cu N-1 în L28, N-2 în L31 și N-3 în L54.** Starea curentă și criteriile de acceptare sunt în secțiunea „Constatări suplimentare urmărite”.
 
 * **N-1 · etapa C · probabil HIGH.**
   * O singură componentă modulată în frecvență este declarată INTERFERENCE, cu cauza fizică `noncollinear`, când SNR-ul este mare. Abaterea deterministă a punctelor reasignate, produsă de curbura frecvenței instantanee, nu intră în varianța testului χ² (`measurement.py:903–972`, `_interference_d2`; varianța la liniile 963–964).
@@ -237,6 +202,178 @@ Adaptarea schimbă numai interfața sau numele. Oracolul matematic și cel de pr
 * **#11.** Stările se dau cu valorile definite. Acordul 2/3 și ponderea 1/3 rămân exacte (`< 1e-12`). Se adaugă cazul negativ: o stare din afara mulțimii trebuie refuzată (N-2).
 * **Testul end-to-end.** Nu se reduc bootstrap-ul, unitățile sau auditurile pentru a-l face să termine fără diagnostic. Se cronometrează întâi fazele.
 
+### L02 · INT-05 (HIGH), DSR-33 (MEDIUM) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC · INT-05 VERIFICAT PE PYTHON 3.10 REAL
+
+* **Commitul codului:** `3070d47`. Registrul a fost actualizat în commitul următor.
+* **Constatările, reconfirmate prin rulare** pe codul de dinainte (`3762520`):
+  * INT-05: pe Python 3.10.20 real, `AttributeError: module 'hashlib' has no attribute 'file_digest'` la `dataset.py:584`, la primul WAV;
+  * DSR-33: sonda a înregistrat citirea sursei mixte în `collect_events` și `dataset_identity`, iar `stage-d --dataset` a deschis WAV-ul TEST `wav/9.wav`.
+* **Modificări (fișier: funcție):**
+  * `phonolab/dataset.py`:
+    * INT-05: `file_sha256(path, block_size=HASH_BLOCK_BYTES)` (linia 439), SHA-256 incremental pe blocuri de 1 MiB (`readinto` într-un tampon fix), fără `hashlib.file_digest`. Este folosit de `_read_audio_rows` pentru hash-ul fiecărui WAV;
+    * DSR-33: `_read_root` este împărțit în `_read_manifest` (manifestul, orfanii și declarația de scală, fără acces audio) și `_read_audio_rows` (decodarea, în ordinea și cu problemele de dinainte). Pentru `splits=None`, compunerea dă exact comportamentul vechi;
+    * `load_dataset(..., splits=None)`: cu `splits` dat, se citesc întâi manifestele tuturor rădăcinilor, apoi `_check_declared_partitions` refuză orice rând fără partiție declarată și orice componentă de vorbitor / contribuitor / sursă (union-find `_Groups`, aceleași legături ca `_assign_splits`, fără hash-uri) care unește două partiții. Abia apoi se decodează **numai** rândurile partițiilor cerute; celelalte devin `WithheldRecord` (numai metadate);
+    * `Dataset` primește câmpurile `partitions_read` și `withheld`, cu valori implicite; amprenta datasetului filtrat le include.
+  * `phonolab/augment.py` `plan_augmentations`: zgomotul ambiental folosește `file_sha256` (linia 284).
+  * `phonolab/context.py` `load_context(..., splits=None)`:
+    * cu `splits`, o sursă ale cărei rânduri sunt în mai multe partiții (după manifest) este refuzată cu `ContextLeakError` înainte de orice citire;
+    * o sursă fără rânduri din partițiile cerute nu este deschisă;
+    * raportul primește `partitions_read` și `not_read_by_partition`.
+  * `phonolab/stage_d.py`:
+    * `_selected_sources` (nou, linia 335): verifică partiția **fiecărui** segment, în orice ordine, și refuză sursa mixtă cu `StageDError` înainte de orice `read_audio` sau scriere;
+    * `dataset_identity`: `_refuse(splits)` (numai TRAIN) și `_selected_sources`;
+    * `collect_events`: `_selected_sources` imediat după verificarea modurilor, înaintea `EventCache` și `GroupLedger`;
+    * N-4 (vezi „Constatări suplimentare urmărite”): `stats = dict(stats)` (linia 452).
+  * `phonolab/cli.py` `stage-d`: `load_context(args.dataset, splits=("train",))`. Comenzile `context` și `context-explore` sunt neschimbate și citesc toate partițiile.
+  * `tests/test_remediere_l02.py`: 17 teste sintetice, nou. Sonda `Probe` înlocuiește `builtins.open`, `io.open` și `read_audio` (în `dataset`, `context`, `stage_d`) și oprește orice acces la o cale interzisă.
+* **Cerințe.**
+  * R15, R16, R17 și R31 nu mai depind de Python ≥ 3.11 pentru încărcare (INT-05).
+  * R15, R31 și PAS 9.9: etapa D verifică partiția înainte de orice citire, atât în API, cât și în CLI (DSR-33).
+  * Nicio cerință nu devine INTEGRALĂ: R15 și R31 au încă DSR-25, DSR-29, DSR-32, ST-16 și ST-17 deschise.
+* **Verificare statică.**
+  * `py_compile` curat pe cele 5 module și pe test, cu Python 3.13 și cu Python 3.10.20.
+  * `pyflakes` curat pe aceleași fișiere.
+  * Scanarea AST nu găsește parametri nefolosiți noi; rămâne doar `context.py:976 robust(beta)`, care exista dinainte.
+  * `grep`: niciun apel `hashlib.file_digest` în `phonolab/`. Selecția surselor după `items[0].split` rămâne numai în `_selected_sources`, după verificarea tuturor segmentelor.
+  * Toate cele 60 de module ale pachetului (fără `__main__`) se importă pe Python 3.10.20.
+* **Medii.**
+  * Python 3.13, venv-ul sesiunii: pytest 9.2.0, numpy 2.5.5, scipy 1.18.1.
+  * **Python 3.10.20 real**, instalat cu `uv python install 3.10` (CPython 3.10.20, linux x86_64), într-un venv separat: numpy 2.2.6, scipy 1.15.3, pytest 9.2.0. Pe acest interpretor `hashlib.file_digest` nu există, deci INT-05 este verificat direct, nu prin simulare.
+* **Comenzile de test** (din `phonolab-v2/`):
+  * `python -m pytest tests/test_remediere_l02.py -q -p no:cacheprovider` cu fiecare interpretor; pe 3.10 cu `PYTHONPATH=.`;
+  * pe codul vechi: același fișier, copiat temporar într-un worktree la `3762520`;
+  * L01: `python -m pytest tests/test_remediere_l01.py -q -p no:cacheprovider`, cu ambele interpretoare;
+  * regresia: `python -m pytest tests/test_remediere_l01.py tests/test_dataset.py tests/test_integrity.py tests/test_pipeline.py tests/test_stage_b.py tests/test_stage_b_fixes.py tests/test_stage_c.py tests/test_stage_c2.py tests/test_stage_c_context.py tests/test_stage_c_fixes.py -q -p no:cacheprovider -rfE` (187 de teste), pe codul nou și pe worktree-ul `3762520`. Sunt toate fișierele care apelează `load_dataset`, `load_context` sau `plan_augmentations`. Testele D nu apelează `collect_events` sau `dataset_identity`.
+* **Rezultate efective.**
+  * **Înainte de corecție** (`3762520`):
+    * Python 3.13: **16 eșuate, 1 trecut**. Trece numai controlul `test_general_loader_still_reads_every_partition`, cum era de așteptat.
+    * Python 3.10.20 real: **17 eșuate**. Și controlul general cade, cu `AttributeError: ... 'file_digest'` (INT-05).
+    * Cazurile defect reproduse:
+      * `collect_events`, ordinea train_first: sursa mixtă este citită (sonda), iar ordinea test_first nu este refuzată și cade apoi cu `TypeError` (N-4);
+      * `dataset_identity`, train_first: sursa mixtă este citită; test_first: `DID NOT RAISE StageDError`; `splits=("test",)` citește sursa TEST;
+      * CLI: sonda înregistrează deschiderea WAV-ului TEST `wav/9.wav`;
+      * sursa numai TRAIN nu putea fi colectată (`TypeError`, N-4);
+      * încărcătorul nu avea parametrul `splits` (`TypeError`).
+  * **După corecție:**
+    * Python 3.13: **17 trecute, 0 eșuate**, în 1,0 s.
+    * **Python 3.10.20 real: 17 trecute, 0 eșuate**, în 1,4 s.
+  * **Cele 8 teste L01:** **8/8 trecute** pe Python 3.13 (1,5 s) și **8/8 trecute** pe Python 3.10.20 real (1,3 s).
+  * **Regresia** (187 de teste): **identic pe codul nou și pe `3762520`: 163 trecute, 24 eșuate**, cu același set de 24 de ID-uri (comparat mecanic), în 395 s și 400 s.
+    * `test_remediere_l01`, `test_dataset`, `test_integrity`, `test_pipeline`, `test_stage_b` și `test_stage_b_fixes` trec integral.
+    * Toate cele 24 de eșecuri sunt în testele etapei C: `test_stage_c.py` 12, `test_stage_c2.py` 6, `test_stage_c_context.py` 3, `test_stage_c_fixes.py` 3. Sunt anterioare L02, fiindcă apar identic pe `3762520`.
+    * Nu au fost analizate în L02 (etapa C este neaprobată), deci **cauza lor este necunoscută**. Unele nume (`test_linear_chirps`, `test_nonlinear_trajectories`, `test_crossing_keeps_identity`) ating comportamentul descris de N-1, dar legătura **nu este confirmată**. Nu au fost consemnate în registru înainte, fiindcă regresia L01 a acoperit numai testele D.
+    * Lista completă:
+      * `test_stage_c.py::test_no_invented_points_when_unresolvable`
+      * `test_stage_c.py::test_linear_chirps`
+      * `test_stage_c.py::test_nonlinear_trajectories`
+      * `test_stage_c.py::test_amplitude_functions`
+      * `test_stage_c.py::test_appearance_and_disappearance`
+      * `test_stage_c.py::test_crossing_keeps_identity`
+      * `test_stage_c.py::test_near_zero_amplitude`
+      * `test_stage_c.py::test_phase_change`
+      * `test_stage_c.py::test_harmonic_complex`
+      * `test_stage_c.py::test_distributed_regions`
+      * `test_stage_c.py::test_flags_and_peaks`
+      * `test_stage_c.py::test_measure_cli`
+      * `test_stage_c2.py::test_region_floor_is_compared_in_raw_power_units`
+      * `test_stage_c2.py::test_spectral_gradient_uses_only_bins_above_the_floor`
+      * `test_stage_c2.py::test_surface_derivatives_on_an_exact_quadratic_surface_with_irregular_gaps`
+      * `test_stage_c2.py::test_low_amplitude_and_unresolved_components_never_become_absent`
+      * `test_stage_c2.py::test_mixture_check_needs_every_longer_resolution`
+      * `test_stage_c2.py::test_numeric_audit_of_every_descriptor_family_passes`
+      * `test_stage_c_context.py::test_parameter_roles_cover_every_field_and_reliability_only_tightens`
+      * `test_stage_c_context.py::test_unmeasurable_is_not_absent`
+      * `test_stage_c_context.py::test_gradients_and_displacement_follow_a_chirp`
+      * `test_stage_c_fixes.py::test_stationary_tone_is_not_nonstationary_in_causal_mode`
+      * `test_stage_c_fixes.py::test_prefix_on_every_quantity`
+      * `test_stage_c_fixes.py::test_declared_latency_covers_measured_availability`
+* **Consecințe de comportament (intenționate):**
+  * `stage-d --dataset` cere acum ca fiecare rând din manifest să aibă partiția declarată. Altfel refuză cu `DatasetError`, fiindcă partiția ar trebui derivată din audio-ul tuturor partițiilor.
+  * Amprenta (`fingerprint`) unui `Dataset` filtrat diferă de cea a datasetului complet; amprenta datasetului complet este neschimbată.
+  * Raportul `load_context` are două chei noi: `partitions_read` și `not_read_by_partition`.
+* **Limite rămase:**
+  * Verificarea fizică între partiții, pe hash-ul fișierului și al PCM-ului, rămâne la încărcătorul general B (`splits=None`), fiindcă cere audio-ul tuturor partițiilor. Etapa D nu mai detectează singură un fișier TRAIN care este copia bit cu bit a unui fișier TEST. Detecția trebuie făcută de evaluarea B a aceluiași dataset; legătura este cu DSR-29 / L03.
+  * DSR-32 rămâne deschis (L05).
+  * Pe 3.10 a fost rulat numai ce privește L01 și L02, plus importul tuturor modulelor; suita completă nu a fost rulată pe 3.10.
+
+## Constatări suplimentare urmărite (N-1…N-4, în afara celor 156)
+
+Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L31, N-3 în L54. N-4 a apărut în L02 și a fost remediată acolo, pentru că bloca direct controlul pozitiv DSR-33.
+
+* Niciuna nu primește ID canonic. **Bilanțul auditului rămâne 156** (secțiunea „Verificarea registrului”), iar tabelul celor 156 nu le conține.
+* Progresul lor se raportează numai aici, fiecare cu criteriul lui de acceptare. O constatare N-x trece la ÎNCHISĂ după aceeași regulă ca un ID: implementare verificată static și test trecut. Experimentul, dacă este necesar, rămâne marcat separat.
+* Ordinea loturilor nu se schimbă: o constatare N-x se tratează odată cu lotul gazdă, după dependențele acestuia.
+
+| N | Etapa | Sev. (estimată) | Defect | Lot gazdă | Introdus la | Constatare | Implementare | Test | Experiment / HW |
+|---|---|---|---|---|---|---|---|---|---|
+| N-1 | C | HIGH | O singură componentă modulată în frecvență este declarată INTERFERENCE (`noncollinear`) la SNR mare | L28 (cu AC-41, AC-42) | `91e87f2` (PAS 1) | CONFIRMATĂ (rulare sintetică; comportament reprodus) | NEÎNCEPUTĂ | NEAUTORIZAT. Oracolele existente #1 și #3 eșuează (rezultat negativ consemnat) | EV-01 (calibrarea alarmelor INTERFERENCE) |
+| N-2 | D | MEDIUM | `harmonics.periodicity_coevolution` acceptă stări din afara mulțimii definite și dă un acord fals | L31 (cu DSR-24, ST-10) | `109fe1b` (PAS 7) | CONFIRMATĂ (cod și rulare: #11) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| N-3 | D | LOW | `stage_d_audit.d2_checks` se oprește cu `KeyError` la o caracteristică nemăsurată, iar verificările rămase nu mai sunt raportate | L54 (cu AC-38, AC-39, ST-13) | `b9d4f36` (accesul direct, prezent și la `6cdbc53`); devine vizibil la `91e87f2`, prin N-1 | CONFIRMATĂ (rulare: #1) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| N-4 | D | HIGH (oprea orice colectare D nevidă) | `stage_d.collect_events` cădea cu `TypeError` la orice colectare nevidă: `stats` era un `Counter`, iar `Counter.update` *adună* valorile (dicționare, liste) la cheile existente | L02 (găsită și remediată acolo) | `d07fc6a` (PAS 8); absentă la `6cdbc53` | CONFIRMATĂ (rulare: `TypeError: unsupported operand type(s) for +: 'dict' and 'int'`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`3070d47`, `stage_d.py:452`) | TRECUT (L02: controlul pozitiv TRAIN) | NU NECESITĂ |
+
+### N-1 · etapa C · INTERFERENCE pe o singură componentă cu FM · lot gazdă L28
+
+**Comportamentul reprodus experimental.** Toate rulările sunt sintetice și deterministe (scripturi temporare, necomise; `analyze(...).resolutions[0].peaks()`), pe codul curent și pe `6cdbc53` cu `PYTHONPATH=.`:
+
+* Un singur ton de 800 Hz, fereastra 16 ms, modulat sinusoidal la 5 Hz. Rata vârfurilor marcate INTERFERENCE crește cu adâncimea modulației:
+
+  | Adâncimea FM | Zgomot 1e-4 | Zgomot 1e-3 | Zgomot 1e-2 |
+  |---|---|---|---|
+  | 0 Hz | 0,040 | — | 0,030–0,032 |
+  | 6 Hz | 0,536 | — | 0,030–0,032 |
+  | 20 Hz | 0,903 | — | 0,030–0,032 |
+  | 60 Hz | 0,955 | 0,421 | 0,032 |
+
+  Celulele „—” nu au fost măsurate. Rata scade când zgomotul crește, adică testul devine mai „sigur” de interferență exact când semnalul este mai curat.
+* Tonul de 800 Hz cu vibrato ±60 Hz la 5 Hz (testul #3): acum 95,8 % din vârfuri sunt marcate și componenta are 4 puncte curate. La `6cdbc53`: 5,7 % marcate și 384 de puncte curate.
+* Perechea armonică 180 Hz + 360 Hz cu vibrato ±3 % la 4 Hz, fereastra 32 ms (testul #1): la 180 Hz, 311 din 368 de vârfuri sunt `interference` cu cauza `noncollinear`, iar 0 sunt curate. Rămân două fragmente de 360 Hz (3 și 6 puncte curate). La `6cdbc53`: componentele de 182,2 Hz și 364,5 Hz, cu câte 318 puncte.
+* Bisectarea arată că efectul apare la `91e87f2` (PAS 1), odată cu testul de coliniaritate.
+* Consecință observată: componenta dispare sau se fragmentează, deci evenimentele de formă (`fmax*`) și faza relativă (`rph`) nu se mai emit.
+
+**Ipoteza privind cauza matematică (nedemonstrată; se verifică în L28).**
+
+* Testul χ² de coliniaritate din `measurement.py:903–972` (`_interference_d2`) compară punctele reasignate ale celor 3 binuri centrale cu o dreaptă (modelul unui chirp liniar).
+* Varianța folosită (`measurement.py:963–964`) conține numai varianța zgomotului și termenul de scurgere eps²/energie.
+* Pentru o frecvență instantanee curbată, abaterea punctelor de la dreaptă are o parte deterministă, de ordinul ½·c·(T/2)², unde c este a doua derivată a frecvenței instantanee. Exemplu: 60 Hz adâncime la 5 Hz, fereastra 16 ms: c ≈ 60·(2π·5)² ≈ 5,9·10⁴ Hz/s², deci ½·c·(0,008 s)² ≈ 1,9 Hz.
+* Această abatere de model nu este în varianță. La zgomot mic, varianța scade, iar abaterea deterministă rămâne, deci statistica crește fără limită și testul „demonstrează” necoliniaritatea. Rata observată crește cu adâncimea și scade cu zgomotul, ceea ce este compatibil cu ipoteza.
+* Rezultatul este apoi etichetat cauză fizică (`CAUSE_NONCOLLINEAR` ∈ `PHYSICAL_CAUSES`), deși poate fi o limită a modelului estimatorului.
+* Ce rămâne de demonstrat: că eroarea de model explică cantitativ ratele de mai sus (de exemplu, statistica prezisă din c și T față de cea măsurată) și că nu există altă contribuție, cum ar fi corelația punctelor celor 3 binuri.
+
+**Criteriul de acceptare N-1.**
+
+* Un ton sintetic cu FM cunoscută (adâncime 0–60 Hz, ritm 4–6 Hz; ferestrele 16 și 32 ms) rămâne **o singură componentă**, cu fracția de puncte curate comparabilă cu cea de la `6cdbc53`, la **orice SNR** din seria de mai sus. Rata INTERFERENCE nu crește când zgomotul scade.
+* Controlul negativ rămâne: două componente simultane apropiate dau INTERFERENCE la rata nominală (EV-01 rămâne deschis pentru calibrare).
+* Testele #1 și #3 trec **fără nicio schimbare a semnalului, ferestrei sau oracolului** (faza relativă egală cu ψ în 0,02 rad la toate cele 3 deplasări; `fmax2_t` prezent, în s).
+* Abaterea de model este fie inclusă explicit în varianță (din curbura estimată, cu incertitudinea ei), fie raportată ca limită a estimatorului, nu drept cauză fizică. Nu se acceptă un prag mutat sau un epsilon arbitrar.
+
+**Progres:** constatare confirmată prin rulare; implementare neîncepută; L28 neautorizat.
+
+### N-2 · etapa D · stări de periodicitate invalide · lot gazdă L31
+
+* **Constatare:** `harmonics.periodicity_coevolution` (`harmonics.py:947–981`) primește booleeni în loc de `"HARMONIC"` / … / `"UNKNOWN"`. `True == "HARMONIC"` este fals, deci toate părțile par nearmonice și acordul iese 1,0 în loc de 2/3 (testul #11). Funcția acceptă tacit tipul greșit.
+* **Criteriul de acceptare N-2.**
+  * O stare din afara mulțimii definite (booleeni, șiruri necunoscute, `None` fără sens declarat) este **refuzată** cu o eroare explicită, fără rezultat parțial.
+  * Cu stări valide, `compared_parts == 3`, `agreement == 2/3` și ponderea „armonic numai la o rezoluție” = 1/3, exact (`< 1e-12`).
+  * Testul #11 se adaptează numai în probă (stări valide), conform criteriilor de mai sus, iar cazul negativ se adaugă.
+* **Progres:** constatare confirmată; implementare neîncepută; L31 neautorizat.
+
+### N-3 · etapa D · auditul D oprit de o caracteristică lipsă · lot gazdă L54
+
+* **Constatare:** `stage_d_audit.d2_checks` citește `features[...]` direct (`stage_d_audit.py:284`). O caracteristică nemăsurată oprește tot auditul cu `KeyError`. Nu face ca un audit fals să treacă (comanda iese cu eroare), dar ascunde rezultatul celorlalte verificări.
+* **Criteriul de acceptare N-3.**
+  * O caracteristică absentă face verificarea respectivă **eșuată sau UNMEASURABLE**, cu numele caracteristicii, fără excepție.
+  * Celelalte verificări sunt evaluate și raportate.
+  * Comanda `stage-d-audit` iese cu cod nenul cât timp o verificare este eșuată sau nemăsurabilă. O verificare nemăsurabilă nu se numără niciodată ca trecută.
+* **Progres:** constatare confirmată; implementare neîncepută; L54 neautorizat.
+
+### N-4 · etapa D · `collect_events` cădea la orice colectare nevidă · remediată în L02
+
+* **Constatare:** după colectare, `stats` (un `Counter`) primea prin `stats.update({...})` proveniența (dicționare, liste). `Counter.update` adună la cheile existente, deci orice colectare nevidă se termina cu `TypeError`. Introdus la `d07fc6a` (PAS 8); la `6cdbc53` nu exista. Nu este în audit.
+* **De ce a fost remediată în L02:** criteriul DSR-33 cere ca o sursă numai TRAIN să fie colectată normal. Fără remediere, acest control pozitiv nu putea fi evaluat.
+* **Remedierea:** `stats = dict(stats)` înaintea adăugării provenienței (`stage_d.py:452`). Contoarele rămân aceleași valori; numai tipul devine `dict`.
+* **Criteriul de acceptare N-4:** o colectare TRAIN nevidă se termină, iar `stats["dataset_digest"]` este egal cu `dataset_identity(...)["digest"]` pe același corpus.
+* **Progres:** ÎNCHISĂ. Testul `test_train_only_source_is_collected_and_a_test_only_source_is_never_opened` trece pe 3.13 și pe 3.10 real; înainte de remediere cădea cu `TypeError`.
+
 ## Legendă și reguli
 
 * **Constatare:**
@@ -258,7 +395,7 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | Lot | AUDIT_REMEDIERI | ID-uri | Depinde de | Tema | Stare |
 |---|---|---|---|---|---|
 | L01 | 1.3 | DSR-23 | — | Componente conexe de identitate fizică înaintea splitului intern discovery / held-out | ÎNCHIS (`6dba05e`) |
-| L02 | 1.1 | INT-05, DSR-33 | — | SHA-256 incremental compatibil Python 3.10; partiția verificată înaintea citirii PCM (CLI și API) | PREGĂTIT (curent) |
+| L02 | 1.1 | INT-05, DSR-33 | — | SHA-256 incremental compatibil Python 3.10; partiția verificată înaintea citirii PCM (CLI și API). În afara celor 156: N-4, găsită și remediată aici | ÎNCHIS (`3070d47`) |
 | L03 | 1.2 | DSR-29, AR-09 | — | Unicitatea identității observației la ingestie și îmbinare; comparator de tabele cu cheie injectivă | PLANIFICAT |
 | L04 | 1.2 | DSR-26 | L03 | Populația exclusă la aliniere păstrată, cu motiv și numitori, inclusiv în digestul datasetului | PLANIFICAT |
 | L05 | 1.3 | DSR-32 | L01 | Disjuncția identităților verificată la orice API care primește discovery și held-out | PLANIFICAT (parțial atins de L01: doar `stage_d.cancellation`) |
@@ -284,10 +421,10 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | L25 | 3.6 | AC-28, AC-31, DSR-18 | §2 (L12–L17) | Covarianța din separări locale; corelația de zgomot alb numai în modelul ei; reziduul de fază | PLANIFICAT |
 | L26 | 3.6 | AC-07, AC-40, AC-43 | L25 | Faza invariantă numai cu raport armonic pe suport comun; comparația coerentă între rezoluții | PLANIFICAT |
 | L27 | 3.7 | AC-09, AC-10, AC-16 | §2 (L12–L17) | Corespondențe: căutare incompletă propagată în cluster, buget fără buclă exponențială, confirmare pozitivă | PLANIFICAT |
-| L28 | 3.7 | AC-41, AC-42 | L27 | MIXTURE cu două linii valide; limita scurgerii cumulate (INTERFERENCE) | PLANIFICAT |
+| L28 | 3.7 | AC-41, AC-42 | L27 | MIXTURE cu două linii valide; limita scurgerii cumulate (INTERFERENCE). În afara celor 156: N-1 (INTERFERENCE pe o singură componentă cu FM) | PLANIFICAT |
 | L29 | 3.8 | AC-08, AC-17, AC-19, EN-30 | §2 (L12–L17) | Streaming: convenția întârzierii, disponibilitatea descriptorilor, coada nealiniată, fără viitor | PLANIFICAT |
 | L30 | 3.8 | AC-21, AC-24, EN-29 | L29 | Streaming: istoric mărginit, canale de la primul bloc, prefix consumat la eroare | PLANIFICAT |
-| L31 | 4.1 | DSR-24, ST-10 | §3 (L18–L30) | O singură stare fizică per rând și proprietate în acoperire, relații, calea rară și export | PLANIFICAT |
+| L31 | 4.1 | DSR-24, ST-10 | §3 (L18–L30) | O singură stare fizică per rând și proprietate în acoperire, relații, calea rară și export. În afara celor 156: N-2 (stări de periodicitate invalide) | PLANIFICAT |
 | L32 | 4.2 | DSR-02, DSR-17, ST-04, INT-02 | §3 (L18–L30), L31 | λ numai pe contraste identificabile; rang și conectivitate; SE a medianelor pe unități informative | PLANIFICAT |
 | L33 | 4.3 | DSR-01, DSR-19, INT-01 | §3 (L18–L30), L32 | Produse centrate cu termeni de ordin superior; identitate aritmetică vs incertitudine; constanța pe scară | PLANIFICAT |
 | L34 | 4.4 | DSR-08, DSR-12 | L31, L32, L33 | Definiția completă a relației în reevaluare și export; inversarea lanțului | PLANIFICAT |
@@ -310,11 +447,11 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | L51 | 7.4 | EN-23, EN-25, EN-32, EN-33 | L50 | Pași per membru; întrerupere reluabilă; stare conservată după import / calibrare | PLANIFICAT |
 | L52 | 7.5 | EN-21, EN-22, EN-27, EN-28 | §1 (L01–L11), §2 (L12–L17), §5 (L36–L41) | Plafonul adaptiv; precizia per formulă; L-BFGS; blocuri înghețate | PLANIFICAT |
 | L53 | 8.1 | TS-01, TS-02, TS-03, TS-04 | §3 (L18–L30), §4 (L31–L35), §6 (L42–L44) | Probele C/D aliniate la contractele D11 / C8 (specificarea poate începe în paralel) | PLANIFICAT |
-| L54 | 8.1 | AC-38, AC-39, ST-13 | §3 (L18–L30), L53 | Oracole C fără prag absolut depășit; raport numeric fără cazuri nemăsurate | PLANIFICAT |
+| L54 | 8.1 | AC-38, AC-39, ST-13 | §3 (L18–L30), L53 | Oracole C fără prag absolut depășit; raport numeric fără cazuri nemăsurate. În afara celor 156: N-3 (auditul D oprit de o caracteristică lipsă) | PLANIFICAT |
 | L55 | 8.2 | AR-01, AR-03, AR-08, TS-06 | §2 (L12–L17), §3 (L18–L30) | Contabilitatea observabilă: schema înaintea valorilor, cadre distincte, numitor zero | PLANIFICAT |
 | L56 | 8.3 | AR-02, AR-06, AR-07, EN-01 | §2 (L12–L17) | Executabilitate: calibrare fixată, coduri de ieșire, gardă __main__, `doctor` | PLANIFICAT |
 
-Total: 56 de loturi și 156 de ID-uri, fiecare atribuit exact unui lot.
+Total: 56 de loturi și 156 de ID-uri, fiecare atribuit exact unui lot. Constatările suplimentare N-1…N-4 sunt menționate la loturile gazdă, dar nu intră în numărătoare.
 
 ## Registrul celor 156 de defecte
 
@@ -323,8 +460,8 @@ Ordinea urmează loturile. **Fișiere** sunt căile citate în constatare (AUDIT
 | # | ID | Sev. | Defect | Lot | Depinde de | Cerințe | Fișiere citate | Constatare | Implementare | Test PAS 10 | Experiment / HW |
 |---:|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | DSR-23 | CRITICAL | Aceeași înregistrare fizică poate apărea în discovery și held-out | L01 | — | R12, R15, R21, R24, R31; PAS 7.11, PAS 8.7, PAS 9.9 | `phonolab/dataset.py`, `phonolab/cancellation.py` | CONFIRMATĂ static (53c0d19) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`6dba05e`) | TRECUT 8/8 (înainte: 6 eșuate, defect reprodus) | NU NECESITĂ |
-| 2 | INT-05 | HIGH | Pe Python 3.10, încărcarea oricărui corpus nevid eșuează la primul WAV | L02 | — | R15, R16, R17, R31 | `phonolab/dataset.py` | CONFIRMATĂ static (L01 → L02) | NEÎNCEPUTĂ | NEAUTORIZAT | Python 3.10 real (indisponibil local) |
-| 3 | DSR-33 | MEDIUM | Verificarea strictă a partiției în API vine după citire sau procesare | L02 | — | R15, R31; PAS 9.9 | `phonolab/stage_d.py` | CONFIRMATĂ static (L01 → L02) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 2 | INT-05 | HIGH | Pe Python 3.10, încărcarea oricărui corpus nevid eșuează la primul WAV | L02 | — | R15, R16, R17, R31 | `phonolab/dataset.py` | CONFIRMATĂ (rulare pe Python 3.10.20 real: `AttributeError` la `dataset.py:584`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`3070d47`) | TRECUT 3/3 INT-05 (17/17 L02) pe 3.13 și pe 3.10.20 real | **Verificat pe Python 3.10.20 real** (uv) |
+| 3 | DSR-33 | MEDIUM | Verificarea strictă a partiției în API vine după citire sau procesare | L02 | — | R15, R31; PAS 9.9 | `phonolab/stage_d.py` | CONFIRMATĂ (rulare: sursa mixtă citită, WAV-ul TEST deschis de CLI) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`3070d47`) | TRECUT 14/14 DSR-33 (17/17 L02) pe 3.13 și pe 3.10.20 real | NU NECESITĂ |
 | 4 | DSR-29 | HIGH | Două înregistrări ale aceluiași segment pot dubla observația | L03 | — | R13, R15, R16, R21, R27, R31; PAS 9.9 | `phonolab/context.py`, `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 5 | AR-09 | MEDIUM | Comparația de tabele poate asocia rânduri după o cheie neinjectivă | L03 | — | R16, R20, R27 | `docs/rezultate-2.1/etapa-C2/analyze_c2.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 6 | DSR-26 | HIGH | Segmentele excluse la aliniere dispar din populația analizei D | L04 | L03 | R13, R16, R27; PAS 7.9, PAS 9.3, PAS 9.9 | `phonolab/context.py`, `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
@@ -507,6 +644,7 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 * Toate cele 156 de ID-uri au rând de oracol în AUDIT_TESTE_PAS_10.md (160 de rânduri: 156 plus cele 4 manifestări).
 * Toate ID-urile din AUDIT_REMEDIERI.md sunt acoperite. DSR-33 apare acolo în 1.1 și în 1.3 și a fost atribuit lui L02 (1.1). AC-33, ST-07, ST-15 și AR-04 sunt manifestările consolidate de mai sus.
 * Verificarea a fost făcută mecanic, cu aserțiuni care opresc generarea la orice abatere: număr, unicitate, acoperire de loturi și prezență în planul de teste.
+* **Reverificat după L02** (2026-12-09), mecanic: tabelul are tot **156** de rânduri, cu ID-uri unice, egale cu mulțimea antetelor din AUDIT_COMPLET.md. Constatările suplimentare N-1…N-4 nu sunt în tabel și nu schimbă numărătoarea; progresul lor este raportat separat.
 
 ## Jurnal
 
@@ -516,3 +654,5 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 | 2026-12-09 | L01 | DSR-23 implementat: split pe componente de identitate fizică, garda pentru split extern în `stage_d.cancellation` | `6dba05e` | Înainte: 6 eșuate / 2 trecute (defect reprodus). După: 8/8 trecute. Regresia D: aceleași 57 trecute / 12 eșuate pe codul vechi și pe cel nou (anterioare L01); testul end-to-end oprit pe ambele după peste 41 min. DSR-32 rămâne deschis. |
 | 2026-12-09 | L02 | L02 pregătit: constatările INT-05 și DSR-33 reverificate static, criterii de acceptare | (commitul registrului) | Neautorizat. Nimic implementat. |
 | 2026-12-09 | L01 | Analiza celor 12 eșecuri ale regresiei D: bisectare pe `6cdbc53`…`e10e192` (numai cele 12 teste), sonde sintetice, eșantion de stive pentru testul end-to-end | (acest commit) | Cauză confirmată pentru toate 12: 9 probe față de contracte schimbate (L53), #11 probă veche plus validare lipsă (N-2), #1 și #3 defect real de măsurare C introdus la PAS 1 (N-1, în afara celor 156; propunere L28). TS-01 și TS-02 confirmate prin rulare. 2 module necolectabile (63 de teste fără rezultat). Testul end-to-end: cauza duratei necunoscută. Niciun cod sau test modificat. |
+| 2026-12-09 | L28 / L31 / L54 | Decizia utilizatorului: urmărirea N-1 (L28), N-2 (L31) și N-3 (L54) aprobată, în afara celor 156 | (acest commit) | Secțiunea „Constatări suplimentare urmărite”, cu criteriu de acceptare pe fiecare; pentru N-1, comportamentul reprodus separat de ipoteza cauzei. Nimic implementat pentru ele. |
+| 2026-12-09 | L02 | INT-05 și DSR-33 implementate: `file_sha256` incremental; partiția din manifest verificată înaintea oricărei citiri PCM (`load_dataset(splits=)`, `load_context(splits=)`, `stage_d._selected_sources`, CLI `stage-d`); N-4 remediată | `3070d47` | Înainte: 16 eșuate / 1 trecut pe 3.13, 17 eșuate pe 3.10.20 real (defecte reproduse). După: 17/17 pe 3.13 și **17/17 pe Python 3.10.20 real**. L01: 8/8 pe ambele. Regresia: 163 trecute / 24 eșuate, identic pe codul nou și pe `3762520` (aceleași 24 de teste ale etapei C, anterioare L02, cauză neanalizată). DSR-32 rămâne deschis. |
