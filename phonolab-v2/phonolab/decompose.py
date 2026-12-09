@@ -61,16 +61,26 @@ class Design:
     condition: np.ndarray
     recording: np.ndarray
     segment_id: np.ndarray
+    #: DSR-23: physical identity of every row -- SHA-256 of the source PCM and of the segment PCM ("" unknown).
+    #: The discovery / held-out split keeps rows sharing one of them on one side
+    #: (:func:`phonolab.cancellation.split_design`)
+    source_pcm: np.ndarray | None = None
+    segment_pcm: np.ndarray | None = None
 
     def __post_init__(self):
-        for name in ("unit", "label", "prev", "next", "condition", "recording", "segment_id"):
+        for name in ("source_pcm", "segment_pcm"):
+            if getattr(self, name) is None:
+                setattr(self, name, np.full(len(self.unit), ""))
+        for name in ("unit", "label", "prev", "next", "condition", "recording", "segment_id", "source_pcm",
+                     "segment_pcm"):
             setattr(self, name, np.asarray(getattr(self, name)).astype(str))
         self.duration = np.asarray(self.duration, dtype=float)
         self.position = np.asarray(self.position, dtype=float)
 
     def subset(self, rows: np.ndarray) -> "Design":
         return Design(*(getattr(self, name)[rows] for name in ("unit", "label", "duration", "position", "prev", "next",
-                                                              "condition", "recording", "segment_id")))
+                                                              "condition", "recording", "segment_id", "source_pcm",
+                                                              "segment_pcm")))
 
     def __len__(self) -> int:
         return len(self.unit)

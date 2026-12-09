@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .cancellation import discover, fit_lambda, generate, search, split_units
+from .cancellation import discover, fit_lambda, generate, search, split_design
 from .decompose import Design, classify, decompose
 from .profiles import recurrent_frequencies
 
@@ -126,7 +126,7 @@ def run_audit(seeds: int = 5, bootstrap: int = 60, test_bootstrap: int = 199, ca
         # cancellation relations
         columns, cdesign = speaker_corpus(seed=400 + seed)
         relations = generate(list(columns))
-        discovery, held = split_units(cdesign.unit, salt=f"audit{seed}")
+        discovery, held, _ = split_design(cdesign, salt=f"audit{seed}")
         out = search(columns, cdesign, relations, discovery=discovery, held_out=held, top=10, bootstrap=bootstrap * 2,
                      test_bootstrap=test_bootstrap, rng=np.random.default_rng(seed))
         status = {e["name"]: e["status"] for e in out["evaluated"]}
@@ -140,7 +140,7 @@ def run_audit(seeds: int = 5, bootstrap: int = 60, test_bootstrap: int = 199, ca
                status=scored[f"{F}:rank:tmax2-tmax1"]["status"])
         columns, cdesign = speaker_corpus(seed=500 + seed, power=0.5)
         relation = next(r for r in generate(list(columns)) if r["op"] == "power")
-        discovery, _ = split_units(cdesign.unit)
+        discovery, _, _ = split_design(cdesign)
         err("power_relation:lambda", fit_lambda(columns, relation, cdesign, np.isin(cdesign.unit, list(discovery))) - 0.5)
         # constant formula and collapse
         d4, ui4, li4, _, rng4 = synthetic_design(units=36, labels=6, seed=600 + seed)
@@ -205,7 +205,7 @@ def ranked_corpus(seed, *, shared, ranks=9, units=45, labels=8, reps=3):
 
 def _confirmed(columns, design, bootstrap, test_bootstrap):
     relations = [r for r in generate(list(columns)) if r["op"] == "logratio"]
-    discovery, held = split_units(design.unit)
+    discovery, held, _ = split_design(design)
     out = search(columns, design, relations, discovery=discovery, held_out=held, top=len(relations), bootstrap=bootstrap,
                  test_bootstrap=test_bootstrap)
     return sorted(e["name"] for e in out["evaluated"] if e["status"] == "REDUCES_UNIT_EFFECT_HELD_OUT")
@@ -266,7 +266,7 @@ def d2_checks(checks: list, errors: dict, *, seeds: int, bootstrap: int, test_bo
         cols = {f"{G}:crank1:L": (intensity + rng.normal(0, 4, 8)[li] + rng.normal(0, 0.4, n), present),
                 f"{G}:crank2:L": (0.5 * intensity + rng.normal(0, 4, 8)[li] + rng.normal(0, 0.4, n), present)}
         relation = next(r for r in generate(list(cols)) if r["op"] == "lin")
-        discovery, _ = split_units(design.unit)
+        discovery, _, _ = split_design(design)
         lam = fit_lambda(cols, relation, design, np.isin(design.unit, list(discovery)))
         errors.setdefault("linear_lambda", []).append(lam - 0.5)
         _check(checks, "linear_coefficient", f"seed {seed}", abs(lam - 0.5) < 0.1, found=lam, expected=0.5)

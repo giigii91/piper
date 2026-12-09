@@ -46,8 +46,8 @@ from scipy.stats import binomtest, spearmanr
 
 from itertools import combinations, islice
 
-from .cancellation import (CONFIRMED_STATUSES, confirm, discover, rank_normal, select, split_units,
-                           _unit_effects)
+from .cancellation import (CONFIRMED_STATUSES, SplitIdentityError, check_split, confirm, discover, rank_normal, select,
+                           split_design, _unit_effects)
 from .contrasts import analyze_contrasts, paths, verify_cover
 from .coverage import CoverageRule, coverage_tables, selection_summary
 from .harmonics import SUBINTERVAL_FIELDS, harmonic_analysis
@@ -573,7 +573,10 @@ def design_for(meta: Sequence[dict], unit_mode: str) -> tuple[Design | None, np.
     design = Design(unit, [item.get("label", "") for item in meta], duration, position,
                     [item.get("prev", "") for item in meta], [item.get("next", "") for item in meta],
                     [item.get("condition", "") for item in meta], recording,
-                    [item.get("segment_id", "") for item in meta])
+                    [item.get("segment_id", "") for item in meta],
+                    # DSR-23: the physical identity of every row travels with the design to the split
+                    [item.get("source_pcm_sha256") or "" for item in meta],
+                    [item.get("segment_pcm_sha256") or "" for item in meta])
     unverified = any((item.get("speaker_unit_kind") or "unverified") == "unverified" for item in meta)
     evidence["inference_status"] = "UNVERIFIED" if unverified or unit_mode == "source_recording" else "EXPLORATORY"
     return design.subset(np.flatnonzero(keep)), keep, evidence
@@ -1660,7 +1663,14 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
     chain_advance = advance if chain_advance is None else chain_advance
     lazy_advance = advance if lazy_advance is None else lazy_advance
     if discovery is None or held_out is None:
-        discovery, held_out = split_units(design.unit)
+        discovery, held_out, _ = split_design(design)
+    else:
+        # L01 / DSR-23: a given split must not separate one physical identity component (refused before any
+        # computation); the remaining DSR-32 checks of the public APIs stay open
+        try:
+            check_split(design, discovery, held_out)
+        except SplitIdentityError as error:
+            raise StageDError(f"physical identity split: {error}") from error
     in_disc = np.isin(design.unit, list(discovery))
     relations = generate(names)
     generated = Counter(r["family"] for r in relations)
@@ -2465,13 +2475,16 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
         return report
     rows = np.flatnonzero(keep)
     start = time.time()
-    # 1. split first (deterministic, by unit id): nothing below looks at held-out values for any selection
-    discovery, held_out = split_units(design.unit)
+    # 1. split first (deterministic, by physical identity component -- DSR-23): nothing below looks at held-out
+    # values for any selection; copies of one recording (renamed sources, duplicated intervals) stay on one side
+    discovery, held_out, identity = split_design(design)
     in_disc = np.isin(design.unit, list(discovery))
     in_held = ~in_disc
     report["protocol"] = {"discovery_units": len(discovery), "held_out_units": len(held_out),
                           "discovery_rows": int(in_disc.sum()), "held_out_rows": int(in_held.sum()),
-                          "split": "sha256(salt:unit) < 1/3 -> held-out", "held_out_independence": held_out_independence,
+                          "split": identity["rule"], "held_out_unit_ids": sorted(held_out),
+                          "physical_identity": {k: v for k, v in identity.items() if k != "rule"},
+                          "held_out_independence": held_out_independence,
                           "selection_uses": "discovery units only"}
     # 2. coverage: unit x label (descriptive), feature presence per label (discovery rows)
     matrix = defaultdict(Counter)

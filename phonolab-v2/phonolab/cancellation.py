@@ -34,19 +34,141 @@ from __future__ import annotations
 
 import hashlib
 import math
-from collections import Counter
+from collections import Counter, defaultdict
 import numpy as np
 from scipy.stats import norm, rankdata
 
 from .decompose import EFFECT_SIZE, Design, decompose
+from .provenance import valid_fingerprint
+
+#: DSR-23: identities that make two units one physical observation set -- the same source record, the same
+#: source PCM or the same segment PCM (an empty or malformed value is no evidence and joins nothing)
+IDENTITY_KINDS = ("recording", "source_pcm", "segment_pcm")
+SPLIT_RULE = ("units joined by a shared physical identity (same source record, source PCM SHA-256 or segment PCM "
+              "SHA-256; empty / malformed values join nothing) form one component; a component is held-out iff "
+              "sha256(salt:smallest unit id) < fraction -- a single unit keeps sha256(salt:unit), the former rule")
+
+
+class SplitIdentityError(ValueError):
+    """A discovery / held-out split that separates one physical identity component."""
+
+
+def _held(salt: str, key: str, fraction: float) -> bool:
+    return int(hashlib.sha256(f"{salt}:{key}".encode()).hexdigest()[:8], 16) / 0xFFFFFFFF < fraction
+
+
+def identity_components(units, *, recording=None, source_pcm=None, segment_pcm=None) -> tuple[list, dict]:
+    """DSR-23: connected components of the units under the physical identities of their rows (union-find, order
+    independent). Returns ``(components, evidence)``: ``components`` the sorted unit lists, ``evidence`` per
+    component (its smallest unit) the identity kinds that joined it, plus the missing / malformed counts and the
+    rows without any PCM identity (kept in the analysis, reported as unverified)."""
+    units = np.asarray(units).astype(str)
+    parent: dict = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for unit in units.tolist():
+        find(("unit", unit))
+    members: dict = defaultdict(set)
+    missing, invalid = Counter(), Counter()
+    verified = np.zeros(len(units), dtype=bool)
+    for kind, values in (("recording", recording), ("source_pcm", source_pcm), ("segment_pcm", segment_pcm)):
+        if values is None:
+            continue
+        values = np.asarray(values).astype(str)
+        if len(values) != len(units):
+            raise ValueError(f"{kind}: {len(values)} values for {len(units)} rows")
+        for row, (unit, value) in enumerate(zip(units.tolist(), values.tolist())):
+            if not value:
+                missing[kind] += 1
+                continue
+            if kind != "recording" and not valid_fingerprint(value):
+                invalid[kind] += 1
+                continue
+            if kind != "recording":
+                verified[row] = True
+            members[(kind, value)].add(unit)
+            a, b = find(("unit", unit)), find((kind, value))
+            if a != b:
+                parent[max(a, b)] = min(a, b)
+    groups: dict = defaultdict(set)
+    for unit in set(units.tolist()):
+        groups[find(("unit", unit))].add(unit)
+    components = sorted(sorted(group) for group in groups.values())
+    root_of = {unit: component[0] for component in components for unit in component}
+    joined: dict = defaultdict(set)
+    for (kind, _), shared in members.items():
+        if len(shared) > 1:
+            joined[root_of[next(iter(shared))]].add(kind)
+    return components, {"joined_by": {key: sorted(kinds) for key, kinds in joined.items()},
+                        "missing_values": {kind: int(missing[kind]) for kind in IDENTITY_KINDS},
+                        "invalid_values": {kind: int(invalid[kind]) for kind in IDENTITY_KINDS},
+                        "rows_without_pcm_identity": int((~verified).sum())
+                        if source_pcm is not None or segment_pcm is not None else int(len(units))}
+
+
+def identity_split(units, *, recording=None, source_pcm=None, segment_pcm=None, held_out_fraction: float = 1 / 3,
+                   salt: str = "stage-d") -> tuple[set, set, dict]:
+    """Deterministic discovery / held-out split of the units (DSR-23, :data:`SPLIT_RULE`): every unit of one
+    physical identity component on one side, independent of the row order and of any result. Returns
+    ``(discovery, held_out, audit)``; the audit lists the joined components, those the former name-only rule
+    would have separated, the identity values missing / malformed and the rows without PCM identity."""
+    units = np.asarray(units).astype(str)
+    components, evidence = identity_components(units, recording=recording, source_pcm=source_pcm,
+                                               segment_pcm=segment_pcm)
+    discovery, held = set(), set()
+    merged = []
+    for component in components:
+        side = _held(salt, component[0], held_out_fraction)
+        (held if side else discovery).update(component)
+        if len(component) > 1:
+            by_name = {_held(salt, unit, held_out_fraction) for unit in component}
+            merged.append({"units": component, "by": evidence["joined_by"].get(component[0], []),
+                           "held_out": bool(side), "separated_by_name_rule": len(by_name) > 1})
+    overlap = _component_overlap(components, discovery, held)
+    if overlap:
+        raise SplitIdentityError(f"split overlap on physical identity components {overlap[:5]}")
+    return discovery, held, {
+        "rule": SPLIT_RULE, "held_out_fraction": held_out_fraction, "salt": salt, "units": len(set(units.tolist())),
+        "components": len(components), "components_merged": len(merged), "merged": merged,
+        "pairs_separated_by_name_rule": sum(1 for m in merged if m["separated_by_name_rule"]),
+        "overlap_after_split": len(overlap), "missing_values": evidence["missing_values"],
+        "invalid_values": evidence["invalid_values"], "rows_without_pcm_identity": evidence["rows_without_pcm_identity"]}
+
+
+def _component_overlap(components: list, discovery: set, held: set) -> list:
+    return [component for component in components
+            if any(u in discovery for u in component) and any(u in held for u in component)]
+
+
+def split_design(design: Design, held_out_fraction: float = 1 / 3, salt: str = "stage-d") -> tuple[set, set, dict]:
+    """:func:`identity_split` on the rows of ``design`` (units, source records, source and segment PCM)."""
+    return identity_split(design.unit, recording=design.recording, source_pcm=design.source_pcm,
+                          segment_pcm=design.segment_pcm, held_out_fraction=held_out_fraction, salt=salt)
+
+
+def check_split(design: Design, discovery, held_out) -> dict:
+    """L01 / DSR-23 guard of a split given from outside: refuses (:class:`SplitIdentityError`) a split that puts
+    units of one physical identity component -- or one unit -- on both sides. The other DSR-32 criteria (overlap
+    of the unit sets in every public API, provenance of precomputed scores) are not checked here."""
+    components, _ = identity_components(design.unit, recording=design.recording, source_pcm=design.source_pcm,
+                                        segment_pcm=design.segment_pcm)
+    overlap = _component_overlap(components, set(discovery), set(held_out))
+    if overlap:
+        raise SplitIdentityError(f"the given split separates {len(overlap)} physical identity component(s) "
+                                 f"(same source record / source PCM / segment PCM), e.g. {overlap[0]}")
+    return {"components": len(components), "checked": "physical identity components (L01 / DSR-23)"}
 
 
 def split_units(units, held_out_fraction: float = 1 / 3, salt: str = "stage-d") -> tuple[set, set]:
-    """Deterministic split of unit ids (hash), independent of their order and of any result."""
-    discovery, held = set(), set()
-    for unit in sorted(set(units)):
-        h = int(hashlib.sha256(f"{salt}:{unit}".encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
-        (held if h < held_out_fraction else discovery).add(unit)
+    """Deterministic split of unit ids (hash), independent of their order and of any result. Units only: without
+    the physical identities of the rows -- stage D splits with :func:`split_design` (DSR-23)."""
+    discovery, held, _ = identity_split(units, held_out_fraction=held_out_fraction, salt=salt)
     return discovery, held
 
 
@@ -519,6 +641,7 @@ def reliability_split(entry: dict, independence: str | None = None) -> dict:
             "validation_independence": verdict["validation_independence"], "verdict": verdict}
 
 
-__all__ = ["split_units", "generate", "evaluate", "cancelled_inputs", "fit_lambda", "fit_lambda_se", "median_se",
+__all__ = ["split_units", "split_design", "identity_split", "identity_components", "check_split", "SplitIdentityError",
+           "IDENTITY_KINDS", "SPLIT_RULE", "generate", "evaluate", "cancelled_inputs", "fit_lambda", "fit_lambda_se", "median_se",
            "fit_coefficients", "discover", "select",
            "confirm", "search", "reliability_split", "validation_independence", "CONFIRMED_STATUSES", "VERDICT_AXES"]
