@@ -2,61 +2,112 @@
 
 ## Lotul curent
 
-**L01 · DSR-23 (CRITICAL) · PROPUS, neautorizat.** Implementarea și rularea testelor așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**.
+**L02 · INT-05 (HIGH), DSR-33 (MEDIUM) · PREGĂTIT, neautorizat.** Implementarea și testele așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**.
 
-* **Repere.** Lucru în `giigii91/piper`, ramura `ccr-f01b93b3-6fni21`, directorul `phonolab-v2/`. Codul auditat este `e10e1927e2c36adea302d591ccdf25c69047a679`. Commitul `53c0d19f34e58dddf0b2ea7007b465720ed16be3` adaugă numai cele cinci rapoarte AUDIT_*.md; `git diff e10e192 53c0d19 -- phonolab-v2/phonolab` este gol, deci numerele de linie din audit sunt valabile.
-* **Constatarea, reverificată static în cod.** Separarea discovery / held-out din D se face prin `sha256("stage-d:" + unitate) < 1/3`, numai pe numele unității:
-  * în modul `source_recording`, unitatea este `source_record_id`;
-  * în modul `confirmed_speaker`, unitatea este `source_client_id`.
+* **Repere.**
+  * Lucru în `giigii91/piper`, ramura `ccr-f01b93b3-6fni21`, directorul `phonolab-v2/`.
+  * Baza este codul de după L01 (commitul `6dba05e`); auditul se referă la `e10e192`. Pentru `dataset.py`, `augment.py`, `context.py` și `cli.py` liniile din audit sunt încă exacte, iar L01 a modificat numai `stage_d.py`, `cancellation.py`, `decompose.py` și `stage_d_audit.py`.
+  * În `stage_d.py`, liniile de după `design_for` s-au deplasat cu aproximativ +4, iar cele de după 1663 cu aproximativ +15.
+* **Constatările, reverificate static în cod (CONFIRMATE).**
+  * **INT-05.** `pyproject.toml:9` declară `requires-python = ">=3.10"`, dar `hashlib.file_digest` (API apărut în Python 3.11) este apelat în:
+    * `phonolab/dataset.py:584` (`_read_root`, pentru fiecare WAV);
+    * `phonolab/augment.py:284` (`plan_augmentations`, zgomotul ambiental).
 
-  Grupul de identitate fizică pe care îl construiește B (`dataset._assign_splits`: fișier, PCM, sursă, vorbitor) nu ajunge în `Segment` / EventSet. Două surse cu nume diferite și același PCM, sau același interval copiat, pot cădea în părți opuse. Hash-urile `source_pcm_sha256` și `segment_pcm_sha256` există deja în metadatele fiecărui rând (`context.METADATA_FIELDS`, `stage_d.EVENT_ROW_KEYS`), dar splitul nu le folosește.
+    Pe Python 3.10 apare un AttributeError, care nu este prins de handlerul `(OSError, ValueError)`.
+  * **DSR-33.**
+    * `stage_d.dataset_identity` (`stage_d.py:339`) și `stage_d.collect_events` (`stage_d.py:371`) aleg sursele după `items[0].split`, adică după primul segment, apoi citesc PCM-ul sursei (`read_audio`) și scriu în cache înainte de a verifica fiecare segment. Un `ContextCorpus` construit în memorie, cu segmente TRAIN și TEST din aceeași sursă, este deci citit și măsurat.
+    * `dataset_identity` nu aplică `_refuse(splits)`.
+    * În CLI, `cli.py:879` cheamă `load_context(args.dataset)`, care decodează toate WAV-urile, inclusiv cele TEST (`dataset.py:582–600`, `context.py:261,280–318`), înainte de filtrul TRAIN din D.
 * **Cerințe afectate.**
-  * principal: **R31** (protocol strict, independența validării) și **R15** (split înaintea selecției, separarea populațiilor);
-  * consecințe asupra R12, R21 și R24;
-  * subcerințe PAS: 7.11 (criteriile finale nerelaxate), 8.7 (independența validării separată), 9.9 (identitatea datasetului).
+  * INT-05: R15, R16, R17, R31.
+  * DSR-33: R15, R31; PAS 9.9 (identitatea datasetului verificată în CLI).
+  * AUDIT_REMEDIERI.md §1.1 și §1.3.
 * **Funcții de urmărit:**
-  * `phonolab/cancellation.py:44–50` `split_units`: hash pe numele unității; aici trebuie introduse componentele conexe de identitate;
-  * `phonolab/stage_d.py:537–586` `design_for`: alege unitatea și `recording`. `Design` (`decompose.py:52`) nu poartă hash-urile PCM, deci identitatea trebuie transmisă din `eventset.meta`;
-  * `phonolab/stage_d.py:2467–2475` `analyze`: splitul și `report["protocol"]`. Aici se raportează componentele unite și perechile interzise;
-  * `phonolab/stage_d.py:1662–1663` `cancellation`: fallback `split_units(design.unit)` când nu primește split;
-  * `phonolab/stage_d_audit.py:129,143,208,269`: alți apelanți ai `split_units`, care trebuie să folosească aceeași regulă;
-  * `phonolab/context.py:51–54,87–88,118–123,322–333`: `METADATA_FIELDS`, `Segment.metadata`, construcția segmentelor. Câmpul `Record.group` din B nu este transferat;
-  * `phonolab/dataset.py:626–712` `_assign_splits`: referința B pentru gruparea fișier / PCM / sursă / vorbitor; nu se modifică;
-  * consumatori ai măștilor `in_disc` / `in_held` (doar de verificat că primesc splitul corectat): `contrasts.verify_cover`, `stage_d._rare_path`, `stage_d.cancellation` → `cancellation.search/confirm`.
-* **Criterii de acceptare pentru cazul defect** (AUDIT_TESTE_PAS_10.md, rândul DSR-23):
-  * Stimul:
-    * două surse cu `source_record_id` diferite, de exemplu A și B, cu același `source_pcm_sha256` și aceleași intervale;
-    * numele sunt alese astfel încât `sha256("stage-d:A") < 1/3 ≤ sha256("stage-d:B")`, adică în părți opuse sub regula actuală;
-    * aceeași construcție în modul `confirmed_speaker`, cu două `source_client_id` diferite;
-    * o variantă cu `segment_pcm_sha256` identic din surse diferite.
-  * Rezultat cerut:
-    * toate rândurile cu aceeași identitate fizică sunt în aceeași componentă și în aceeași parte;
-    * `report["protocol"]` listează componentele unite și perechile de unități care ar fi fost separate;
-    * nicio reproducere sau confirmare nu este declarată între părți care au aceleași observații fizice;
-    * un split furnizat din exterior care separă o astfel de componentă este refuzat înainte de calcul (legătura cu L05 / DSR-32);
-    * o declarație `INDEPENDENT:` nu anulează refuzul.
+  * `phonolab/dataset.py:582–587` `_read_root`;
+  * `phonolab/augment.py:280–286` `plan_augmentations`;
+  * un helper comun de SHA-256 incremental pe flux, pe blocuri, care trebuie să dea același digest ca `hashlib.sha256(bytes)`;
+  * `phonolab/stage_d.py:335–347` `dataset_identity` și `phonolab/stage_d.py:351–392` `collect_events`. Partiția fiecărui segment se validează înainte de orice `read_audio` sau scriere, iar o sursă cu partiții mixte este refuzată;
+  * `phonolab/context.py:135–139` `ContextCorpus.by_source` și `context.py:334–342`, unde încărcătorul detectează sursele mixte;
+  * `phonolab/cli.py:875–882`: partiția trebuie derivată din manifest înainte de citirea PCM; o înregistrare TEST nu trebuie deschisă de `stage-d --dataset`.
+* **Criterii de acceptare pentru cazul defect** (AUDIT_TESTE_PAS_10.md, rândurile INT-05 și DSR-33):
+  * INT-05: fără `hashlib.file_digest`, cum este pe Python 3.10, încărcarea unui corpus sintetic cu un WAV trece de citirea primului fișier. Pentru un fișier gol și unul cu mai multe blocuri, digestul este egal cu SHA-256 calculat independent pe octeți.
+  * DSR-33: un `ContextCorpus` în memorie cu două segmente TRAIN / TEST ale aceleiași surse, în ambele ordini:
+    * `collect_events` și `dataset_identity` refuză înainte de a citi sursa;
+    * o sondă pe `read_audio` sau o cale cu deschidere interzisă rămâne neapelată.
+  * CLI: un manifest sintetic mixt, cu WAV-ul TEST inaccesibil, nu deschide acel fișier.
 * **Criterii de acceptare pentru controlul pozitiv:**
-  * Pentru surse cu PCM și intervale distincte, partiția rezultată este identică cu cea de acum (aceleași mulțimi discovery / held-out), deterministă și independentă de ordinea rândurilor.
-  * Numărul de rânduri și de unități nu se schimbă, iar unitățile distincte nu sunt unite fals.
-  * Cazuri la frontieră:
-    * un hash gol (`""`, valoarea implicită din `context.py:87–88`) sau invalid nu unește nimic;
-    * rândul fără hash este raportat ca identitate neverificată, fără să fie eliminat.
-* **În afara lotului** (doar notat):
-  * pseudoreplicarea duplicatelor în aceeași parte rămâne la DSR-29 (L03) și DSR-11 (L37);
-  * verificarea disjuncției la API-urile publice rămâne la DSR-32 (L05).
-* **De ce DSR-23 merge primul**, deși în AUDIT_REMEDIERI.md §1 are înainte 1.1 și 1.2:
-  * este CRITICAL;
-  * folosește numai identități care există deja în metadate;
-  * nu depinde de INT-05 (Python 3.10; mediul curent este 3.13) și nici de DSR-29 / DSR-26;
-  * L05 (DSR-32) depinde de el.
-* **Starea în registru.**
-  * constatare: CONFIRMATĂ static la 53c0d19;
-  * implementare: NEÎNCEPUTĂ;
-  * test PAS 10: NEAUTORIZAT;
-  * experiment sau hardware: NU NECESITĂ, fiindcă un stimul sintetic este suficient.
-* **Pași după autorizare.**
-  * L01: implementare, verificare statică, test pe cazul defect și pe control (numai dacă este autorizat), actualizarea acestui registru, commit și push.
-  * Lotul următor propus este **L02** (INT-05, DSR-33).
+  * același digest ca înainte pe Python 3.11+;
+  * o sursă numai TRAIN este colectată normal;
+  * o sursă numai TEST este ignorată fără a fi deschisă;
+  * evaluarea generală B (care citește toate partițiile pentru integritate) rămâne distinctă de filtrarea obligatorie din D.
+* **Experiment sau mediu.** Mediul curent are Python 3.11, 3.12 și 3.13, dar nu 3.10.
+  * Cu Python 3.10 real (de exemplu instalat prin `uv`, dacă rețeaua permite), INT-05 poate fi verificat direct.
+  * Altfel, testul simulează lipsa `hashlib.file_digest`, iar rularea pe 3.10 real rămâne marcată ca **necesară**.
+* **După autorizare:** implementare, verificare statică, test pe cazul defect și pe control, actualizarea registrului, commit și push.
+
+## Loturi încheiate
+
+### L01 · DSR-23 (CRITICAL) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC
+
+* **Commitul codului:** `6dba05e`. Registrul a fost actualizat în commitul următor.
+* **Defectul.** Splitul discovery / held-out al etapei D folosea numai hash-ul numelui unității (`cancellation.split_units`). Două copii redenumite ale aceluiași semnal puteau cădea în părți opuse.
+* **Modificări (fișier: funcție):**
+  * `phonolab/cancellation.py`:
+    * noi: `identity_components`, `identity_split`, `split_design`, `check_split`, `SplitIdentityError`, `IDENTITY_KINDS`, `SPLIT_RULE`;
+    * `split_units` devine wrapper fără identități, cu același rezultat ca înainte.
+  * Regula de unire:
+    * unitățile care au în comun aceeași înregistrare sursă (`recording` / `source_record_id`), același `source_pcm_sha256` sau același `segment_pcm_sha256` formează o componentă conexă (union-find, independent de ordinea rândurilor);
+    * componenta merge în held-out dacă `sha256(salt:cea mai mică unitate) < 1/3`. O unitate izolată păstrează exact regula veche;
+    * valorile goale nu unesc nimic. Hash-urile care nu au 64 de caractere hex (`provenance.valid_fingerprint`) nu unesc nimic;
+    * ambele sunt numărate (`missing_values`, `invalid_values`, `rows_without_pcm_identity`), iar rândurile rămân în analiză.
+  * `phonolab/decompose.py` `Design`: câmpuri opționale `source_pcm` și `segment_pcm` (implicit `""`), păstrate de `subset`. Constructorii poziționali existenți sunt neschimbați.
+  * `phonolab/stage_d.py`:
+    * `design_for` transmite `source_pcm_sha256` și `segment_pcm_sha256` ale fiecărui rând;
+    * `analyze` face splitul cu `split_design` și raportează `report["protocol"]["physical_identity"]` (componente, componentele unite cu tipul de identitate, `separated_by_name_rule`, `pairs_separated_by_name_rule`, `overlap_after_split`, valorile lipsă sau invalide) și `held_out_unit_ids`;
+    * `cancellation`: fallback-ul folosește `split_design`, iar un split primit este verificat cu `check_split`, cu `StageDError` înainte de orice calcul.
+  * `phonolab/stage_d_audit.py`: cele patru apeluri folosesc `split_design`. Designurile sintetice de acolo nu au identități PCM, deci partiția lor este neschimbată.
+  * `tests/test_remediere_l01.py`: 8 teste sintetice, nou.
+* **Cerințe.**
+  * R31 și R15 primesc garanția că o componentă de identitate fizică nu traversează splitul intern D.
+  * R12, R21 și R24 rămân dependente de alte defecte.
+  * Nicio cerință nu devine INTEGRALĂ: R15 și R31 au încă DSR-25, DSR-29, DSR-32, DSR-33, ST-16 și ST-17 deschise.
+* **Verificare statică.**
+  * `py_compile` și `pyflakes` sunt curate pe cele 4 module și pe test.
+  * Scanarea AST nu găsește parametri nefolosiți noi; rămâne doar `cancellation.judge(p_in)`, care exista dinainte.
+  * `grep`: nu mai există niciun apel `split_units` în etapa D. Rămân numai definiția și `__all__`.
+* **Comenzile de test** (din `phonolab-v2/`, cu interpretorul venv al sesiunii, Python 3.13, pytest 9.2.0):
+  * `python -m pytest tests/test_remediere_l01.py -q -p no:cacheprovider`
+  * pe codul vechi: același fișier, rulat dintr-un worktree la `e2c4798`.
+  * regresia D: `python -m pytest tests/test_stage_d.py tests/test_stage_d3.py tests/test_stage_d5.py -q -p no:cacheprovider -rfE`, pe codul nou și pe worktree-ul `e2c4798`.
+* **Rezultate efective.**
+  * **Înainte de corecție** (`e2c4798`): 6 eșuate, 2 trecute.
+    * Cazul defect este reprodus: `copiile sunt în părți opuse: 5 rânduri ale lor în held-out` (sursa A și copia B; modul `confirmed_speaker`; intervalul duplicat din alt fișier).
+    * Splitul extern care separă copiile nu este refuzat (`DID NOT RAISE StageDError`).
+    * Două controale pozitive eșuează numai pentru că lipsește noul câmp de raport (`held_out_unit_ids`), nu din cauza defectului.
+    * Trec: premisa (regula veche separă cele două nume) și determinismul la reordonarea rândurilor.
+  * **După corecție** (`6dba05e`): **8 trecute, 0 eșuate**, în 1,5 s.
+  * **Regresia D existentă:** identic pe codul nou și pe `e2c4798`: **57 trecute, 12 eșuate**, cu aceleași 12 ID-uri de test, în 670 s fiecare. Comanda a folosit `--deselect tests/test_stage_d.py::test_orchestrator_end_to_end_on_synthetic_events`.
+    * Cele 12 eșecuri sunt anterioare lui L01 și au aceleași mesaje pe ambele versiuni: 1 în `test_stage_d.py`, 1 în `test_stage_d3.py`, 10 în `test_stage_d5.py`. Exemple: `stage_d_audit` cu `KeyError 'isolated:res32:crank1~2:rph_s'` (după ce apelul nou `split_design` din audit s-a executat fără eroare), `extend_chains` sau `triplet_relations` lipsă, așteptări D5 neactualizate. Corespund lui TS-01…TS-04 / L53 și altor loturi.
+    * `test_orchestrator_end_to_end_on_synthetic_events` (o analiză completă, cu audituri sintetice) **nu s-a terminat** după peste 41 min de CPU nici pe `e2c4798`, nici pe codul nou. A fost oprit pe ambele, deci rezultatul lui este necunoscut. Lentoarea exista dinainte, nu vine din L01. Traseul real `analyze` → split este acoperit de `tests/test_remediere_l01.py`.
+  * `tests/test_stage_d2.py` și `tests/test_stage_d4.py` nu se pot colecta nici pe `e2c4798` (ImportError `extend_chains`, `triplet_relations`). Este defectul vechi TS-02, planificat în L53.
+* **Controale verificate:**
+  * înregistrările independente ajung în ambele părți, iar partiția lor este identică cu regula pe nume;
+  * reordonarea rândurilor dă un `report["protocol"]` identic;
+  * două hash-uri goale și un hash invalid nu unesc înregistrări: trei unități, cu 15 rânduri raportate fără identitate PCM, iar niciun rând nu este pierdut.
+* **Trasabilitate DSR-23 ↔ DSR-32.** Ambele ating `stage_d.cancellation` (`stage_d.py:1644–1675`).
+  * L01 acoperă numai refuzul unui split dat din exterior care pune pe ambele părți unități din aceeași componentă de identitate fizică. Asta include aceeași unitate în ambele mulțimi, fiindcă o unitate este propria ei componentă. Testul: `test_external_split_that_separates_a_physical_copy_is_refused`.
+  * **DSR-32 rămâne DESCHIS (L05).** Nu sunt acoperite:
+    * API-urile publice `cancellation.search`, `cancellation.confirm` și `discover` (`cancellation.py:326–375` în audit), care primesc în continuare mulțimi neverificate;
+    * proveniența splitului pentru scorurile precalculate;
+    * criteriile proprii DSR-32 (o unitate comună, mulțimi identice, split autentic disjunct, refuz înainte de ajustare), care nu au fost testate.
+* **În afara lotului:**
+  * duplicatele exacte din aceeași parte încă pseudoreplică: DSR-29 (L03) și DSR-11 (L37);
+  * datele reale nu au fost reanalizate; nu s-a rulat nimic pe TRAIN, VALIDATION sau TEST.
+* **Consecințe.**
+  * Pe un corpus cu copii redenumite, partiția D se schimbă față de rulările anterioare.
+  * Fazele din checkpoint se invalidează automat, fiindcă amprenta de cod include `stage_d` și `cancellation`.
+  * Raportul are câmpurile noi `protocol.physical_identity` și `protocol.held_out_unit_ids`.
+* **Experiment sau hardware:** NU NECESITĂ, fiindcă stimulul sintetic este suficient.
 
 ## Legendă și reguli
 
@@ -78,11 +129,11 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 
 | Lot | AUDIT_REMEDIERI | ID-uri | Depinde de | Tema | Stare |
 |---|---|---|---|---|---|
-| L01 | 1.3 | DSR-23 | — | Componente conexe de identitate fizică înaintea splitului intern discovery / held-out | PROPUS (curent) |
-| L02 | 1.1 | INT-05, DSR-33 | — | SHA-256 incremental compatibil Python 3.10; partiția verificată înaintea citirii PCM (CLI și API) | PLANIFICAT |
+| L01 | 1.3 | DSR-23 | — | Componente conexe de identitate fizică înaintea splitului intern discovery / held-out | ÎNCHIS (`6dba05e`) |
+| L02 | 1.1 | INT-05, DSR-33 | — | SHA-256 incremental compatibil Python 3.10; partiția verificată înaintea citirii PCM (CLI și API) | PREGĂTIT (curent) |
 | L03 | 1.2 | DSR-29, AR-09 | — | Unicitatea identității observației la ingestie și îmbinare; comparator de tabele cu cheie injectivă | PLANIFICAT |
 | L04 | 1.2 | DSR-26 | L03 | Populația exclusă la aliniere păstrată, cu motiv și numitori, inclusiv în digestul datasetului | PLANIFICAT |
-| L05 | 1.3 | DSR-32 | L01 | Disjuncția identităților verificată la orice API care primește discovery și held-out | PLANIFICAT |
+| L05 | 1.3 | DSR-32 | L01 | Disjuncția identităților verificată la orice API care primește discovery și held-out | PLANIFICAT (parțial atins de L01: doar `stage_d.cancellation`) |
 | L06 | 1.3 | ST-20 | — | Valori canonice și reguli de conflict TXT/CSV în raportul de vorbitori | PLANIFICAT |
 | L07 | 1.4 | ST-16, DSR-30 | L06 | Identitatea vorbitorilor: client pe rând, aliasuri univoce, stare ambiguă explicită | PLANIFICAT |
 | L08 | 1.5 | ST-06, ST-17, ST-26 | — | Verificarea suprapunerii: sume prefixate, corpusuri nevide, suprapuneri locale, limita detecției | PLANIFICAT |
@@ -143,13 +194,13 @@ Ordinea urmează loturile. **Fișiere** sunt căile citate în constatare (AUDIT
 
 | # | ID | Sev. | Defect | Lot | Depinde de | Cerințe | Fișiere citate | Constatare | Implementare | Test PAS 10 | Experiment / HW |
 |---:|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | DSR-23 | CRITICAL | Aceeași înregistrare fizică poate apărea în discovery și held-out | L01 | — | R12, R15, R21, R24, R31; PAS 7.11, PAS 8.7, PAS 9.9 | `phonolab/dataset.py`, `phonolab/cancellation.py` | CONFIRMATĂ static (53c0d19) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 2 | INT-05 | HIGH | Pe Python 3.10, încărcarea oricărui corpus nevid eșuează la primul WAV | L02 | — | R15, R16, R17, R31 | `phonolab/dataset.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 3 | DSR-33 | MEDIUM | Verificarea strictă a partiției în API vine după citire sau procesare | L02 | — | R15, R31; PAS 9.9 | `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 1 | DSR-23 | CRITICAL | Aceeași înregistrare fizică poate apărea în discovery și held-out | L01 | — | R12, R15, R21, R24, R31; PAS 7.11, PAS 8.7, PAS 9.9 | `phonolab/dataset.py`, `phonolab/cancellation.py` | CONFIRMATĂ static (53c0d19) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`6dba05e`) | TRECUT 8/8 (înainte: 6 eșuate, defect reprodus) | NU NECESITĂ |
+| 2 | INT-05 | HIGH | Pe Python 3.10, încărcarea oricărui corpus nevid eșuează la primul WAV | L02 | — | R15, R16, R17, R31 | `phonolab/dataset.py` | CONFIRMATĂ static (L01 → L02) | NEÎNCEPUTĂ | NEAUTORIZAT | Python 3.10 real (indisponibil local) |
+| 3 | DSR-33 | MEDIUM | Verificarea strictă a partiției în API vine după citire sau procesare | L02 | — | R15, R31; PAS 9.9 | `phonolab/stage_d.py` | CONFIRMATĂ static (L01 → L02) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 4 | DSR-29 | HIGH | Două înregistrări ale aceluiași segment pot dubla observația | L03 | — | R13, R15, R16, R21, R27, R31; PAS 9.9 | `phonolab/context.py`, `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 5 | AR-09 | MEDIUM | Comparația de tabele poate asocia rânduri după o cheie neinjectivă | L03 | — | R16, R20, R27 | `docs/rezultate-2.1/etapa-C2/analyze_c2.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 6 | DSR-26 | HIGH | Segmentele excluse la aliniere dispar din populația analizei D | L04 | L03 | R13, R16, R27; PAS 7.9, PAS 9.3, PAS 9.9 | `phonolab/context.py`, `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 7 | DSR-32 | HIGH | API-ul de căutare acceptă mulțimi discovery și held-out suprapuse | L05 | L01 | R15, R21, R24, R31 | `phonolab/cancellation.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 7 | DSR-32 | HIGH | API-ul de căutare acceptă mulțimi discovery și held-out suprapuse | L05 | L01 | R15, R21, R24, R31 | `phonolab/cancellation.py` | DE VERIFICAT | PARȚIAL prin L01 (`6dba05e`: numai componenta fizică în `stage_d.cancellation`); DESCHIS | NEAUTORIZAT (criteriile DSR-32 netestate) | NU NECESITĂ |
 | 8 | ST-20 | MEDIUM | Identitatea de partiție din CSV lipsește din raportul de vorbitori | L06 | — | R31 | `phonolab/speakers.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 9 | ST-16 | HIGH | Aliasul local al vorbitorului unește persoane contradictorii | L07 | L06 | R12, R31 | `phonolab/dataset.py`, `phonolab/dataset_audit.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 10 | DSR-30 | MEDIUM | Modul de vorbitor confirmat pierde aliasuri deja asociate unui cont | L07 | L06 | R12, R15, R27 | `phonolab/dataset.py`, `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
@@ -333,4 +384,6 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 
 | Data | Lot | Acțiune | Commit | Rezultat |
 |---|---|---|---|---|
-| 2026-12-09 | — | Organizarea remedierii: registrul celor 156 de ID-uri, 56 de loturi, L01 propus | (acest commit) | Constatarea DSR-23 reverificată static. Nimic implementat, niciun test rulat. |
+| 2026-12-09 | — | Organizarea remedierii: registrul celor 156 de ID-uri, 56 de loturi, L01 propus | `e2c4798` | Constatarea DSR-23 reverificată static. Nimic implementat, niciun test rulat. |
+| 2026-12-09 | L01 | DSR-23 implementat: split pe componente de identitate fizică, garda pentru split extern în `stage_d.cancellation` | `6dba05e` | Înainte: 6 eșuate / 2 trecute (defect reprodus). După: 8/8 trecute. Regresia D: aceleași 57 trecute / 12 eșuate pe codul vechi și pe cel nou (anterioare L01); testul end-to-end oprit pe ambele după peste 41 min. DSR-32 rămâne deschis. |
+| 2026-12-09 | L02 | L02 pregătit: constatările INT-05 și DSR-33 reverificate static, criterii de acceptare | (commitul registrului) | Neautorizat. Nimic implementat. |
