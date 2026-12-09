@@ -4,6 +4,13 @@
 
 **L02 · INT-05 (HIGH), DSR-33 (MEDIUM) · PREGĂTIT, neautorizat.** Implementarea și testele așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**.
 
+* **Decizie în așteptare (din analiza regresiei D după L01).** Trei constatări noi, în afara celor 156 de ID-uri, așteaptă hotărârea utilizatorului (secțiunea „Constatări noi”):
+  * **N-1**: etapa C marchează ca INTERFERENCE o singură componentă modulată în frecvență; propunere L28;
+  * **N-2**: stări de periodicitate invalide acceptate tacit; propunere L31;
+  * **N-3**: auditul D se oprește cu `KeyError`; propunere L54.
+
+  Ordinea loturilor nu se schimbă fără această decizie.
+
 * **Repere.**
   * Lucru în `giigii91/piper`, ramura `ccr-f01b93b3-6fni21`, directorul `phonolab-v2/`.
   * Baza este codul de după L01 (commitul `6dba05e`); auditul se referă la `e10e192`. Pentru `dataset.py`, `augment.py`, `context.py` și `cli.py` liniile din audit sunt încă exacte, iar L01 a modificat numai `stage_d.py`, `cancellation.py`, `decompose.py` și `stage_d_audit.py`.
@@ -87,7 +94,7 @@
     * Trec: premisa (regula veche separă cele două nume) și determinismul la reordonarea rândurilor.
   * **După corecție** (`6dba05e`): **8 trecute, 0 eșuate**, în 1,5 s.
   * **Regresia D existentă:** identic pe codul nou și pe `e2c4798`: **57 trecute, 12 eșuate**, cu aceleași 12 ID-uri de test, în 670 s fiecare. Comanda a folosit `--deselect tests/test_stage_d.py::test_orchestrator_end_to_end_on_synthetic_events`.
-    * Cele 12 eșecuri sunt anterioare lui L01 și au aceleași mesaje pe ambele versiuni: 1 în `test_stage_d.py`, 1 în `test_stage_d3.py`, 10 în `test_stage_d5.py`. Exemple: `stage_d_audit` cu `KeyError 'isolated:res32:crank1~2:rph_s'` (după ce apelul nou `split_design` din audit s-a executat fără eroare), `extend_chains` sau `triplet_relations` lipsă, așteptări D5 neactualizate. Corespund lui TS-01…TS-04 / L53 și altor loturi.
+    * Cele 12 eșecuri sunt anterioare lui L01 și au aceleași mesaje pe ambele versiuni: 1 în `test_stage_d.py`, 1 în `test_stage_d3.py`, 10 în `test_stage_d5.py`. Fiecare are cauza confirmată, revizia care l-a introdus și lotul în secțiunea [Regresia D după L01](#regresia-d-după-l01-cele-12-teste-eșuate-modulele-care-nu-se-încarcă-testul-oprit) de mai jos.
     * `test_orchestrator_end_to_end_on_synthetic_events` (o analiză completă, cu audituri sintetice) **nu s-a terminat** după peste 41 min de CPU nici pe `e2c4798`, nici pe codul nou. A fost oprit pe ambele, deci rezultatul lui este necunoscut. Lentoarea exista dinainte, nu vine din L01. Traseul real `analyze` → split este acoperit de `tests/test_remediere_l01.py`.
   * `tests/test_stage_d2.py` și `tests/test_stage_d4.py` nu se pot colecta nici pe `e2c4798` (ImportError `extend_chains`, `triplet_relations`). Este defectul vechi TS-02, planificat în L53.
 * **Controale verificate:**
@@ -108,6 +115,127 @@
   * Fazele din checkpoint se invalidează automat, fiindcă amprenta de cod include `stage_d` și `cancellation`.
   * Raportul are câmpurile noi `protocol.physical_identity` și `protocol.held_out_unit_ids`.
 * **Experiment sau hardware:** NU NECESITĂ, fiindcă stimulul sintetic este suficient.
+
+### Regresia D după L01: cele 12 teste eșuate, modulele care nu se încarcă, testul oprit
+
+Analiză făcută pe 2026-12-09, numai pe date sintetice, fără nicio modificare de cod sau de test. Sursa este jurnalul pytest al regresiei L01, păstrat integral (278 de linii, același set de eșecuri pe `e2c4798` și pe `6dba05e`).
+
+Rulări suplimentare, toate țintite:
+
+* **Bisectarea pe revizii.** Doar aceste 12 teste au fost rulate în worktree-uri separate, pe fiecare revizie de la ultima D5-3 (`6cdbc53`) până la PAS 9 (`e10e192`). Comanda, din `phonolab-v2/` al fiecărui worktree: `python -m pytest <cele 12 ID-uri> -q -p no:cacheprovider -rfE --tb=line`.
+
+  | Revizia | Trecute / eșuate | Eșecuri noi față de revizia precedentă |
+  |---|---|---|
+  | `6cdbc53` (D5-3) | **12 / 0** | — |
+  | `91e87f2` (PAS 1) | 10 / 2 | #1, #3 |
+  | `038fb0b` (PAS 2) | 10 / 2 | — |
+  | `9c26fde` (PAS 3) | 10 / 2 | — |
+  | `17e6b16` (PAS 4) | 6 / 6 | #4, #7, #8, #12 |
+  | `34496d6` (PAS 5) | 4 / 8 | #5, #6 |
+  | `278af60` (PAS 6) | 2 / 10 | #2, #10 |
+  | `109fe1b` (PAS 7) | 1 / 11 | #11 |
+  | `d07fc6a` (PAS 8) | 0 / 12 | #9 |
+  | `e10e192` (PAS 9) | 0 / 12 | — |
+
+  Toate cele 12 oracole treceau la D5-3. Niciun eșec nu vine din PAS 9 sau din L01.
+* **Sonde pe semnalele sintetice ale testelor.** Sunt scripturi temporare, necomise. Ele citesc stările vârfurilor (`analyze(...).resolutions[0].peaks()`), componentele măsurate și ieșirile funcțiilor implicate pentru #1, #3, #4, #7, #8 și #11. Pentru #1 și #3 au fost rulate pe `6cdbc53` și pe `91e87f2`, cu `PYTHONPATH=.`, ca să se importe pachetul reviziei respective.
+
+#### Tabelul celor 12 teste eșuate
+
+| # | Test | Ce verifică | Rezultat așteptat | Rezultat primit | Cauza | Introdus la | Lotul care îl remediază |
+|---|---|---|---|---|---|---|---|
+| 1 | `tests/test_stage_d.py::test_stage_d_audit_command_passes` | Comanda `stage-d-audit` rulează toate verificările sintetice D, inclusiv invarianța la deplasarea în timp a fazei relative a unei perechi armonice cu vibrato (180 Hz + 360 Hz, ±3 % la 4 Hz, fereastra 32 ms) | Codul de ieșire 0 și faza relativă `crank1~2:rph_s/rph_c` măsurată la 3 deplasări și 2 valori ψ | `KeyError: 'isolated:res32:crank1~2:rph_s'` la `stage_d_audit.py:284`. Perechea `crank1~2` are numai `ovl` | **CONFIRMATĂ** (constatarea nouă N-1). Testul INTERFERENCE de coliniaritate din PAS 1 (`measurement.py:860–862`, `_interference_d2`) marchează vârfurile unei singure componente modulate în frecvență: la 180 Hz, 311 din 368 sunt `interference` cu cauza `noncollinear`, iar 0 sunt curate. Componenta de 180 Hz dispare și rămân două fragmente de 360 Hz (3 și 6 puncte curate). Fără perechea armonică nu se emite `rph` (`events.py:708–713`). La `6cdbc53`, același semnal dă componentele de 182,2 Hz și 364,5 Hz, cu câte 318 puncte. Separat, auditul se oprește cu o excepție în loc să consemneze verificarea ca nereușită sau nemăsurabilă (N-3) | `91e87f2` (PAS 1) | Neatribuit; nu este descris de niciunul dintre cele 156 de ID-uri. **Propunere: L28**, care atinge aceeași funcție `_interference_d2` (AC-42; AUDIT_CERINTE_34 1.1/1.2), plus EV-01 pentru calibrarea alarmelor. N-3 se poate trata în L54, cu robustețea auditului `stage_d_audit` (ST-13). Decizia aparține utilizatorului |
+| 2 | `tests/test_stage_d3.py::test_dependent_inputs_use_the_worst_case_propagation` | Propagarea SE pentru `diff` cu intrări dependente: (a) aceeași componentă dă cazul cel mai rău; (b) componente cu frecvență nemăsurată dau ρ = 1; (c) două componente la 400 Hz distanță, cu frecvențele măsurate, dau ρ neglijabil și SE ≈ `hypot(s, s)` | (a) și (b) trec; (c) `input_rho_max < 1e-3` și SE = `hypot(s, s)` | (a) și (b) trec; (c) `input_rho_max = 1.0` | **CONFIRMATĂ** din cod. Testul trimite un `dict` simplu, fără atributul `window`. `columns_window` întoarce `None`, iar `input_correlation` întoarce intenționat cazul cel mai rău ρ = 1 (`grammar.py:742–743, 911–914`). Este același mecanism ca TS-01, partea a doua, dar TS-01 citează explicit numai proba D5 | `278af60` (PAS 6) | **L53** (TS-01), după **L25** (DSR-18). Valoarea așteptată ρ < 1e-3 este cea a modelului de zgomot alb, pe care DSR-18 o declară validă numai în modelul ei |
+| 3 | `tests/test_stage_d5.py::test_indexed_events_reach_the_segment_features_with_units` | Evenimentele de formă indexate (al doilea maxim de frecvență, `fmax2_t`) ale unui ton de 800 Hz cu vibrato ±60 Hz la 5 Hz ajung în caracteristicile segmentului, cu unități | Există `isolated:res16:crank1:fmax2_t`, în secunde | Nicio caracteristică `fmax*`. `crank1` are numai `ton`, `toff` și `pieces_count` | **CONFIRMATĂ** (N-1, aceeași cauză ca la #1). 95,8 % din vârfuri sunt marcate, iar componenta are 4 puncte curate. La `6cdbc53` erau 5,7 % marcate și 384 de puncte curate. Pe un singur ton de 800 Hz (16 ms), cu zgomot 1e-4, rata INTERFERENCE crește cu adâncimea modulației: 0,040 la 0 Hz, 0,536 la 6 Hz, 0,903 la 20 Hz și 0,955 la 60 Hz. Cu zgomot 1e-2, la 60 Hz, scade la 0,032. Testul consideră deci curbura proprie a frecvenței ca interferență fizică, iar această abatere de model lipsește din varianța testului | `91e87f2` (PAS 1) | Ca la #1: neatribuit, **propunere L28** + EV-01 |
+| 4 | `tests/test_stage_d5.py::test_every_level_ordered_pair_and_every_triplet_is_generated` | Pe un complex de 6 componente: perechea de nivel `lrank5~6` și tripletele neconsecutive `crank1~2~4`, `crank2~4~6` | Cheile `…:lrank5~6:lr`, `…:crank1~2~4:sr` și `…:crank2~4~6:sr` | `lrank5~6:lr` există. `crank1~2~4:sr` lipsește, dar grupul `crank1~2~4` există și are `sr1` (42 de grupuri examinate, `gkmax = 6`, 0 trunchiate) | **CONFIRMATĂ** din cod și sondă. Contractul D8 a redenumit raportul tripletului în nume indexate `sr<m>`, pe cadrele comune tuturor membrilor (`events.py:161–164`). Generarea există; s-a schimbat numele | `17e6b16` (PAS 4) | **L53**. Familia TS-02, dar acest test nu este citat explicit în audit |
+| 5 | `tests/test_stage_d5.py::test_chains_extend_beyond_any_rank_distance` | Lanțurile de evenimente se extind dincolo de orice distanță de rang (1 < 2 < 90 < 150) | Un lanț `crank1<2<90<150` | `ImportError: cannot import name 'extend_chains' from 'phonolab.grammar'` | **CONFIRMATĂ**: TS-02 explicit (`test_stage_d5.py:107–114`). Enumerarea lanțurilor se face acum pe evenimente și tokenuri (`grammar.py:366–478`, `ChainSpace`) | `34496d6` (PAS 5) | **L53** (TS-02) |
+| 6 | `tests/test_stage_d5.py::test_chain_states_are_distinct_and_incomplete_chains_are_counted` | Stările lanțului (+1, −1, 0, 2) sunt distincte, iar lanțurile incomplete, mixte și simultane sunt numărate | Valorile `[1, -1, 0, 2]`, apoi `CHAIN_INCOMPLETE`, `CHAIN_MIXED` și `CHAIN_SIMULTANEOUS` = 1 | `StopIteration`: `generate` nu produce nicio relație `chain` din coloanele de ordine ale perechilor `o_on_max` / `o_max` | **CONFIRMATĂ** din cod. Lanțurile se construiesc acum din timpii evenimentelor componentelor (`chain_events`, `grammar.py:366–398`: `ton`, `tmax` sau evenimente indexate cu onset), nu din coloanele de ordine ale perechilor | `34496d6` (PAS 5) | **L53**. Familia TS-02, neciteată explicit |
+| 7 | `tests/test_stage_d5.py::test_group_correspondence_is_validated_physically` | Validarea fizică a unui grup many-one, numai pe tabele: VALID, ENERGY_EXCESS, ENERGY_DEFICIT, SUCCESSIVE, RESOLVABLE și cazurile one-many | B cu 12 dB sub suma de putere a doi membri egali (−20 dB, 30 Hz distanță) → `ENERGY_DEFICIT` | `VALID`. Primele două aserțiuni trec | **CONFIRMATĂ** din cod. Calea pe tabele folosește acum marginile *coerente*: limita inferioară este `max(0, 2·max − sumă)` a amplitudinilor ponderate cu răspunsul ferestrei (`events.py:1306–1326`, linia 1319). Pentru doi membri egali ea este 0, fiindcă două componente coerente se pot anula, deci deficitul nu este demonstrabil. Oracolul vechi folosea suma de putere, care nu este o limită pentru componente coerente | `17e6b16` (PAS 4) | **L53**. Familia TS-01 / TS-02, neciteată explicit |
+| 8 | `tests/test_stage_d5.py::test_only_valid_groups_give_group_relations` | Numai grupurile VALID dau relații de grup; doi membri succesivi nu formează un grup | `groups["many_one"] == {0: [0, 1]}`, `groups["state"][("many_one", 0)] == "SUCCESSIVE"`, `group_successive == 1`, niciun `group_valid` | `groups["many_one"] == {}`. Starea există sub cheia `("many_one", 0, (0, 1))` și este `SUCCESSIVE`; `group_successive == 1`, fără `group_valid` | **CONFIRMATĂ** din cod și sondă. `groups["many_one"]` conține acum numai grupurile VALID *certe*, iar `state` este indexat pe subset (`events.py:1359–1500`, `_match`). Comportamentul fizic cerut de test este respectat; s-a schimbat interfața | `17e6b16` (PAS 4) | **L53**. Familia TS-01 / TS-02, neciteată explicit |
+| 9 | `tests/test_stage_d5.py::test_aggregated_table_is_reused_only_with_verified_provenance` | O tabelă C agregată se refolosește numai cu proveniență verificată (cheie de măsurare, interval, revizii) | `verify_provenance(...)["status"] == "VERIFIED"` pentru tabela autentică | `MISSING_KEYS` | **CONFIRMATĂ**: TS-01 explicit. Metadatele de probă nu au `label`, care este cerut în `ROW_KEYS` (`context.py:623, 675–677`). Chiar cu `label`, lipsesc producătorul și verificarea cache-ului. În plus, `segment_pcm_sha256 = "h{k}"` nu este un hash valid (după L01 este numărat ca invalid) | `d07fc6a` (PAS 8) | **L53** (TS-01) |
+| 10 | `tests/test_stage_d5.py::test_inputs_on_shared_samples_carry_their_correlation` | Corelația erorilor a două intrări de pe aceleași eșantioane: liniile coincidente corelează, iar dincolo de lobul principal ρ este aproape zero | `rho[0] > 0.9` și `rho[2] < 1e-3` (500 Hz la 16 ms) | `rho = [1, 1, 1, 1]` | **CONFIRMATĂ**: TS-01 explicit. Probă cu `dict`, fără `window`, deci cazul cel mai rău ρ = 1 (`grammar.py:742–743, 911–914`). Același mecanism ca la #2 | `278af60` (PAS 6) | **L53** (TS-01), după **L25** (DSR-18) |
+| 11 | `tests/test_stage_d5.py::test_periodicity_state_is_compared_across_resolutions` | Co-evoluția stării de periodicitate între rezoluții: părți comparate, acord, ponderile „armonic numai la o rezoluție” | `compared_parts == 3`, `agreement == 2/3` | `compared_parts == 3`, `agreement == 1.0` | **CONFIRMATĂ** din cod. Stările sunt acum șiruri cu trei valori (`"HARMONIC"`, …, `"UNKNOWN"`; `harmonics.py:947–981`). Testul trimite booleeni: `True == "HARMONIC"` este fals, deci toate părțile par nearmonice și acordul iese 1. Funcția acceptă tacit un tip de stare invalid și dă un rezultat fals în loc să refuze (N-2) | `109fe1b` (PAS 7) | **L53** pentru probă. Pentru N-2 (validarea stărilor), **propunere L31**, care tratează o singură stare fizică per rând (ST-10, aceeași familie de stări armonice). Decizia aparține utilizatorului |
+| 12 | `tests/test_stage_d5.py::test_ledger_cursor_persists_and_continues_without_abandoning_families` | Cursorul registrului de grupuri persistă, iar o reluare cu buget mai mic continuă fără să abandoneze familii | Trece | `ImportError: cannot import name 'triplet_relations' from 'phonolab.events'`, la importul `from test_stage_d4 import _ledger_columns` | **CONFIRMATĂ**: TS-02 explicit. Testul depinde de modulul `test_stage_d4.py`, care nu se mai încarcă (vezi mai jos). Comportamentul propriu nu a fost evaluat | `17e6b16` (PAS 4) | **L53** (TS-02) |
+
+**Bilanț.**
+
+* Cauză confirmată pentru toate 12.
+* **9 probe vechi** față de un contract schimbat intenționat: #2, #4, #5, #6, #7, #8, #9, #10, #12. S-au schimbat interfețe, nume sau modelul fizic al limitei. Pentru ele, remedierea înseamnă adaptarea probei.
+* **1 probă veche** care dezvăluie și o validare lipsă: #11, constatarea N-2.
+* **2 defecte reale de măsurare** în etapa C: #1 și #3, constatarea N-1.
+* #1 arată în plus un audit care se oprește cu excepție în loc să consemneze eșecul: N-3.
+* Niciun test nu a fost modificat și nicio toleranță nu a fost schimbată.
+
+#### Modulele care nu se pot încărca
+
+Sunt ținute separat de cele 12: pytest nu le colectează deloc, deci testele lor nu au rezultat.
+
+| Modul | Teste blocate | Eroarea | Simbolul lipsă (verificat prin import) | Introdus la | Cauza | Lot |
+|---|---|---|---|---|---|---|
+| `tests/test_stage_d2.py` | 22 | `ImportError: cannot import name 'extend_chains' from 'phonolab.grammar'` (linia 18) | numai `extend_chains`; celelalte nume importate există, inclusiv `split_units`, păstrat ca wrapper de L01 | `34496d6` (PAS 5) | **CONFIRMATĂ**: TS-02 | **L53** |
+| `tests/test_stage_d4.py` | 41 | `ImportError: cannot import name 'triplet_relations' from 'phonolab.events'` (liniile 13–14). Testul #12 cade din același motiv | numai `triplet_relations`; la rulare, liniile 634–642 importă și `extend_chains` | `17e6b16` (PAS 4) | **CONFIRMATĂ**: TS-02 | **L53** |
+
+Rezultatul celor 63 de teste este **necunoscut**. Nu sunt numărate nici ca trecute, nici ca eșuate.
+
+#### Testul oprit după 41 de minute
+
+* **Testul:** `tests/test_stage_d.py::test_orchestrator_end_to_end_on_synthetic_events`, ținut separat de cele 12.
+* **Ce verifică:** `analyze` complet pe 48 de unități sintetice (bootstrap 40, test bootstrap 99, `top=6`, `min_units=12`), cu auditurile sintetice active implicit. Verifică:
+  * starea `DONE` și nivelul `RECORDING_CONFOUNDED`;
+  * clasa `rank1:f`;
+  * cel puțin o reducere confirmată în held-out;
+  * fazele, protocolul și registrul;
+  * fișierele raportului;
+  * modul `confirmed_speaker` → `NO_CONFIRMED_IDENTITY`.
+* **Rezultat:** necunoscut. A fost oprit după peste 41 min de CPU pe `e2c4798` și pe `6dba05e`. Nu a fost rulat în bisectare.
+* **Eșantion de stive** (`faulthandler.dump_traceback_later`, o dată pe minut, 5 min, apoi oprit; pe `6dba05e`):
+  * minutele 1–2: `phase_audit.phase_sensitivity` (`stage_d.py:2545`), care trece prin `events.segment_features` → `group_relations` → `trajectory.gls_fits`;
+  * minutul 3: `uncertainty.perturbation_sensitivity` (`stage_d.py:2563`);
+  * minutele 5–6: `resolution_study.empirical_coverage` (`stage_d.py:2569`), care trece prin `measurement.window_response`.
+
+  Testul avansa, fără blocaj observat. După acestea urmează descompunerile `point` și `deep`, anularea cu bootstrap și profilele.
+* **Cauza duratei:** **încă necunoscută**. Nu se știe dacă testul ar termina, nici care fază consumă restul timpului. Pentru o atribuire ar fi nevoie de o rulare completă cu cronometrarea fazelor. Înrudit, dar neconfirmat: `test_stage_d3.py::test_phase_properties_moved_by_polarity_are_recording_sensitive` a trecut, dar în 590 s.
+* **Lot:** neatribuit până la diagnostic. Nu vine din L01, fiindcă oprirea s-a produs identic pe `e2c4798`.
+
+#### Constatări noi, în afara celor 156 de ID-uri
+
+Nu primesc ID canonic și nu schimbă numărătoarea registrului. Le consemnez pentru decizia utilizatorului.
+
+* **N-1 · etapa C · probabil HIGH.**
+  * O singură componentă modulată în frecvență este declarată INTERFERENCE, cu cauza fizică `noncollinear`, când SNR-ul este mare. Abaterea deterministă a punctelor reasignate, produsă de curbura frecvenței instantanee, nu intră în varianța testului χ² (`measurement.py:903–972`, `_interference_d2`; varianța la liniile 963–964).
+  * Efect: fragmentare artificială și componente pierdute. Este exact opusul cerinței AUDIT_CERINTE_34 1.2 / L10. Pierderea afectează R1, R2, R7 și R9, cu evenimentele de formă și faza relativă.
+  * Dovadă: #1, #3 și seria adâncime × zgomot de mai sus.
+  * Propunere: alăturare la L28 (AC-42, aceeași funcție), cu oracolul „un ton cu FM cunoscut rămâne o componentă, cu puncte curate în proporția de la `6cdbc53`, la orice SNR”, plus EV-01.
+* **N-2 · etapa D · MEDIUM.** `harmonics.periodicity_coevolution` acceptă stări care nu aparțin mulțimii definite și produce un acord fals, în loc să refuze. Propunere: L31.
+* **N-3 · etapa D · LOW.**
+  * `stage_d_audit.d2_checks` citește `features[...]` direct (`stage_d_audit.py:284`). O caracteristică nemăsurată oprește tot auditul cu `KeyError`, în loc să consemneze verificarea ca eșuată sau nemăsurabilă.
+  * Nu face ca un audit fals să treacă: comanda iese cu eroare. Dar ascunde rezultatul celorlalte verificări.
+  * Propunere: L54, cu ST-13.
+
+#### Criterii de păstrat la adaptarea testelor vechi (obligatoriu în L53 / L54)
+
+Adaptarea schimbă numai interfața sau numele. Oracolul matematic și cel de proveniență rămân la fel de stricte sau devin mai stricte. Nicio toleranță nu se lărgește, niciun prag nu se mută, iar niciun test nu este eliminat, marcat `skip` sau `xfail` pentru a obține verde.
+
+* **#1, #3.** Nu se adaptează testul: semnalul, fereastra și oracolul rămân (faza relativă egală cu ψ în 0,02 rad la toate cele 3 deplasări, `stage_d_audit.py:285–286`; `fmax2_t` prezent, în s sau Hz). Se remediază măsurarea (N-1). Până atunci, eșecul rămâne consemnat ca rezultat negativ.
+* **#2, #10.**
+  * Probele primesc un obiect `Columns` cu fereastra declarată. Valoarea ρ < 1e-3 se cere numai în modelul de zgomot alb pentru care formula este demonstrată (DSR-18).
+  * Se adaugă contracazurile negative din TS-01 și DSR-18: fereastra necunoscută → ρ = 1; câștig comun sau înclinare spectrală comună → nu se pretinde independență.
+  * SE = `hypot(s, s)` rămâne cu `rtol = 1e-3`.
+* **#4.** Numele devine `sr1`. Se verifică și valoarea raportului față de frecvențele cunoscute ale complexului și faptul că ea se calculează pe cadrele comune tuturor membrilor, nu doar existența cheii.
+* **#5, #6, #12, modulele D2 și D4** (conform TS-02):
+  * probe pe intrările reale ale lanțurilor (evenimente și tokenuri) și ale grupurilor;
+  * un triplet pe suport comun;
+  * extinderi pe mai multe bugete, fără abandonarea familiilor;
+  * un lanț cu eveniment intermediar incompatibil;
+  * stările +1, −1, 0 și 2 și contoarele `CHAIN_INCOMPLETE`, `CHAIN_MIXED` și `CHAIN_SIMULTANEOUS` păstrate ca valori exacte.
+* **#7.** Cazul cu membri egali rămâne verificat ca VALID, deoarece deficitul nu este demonstrabil sub ipoteza coerentă. ENERGY_DEFICIT se cere pe membri inegali, la un nivel sub marginea coerentă `2·max − sumă − 3σ`, cu marginea calculată independent în test.
+* **#8.** Se păstrează toate cele patru condiții (grupul nu devine relație, starea SUCCESSIVE, `group_successive == 1`, niciun `group_valid`) pe noua cheie `("many_one", 0, (0, 1))`.
+* **#9.**
+  * Metadate complete, cu `label` și hash-uri SHA-256 valide (64 de caractere hex), proveniență autentică de producător și cache verificat, conform TS-01.
+  * Cazurile negative rămân separate: fiecare cheie absentă → `MISSING_KEYS`; interval sau revizie diferite → nepotrivire; lipsa provenienței → `PROVENANCE_MISSING`.
+  * `VERIFIED` se cere numai când toate legăturile sunt dovedite.
+* **#11.** Stările se dau cu valorile definite. Acordul 2/3 și ponderea 1/3 rămân exacte (`< 1e-12`). Se adaugă cazul negativ: o stare din afara mulțimii trebuie refuzată (N-2).
+* **Testul end-to-end.** Nu se reduc bootstrap-ul, unitățile sau auditurile pentru a-l face să termine fără diagnostic. Se cronometrează întâi fazele.
 
 ## Legendă și reguli
 
@@ -335,8 +463,8 @@ Ordinea urmează loturile. **Fișiere** sunt căile citate în constatare (AUDIT
 | 139 | EN-22 | MEDIUM | Sonda colectivă Float32 poate masca o formulă instabilă | L52 | §1 (L01–L11), §2 (L12–L17), §5 (L36–L41) | aria proprie a motorului livrat anterior (fără cerință R1–34 citată) | `phonolab/end_to_end.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 140 | EN-27 | MEDIUM | L-BFGS ignoră rata configurată, programarea și reducerea după restart | L52 | §1 (L01–L11), §2 (L12–L17), §5 (L36–L41) | aria proprie a motorului livrat anterior (fără cerință R1–34 citată) | `phonolab/end_to_end.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 141 | EN-28 | HIGH | Antrenarea numai a deciziei eșuează la împărțirea în micro-loturi | L52 | §1 (L01–L11), §2 (L12–L17), §5 (L36–L41) | aria proprie a motorului livrat anterior (fără cerință R1–34 citată) | `phonolab/end_to_end.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 142 | TS-01 | MEDIUM | Două probe D5 cer rezultate incompatibile cu contractul D11 | L53 | §3 (L18–L30), §4 (L31–L35), §6 (L42–L44) | R19, R26, R31 | `tests/test_stage_d5.py`, `phonolab/context.py`, `phonolab/grammar.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 143 | TS-02 | HIGH | Importurile vechi împiedică colectarea modulelor de regresie D2 și D4 | L53 | §3 (L18–L30), §4 (L31–L35), §6 (L42–L44) | R19; PAS 4.1, PAS 9.11 | `tests/test_stage_d2.py`, `tests/test_stage_d4.py`, `tests/test_stage_d5.py`, `phonolab/grammar.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 142 | TS-01 | MEDIUM | Două probe D5 cer rezultate incompatibile cu contractul D11 | L53 | §3 (L18–L30), §4 (L31–L35), §6 (L42–L44) | R19, R26, R31 | `tests/test_stage_d5.py`, `phonolab/context.py`, `phonolab/grammar.py` | CONFIRMATĂ (rulare, 2026-12-09) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 143 | TS-02 | HIGH | Importurile vechi împiedică colectarea modulelor de regresie D2 și D4 | L53 | §3 (L18–L30), §4 (L31–L35), §6 (L42–L44) | R19; PAS 4.1, PAS 9.11 | `tests/test_stage_d2.py`, `tests/test_stage_d4.py`, `tests/test_stage_d5.py`, `phonolab/grammar.py` | CONFIRMATĂ (rulare, 2026-12-09) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 144 | TS-03 | MEDIUM | Probe C cer pragul și interfața dinaintea schimbării de format | L53 | §3 (L18–L30), §4 (L31–L35), §6 (L42–L44) | R8, R19 | `tests/test_stage_c_context.py`, `phonolab/measurement.py`, `tests/test_stage_c3.py`, `phonolab/surfaces.py` … | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 145 | TS-04 | MEDIUM | Probele de amestec și întrerupere pot trece după pierderea informației | L53 | §3 (L18–L30), §4 (L31–L35), §6 (L42–L44) | R2, R7, R19 | `tests/test_stage_c5.py`, `tests/test_stage_d4.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 146 | AC-38 | HIGH | Verificările sintetice C păstrează un prag absolut depășit de PAS 9 | L54 | §3 (L18–L30), L53 | R11, R19, R26 | `phonolab/measure_audit.py`, `phonolab/surface_audit.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
@@ -387,3 +515,4 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 | 2026-12-09 | — | Organizarea remedierii: registrul celor 156 de ID-uri, 56 de loturi, L01 propus | `e2c4798` | Constatarea DSR-23 reverificată static. Nimic implementat, niciun test rulat. |
 | 2026-12-09 | L01 | DSR-23 implementat: split pe componente de identitate fizică, garda pentru split extern în `stage_d.cancellation` | `6dba05e` | Înainte: 6 eșuate / 2 trecute (defect reprodus). După: 8/8 trecute. Regresia D: aceleași 57 trecute / 12 eșuate pe codul vechi și pe cel nou (anterioare L01); testul end-to-end oprit pe ambele după peste 41 min. DSR-32 rămâne deschis. |
 | 2026-12-09 | L02 | L02 pregătit: constatările INT-05 și DSR-33 reverificate static, criterii de acceptare | (commitul registrului) | Neautorizat. Nimic implementat. |
+| 2026-12-09 | L01 | Analiza celor 12 eșecuri ale regresiei D: bisectare pe `6cdbc53`…`e10e192` (numai cele 12 teste), sonde sintetice, eșantion de stive pentru testul end-to-end | (acest commit) | Cauză confirmată pentru toate 12: 9 probe față de contracte schimbate (L53), #11 probă veche plus validare lipsă (N-2), #1 și #3 defect real de măsurare C introdus la PAS 1 (N-1, în afara celor 156; propunere L28). TS-01 și TS-02 confirmate prin rulare. 2 module necolectabile (63 de teste fără rezultat). Testul end-to-end: cauza duratei necunoscută. Niciun cod sau test modificat. |
