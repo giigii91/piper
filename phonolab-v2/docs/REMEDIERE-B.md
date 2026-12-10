@@ -53,8 +53,14 @@ Patru probleme semnalate la aprobarea condiționată a etapei B. Versiunea răm�
 - **Amprentă de conținut** (`phonolab/audio_fingerprint.py`, în stilul Haitsma–Kalker):
   - semnalul este reeșantionat la 8 kHz; cadre de 32 ms cu pas de 2 ms; 33 de benzi logaritmice între 250 și 3500 Hz; 32 de biți per cadru;
   - biții provin din diferențe de energie, deci sunt invarianți la câștig și robuști la reeșantionare, recuantizare și MP3;
-  - potrivirea folosește coduri exacte care votează un decalaj, apoi verificare prin BER pe toată suprapunerea;
   - pragurile implicite: BER ≤ 0,2 și suprapunere ≥ 0,08 s.
+  - **Potrivirea după L08** (ST-06, ST-17, ST-26; detaliile în docstring-ul modulului):
+    - se compară numai codurile *comparabile*: cadre puternice cu cod diferit de 0 și de 0xFFFFFFFF;
+    - numărătorile pe înregistrare vin din diferențe de sume prefixate, iar o amprentă vidă oriunde în lot nu mai oprește auditul;
+    - candidații sunt coduri identice sau la un bit distanță, care votează un decalaj;
+    - se verifică cel mult `--max-alignments` alinieri (implicit 50) pe înregistrare; peste buget, căutarea este raportată incompletă;
+    - verificarea este locală, pe ferestre de suprapunerea minimă, cu regiunea comună și pozițiile ei în ambele înregistrări;
+    - o regiune care se potrivește cu ea însăși la un decalaj fără eșantioane comune (conținut repetitiv, de exemplu un ton pur) este neconcludentă, nu dovadă.
 - **Niveluri verificate față de corpusurile anterioare** (`--previous-audit`):
   - `pcm`: hash exact;
   - `content`: amprentă, adică conversii și tăieturi suprapuse;
@@ -63,6 +69,7 @@ Patru probleme semnalate la aprobarea condiționată a etapei B. Versiunea răm�
 - **Starea fiecărui nivel și starea globală:**
   - `NOT_INDEPENDENT` dacă cel puțin un nivel găsește o suprapunere;
   - `UNVERIFIED` dacă un nivel nu poate fi verificat (un fișier de amprente vechi v1, înregistrări mai scurte decât suprapunerea minimă, înregistrări fără sursă sau vorbire fără persoană);
+  - după L08, tot `UNVERIFIED` și pentru: un domeniu fără înregistrări, un istoric fără hash-uri PCM, parametri de amprentare diferiți, înregistrări numai cu coduri necomparabile, căutări incomplete și regiuni neconcludente. Fiecare nivel raportează câte înregistrări erau eligibile, câte au fost comparate efectiv și câte au rămas neverificate;
   - `INDEPENDENT` numai dacă toate nivelurile sunt verificate și curate.
   - `test_independent_of_previous` este adevărat numai pentru `INDEPENDENT`.
 - **Scurgeri între partițiile aceluiași corpus:** `leakage.content_overlaps_across_splits`.

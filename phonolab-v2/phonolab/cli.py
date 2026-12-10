@@ -335,6 +335,8 @@ def parser():
     audit.add_argument("--min-overlap-seconds", type=float, default=0.08,
                        help="suprapunerea audio minimă comparabilă prin amprentă")
     audit.add_argument("--max-ber", type=float, default=0.2, help="rata maximă de biți diferiți pentru același audio")
+    audit.add_argument("--max-alignments", type=_positive, default=50,
+                       help="alinieri candidate verificate pe înregistrare; peste buget, căutarea este raportată incompletă")
 
     measure = commands.add_parser("measure", help="etapa C: măsurători spectrale și temporale multirezoluție (RESUME)")
     _add_source(measure, required=True)
@@ -793,7 +795,8 @@ def main(argv=None):
             result = audit_dataset(args.dataset, args.output, seed=args.seed, previous=args.previous_audit,
                                    expected_negatives=expected, min_units=args.min_units,
                                    independence_scope=args.independence_scope,
-                                   min_overlap_seconds=args.min_overlap_seconds, max_ber=args.max_ber)
+                                   min_overlap_seconds=args.min_overlap_seconds, max_ber=args.max_ber,
+                                   max_alignments=args.max_alignments)
             _print({"identity": result["identity"], "leakage": {key: value for key, value in result["leakage"].items()
                                                                 if key not in {"examples", "note"}},
                     "negatives": {key: result["negatives"][key] for key in ("groups_spanning_splits",
