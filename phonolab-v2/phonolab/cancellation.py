@@ -28,6 +28,12 @@ values (a few extreme values, e.g. a ratio of differences with a denominator nea
 the upper 95% bound of the relation's unit share to lie below the lower bound of every input's (separate
 bootstraps: a conservative non-overlap rule), the within-unit label test to pass BH and its lower bound to
 reach ``effect_size``. Every status is exploratory (UNVERIFIED corpus): it is not an accepted invariant.
+
+DSR-32 (L05): :func:`search` and :func:`confirm` (with ``discovery``) refuse overlapping unit sets before anything is
+fitted -- a common unit, identical sets or one physical identity component (L01) on both sides
+(:func:`check_disjoint`). Discovery scores and fitted coefficients carry the split they were computed on
+(:func:`split_provenance`); :func:`confirm` refuses those of unknown origin or of another split, :func:`search`
+recomputes them on its own discovery set.
 """
 
 from __future__ import annotations
@@ -154,8 +160,8 @@ def split_design(design: Design, held_out_fraction: float = 1 / 3, salt: str = "
 
 def check_split(design: Design, discovery, held_out) -> dict:
     """L01 / DSR-23 guard of a split given from outside: refuses (:class:`SplitIdentityError`) a split that puts
-    units of one physical identity component -- or one unit -- on both sides. The other DSR-32 criteria (overlap
-    of the unit sets in every public API, provenance of precomputed scores) are not checked here."""
+    units of one physical identity component -- or one unit -- on both sides. The DSR-32 guard of the public
+    APIs (unit names of both sets, identical sets) is :func:`check_disjoint`, which applies this check too."""
     components, _ = identity_components(design.unit, recording=design.recording, source_pcm=design.source_pcm,
                                         segment_pcm=design.segment_pcm)
     overlap = _component_overlap(components, set(discovery), set(held_out))
@@ -163,6 +169,89 @@ def check_split(design: Design, discovery, held_out) -> dict:
         raise SplitIdentityError(f"the given split separates {len(overlap)} physical identity component(s) "
                                  f"(same source record / source PCM / segment PCM), e.g. {overlap[0]}")
     return {"components": len(components), "checked": "physical identity components (L01 / DSR-23)"}
+
+
+class ScoreProvenanceError(ValueError):
+    """DSR-32: discovery scores / fitted coefficients whose split is unknown or not the split being confirmed."""
+
+
+#: DSR-32: the guard every public input receiving both unit sets applies before any fitting or estimation
+DISJOINT_RULE = ("discovery and held-out unit sets must be disjoint: no unit name in both (identical sets included) and "
+                 "no physical identity component -- same source record, source PCM or segment PCM SHA-256 (L01 / "
+                 "DSR-23) -- with units on both sides; checked before any coefficient is fitted or estimated")
+#: DSR-32: what a score / coefficient carries to be reused; ``discovery_digest`` covers the discovery units present
+#: in the design (every unit whose rows could enter the fit or the discovery scores)
+SCORE_PROVENANCE_RULE = ("a discovery score or fitted coefficient carries split_provenance = sha256 of the sorted discovery "
+                         "units present in the design; it is reused only for the same discovery set (whose units are "
+                         "then disjoint from the held-out ones by the guard); unknown or another split -> refused "
+                         "by confirm, recomputed by search")
+#: keys whose value was computed from the discovery rows: an item carrying one of them needs a split provenance
+#: (a bare relation definition -- name, op, inputs, family, a declared path -- needs none)
+SCORE_DATA_KEYS = ("lambda", "lambda_se", "lambda_fitted", "medians", "medians_se", "rows", "units",
+                   "units_two_labels", "stability", "acoustic_class", "fingerprint", "unit_share", "label_share",
+                   "inputs_unit_share", "inputs_label_share", "gain", "retention", "rank_unit_share", "rank_label_share",
+                   "rank_gain", "extremes", "phi", "inputs_phi", "split_provenance")
+#: every key :func:`discover` (and the annotations of stage D after it) adds to a relation definition
+SCORE_KEYS = SCORE_DATA_KEYS + ("status", "reason", "path", "rank_status", "status_before_equivalence",
+                                "equivalent_to", "phase_classes", "phase_rank", "phase_compensated",
+                                "status_before_sensitivity", "held_out_untestable")
+
+
+def check_disjoint(design: Design, discovery, held_out, *, where: str = "split") -> dict:
+    """DSR-32 guard (:data:`DISJOINT_RULE`): refuses (:class:`SplitIdentityError`) unit sets sharing a unit name --
+    one common unit or identical sets -- and sets whose units of one physical identity component lie on both sides
+    (renamed copies of one record, :func:`check_split`). Pure set / identity check: nothing is fitted or
+    estimated before it. Returns the audit of the check."""
+    disc = {str(u) for u in discovery}
+    held = {str(u) for u in held_out}
+    common = sorted(disc & held)
+    if common:
+        kind = "identical unit sets" if disc == held else f"{len(common)} unit(s) in both sets"
+        raise SplitIdentityError(f"{where}: discovery / held-out overlap -- {kind}, e.g. {common[:5]}")
+    try:
+        audit = check_split(design, disc, held)
+    except SplitIdentityError as error:
+        raise SplitIdentityError(f"{where}: {error}") from error
+    present = set(np.asarray(design.unit).astype(str).tolist())
+    return {"rule": DISJOINT_RULE, "where": where, "discovery_units": len(disc & present),
+            "held_out_units": len(held & present), "components": audit["components"],
+            "identities_checked": [kind for kind, values in (("recording", design.recording),
+                                                             ("source_pcm", design.source_pcm),
+                                                             ("segment_pcm", design.segment_pcm))
+                                   if values is not None and any(str(v) for v in np.asarray(values).tolist())]}
+
+
+def split_provenance(design: Design, discovery) -> dict:
+    """DSR-32: the split record of scores fitted on ``discovery`` (:data:`SCORE_PROVENANCE_RULE`)."""
+    present = set(np.asarray(design.unit).astype(str).tolist())
+    units = sorted({str(u) for u in discovery} & present)
+    digest = hashlib.sha256("\n".join(units).encode()).hexdigest()[:32]
+    return {"rule": "discovery-units-sha256/v1", "discovery_digest": digest, "discovery_units": len(units)}
+
+
+def score_needs_provenance(item: dict) -> bool:
+    """Whether ``item`` carries a value computed from discovery rows (:data:`SCORE_DATA_KEYS`)."""
+    return any(item.get(key) is not None for key in SCORE_DATA_KEYS)
+
+
+def provenance_problem(item: dict, expected: dict | None) -> str | None:
+    """Why ``item`` cannot be reused against the split record ``expected`` (``None``: it can). A bare relation
+    definition needs no provenance; a scored / fitted one without provenance is of unknown origin."""
+    if not score_needs_provenance(item):
+        return None
+    found = item.get("split_provenance")
+    if not isinstance(found, dict) or not found.get("discovery_digest"):
+        return "UNKNOWN_ORIGIN"
+    if expected is None:
+        return "SPLIT_NOT_GIVEN"
+    if found.get("rule") != expected["rule"] or found.get("discovery_digest") != expected["discovery_digest"]:
+        return "OTHER_SPLIT"
+    return None
+
+
+def relation_definition(item: dict) -> dict:
+    """The relation definition of a scored item (every key :func:`discover` and stage D add removed)."""
+    return {key: value for key, value in item.items() if key not in SCORE_KEYS}
 
 
 def split_units(units, held_out_fraction: float = 1 / 3, salt: str = "stage-d") -> tuple[set, set]:
@@ -330,6 +419,8 @@ def discover(columns: dict, design: Design, relations: list[dict], *, discovery:
     keeps the label share on both (``OUTLIER_DRIVEN`` / ``RANK_ONLY`` otherwise, with the extreme audit).
     A relation whose propagated measurement variance reaches its total variance is ``UNMEASURABLE``."""
     in_disc = np.isin(design.unit, list(discovery))
+    # DSR-32: every score / coefficient below is fitted on these discovery units; the record travels with it
+    provenance = split_provenance(design, discovery)
     cache: dict = {}
 
     def judge(u_r, p_r, u_in, p_in):
@@ -352,7 +443,8 @@ def discover(columns: dict, design: Design, relations: list[dict], *, discovery:
         for u, lab in zip(units_rows.tolist(), labels_rows.tolist()):
             per_unit.setdefault(u, set()).add(lab)
         base = {**relation, **coefficients, "rows": int(len(chosen)), "units": len(per_unit),
-                "units_two_labels": sum(1 for labs in per_unit.values() if len(labs) >= 2)}
+                "units_two_labels": sum(1 for labs in per_unit.values() if len(labs) >= 2),
+                "split_provenance": dict(provenance)}
         numeric = stability(values, present, extra, in_disc)
         base["stability"] = numeric
         # D9: acoustically reliable vs exploratory (uncertainty unknown) kept apart from here on
@@ -449,13 +541,36 @@ def search(columns: dict, design: Design, relations: list[dict], *, discovery: s
            mode: str = "source_recording", top: int = 40, effect_size: float = EFFECT_SIZE, bootstrap: int = 200,
            test_bootstrap: int = 999, min_units: int = 12, rng: np.random.Generator | None = None,
            progress=None, scored: list[dict] | None = None) -> dict:
-    """Discovery ranking (or the given ``scored``) and held-out confirmation (see the module docstring)."""
+    """Discovery ranking (or the given ``scored``) and held-out confirmation (see the module docstring).
+
+    DSR-32: the two unit sets are checked first (:func:`check_disjoint`: a common unit, identical sets or one
+    physical identity component on both sides are refused before anything is fitted). A given ``scored`` item is
+    reused only when its ``split_provenance`` is this discovery set; one of unknown origin or of another split is
+    recomputed on this discovery set (reported in ``score_provenance``), never confirmed as it was."""
+    guard = check_disjoint(design, discovery, held_out, where="search")
+    expected = split_provenance(design, discovery)
+    reuse = {"rule": SCORE_PROVENANCE_RULE, "split": expected, "given": scored is not None, "reused": 0,
+             "recomputed": 0, "recomputed_by_reason": {}}
     if scored is None:
         scored = discover(columns, design, relations, discovery=discovery, mode=mode, effect_size=effect_size,
                           min_units=min_units, progress=progress)
+    else:
+        problems = [provenance_problem(item, expected) if score_needs_provenance(item) else "NOT_SCORED"
+                    for item in scored]
+        stale = [i for i, problem in enumerate(problems) if problem is not None]
+        if stale:
+            fresh = discover(columns, design, [relation_definition(scored[i]) for i in stale], discovery=discovery,
+                             mode=mode, effect_size=effect_size, min_units=min_units, progress=progress)
+            scored = list(scored)
+            for i, item in zip(stale, fresh):
+                scored[i] = item
+        reuse.update(reused=len(scored) - len(stale), recomputed=len(stale),
+                     recomputed_by_reason=dict(Counter(problems[i] for i in stale)))
     selected = select(scored, top, held_fraction=len(held_out) / max(len(discovery), 1), min_units=min_units)
     out = confirm(columns, design, selected, held_out=held_out, mode=mode, effect_size=effect_size, bootstrap=bootstrap,
-                  test_bootstrap=test_bootstrap, min_units=min_units, rng=rng)
+                  test_bootstrap=test_bootstrap, min_units=min_units, rng=rng, discovery=discovery)
+    out["split_guard"] = guard
+    out["score_provenance"] = reuse
     out["summary"].update({"relations": len(relations), "discovery_units": len(discovery),
                            "by_status_discovery": {s: sum(1 for x in scored if x["status"] == s)
                                                    for s in sorted({x["status"] for x in scored})}})
@@ -465,7 +580,8 @@ def search(columns: dict, design: Design, relations: list[dict], *, discovery: s
 
 def confirm(columns: dict, design: Design, selected: list[dict], *, held_out: set, mode: str = "source_recording",
             effect_size: float = EFFECT_SIZE, bootstrap: int = 200, test_bootstrap: int = 999, min_units: int = 12,
-            rng: np.random.Generator | None = None, independence: str = "INDEPENDENT", alpha: float = 0.05) -> dict:
+            rng: np.random.Generator | None = None, independence: str = "INDEPENDENT", alpha: float = 0.05,
+            discovery: set | None = None) -> dict:
     """Re-estimation of the selected relations on the held-out units (requirements 21-23, 32).
 
     Every relation and its inputs: paired unit bootstrap + jackknife on exactly the same rows, raw and
@@ -476,9 +592,24 @@ def confirm(columns: dict, design: Design, selected: list[dict], *, held_out: se
     within-unit label dependence; its p-value is the maximum of the component p-values (intersection-union
     test), Benjamini-Hochberg over the evaluated relations; the label effect's lower bound must reach
     ``effect_size``. NATIVE_STABILITY relations are confirmed by their own intervals (unit share upper bound
-    below ``effect_size``, label test passed) -- no reduction is required of them."""
+    below ``effect_size``, label test passed) -- no reduction is required of them.
+
+    DSR-32, before any evaluation: with ``discovery`` the two sets pass :func:`check_disjoint`; a selected item
+    carrying a discovery score or fitted coefficient (:data:`SCORE_DATA_KEYS`) must carry the split provenance
+    of ``discovery`` (:func:`provenance_problem`) -- unknown origin, another split or no ``discovery`` given
+    raise :class:`ScoreProvenanceError`. A bare relation definition (nothing fitted) needs no provenance."""
     from .inference import paired_unit_bootstrap, reduction_type, bh
 
+    guard = None if discovery is None else check_disjoint(design, discovery, held_out, where="confirm")
+    expected = None if discovery is None else split_provenance(design, discovery)
+    refused = [(item.get("name"), problem) for item in selected
+               for problem in [provenance_problem(item, expected)] if problem is not None]
+    if refused:
+        found = Counter(problem for _, problem in refused)
+        raise ScoreProvenanceError(
+            f"confirm: {len(refused)} selected relation(s) carry discovery scores / coefficients that cannot be traced "
+            f"to the discovery set of this split ({dict(found)}; UNKNOWN_ORIGIN = no split provenance, OTHER_SPLIT = "
+            f"fitted on another discovery set, SPLIT_NOT_GIVEN = discovery not given), e.g. {refused[:3]}")
     rng = rng or np.random.default_rng(0)
     in_held = np.isin(design.unit, list(held_out))
     evaluated, finals = [], []
@@ -579,7 +710,8 @@ def confirm(columns: dict, design: Design, selected: list[dict], *, held_out: se
                    cls: dict(Counter(x["status"] for x in evaluated
                                      if (x.get("acoustic_reliability") or {}).get("class") == cls).most_common())
                    for cls in ("ACOUSTICALLY_RELIABLE", "EXPLORATORY_UNCERTAINTY_UNKNOWN", "UNMEASURABLE", "INSUFFICIENT")}}
-    return {"summary": summary, "evaluated": evaluated}
+    summary["split_provenance"] = expected
+    return {"summary": summary, "evaluated": evaluated, "split_guard": guard}
 
 
 #: held-out statuses that are a statistical confirmation
@@ -642,6 +774,8 @@ def reliability_split(entry: dict, independence: str | None = None) -> dict:
 
 
 __all__ = ["split_units", "split_design", "identity_split", "identity_components", "check_split", "SplitIdentityError",
+           "check_disjoint", "split_provenance", "provenance_problem", "score_needs_provenance", "relation_definition",
+           "ScoreProvenanceError", "DISJOINT_RULE", "SCORE_PROVENANCE_RULE", "SCORE_DATA_KEYS", "SCORE_KEYS",
            "IDENTITY_KINDS", "SPLIT_RULE", "generate", "evaluate", "cancelled_inputs", "fit_lambda", "fit_lambda_se", "median_se",
            "fit_coefficients", "discover", "select",
            "confirm", "search", "reliability_split", "validation_independence", "CONFIRMED_STATUSES", "VERDICT_AXES"]

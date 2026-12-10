@@ -52,8 +52,8 @@ from scipy.stats import binomtest, spearmanr
 
 from itertools import combinations, islice
 
-from .cancellation import (CONFIRMED_STATUSES, SplitIdentityError, check_split, confirm, discover, rank_normal, select,
-                           split_design, _unit_effects)
+from .cancellation import (CONFIRMED_STATUSES, SplitIdentityError, check_disjoint, confirm, discover, provenance_problem,
+                           rank_normal, relation_definition, select, split_design, split_provenance, _unit_effects)
 from .contrasts import analyze_contrasts, paths, verify_cover
 from .coverage import CoverageRule, coverage_tables, population_coverage, selection_summary
 from .harmonics import SUBINTERVAL_FIELDS, harmonic_analysis
@@ -1880,13 +1880,15 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
     lazy_advance = advance if lazy_advance is None else lazy_advance
     if discovery is None or held_out is None:
         discovery, held_out, _ = split_design(design)
-    else:
-        # L01 / DSR-23: a given split must not separate one physical identity component (refused before any
-        # computation); the remaining DSR-32 checks of the public APIs stay open
-        try:
-            check_split(design, discovery, held_out)
-        except SplitIdentityError as error:
-            raise StageDError(f"physical identity split: {error}") from error
+    # L01 / DSR-23 + L05 / DSR-32: no unit and no physical identity component on both sides (refused before any
+    # computation, the split given from outside included)
+    try:
+        split_guard = check_disjoint(design, discovery, held_out, where="stage_d.cancellation")
+    except SplitIdentityError as error:
+        raise StageDError(f"physical identity split: {error}") from error
+    # DSR-32: the split record every reused discovery score must carry (ledger items of another split or of unknown
+    # origin are recomputed on this discovery set, never confirmed as they were)
+    expected = split_provenance(design, discovery)
     in_disc = np.isin(design.unit, list(discovery))
     relations = generate(names)
     generated = Counter(r["family"] for r in relations)
@@ -1902,6 +1904,13 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
                                      seed=seed)
     kwargs = {"discovery": discovery, "mode": unit_mode, "min_units": min_units}
     done = ledger.evaluated() if ledger is not None else {}
+    # DSR-32: a ledger score of another split / of unknown origin is not "evaluated" for this search (neither reused
+    # nor used to steer the chain frontier); requested again, it is recomputed on this discovery set
+    stale = {name: problem for name, item in done.items() for problem in [provenance_problem(item, expected)]
+             if problem is not None}
+    for name in stale:
+        done.pop(name)
+    recomputed = Counter()
     resumed = 0
     # persistent cursor: every relation of this search already in the ledger, then the next ones of the
     # schedule until the target (never below the cursor of the previous searches) is reached; nothing is
@@ -1939,13 +1948,15 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
                 out[r["name"]] = done[r["name"]]
                 resumed += 1
             else:
-                todo.append(r)
+                todo.append(relation_definition(r) if r["name"] in stale else r)
         step = max(32 * max(workers, 1), 256)
         for k in range(0, len(todo), step):
             part = [item for _, item in _parallel(_discover_chunk, _chunks(todo[k:k + step], 32), columns, design, kwargs, workers)]
             if ledger is not None:
                 ledger.add(part)
             for item in part:
+                if item["name"] in stale:
+                    recomputed[stale.pop(item["name"])] += 1
                 done[item["name"]] = item
                 out[item["name"]] = item
         return [out[r["name"]] for r in batch]
@@ -2017,7 +2028,7 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
     selected = select(scored, top, held_fraction=held_fraction, min_units=min_units)
     confirmed = confirm(columns, design, selected, held_out=held_out, mode=unit_mode, bootstrap=bootstrap,
                         test_bootstrap=test_bootstrap, min_units=min_units, rng=np.random.default_rng(seed),
-                        independence=independence)
+                        independence=independence, discovery=discovery)
     in_held = np.isin(design.unit, list(held_out))
     for entry in confirmed["evaluated"]:
         # counterexamples: held-out units with the most extreme unit effect left in the relation
@@ -2105,6 +2116,10 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
         "lazy_relations_evaluated": sum(1 for item in scored if item["family"] in families_lazy),
         "chain_search": chain_report, "lazy_search": lazy_report,
         "cursor": len(chosen), "schedule_block": block, "resumed_from_ledger": resumed,
+        # DSR-32: the split guard and the ledger scores recomputed because of their split provenance
+        "split_guard": split_guard,
+        "score_provenance": {"split": expected, "ledger_recomputed": dict(recomputed),
+                             "ledger_stale_not_reached": len(stale)},
         "ledger_evaluated_total": None if ledger is None else ledger.count(),
         "by_status_discovery": dict(Counter(item["status"] for item in scored).most_common()),
         # D9: acoustically reliable and exploratory (uncertainty unknown) relations, never pooled
