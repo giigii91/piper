@@ -2,33 +2,33 @@
 
 ## Lotul curent
 
-**L05 · DSR-32 (HIGH) · PREGĂTIT, neautorizat.** L04 este încheiat (secțiunea „Loturi încheiate / L04”). Implementarea și testele L05 așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
+**L06 · ST-20 (MEDIUM) · PREGĂTIT, neautorizat.** L05 este încheiat (secțiunea „Loturi încheiate / L05”). Implementarea și testele L06 așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
 
 * **Repere.**
   * Lucru în `giigii91/piper`, ramura `ccr-f01b93b3-6fni21`, directorul `phonolab-v2/`.
-  * Baza este codul de după L04 (commitul `bce33a2`); auditul se referă la `e10e192`, iar liniile lui nu mai sunt exacte pentru `stage_d.py`. Liniile de mai jos sunt cele actuale. `cancellation.py` nu a fost modificat de la L01.
-* **Constatarea, reverificată static în codul de după L04 (CONFIRMATĂ).**
-  * `cancellation.search` (`cancellation.py:448`) primește `discovery` și `held_out` ca parametri. Le transmite lui `discover` (`cancellation.py:324`, numai `discovery`) și lui `confirm` (`cancellation.py:466`, numai `held_out`) **fără nicio verificare a disjuncției**. Pentru două mulțimi identice, ambele măști (`np.isin(design.unit, ...)`) selectează aceleași rânduri: coeficienții se ajustează pe unitățile pe care sunt apoi confirmați.
-  * `search(..., scored=...)` acceptă scoruri calculate anterior, iar `confirm` acceptă relații `selected` cu coeficienți (`lambda`, `medians`) deja ajustați. **Proveniența splitului** acestor scoruri și coeficienți nu este cerută și nu este verificată.
-  * `stage_d.cancellation` (`stage_d.py:1863`) refuză, cu un split dat din exterior, unitățile aceleiași componente de identitate fizică puse pe ambele părți (`check_split`, L01), deci și aceeași unitate în ambele mulțimi. Celelalte criterii DSR-32 nu sunt verificate acolo (comentariul de la `stage_d.py:1885`).
-  * Apelul normal din `stage_d.analyze` construiește splitul intern (`split_design`), disjunct prin construcție.
-  * **De verificat la începutul lotului** (primesc măști discovery / held-out sau rezultate ajustate pe discovery; în extrasele citite nu apare o verificare a disjuncției, dar funcțiile nu au fost citite integral): `stage_d._rare_path` (`stage_d.py:1668`, `in_disc` / `in_held`) și `contrasts.verify_cover` (`contrasts.py:482`, masca held-out și acoperirea aleasă pe discovery).
-* **Cerințe afectate:** R15, R21, R24, R31. AUDIT_REMEDIERI.md §1.3.
+  * Baza este codul de după L05 (commitul `807df64`). Auditul citează `speakers.py:325–336,392–396,492–510,546` și `dataset.py:562–564,597–600` la `e10e192`. Liniile de mai jos sunt cele actuale. `speakers.py` nu a fost modificat de L01–L05 (ultimul commit pe el: `cb8220b`, etapa B). `dataset.py` a fost modificat de L02 (`_read_manifest`), de aceea liniile lui s-au mutat.
+* **Constatarea, reverificată static în codul de după L05 (CONFIRMATĂ).**
+  * `speakers.link_speakers` (`speakers.py:299`) citește `transcript.txt` și `transcript.csv` (`speakers.py:322–326`). Pentru potrivirea clipurilor combină metadatele: CSV, apoi valorile nevide din TXT (`speakers.py:335`).
+  * Raportul de vorbitori `speakers._report` (`speakers.py:492`) indexează **numai rândurile TXT** (`rows = {row["file"]: row for row in txt_rows}`, linia 493). Partițiile unei persoane provin exclusiv din `rows[link.file].get("split")` (liniile 505–506), iar `declared_split_leakage` (liniile 510 și 546) se calculează pe ele. Partiția declarată numai în CSV este ignorată.
+  * Valoarea este comparată după `.casefold()`, **nu** după `dataset.normalize_split` (`dataset.py:326`, aliasurile `_SPLIT_ALIASES` de la `dataset.py:23`). Astfel `validation` și `val` ar apărea ca două partiții, deci o „scurgere” falsă. O valoare necunoscută, pe care încărcătorul o refuză (`DatasetError`), este numărată în raport fără diagnostic.
+  * Încărcătorul (`dataset._read_manifest`, `dataset.py:598–646`) aplică regula canonică:
+    * metadatele rândului sunt CSV, apoi valorile nevide din TXT;
+    * o valoare `split` dată în ambele fișiere care diferă după `normalize_split` este refuzată (`Conflicting split in TXT and CSV`);
+    * numele de fișier sunt normalizate prin `_file_name`.
+    * Raportul nu aplică niciuna dintre aceste reguli și nu are stare de conflict.
+  * **De verificat la începutul lotului:** cheile `file` brute din `speakers.py` (`details`, linia 326; `rows`, linia 493) față de `dataset._file_name`, de exemplu `wav\x.wav` față de `x.wav`. Același tip de index neinjectiv a fost notat la L03 (`speakers.py:560`, `corpus_links.py:371`). Trebuie stabilit dacă intră în ST-20 sau rămâne separat.
+* **Cerințe afectate:** R31. AUDIT_REMEDIERI.md §1.3 („Folosiți aceleași valori canonice și reguli de conflict TXT/CSV în raportul de vorbitori”).
 * **Funcții de urmărit:**
-  * `phonolab/cancellation.py` `search`, `confirm`, `discover`: verificarea disjuncției identităților (unități și componente fizice, ca în `check_split`) la orice intrare care primește ambele mulțimi, **înainte de orice ajustare sau estimare**. Pentru `confirm` și `search(scored=...)` trebuie cerută și verificată proveniența splitului pe care au fost calculate scorurile și coeficienții;
-  * `phonolab/stage_d.py` `cancellation`: aceleași reguli, peste garda L01 existentă;
-  * `_rare_path` și `contrasts.verify_cover`: confirmarea statică a constatării, apoi aceeași regulă dacă se confirmă.
-* **Criteriul de acceptare pentru cazul defect** (AUDIT_TESTE_PAS_10.md, rândul DSR-32): pe stimuli sintetici, la fiecare API public care primește ambele mulțimi:
-  * o singură unitate comună: refuz;
-  * mulțimi identice: refuz;
-  * refuzul are loc **înainte de calcul**: intersecția mulțimilor de identități este verificată vidă înaintea apelului estimatorului, iar o sondă pe estimator confirmă că acesta nu este apelat.
-* **Criteriul de acceptare pentru controlul pozitiv:**
-  * un split autentic disjunct este acceptat, iar numitorii (rânduri și unități discovery / held-out) sunt cei așteptați;
-  * rezultatele `stage_d.analyze` pe splitul intern rămân neschimbate;
-  * scorurile precalculate cu proveniența splitului curent sunt acceptate.
-* **Experiment sau mediu:** NU NECESITĂ (stimuli sintetici deterministi).
-* **Consecință previzibilă, de confirmat la implementare:** apelurile directe ale `search` sau `confirm` fără proveniența splitului vor fi refuzate. Trebuie verificat ce apelanți existenți din `phonolab/`, din `tests/` și din scripturile `docs` le folosesc astfel.
-* **După autorizare:** implementare, verificare statică, test pe cazul defect și pe control, testele L01–L04, actualizarea registrului, commit și push.
+  * `phonolab/speakers.py`: `_report`, `link_speakers` (metadatele combinate) și `_markdown` (textul raportului);
+  * `phonolab/dataset.py`: `normalize_split` și regula de conflict din `_read_manifest`. Se reutilizează, fără o a doua implementare.
+* **Criteriul de acceptare** (AUDIT_TESTE_PAS_10.md, rândul ST-20), pe stimuli sintetici:
+  * aceleași înregistrări, cu partiția dată **numai în CSV**, apoi **numai în TXT**: raportul indică suprapunerea (aceeași persoană în mai multe partiții) în ambele situații;
+  * cu aceeași atribuire declarată, citirea din CSV și din TXT produce **același diagnostic** de suprapunere și **aceleași identități**;
+  * un conflict TXT/CSV pe care încărcătorul îl refuză nu este ascuns în raport.
+* **Control:** partiții identice în ambele fișiere și scrieri echivalente (`validation` / `val`) nu dau o suprapunere falsă.
+* **Experiment sau mediu:** NU NECESITĂ (stimuli sintetici; decodorul audio nu este necesar pentru legăturile textuale).
+* **Consecință previzibilă, de confirmat la implementare:** numărul `persons_in_several_splits` se poate schimba pe corpusurile care declară partiția numai în CSV. Etapa B nu este rerulată pe date reale în L06.
+* **După autorizare:** implementare, verificare statică, test pe cazul defect și pe control, testele L01–L05, actualizarea registrului, commit și push.
 
 ## Loturi încheiate
 
@@ -81,7 +81,7 @@
   * două hash-uri goale și un hash invalid nu unesc înregistrări: trei unități, cu 15 rânduri raportate fără identitate PCM, iar niciun rând nu este pierdut.
 * **Trasabilitate DSR-23 ↔ DSR-32.** Ambele ating `stage_d.cancellation` (`stage_d.py:1644–1675`).
   * L01 acoperă numai refuzul unui split dat din exterior care pune pe ambele părți unități din aceeași componentă de identitate fizică. Asta include aceeași unitate în ambele mulțimi, fiindcă o unitate este propria ei componentă. Testul: `test_external_split_that_separates_a_physical_copy_is_refused`.
-  * **DSR-32 rămâne DESCHIS (L05).** Nu sunt acoperite:
+  * **DSR-32 rămâne DESCHIS (L05).** Închis ulterior în L05 (secțiunea „L05”). Nu sunt acoperite de L01:
     * API-urile publice `cancellation.search`, `cancellation.confirm` și `discover` (`cancellation.py:326–375` în audit), care primesc în continuare mulțimi neverificate;
     * proveniența splitului pentru scorurile precalculate;
     * criteriile proprii DSR-32 (o unitate comună, mulțimi identice, split autentic disjunct, refuz înainte de ajustare), care nu au fost testate.
@@ -414,6 +414,7 @@ Adaptarea schimbă numai interfața sau numele. Oracolul matematic și cel de pr
   * Sunt 24 de teste din `test_stage_c.py` (12), `test_stage_c2.py` (6), `test_stage_c_context.py` (3) și `test_stage_c_fixes.py` (3). Lista completă este la L02, „Regresia”.
   * Setul este identic, comparat mecanic, pe `3762520` (înainte de L02), pe `3070d47` (după L02), pe `3ab41dc` (înainte de L03) și pe codul L03. Nu provine din L02 sau L03.
   * La L04 regresia a inclus numai `test_stage_c_context.py` din etapa C. Cele 3 eșecuri ale lui sunt identice pe `bc39ecf` și pe `bce33a2`. Celelalte 21 nu au fost rulate la L04, fiindcă L04 nu modifică etapa C (`context.py` neschimbat).
+  * La L05 la fel: regresia a inclus numai `test_stage_c_context.py`, cu aceleași 3 eșecuri pe `4b88eb8` și pe codul L05. L05 nu modifică etapa C.
 * **Ce nu se știe.**
   * Cauza nu a fost analizată, fiindcă etapa C este neaprobată. Nu se știe la ce revizie a apărut fiecare eșec și nici ce verifică exact fiecare oracol față de comportamentul actual.
   * **Nu se atribuie nicio cauză.** Asemănarea numelui unor teste (de exemplu `test_linear_chirps`, `test_nonlinear_trajectories`, `test_crossing_keeps_identity`) cu N-1 nu este o dovadă și nu leagă aceste eșecuri de N-1. Legătura cu orice constatare se poate stabili numai printr-o analiză țintită pe fiecare test (bisectare pe revizii, sonde pe semnalul testului), ca la cele 12 eșecuri D.
@@ -544,6 +545,102 @@ Adaptarea schimbă numai interfața sau numele. Oracolul matematic și cel de pr
   * Datele reale nu au fost reanalizate; nu s-a rulat nimic pe TRAIN, VALIDATION sau TEST reale.
 * **Experiment sau hardware:** NU NECESITĂ.
 
+### L05 · DSR-32 (HIGH) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC
+
+* **Commitul codului:** `807df64`. Registrul a fost actualizat în commitul următor.
+* **Traseul verificat** (codul de la `4b88eb8`, identic ca sursă pentru `cancellation.py` cu L01):
+  * `cancellation.search` primea `discovery` și `held_out`. Le transmitea lui `discover` (numai `discovery`, unde se ajustează `lambda` / `medians` cu `fit_coefficients` și se calculează scorurile) și lui `confirm` (numai `held_out`) **fără nicio verificare a disjuncției**. Pentru două mulțimi identice, ambele măști selectau aceleași rânduri.
+  * `search(..., scored=...)` și `confirm(selected)` foloseau scoruri și coeficienți calculați anterior, fără să știe pe ce unități au fost ajustați.
+  * `stage_d.cancellation` avea garda L01 (componentă fizică pe ambele părți) numai pentru un split dat din exterior. Registrul persistent de relații (`RelationLedger`) refolosea scorurile oricărei rulări anterioare cu același cod, fără legătură cu împărțirea.
+  * `discover` primește o singură mulțime: nu are ce verifica la disjuncție. De la L05 atașează proveniența împărțirii fiecărui scor.
+  * `stage_d._rare_path` și `contrasts.verify_cover` primesc măști, nu mulțimi. Singurul apelant, `stage_d.analyze`, le construiește dintr-un singur `split_design` (`stage_d.py:2721–2723`, `in_held = ~in_disc`), deci disjuncte prin construcție. **Constatarea nu se confirmă pentru ele pe traseul actual;** limita rămasă este notată mai jos.
+* **Constatarea, reconfirmată prin rulare pe codul vechi** (worktree la `4b88eb8`, Python 3.10.20, `PYTHONPATH=.`; originea `phonolab`, `phonolab.cancellation` și `phonolab.stage_d` tipărită: worktree-ul vechi). Corpus sintetic `stage_d_audit.speaker_corpus` (45 de unități × 8 etichete × 3), cu SHA-256 PCM de sursă și de segment pe fiecare rând. Contoarele de apeluri înregistrează `fit_coefficients`, `decompose` și `paired_unit_bootstrap`.
+  * **O unitate comună** (`s0` și în held-out): acceptat. 28 de unități discovery / 18 held-out, 9 ajustări de coeficienți, 58 de descompuneri și 4 bootstrapuri held-out, cu 4 relații `REDUCES_UNIT_EFFECT_HELD_OUT`.
+  * **Mulțimi identice** (toate cele 45 de unități de ambele părți): acceptat, 45 / 45. Aceleași 4 relații sunt „confirmate” pe unitățile pe care au fost ajustate.
+  * **Două copii redenumite ale aceleiași înregistrări** (`copie-redenumita-a` în discovery, `copie-redenumita-b` în held-out; nume, înregistrare declarată și id-uri de segment diferite; aceleași valori și aceleași SHA-256 PCM): `search` acceptă (9 ajustări, 4 bootstrapuri), iar `confirm` cu scorurile ajustate pe discovery acceptă (4 bootstrapuri).
+  * **Scoruri ale altei împărțiri:** a doua împărțire validă (regula L01, alt salt) mută în held-out 9 unități care au contribuit la scorurile primei (`s0`, `s19`, `s24`, `s26`, `s31`, `s35`, `s38`, `s39`, `s6`).
+    * `confirm` cu scorurile primei împărțiri pe held-out-ul celei de-a doua: acceptat (14 unități held-out, 4 bootstrapuri).
+    * `search(scored=...)`: acceptat, cu `lambda` identice cu cele ale primei împărțiri.
+    * `stage_d.cancellation` cu registrul primei rulări: `resumed_from_ledger = 9` din 9, adică toate scorurile primei împărțiri au fost refolosite pe a doua.
+  * **Scoruri vechi, de origine necunoscută:** acceptate de `confirm`.
+  * **Control (split disjunct):** acceptat, 28 / 17, 4 relații `REDUCES_UNIT_EFFECT_HELD_OUT`. Este **identic** pe codul vechi și pe cel nou (aceleași numere de unități, de apeluri și de stări).
+* **Regula implementată** (`phonolab/cancellation.py`).
+  * **Garda de disjuncție** `check_disjoint(design, discovery, held_out, where=...)` (`DISJOINT_RULE`). Este o verificare pură de mulțimi și identități, rulată **înaintea oricărei ajustări sau estimări**. Refuză cu `SplitIdentityError`:
+    * orice nume de unitate prezent în ambele mulțimi: o unitate comună (`1 unit(s) in both sets`) sau mulțimi identice (`identical unit sets`). Se aplică și unităților fără rânduri în design;
+    * orice componentă de identitate fizică L01 (aceeași înregistrare-sursă, același SHA-256 PCM de sursă sau de segment) cu unități de ambele părți, prin `check_split`.
+    * Raportează unitățile fiecărei părți prezente în design, numărul de componente și identitățile disponibile (`identities_checked`).
+  * **Proveniența împărțirii** `split_provenance(design, discovery)`: regula `discovery-units-sha256/v1`, SHA-256 al unităților discovery prezente în design (orice unitate ale cărei rânduri pot intra în ajustare sau în scoruri) și numărul lor. `discover` o atașează fiecărui scor (`split_provenance`).
+  * **Ce are nevoie de proveniență** (`score_needs_provenance`): orice element care poartă o valoare calculată pe rândurile discovery (`SCORE_DATA_KEYS`: coeficienți și SE, scoruri, numărători, stabilitate, amprentă). O definiție de relație fără nimic ajustat (`name`, `op`, `inputs`, `family`, un `path` declarat) nu are nevoie.
+  * **`provenance_problem`** clasifică un element: `UNKNOWN_ORIGIN` (fără proveniență), `SPLIT_NOT_GIVEN` (fără mulțimea discovery cu care să fie comparat) sau `OTHER_SPLIT` (altă mulțime discovery).
+  * **`search`**:
+    * aplică garda (`where="search"`) înainte de `discover`;
+    * un `scored` dat este refolosit numai pentru elementele cu proveniența acestei mulțimi discovery. Celelalte (origine necunoscută, altă împărțire, definiții fără scor) sunt **recalculate** pe mulțimea discovery curentă, din definiția lor (`relation_definition`), niciodată confirmate așa cum erau;
+    * raportul are `split_guard` și `score_provenance` (`reused`, `recomputed`, `recomputed_by_reason`);
+    * transmite `discovery` lui `confirm`.
+  * **`confirm`** are parametrul nou `discovery`. Înainte de orice evaluare:
+    * cu `discovery`, aplică garda;
+    * **refuză** (`ScoreProvenanceError`) orice relație selectată cu scoruri sau coeficienți fără proveniență, ajustați pe altă împărțire sau fără `discovery` dat;
+    * acceptă definițiile fără nimic ajustat, ca înainte (`test_stage_d3`).
+  * **`stage_d.cancellation`**:
+    * garda se aplică oricărui split, intern sau dat din exterior, peste garda L01;
+    * elementele registrului persistent cu altă proveniență sau de origine necunoscută **nu mai sunt considerate evaluate**: nu sunt refolosite și nu ghidează frontiera lanțurilor. Cerute din nou, sunt recalculate pe mulțimea discovery curentă și rescrise în registru;
+    * `summary.split_guard` și `summary.score_provenance` (`ledger_recomputed` pe motiv, `ledger_stale_not_reached`);
+    * `confirm` primește `discovery`.
+* **Modificări (fișier: funcție):**
+  * `phonolab/cancellation.py`:
+    * noi: `check_disjoint`, `split_provenance`, `score_needs_provenance`, `provenance_problem`, `relation_definition`, `ScoreProvenanceError`, `DISJOINT_RULE`, `SCORE_PROVENANCE_RULE`, `SCORE_DATA_KEYS`, `SCORE_KEYS`;
+    * modificate: `discover` (proveniența fiecărui scor), `search`, `confirm` (parametrul `discovery`, garda și proveniența înaintea calculului; `summary.split_provenance`, `split_guard`);
+    * docstring-urile modulului și ale `check_split`; `__all__`.
+  * `phonolab/stage_d.py`: `cancellation` (garda pe orice split, registrul filtrat după proveniență, `confirm(discovery=)`, două câmpuri noi în `summary`) și importurile.
+  * `tests/test_remediere_l05.py`: 10 teste sintetice, nou.
+  * Neschimbate: `stage_d_audit.py` (apelează `search`, care verifică singur), `contrasts.py`, `_rare_path`, etapa C.
+* **Cerințe.** R15, R21, R24 și R31: confirmarea held-out folosește numai unități și scoruri trasabile la o împărțire disjunctă. Nicio cerință nu devine INTEGRALĂ: R15 și R31 au încă DSR-25, ST-16, ST-17 și ST-20 deschise, iar R21 și R24 au alte ID-uri D deschise (de exemplu DSR-25 și ST-23). Etapele C și D rămân neaprobate.
+* **Verificare statică.**
+  * `py_compile` curat cu Python 3.13 și 3.10.20, iar `pyflakes` curat pe `cancellation.py`, `stage_d.py` și pe test.
+  * Scanarea AST nu găsește parametri nefolosiți în funcțiile noi sau modificate.
+  * Apelanții lui `search`, `discover` și `confirm` au fost căutați în `phonolab/`, `tests/` și `docs/`: `stage_d.py`, `stage_d_audit.py`, `tests/test_stage_d.py`, `test_stage_d2.py`, `test_stage_d3.py` și `docs/rezultate-2.1/etapa-D3/d1_compare.py`.
+* **Comenzile de test** (din `phonolab-v2/`; originea modulelor este tipărită de un plugin pytest temporar, care include acum `phonolab.cancellation`):
+  * `python -m pytest tests/test_remediere_l05.py -q -p no:cacheprovider` (Python 3.13; Python 3.10.20 cu `PYTHONPATH=.`);
+  * pe codul vechi: același fișier copiat temporar într-un worktree la `4b88eb8`, cu Python 3.10.20 și `PYTHONPATH=.`;
+  * L01–L05: `python -m pytest tests/test_remediere_l01.py … tests/test_remediere_l05.py -q -p no:cacheprovider`, cu ambele interpretoare;
+  * regresia: aceleași suite și opțiuni ca la L04, pe codul nou și pe worktree-ul `4b88eb8`, cu **același interpret** (Python 3.10.20, `PYTHONPATH=.`).
+* **Rezultate efective.**
+  * **Înainte de corecție** (`4b88eb8`, Python 3.10.20; modulele importate din worktree-ul vechi, verificat): **9 eșuate, 1 trecut.**
+    * Trece numai controlul disjunct, cum trebuie: numitorii sunt corecți și pe codul vechi.
+    * O unitate comună, mulțimi identice, copii redenumite: sonda oprește calculul la `discover`, adică ajustarea a început.
+    * `stage_d.cancellation`: unitatea comună și mulțimile identice erau deja refuzate de garda L01. Cazul fără rânduri (o unitate comună absentă din design) **nu** este refuzat: apelul trece de gardă și ajunge la fazele de efecte și de descoperire, înlocuite în test de sonde. Testul cade cu `KeyError` la `stage_d.py:1951`, după ce sonda de descoperire a fost apelată.
+    * Celelalte 5 cad pe absența API-ului nou (`split_guard`, `score_provenance`, `ScoreProvenanceError`, `split_provenance`). Comportamentul vechi pentru aceste cazuri este cel din demonstrația de mai sus.
+  * **După corecție:** **10/10 trecute** pe Python 3.13 și pe Python 3.10.20.
+    * **Refuz înainte de calcul.** Sonda înlocuiește `fit_coefficients`, `discover`, `evaluate`, `evaluate_fitted`, `decompose` și `paired_unit_bootstrap`. Cu ea:
+      * o unitate comună, mulțimile identice și copiile redenumite în părți opuse sunt refuzate de `search` și de `confirm(discovery=)` cu **zero apeluri** de ajustare sau estimare;
+      * scorurile corecte ale copiilor, date lui `confirm` fără `discovery`, sunt refuzate (`SPLIT_NOT_GIVEN`), tot fără niciun apel;
+      * `stage_d.cancellation` refuză toate cele trei cazuri (inclusiv unitatea comună fără rânduri) înaintea fazelor de efecte și de descoperire.
+    * **Controlul.** Splitul disjunct continuă: 28 de unități discovery și 17 held-out în rezumat. Fiecare scor are `units = 28`, fiecare relație confirmată are 17 unități în bootstrapul pereche, iar `log(f2/f1)` rămâne `REDUCES_UNIT_EFFECT_HELD_OUT`. Cu copiile pe aceeași parte, garda raportează 45 de componente pentru 46 de nume de unitate și cele trei identități verificate.
+    * **Refolosirea pe aceeași împărțire:** `search(scored=...)` refolosește toate scorurile (`reused` = toate, `recomputed = 0`), **fără niciun apel** al lui `discover`. Stările și efectele held-out (`delta`) sunt **identice** cu ale unei căutări de la zero. `confirm(discovery=)` acceptă aceleași scoruri.
+    * **A doua împărțire, care mută unități contributoare în held-out:**
+      * `confirm` refuză (`OTHER_SPLIT` cu `discovery`, `SPLIT_NOT_GIVEN` fără);
+      * `search(scored=...)` recalculează toate scorurile (`recomputed_by_reason = {OTHER_SPLIT: toate}`). Proveniența, stările și `lambda` sunt identice cu un `discover` de la zero pe a doua împărțire și diferite de cele ale primei;
+      * `stage_d.cancellation` cu registrul primei împărțiri: aceeași împărțire refolosește tot registrul, iar a doua dă `resumed_from_ledger = 0` și `ledger_recomputed = {OTHER_SPLIT: 9}`. Scorurile și verdictele held-out sunt identice cu o rulare fără registru.
+    * **Scoruri vechi, de origine necunoscută** (fără `split_provenance`, inclusiv o relație care poartă numai `lambda`): `confirm` le refuză (`UNKNOWN_ORIGIN`) chiar cu `discovery` corect. `search` le recalculează pe toate și obține exact scorurile originale. O definiție fără nimic ajustat (cazul din `test_stage_d3`) rămâne acceptată.
+  * **Demonstrația pe codul nou** (același script, Python 3.10.20, modulele din arborele curent): cele 8 cazuri defecte sunt refuzate sau recalculate, cu zero apeluri înaintea refuzului. Controlul este identic cu codul vechi.
+  * **Testele L01 + L02 + L03 + L04 + L05:** **59/59 trecute** pe Python 3.13 (110 s) și **59/59** pe Python 3.10.20 (212 s). Cele **49** de teste L01–L04 trec pe ambele. Modulele sunt importate din arborele curent, verificat. Duratele sunt măsurate în timp ce regresia rula în paralel.
+  * **Regresia:** cod nou și bază (`4b88eb8`), ambele pe Python 3.10.20 cu `PYTHONPATH=.`, cu originea modulelor verificată (fiecare din propriul arbore, inclusiv `phonolab.cancellation`): **79 trecute, 15 eșuate, 2 erori de colectare** pe ambele, în 1072 s și 1063 s. **Setul de eșecuri este identic** (comparat mecanic), iar **mesajele de eroare sunt identice** (diferă numai calea arborelui). Este același set ca la L04.
+    * Cele 15 eșecuri sunt anterioare L05: 3 din `test_stage_c_context.py` (din cele 24 ale etapei C, diagnostic deschis) și cele 12 ale suitei D analizate după L01. Printre ele, `test_stage_d_audit_command_passes`, care trece prin `cancellation.search`, cade pe ambele la același `KeyError` din `stage_d_audit.py:284` (N-3, L54), înainte de partea de anulare.
+    * Cele 2 erori de colectare sunt `test_stage_d2.py` și `test_stage_d4.py` (ImportError, TS-02, L53), identice pe bază.
+    * Testul end-to-end D a rămas exclus, ca la L01–L04. Niciun fișier `phonolab/*.py` nu a fost modificat în timpul rulării.
+* **Consecințe de comportament (intenționate):**
+  * `confirm` cu relații ajustate cere acum `discovery` și proveniența lui. Un apel direct cu scoruri fără proveniență este refuzat cu `ScoreProvenanceError`.
+  * `docs/rezultate-2.1/etapa-D3/d1_compare.py` (script istoric al etapei D3, necomis în rulări noi) trimite lui `confirm` coeficienții și scorurile D1, fără proveniență. Rulat pe codul L05, ar fi refuzat (`UNKNOWN_ORIGIN`). Scriptul **nu** a fost modificat, fiindcă documentează cum au fost produse rezultatele D3 arhivate. Acele rezultate nu sunt revalidate în L05: scorurile D1 au fost calculate cu regula veche (`split_units`, după nume), deci proveniența lor nu poate fi verificată.
+  * Registrele de relații existente: elementele fără proveniență sunt recalculate. În practică, amprenta de cod a fazei `cancellation` include `cancellation.py`, deci un registru dinainte de L05 are alt cod și nu este citit deloc.
+  * Raportul D are câmpurile noi `split_guard` și `score_provenance` în `cancellation.summary`, iar `confirm` are `split_guard` și `summary.split_provenance`.
+* **Limite rămase:**
+  * Proveniența este la nivelul mulțimii discovery, nu al fiecărei relații. O a doua împărțire care schimbă numai unități fără rânduri pentru o anumită relație invalidează și scorul acelei relații: refuz sau recalculare conservatoare, niciodată refolosire greșită.
+  * Proveniența nu include datele (coloanele) pe care au fost calculate scorurile, numai împărțirea. Identitatea datelor este asigurată în D de cheia checkpoint și de amprenta de cod (L04), nu de DSR-32.
+  * Registrul căii rare (`_rare_path`, ledger `rare`) nu are proveniență pe element. Consistența lui se sprijină pe cheia checkpoint: datele, modul de unitate și parametrii determină împărțirea. `_rare_path` și `verify_cover` nu verifică ele însele disjuncția măștilor primite. Pe traseul actual sunt disjuncte prin construcție (`in_held = ~in_disc`). Un apel direct cu măști suprapuse nu ar fi refuzat. Nu este citat de DSR-32 și nu i-am atribuit un lot.
+  * Testele de registru din `test_stage_d4.py` nu pot fi colectate (TS-02, L53), deci nu au rulat. Comportamentul registrului este acoperit de testul L05 și de `test_stage_d3.py`.
+  * Datele reale nu au fost reanalizate; nu s-a rulat nimic pe TRAIN, VALIDATION sau TEST reale.
+* **Experiment sau hardware:** NU NECESITĂ.
+
 ## Constatări suplimentare urmărite (N-1…N-4, în afara celor 156)
 
 Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L31, N-3 în L54. N-4 a apărut în L02 și a fost remediată acolo, pentru că bloca direct controlul pozitiv DSR-33.
@@ -646,8 +743,8 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | L02 | 1.1 | INT-05, DSR-33 | — | SHA-256 incremental compatibil Python 3.10; partiția verificată înaintea citirii PCM (CLI și API). În afara celor 156: N-4, găsită și remediată aici | ÎNCHIS (`3070d47`) |
 | L03 | 1.2 | DSR-29, AR-09 | — | Unicitatea identității observației la ingestie și îmbinare; comparator de tabele cu cheie injectivă | ÎNCHIS (`d232e0b`, `b38bfa6`) |
 | L04 | 1.2 | DSR-26 | L03 | Populația exclusă la aliniere păstrată, cu motiv și numitori, inclusiv în digestul datasetului | ÎNCHIS (`bce33a2`) |
-| L05 | 1.3 | DSR-32 | L01 | Disjuncția identităților verificată la orice API care primește discovery și held-out | PREGĂTIT (curent; parțial atins de L01: doar `stage_d.cancellation`) |
-| L06 | 1.3 | ST-20 | — | Valori canonice și reguli de conflict TXT/CSV în raportul de vorbitori | PLANIFICAT |
+| L05 | 1.3 | DSR-32 | L01 | Disjuncția identităților verificată la orice API care primește discovery și held-out | ÎNCHIS (`807df64`) |
+| L06 | 1.3 | ST-20 | — | Valori canonice și reguli de conflict TXT/CSV în raportul de vorbitori | PREGĂTIT (curent) |
 | L07 | 1.4 | ST-16, DSR-30 | L06 | Identitatea vorbitorilor: client pe rând, aliasuri univoce, stare ambiguă explicită | PLANIFICAT |
 | L08 | 1.5 | ST-06, ST-17, ST-26 | — | Verificarea suprapunerii: sume prefixate, corpusuri nevide, suprapuneri locale, limita detecției | PLANIFICAT |
 | L09 | 1.6 | ST-18, ST-24 | — | Importul negativelor: nume injective, manifest verificat, publicare atomică; licența exactă | PLANIFICAT |
@@ -713,8 +810,8 @@ Ordinea urmează loturile. **Fișiere** sunt căile citate în constatare (AUDIT
 | 4 | DSR-29 | HIGH | Două înregistrări ale aceluiași segment pot dubla observația | L03 | — | R13, R15, R16, R21, R27, R31; PAS 9.9 | `phonolab/context.py`, `phonolab/stage_d.py` | CONFIRMATĂ (rulare: 9 rânduri în analiză pentru 8 observații) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`d232e0b`, `b38bfa6`) | TRECUT 11/11 DSR-29 (17/17 L03) pe 3.13 și 3.10.20 | NU NECESITĂ |
 | 5 | AR-09 | MEDIUM | Comparația de tabele poate asocia rânduri după o cheie neinjectivă | L03 | — | R16, R20, R27 | `docs/rezultate-2.1/etapa-C2/analyze_c2.py` | CONFIRMATĂ (rulare: fragmentele vechi C2/C3 asociază două intervale cu un rând; tabele disjuncte „identice”) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`d232e0b`) | TRECUT 6/6 AR-09: 5 pe comparator, 1 pe scripturi (17/17 L03) pe 3.13 și 3.10.20 | NU NECESITĂ |
 | 6 | DSR-26 | HIGH | Segmentele excluse la aliniere dispar din populația analizei D | L04 | L03 | R13, R16, R27; PAS 7.9, PAS 9.3, PAS 9.9 | `phonolab/context.py`, `phonolab/stage_d.py` | CONFIRMATĂ (rulare pe `bc39ecf`: 10 eligibile, 9 excluse → acoperire 1/1; același digest și aceeași cheie checkpoint cu 9 sau 4 excluderi) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`bce33a2`; `stage_d.py`, `coverage.py`) | TRECUT 7/7 L04 pe 3.13 și 3.10.20 (înainte 0/7) | NU NECESITĂ |
-| 7 | DSR-32 | HIGH | API-ul de căutare acceptă mulțimi discovery și held-out suprapuse | L05 | L01 | R15, R21, R24, R31 | `phonolab/cancellation.py` | CONFIRMATĂ static (L04 → L05: `search` fără verificarea disjuncției; scoruri și coeficienți precalculați fără proveniența splitului) | PARȚIAL prin L01 (`6dba05e`: numai componenta fizică în `stage_d.cancellation`); DESCHIS | NEAUTORIZAT (criteriile DSR-32 netestate) | NU NECESITĂ |
-| 8 | ST-20 | MEDIUM | Identitatea de partiție din CSV lipsește din raportul de vorbitori | L06 | — | R31 | `phonolab/speakers.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 7 | DSR-32 | HIGH | API-ul de căutare acceptă mulțimi discovery și held-out suprapuse | L05 | L01 | R15, R21, R24, R31 | `phonolab/cancellation.py` | CONFIRMATĂ (rulare pe `4b88eb8`: o unitate comună, mulțimi identice și copii redenumite acceptate cu ajustare și confirmare; scorurile altei împărțiri refolosite de `confirm`, `search` și registrul D) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`807df64`; `cancellation.py`, `stage_d.py`; garda L01 `6dba05e` păstrată) | TRECUT 10/10 L05 pe 3.13 și 3.10.20 (înainte: 9 eșuate, 1 trecut = controlul) | NU NECESITĂ |
+| 8 | ST-20 | MEDIUM | Identitatea de partiție din CSV lipsește din raportul de vorbitori | L06 | — | R31 | `phonolab/speakers.py` | CONFIRMATĂ static (L05 → L06: `_report` citește partiția numai din TXT, cu `casefold` în loc de `normalize_split`, fără regula de conflict a încărcătorului) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 9 | ST-16 | HIGH | Aliasul local al vorbitorului unește persoane contradictorii | L07 | L06 | R12, R31 | `phonolab/dataset.py`, `phonolab/dataset_audit.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 10 | DSR-30 | MEDIUM | Modul de vorbitor confirmat pierde aliasuri deja asociate unui cont | L07 | L06 | R12, R15, R27 | `phonolab/dataset.py`, `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 11 | ST-06 | MEDIUM | O amprentă vidă la final poate opri verificarea independenței | L08 | — | R15, R31 | `phonolab/audio_fingerprint.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
@@ -892,6 +989,7 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 * Toate cele 156 de ID-uri au rând de oracol în AUDIT_TESTE_PAS_10.md (160 de rânduri: 156 plus cele 4 manifestări).
 * Toate ID-urile din AUDIT_REMEDIERI.md sunt acoperite. DSR-33 apare acolo în 1.1 și în 1.3 și a fost atribuit lui L02 (1.1). AC-33, ST-07, ST-15 și AR-04 sunt manifestările consolidate de mai sus.
 * Verificarea a fost făcută mecanic, cu aserțiuni care opresc generarea la orice abatere: număr, unicitate, acoperire de loturi și prezență în planul de teste.
+* **Reverificat după L05** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri.
 * **Reverificat după L04** (2026-12-10), mecanic: tot **156** de rânduri, cu ID-uri unice, egale cu antetele din AUDIT_COMPLET.md.
 * **Reverificat după L03** (2026-12-10), mecanic: tot **156** de rânduri, cu ID-uri unice, egale cu antetele din AUDIT_COMPLET.md. N-1…N-4 și cele 24 de eșecuri C (diagnostic deschis) nu sunt în tabel.
 * **Reverificat după L02** (2026-12-09), mecanic: tabelul are tot **156** de rânduri, cu ID-uri unice, egale cu mulțimea antetelor din AUDIT_COMPLET.md. Constatările suplimentare N-1…N-4 nu sunt în tabel și nu schimbă numărătoarea; progresul lor este raportat separat.
@@ -909,4 +1007,6 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 | 2026-12-10 | L03 | DSR-29 și AR-09 implementate: identitatea observației la ingestie, după localizare, în gărzile API C/D și la îmbinarea C/D; comparator de tabele univoc; scripturile docs C2/C3/D3 | `d232e0b`, `b38bfa6` | Înainte (`3ab41dc`, 3.10.20): 17/17 eșuate, defecte reproduse (9 rânduri în analiză pentru 8 observații; asocieri C2/C3 greșite; tabele disjuncte „identice”). După: 17/17 pe 3.13 și 3.10.20; L01+L02+L03 42/42 pe ambele. Regresie proprie găsită de suita D (`KeyError: 'stop'`) și corectată în `b38bfa6`; după corecție, setul de eșecuri este identic cu baza. |
 | 2026-12-10 | L04 | L04 pregătit: DSR-26 reverificat static, criterii de acceptare | `bc39ecf` | Neautorizat. Nimic implementat. |
 | 2026-12-10 | L04 | DSR-26 implementat: registrul populației D (excluse cu motiv, duplicate, numărători în afara populației) în tabelul de evenimente, digestul datasetului, cheia checkpoint și proveniență; populația înainte de aliniere pe fonem și unitate în raport și în `population_*.csv` | `bce33a2` | Înainte (`bc39ecf`, 3.10.20): 7/7 eșuate, defect reprodus (acoperire 1/1 pentru 10 eligibile; același digest cu altă listă de excluderi). După: 7/7 pe 3.13 și 3.10.20; L01–L04 49/49 pe ambele. RESUME: reluarea după schimbarea excluderilor = rularea de la zero; reordonarea păstrează rezultatul. Regresia: 79 trecute / 15 eșuate / 2 necolectabile, identic pe cod nou și pe `bc39ecf` (aceleași eșecuri anterioare: 3 C cu diagnostic deschis, 12 D). |
-| 2026-12-10 | L05 | L05 pregătit: DSR-32 reverificat static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. |
+| 2026-12-10 | L05 | L05 pregătit: DSR-32 reverificat static, criterii de acceptare | `4b88eb8` | Neautorizat. Nimic implementat. |
+| 2026-12-10 | L05 | DSR-32 implementat: garda de disjuncție (unitate comună, mulțimi identice, componente fizice L01) în `search`, `confirm(discovery=)` și `stage_d.cancellation`, înaintea oricărei ajustări; proveniența împărțirii pe fiecare scor, verificată la refolosire (`confirm` refuză, `search` și registrul D recalculează) | `807df64` | Înainte (`4b88eb8`, 3.10.20): 9 eșuate / 1 trecut (controlul); demonstrația: toate cazurile defecte acceptate, cu ajustări și bootstrapuri held-out, scorurile altei împărțiri refolosite (registrul D: 9/9). După: 10/10 pe 3.13 și 3.10.20, cu zero apeluri de ajustare înaintea refuzului; L01–L05 59/59 pe ambele (L01–L04 49/49). Regresia: 79 / 15 / 2 necolectabile, identic pe cod nou și pe `4b88eb8`, inclusiv mesajele. |
+| 2026-12-10 | L06 | L06 pregătit: ST-20 reverificat static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. |
