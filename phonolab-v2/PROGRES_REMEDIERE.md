@@ -2,45 +2,41 @@
 
 ## Lotul curent
 
-**L08 · ST-06 (MEDIUM), ST-17 (HIGH), ST-26 (MEDIUM) · PREGĂTIT, neautorizat.** L07 este încheiat (secțiunea „Loturi încheiate / L07”). Implementarea și testele L08 așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
+**L09 · ST-18 (HIGH), ST-24 (MEDIUM) · PREGĂTIT, neautorizat.** L08 este încheiat (secțiunea „Loturi încheiate / L08”). Implementarea și testele L09 așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
 
 * **Repere.**
   * Lucru în `giigii91/piper`, ramura `ccr-f01b93b3-6fni21`, directorul `phonolab-v2/`.
-  * Baza este codul de după L07 (commitul `ef7a039`). Auditul citează liniile de la `e10e192`:
-    * ST-06: `audio_fingerprint.py:54–55,92–96,114–121`;
-    * ST-17: `dataset_audit.py:405–435,439–471` și `audio_fingerprint.py:114–120,127–145,158–166`;
-    * ST-26: `audio_fingerprint.py:168–180` și `dataset_audit.py:386–401,424–435`.
-  * `audio_fingerprint.py` nu a fost modificat de L01–L07: liniile citate sunt și cele actuale. `dataset_audit.py` a fost modificat de L07 (`_person`, `_identity`, `_leakage`, `_markdown`), deci liniile de mai jos sunt cele actuale.
-* **ST-06, reverificat static (CONFIRMATĂ static).**
-  * `FingerprintSet.verifiable` (`audio_fingerprint.py:114–121`) calculează `np.add.reduceat(strong, offsets[:-1])`.
-  * Pentru lungimile `[100, 0]`, indicii sunt `[0, 100]`, iar 100 este egal cu lungimea vectorului. NumPy ridică `IndexError` înainte ca masca `lengths > 0` să fie aplicată.
-  * `verifiable` este apelat de `_content_leakage` (`dataset_audit.py:446`) și de `_previous_use` (liniile 457 și 480), deci auditul se oprește când ultima înregistrare nu are amprentă.
-* **ST-17, reverificat static (CONFIRMATĂ static).** În `dataset_audit._previous_use` (`dataset_audit.py:452–520`):
-  * `scope_ids` (linia 455) poate fi vid (niciun rând TEST). Toate nivelurile dau atunci zero suprapuneri și zero lipsuri, deci `INDEPENDENT` cu `records_compared = 0` și `test_independent_of_previous = True`.
-  * Nivelul PCM (linia 465) este `_state(len(pcm_hits), True)`: declarat complet chiar dacă fișierul vechi nu are `pcm_hashes` (`used_pcm` este atunci vid).
-  * `verifiable` numără cadrele puternice cu codurile 0 și 0xFFFFFFFF, pe care `FingerprintIndex` le elimină (`audio_fingerprint.py:129`). O înregistrare „verificabilă” poate deci să nu aibă niciun cod indexabil.
-  * `FingerprintIndex.matches` (liniile 135–166) caută numai alinieri cu cel puțin un cod identic și verifică doar primele `max_candidates = 50`. Lipsa unui candidat este tratată ca absența suprapunerii.
-  * Parametrii de amprentare ai fișierului vechi nu sunt comparați cu cei curenți înainte de comparație.
-* **ST-26, reverificat static (CONFIRMATĂ static).**
-  * `FingerprintIndex._verify` (`audio_fingerprint.py:168–180`) calculează BER pe toate cadrele puternice ale alinierii.
-  * O porțiune comună scurtă într-o aliniere lungă este diluată de restul alinierii: suprapunerea locală nu este găsită și nu are poziții raportate.
-  * `_content_leakage` și `_previous_use` raportează numai `overlap_seconds` și `ber` pe întreaga aliniere.
-* **De confirmat prin rulare la începutul lotului:** cele trei constatări, pe codul de după L07, cu date sintetice. Constatările de mai sus sunt numai statice.
-* **Cerințe afectate:** R15 și R31. AUDIT_REMEDIERI.md §1.5 cere:
-  * diferențe între sume prefixate pentru segmentele vide;
-  * corpusuri nevide, PCM verificabil și configurații de amprentare comparabile;
-  * detectarea suprapunerilor pe intervale locale contigue, cu poziții și prag pentru alarme întâmplătoare;
-  * un rezultat negativ care păstrează limita metodei de detecție.
-* **Funcții de urmărit:**
-  * `phonolab/audio_fingerprint.py`: `FingerprintSet.verifiable`, `FingerprintIndex.__init__`, `matches` și `_verify`;
-  * `phonolab/dataset_audit.py`: `_state`, `_content_leakage`, `_previous_use`, `_load_previous` și scrierea `dataset-fingerprints.json`.
-* **Criteriile de acceptare** (AUDIT_TESTE_PAS_10.md, rândurile ST-06, ST-17 și ST-26), pe stimuli sintetici:
-  * **ST-06.** Lungimile `[100,0]`, `[0,100,0]`, `[0,0]` și setul vid: nicio excepție; ultimul segment scurt este marcat neverificabil, iar elementele insuficiente rămân identificate individual.
-  * **ST-17.** Set TEST vid, amprente puternice identice cu codul 0, coduri apropiate fără potrivire exactă, peste 50 de alinieri și JSON vechi fără hashuri. Fiecare dă `UNVERIFIED` sau dovada directă a suprapunerii, niciodată `INDEPENDENT` dintr-o comparație neconcludentă. Suprapunerea demonstrată prin conținut prevalează față de numele diferite.
-  * **ST-26.** Alinieri cu un segment comun numai în interior și cu margini necorelate. Subsecvența comună suficient de lungă este localizată și raportată cu pozițiile din ambele surse. Marginile distincte nu șterg dovada.
-* **Control general:** pe un corpus fără suprapuneri, cu toate nivelurile verificabile, starea rămâne `INDEPENDENT`. Pragurile de detecție (`max_ber`, `min_overlap_seconds`) nu se schimbă pentru a obține un rezultat.
+  * Baza este codul de după L08 (commiturile `9319552`, `ce894f2`). Auditul citează liniile de la `e10e192`:
+    * ST-18: `negatives.py:101–104,414–435,447–462,517–542`;
+    * ST-24: `negatives.py:145–154,184–194`.
+  * `phonolab/negatives.py` nu a fost modificat de L01–L08 (ultimul commit care îl atinge este `cb8220b`, etapa B). Liniile de mai jos sunt cele actuale; ele diferă cu cel mult câteva rânduri de cele din audit.
+* **ST-18, reverificat static (CONFIRMATĂ static).**
+  * **Numele nu sunt injective.** `_token` (`negatives.py:101–103`) aplică NFC, `casefold` și înlocuiește orice secvență în afara `[\w.+-]` cu `_`. Numele fișierului importat (linia 433) este `{kind}/{_token(categorie)}/{_token(cale fără extensie)}{sufix}.wav`. Sursele `noise/a b.wav` și `noise/a_b.wav` (sau `A.wav` și `a.wav`) dau același nume.
+    * `_write_audio` (liniile 319–342) scrie direct la ținta finală (`shutil.copy2` sau `wavfile.write`), fără verificarea existenței: al doilea fișier îl suprascrie pe primul.
+    * Manifestele primesc două rânduri cu același `file`, fiecare cu alt `source_file`.
+  * **Publicarea nu este atomică pe generație.** TXT și CSV sunt scrise succesiv, fiecare atomic separat (`_atomic_rows`, liniile 453 și 454), apoi `negatives-import.json` și `negatives-report.json` cu `write_text` neatomic (liniile 460–462). WAV-urile sunt scrise înainte, direct în `wav/`.
+    * O întrerupere între liniile 453 și 454 lasă rânduri în TXT fără rândul CSV corespunzător.
+    * La reluare (`--update`), `known` (linia 414) se construiește numai din CSV, deci aceste rânduri sunt adăugate din nou în TXT (duplicate).
+    * `_check_update` (liniile 470–544) compară partiția numai pentru rândurile CSV (`wrong_split`); un rând TXT fără CSV nu este detectat.
+  * **WAV lipsă.** `_check_update` calculează `missing` (linia 521) și îl raportează numai în `existing_files_missing_on_disk` (linia 542). La import, cheia din CSV declanșează `continue` (linia 430), deci fișierul lipsă nu este refăcut, iar corpusul rămâne cu rânduri fără audio.
+* **ST-24, reverificat static (CONFIRMATĂ static).**
+  * `_license_name` (liniile 149–154) caută fragmente din `_LICENSE_URLS` (liniile 145–146) cu `in`. Fragmentul `licenses/by-nc` se găsește și în `licenses/by-nc-nd/…` și în `licenses/by-nc-sa/…`, deci ambele devin `CC-BY-NC`.
+  * `_fsd50k` (liniile 185–188) acceptă clipul dacă acest nume este în licențele acceptate. Aprobarea pentru CC-BY-NC se extinde astfel la ND și SA.
+  * Versiunea licenței nu este citită. Un URL necunoscut este întors ca atare și refuzat numai dacă nu coincide cu o licență acceptată.
+* **De confirmat prin rulare la începutul lotului:** ambele constatări, pe codul de după L08, cu date sintetice. Constatările de mai sus sunt numai statice.
+* **Cerințe afectate:** R14. AUDIT_REMEDIERI.md §1, punctul „Import și metadate”, cere:
+  * nume injective;
+  * un manifest verificat în ambele direcții (TXT ↔ CSV ↔ WAV);
+  * publicarea atomică a generației;
+  * compararea exactă a identificatorului și versiunii licenței fiecărui clip.
+* **Funcții de urmărit** (`phonolab/negatives.py`): `_token`, `_LICENSE_URLS`, `_license_name`, `_fsd50k`, `_write_audio`, `_atomic_rows`, `import_negatives` (numele, `known`, scrierea manifestelor) și `_check_update`. CLI: `negatives` din `phonolab/cli.py`.
+* **Criteriile de acceptare** (AUDIT_TESTE_PAS_10.md, rândurile ST-18 și ST-24), pe stimuli sintetici:
+  * **ST-18.** Coliziune după normalizare, întreruperi după fiecare salvare și WAV lipsă într-un corpus cu manifeste complete, comparate cu un import curat. Ambele fișiere legitime rămân accesibile, cu hashurile corecte. O reluare recuperează manifestul și PCM-ul integral după fiecare punct de întrerupere.
+  * **ST-24.** CC-BY-NC este acceptat exclusiv pentru segmentul URL exact. NC-ND și NC-SA sunt verificate explicit. Fiecare identificator de licență revine la varianta exactă. Aprobarea pentru NC nu se extinde la ND sau SA.
+* **Control general:** un import curat, fără coliziuni și fără întreruperi, produce aceleași fișiere, roluri și rânduri ca înainte. Criteriile de licență nu se relaxează, iar un identificator necunoscut este refuzat.
+* **Regresie de rulat:** `test_stage_b`, `test_stage_b_fixes` și `test_research_audit` (suitele care folosesc `negatives`), plus L01–L08.
 * **Experiment sau mediu:** NU NECESITĂ (stimuli sintetici).
-* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L07, regresia, actualizarea registrului, commit și push.
+* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L08, regresia, actualizarea registrului, commit și push.
 
 ## Loturi încheiate
 
@@ -867,6 +863,121 @@ Adaptarea schimbă numai interfața sau numele. Oracolul matematic și cel de pr
   * Datele reale nu au fost reanalizate; nu s-a rulat nimic pe TRAIN, VALIDATION sau TEST reale.
 * **Experiment sau hardware:** NU NECESITĂ.
 
+### L08 · ST-06 (MEDIUM), ST-17 (HIGH), ST-26 (MEDIUM) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC
+
+* **Commiturile codului:** `9319552`, `ce894f2`. Al doilea corectează numai textul `CONTENT_METHOD_LIMIT`, care încă descria o variantă anterioară a controlului (interogarea inversată în timp). Registrul a fost actualizat în commitul următor.
+* **Mediul reproducerii.** Worktree la `b1e0e35` (codul de după L07), Python 3.10.20, `PYTHONPATH=<arbore>:<arbore>/tests`. Originea `phonolab`, `dataset_audit` și `audio_fingerprint` a fost tipărită: worktree-ul vechi pentru codul vechi, arborele curent pentru cel nou.
+  * Toate datele sunt sintetice: voci sintetice (fundamental, armonice, zgomot cu sămânță), tonuri pure, tăcere, coduri de amprentă construite direct.
+  * Fiecare caz a fost rulat pe ambele arbori cu același script. Pentru fiecare audit s-au citit și fișierele exportate (`dataset-audit.json`, `dataset-audit.md`). JSON-ul exportat este identic cu raportul întors, iar liniile `.md` sunt citate mai jos.
+* **Constatarea, reconfirmată prin rulare pe codul vechi, separat pentru fiecare ID.** Tabelele dau, pe fiecare caz, ce arăta codul vechi și ce dă codul nou.
+
+**ST-06.** Corpusul are 4 înregistrări: `a` (train, 0,5 s) și `b` (test, 0,5 s, atenuată la 0,7) sunt tăiate din aceeași înregistrare, deci `a` [0,3, 0,5] s este `b` [0,0, 0,2] s; `c` (val) este independentă; înregistrarea cu amprenta goală (`val`, 0,01 s, mai scurtă decât o fereastră de 256 de eșantioane la 8 kHz) are, pe rând, numele `z.wav` (ultima), `_e.wav` (prima) și `b2.wav` (la mijloc). Încărcătorul ordonează înregistrările după nume, deci numele fixează poziția. Tabelele au fost scrise în ordine naturală și inversă.
+
+| Caz | Cod vechi | Cod nou |
+|---|---|---|
+| `verifiable` pentru lungimile `[100,0]` și `[0,100,0]` | `IndexError: index 100 out-of-bounds in add.reduceat` | `[True, False]`, `[False, True, False]` |
+| `[0,0]`, `[]`, `[100,10]` | corect (`[F,F]`, `[]`, `[T,F]`) | identic |
+| Amprenta goală **ultima** (ambele ordini ale tabelelor) | **auditul se oprește**: `IndexError: index 702 out-of-bounds in add.reduceat` | perechea `a`/`b` găsită: `a` [0,3, 0,5] s ↔ `b` [0,0, 0,2] s, BER 0; `0/z.wav` numită, motiv `empty_fingerprint`; eligibile 4, comparate 3, neverificate 1 |
+| Amprenta goală **prima** sau **la mijloc** | termină și găsește perechea, dar numai `records_too_short_to_compare = 1`: înregistrarea nu este numită, iar perechea nu are poziții | identic cu cazul „ultima”, cu numele înregistrării goale; toate cele 6 combinații dau aceeași pereche, aceleași poziții și aceleași numărători |
+
+Linia exportată (`.md`, cod nou): „Același conținut audio în partiții diferite (conversii, decupaje suprapuse): 1 perechi; comparate 3 din 4 înregistrări, neverificate 1.”, urmată de poziții și de „Neverificabilă: `0/z.wav` (empty_fingerprint).”
+
+**ST-17.** Comparația cu un corpus folosit anterior (`dataset-fingerprints.json` sintetic). Coloanele de numărători dau, pentru nivelul relevant, (eligibile, comparate, neverificate).
+
+| Caz | Cod vechi | Cod nou |
+|---|---|---|
+| **Control**: 3 înregistrări TEST, istoric complet, fără suprapunere | `INDEPENDENT` | `INDEPENDENT`; (3, 3, 0) la fiecare nivel: PCM, conținut, înregistrări-sursă, persoane |
+| **Set TEST gol** | `INDEPENDENT`, `records_compared = 0`, `test_independent_of_previous = True` | `UNVERIFIED`, motivul „no records in the comparison scope”; fiecare nivel (0, 0, 0) cu `no_records_in_scope` |
+| **Istoric fără hashuri PCM** | `INDEPENDENT` (nivelul PCM declarat complet) | PCM `UNVERIFIED` (3, 0, 3), motivul „earlier fingerprint file without PCM hashes”; conținutul rămâne verificat (3, 3, 0) |
+| **Parametri de amprentare incompatibili** (`hop` 16 → 32 în istoric) | `INDEPENDENT` (codurile comparate oricum) | conținut `UNVERIFIED` (3, 0, 3), motivul „incompatible fingerprint parameters”, cu parametrii vechi și curenți în raport |
+| **Numai coduri necomparabile** (o înregistrare TEST cu ton staționar 500/1000/1500 Hz: 234 de cadre puternice, toate cu codul 0) | `INDEPENDENT` (înregistrarea numărată „verificabilă”, deși nu are niciun cod indexabil) | conținut `UNVERIFIED` (4, 3, 1); înregistrarea numită cu `only_incomparable_codes` |
+| **Suprapunere după primele 50 de alinieri**: 60 de înregistrări-momeală care copiază fiecare al 4-lea cod al interogării; ținta conține cadrele 60–99 ale interogării la cadrele 100–139 | `INDEPENDENT`: în clasamentul vechi (vot exact), ținta este a **61-a din 183** de candidați, deci nu este verificată | buget implicit 50: `UNVERIFIED` (1, 0, 1), căutare incompletă (423 de candidați, 50 verificați), raportată ca atare; buget 5000: `NOT_INDEPENDENT`, BER 0, înregistrarea [0,12, 0,232] s ↔ istoricul [0,2, 0,312] s |
+| **Coduri la un bit distanță** (nicio potrivire exactă) | `INDEPENDENT` (0 candidați) | `NOT_INDEPENDENT`, BER 0,0312 |
+
+Linia exportată pentru bugetul depășit: „Căutare incompletă (bugetul de 50 alinieri depășit) pentru …”. Tabelul din `.md` are acum coloanele `eligibile | comparate | neverificate | motiv` pe fiecare metodă.
+
+**ST-26.** Fragmentul este inserat la 0,5 s în A (train, 2 s de voce sintetică, fundamental 120 Hz) și la 1,2 s în B (test, 2 s, fundamental 190 Hz, altă sămânță); C (val) nu are fragmentul. Același caz este rulat în auditul unui corpus și în comparația cu un corpus anterior (A ca istoric, B ca TEST).
+
+| Caz | Cod vechi | Cod nou |
+|---|---|---|
+| **Fragment de voce comun, 0,3 s** | 0 perechi; conținut `INDEPENDENT` (BER pe întreaga aliniere, diluat) | 1 pereche: A [0,488, 0,814] s ↔ B [1,188, 1,514] s, BER 0,013; comparația cu istoricul: `NOT_INDEPENDENT` |
+| **Control: fără fragment comun** | 0 perechi | 0 perechi, `INDEPENDENT` (1, 1, 0) |
+| **Control: fragment de 0,04 s** (sub `min_overlap_seconds = 0,08`) | 0 perechi | 0 perechi |
+| **Control: tăcere 0,3 s** | 0 perechi | 0 perechi (cadre slabe, necomparabile) |
+| **Control: ton staționar 500 Hz cu armonice, 0,3 s** (coduri 0) | 0 perechi | 0 perechi (coduri necomparabile) |
+| **Control: ton pur 440 Hz, 0,3 s** (coduri periodice, perioada 25 de cadre) | 0 perechi, `INDEPENDENT` | 0 perechi; perechea A/B este **neconcludentă**, iar B este `UNVERIFIED` (eligibile 3, comparate 1, neverificate 2 în audit; 1, 0, 1 față de istoric) |
+
+* **Toleranța pozițiilor:** `(FRAME + HOP) / RATE = 272 / 8000 = 34 ms`. Codul `n` compară cadrele `n` și `n+1`, deci acoperă eșantioanele `[n·HOP, (n+1)·HOP + FRAME)`. Un cod care încalecă marginea fragmentului este parțial comun, deci marginea regiunii este cunoscută cu cel mult o fereastră plus un pas. Erorile măsurate: −12 ms la început și +14 ms la sfârșit, în ambele înregistrări.
+* **Regula implementată** (`phonolab/audio_fingerprint.py`, docstring-ul „Matching (L08: ST-06, ST-17, ST-26)”):
+  * **Coduri comparabile:** numai cadrele puternice cu cod diferit de 0 și de 0xFFFFFFFF (`INCOMPARABLE_CODES`). Numărătorile pe înregistrare sunt diferențe de sume prefixate (`_per_record`), corecte pentru înregistrări goale în orice poziție.
+  * **Motive de neverificabilitate**, pe înregistrare: `empty_fingerprint`, `no_strong_frames`, `only_incomparable_codes`, `too_few_comparable_frames`.
+  * **Candidați:** codurile comparabile, exacte și la distanță Hamming 1 (cei 32 de vecini), votează o aliniere `(înregistrare, decalaj)`.
+  * **Buget:** cel mult `max_candidates` (implicit 50) alinieri verificate pe interogare, în ordinea voturilor. Peste buget, căutarea este `complete = False`, iar înregistrarea este `UNVERIFIED`, niciodată independentă. Bugetul este expus în CLI (`dataset-audit --max-alignments`).
+  * **Verificare locală:** ferestre de `min_frames` (0,08 s = 24 de cadre) cadre consecutive, toate comparabile în ambele înregistrări, acceptate la BER ≤ `max_ber` (0,2). Ferestrele acceptate consecutive formează o regiune. Marginile sunt tăiate cât timp cadrul de margine depășește singur `max_ber`. Regiunea este raportată cu cadrele și secundele din ambele înregistrări.
+  * **Control pe pereche:** fereastra cea mai bună a regiunii este comparată cu toate ferestrele celeilalte înregistrări aflate la cel puțin `CONTROL_STEP = FRAME/HOP + 1 = 17` cadre de aliniere (fără eșantioane comune). Regiunea este dovadă numai dacă fereastra ei este strict mai bună decât fiecare fereastră nulă. Altfel este **neconcludentă**, împreună cu regiunile care împart cadre ale interogării cu ea sau care aliniază aceleași cadre la decalaje aflate la cel puțin 17 cadre distanță. O înregistrare neconcludentă este `UNVERIFIED` pentru acea comparație. Dacă cealaltă înregistrare este prea scurtă pentru vreo fereastră nulă, regiunea este păstrată cu `control_windows = 0`.
+  * **Stări pe nivel** (`dataset_audit._level`): `NOT_INDEPENDENT` dacă s-a găsit o suprapunere; altfel `UNVERIFIED` dacă nu există înregistrări eligibile, dacă au rămas înregistrări necomparate sau dacă istoricul nu este comparabil integral; altfel `INDEPENDENT`. Fiecare nivel raportează `eligible`, `compared`, `unverified` și `unverified_reasons`.
+  * **Nivelul PCM** cere un inventar complet (`pcm_hashes` sau `pcm_hash` pe fiecare înregistrare veche). **Nivelul de conținut** este `UNVERIFIED`, cu motiv, fără amprente, fără parametri, cu parametri diferiți de `FINGERPRINT_PARAMETERS` sau cu numărători inconsistente.
+  * **Pragurile nu s-au schimbat:** `max_ber = 0,2`, `min_overlap_seconds = 0,08`. Controlul nu introduce niciun prag nou.
+* **Modificări (fișier: funcție):**
+  * `phonolab/audio_fingerprint.py`:
+    * noi: `INCOMPARABLE_CODES`, `_BITS`, `CONTROL_STEP`, `comparable`, `FingerprintSet._per_record`, `comparable_counts`, `unverifiable_reasons`, `FingerprintIndex.search`, `_overlaps`, `_window_errors`, `_control`, `_regions`, `_span`;
+    * modificate: `FingerprintSet.verifiable`, `FingerprintIndex.__init__` (numai coduri comparabile), `matches` (învelitoare peste `search`), docstring-ul modulului;
+    * eliminată: `_verify` (BER pe întreaga aliniere).
+  * `phonolab/dataset_audit.py`:
+    * noi: `_level`, `CONTENT_METHOD_LIMIT`, `_pcm_inventory`, `_content_comparable`;
+    * modificate: `audit_dataset` (`max_alignments`), `_content_leakage`, `_previous_use`, `_markdown`, `_previous_markdown`;
+    * eliminată: `_state`.
+  * `phonolab/cli.py`: `dataset-audit --max-alignments`.
+  * `docs/REMEDIERE-B.md`: potrivirea după L08 și cazurile noi `UNVERIFIED`.
+  * `tests/test_remediere_l08.py`: 26 de teste sintetice, nou.
+* **Consecințe de comportament (intenționate):**
+  * un audit care se oprea (`IndexError`) termină acum;
+  * cazurile care erau `INDEPENDENT` fără comparație (set gol, istoric fără hashuri, parametri incompatibili, coduri necomparabile, buget depășit) devin `UNVERIFIED`, cu motiv și numărători;
+  * suprapunerile locale (fragmente interne, coduri la un bit distanță) sunt găsite și raportate cu poziții. Auditul unui corpus real poate deci raporta mai multe perechi sau mai multe înregistrări `UNVERIFIED` decât înainte (vezi limitele);
+  * `FingerprintSet.verifiable` numără numai codurile comparabile, deci o înregistrare cu coduri 0 nu mai este „verificabilă”;
+  * formatul `dataset-fingerprints.json` nu s-a schimbat; parametrii lui sunt acum verificați la comparare.
+* **Cerințe.** R15 și R31: comparația cu un corpus anterior și scurgerile de conținut nu mai declară independența fără comparație completă, iar suprapunerile locale sunt localizate. Nicio cerință nu devine INTEGRALĂ: R15 și R31 au încă DSR-25 deschis, iar limitele de mai jos rămân. Etapele C și D rămân neaprobate.
+* **Verificare statică.**
+  * `py_compile` curat cu Python 3.13 și 3.10.20, iar `pyflakes` curat pe cele trei module și pe test.
+  * `_state` și `_verify` nu mai au apelanți (căutare în `phonolab/` și `tests/`). `FingerprintIndex.matches` păstrează semnătura și este folosit numai prin `search`.
+  * Constrângerile generale sunt respectate: nicio caracteristică LPC, MFCC sau formant, nicio rețea neuronală, nicio proprietate de fonem codificată manual. Codul este NumPy pe CPU și nu atinge calea CUDA.
+* **Comenzile de test** (din `phonolab-v2/`; originea modulelor este tipărită de un plugin pytest temporar, care include acum `audio_fingerprint`):
+  * `python -m pytest tests/test_remediere_l08.py -q -p no:cacheprovider` (Python 3.13; Python 3.10.20 cu `PYTHONPATH=.:tests`);
+  * pe codul vechi: același fișier copiat temporar într-un worktree la `b1e0e35`, cu Python 3.10.20;
+  * L01–L08: `python -m pytest tests/test_remediere_l01.py … tests/test_remediere_l08.py -q -p no:cacheprovider`, cu ambele interpretoare;
+  * regresia: aceleași 15 suite ca la L07 (`test_dataset`, `test_integrity`, `test_pipeline`, `test_stage_b`, `test_stage_b_fixes`, `test_stage_c`, `test_stage_c2`, `test_stage_c3`, `test_stage_c_context`, `test_stage_c_fixes`, `test_stage_d`, `test_stage_d2`, `test_stage_d3`, `test_stage_d4`, `test_stage_d5`). Ele includ toate suitele care importă `dataset_audit` sau `audio_fingerprint` (`test_stage_b`, `test_stage_b_fixes`).
+    * Opțiuni: `--deselect tests/test_stage_d.py::test_orchestrator_end_to_end_on_synthetic_events --continue-on-collection-errors`.
+    * Rulată pe codul nou și pe worktree-ul `b1e0e35`, cu **același interpret** (Python 3.10.20, `PYTHONPATH=.`).
+* **Rezultate efective.**
+* **Înainte de corecție** (`b1e0e35`, Python 3.10.20; modulele `phonolab`, `dataset`, `dataset_audit` și `audio_fingerprint` importate din worktree-ul vechi, verificat): **18 eșuate, 8 trecute.**
+    * ST-06: `IndexError: index 100 out-of-bounds in add.reduceat` pentru `[100,0]` și `[0,100,0]` (2); `IndexError: index 702 …` în auditul cu amprenta goală ultima și în testul de reordonare (2); testul care numește fiecare înregistrare neverificabilă cu motivul ei eșuează pe toate cele 5 lungimi cu `AttributeError` (`comparable_counts` nu există): este un test al interfeței noi, iar comportamentul vechi echivalent (numai `records_too_short_to_compare`, fără nume) este în demonstrația de mai sus.
+    * ST-17: `KeyError: 'eligible'` în testul numărătorilor pe metodă; `INDEPENDENT` în loc de `UNVERIFIED` pentru set gol, istoric fără hashuri, parametri incompatibili, coduri necomparabile și bugetul depășit (5); `INDEPENDENT` în loc de `NOT_INDEPENDENT` pentru codurile la un bit (1).
+    * ST-26: `0 == 1` perechi pentru fragmentul intern (1); tonul pur de 0,3 s dă `INDEPENDENT` în loc de `UNVERIFIED` (1).
+    * Trec cele 8 controale și cazuri deja corecte: `verifiable` pentru `[0,0]`, `[]` și `[100,10]`; corpusul complet identificat (`INDEPENDENT`); semnalele fără fragment comun; fragmentul de 0,04 s, tăcerea și tonul staționar cu coduri 0.
+  * **După corecție:** **26/26 trecute** pe Python 3.13.18 și pe Python 3.10.20, cu modulele importate din arborele curent (verificat). După corectura textului `CONTENT_METHOD_LIMIT` (`ce894f2`), L08 împreună cu `test_stage_b` și `test_stage_b_fixes` au fost rulate din nou: **69/69** pe ambele interpretoare.
+* **Testele L01–L08:** **103/103 trecute** pe Python 3.13.18 (321 s) și **103/103** pe Python 3.10.20 (471 s): cele **77** de teste L01–L07 plus cele 26 L08. Modulele (`phonolab`, `dataset`, `dataset_audit`, `audio_fingerprint`, `context`, `stage_d`, `speakers`, `cli`) sunt importate din arborele curent (verificat). Rulările s-au făcut în paralel cu regresia, pe codul din `9319552`.
+* **Regresia:** cod nou (`9319552`) și bază (`b1e0e35`), ambele pe Python 3.10.20 cu `PYTHONPATH=.`, fiecare din propriul arbore (originea modulelor verificată): **229 trecute, 42 eșuate, 2 erori de colectare** pe ambele, în 1379 s și 1389 s (rulate în paralel). **Setul de eșecuri este identic** (comparat mecanic), iar **mesajele de eroare sunt identice** după eliminarea căii arborelui și a directorului temporar. Niciun fișier `phonolab/*.py` nu a fost modificat în timpul rulării; corectura de text `ce894f2` a fost făcută după.
+    * Aceleași numere și aceleași teste ca la L07: 24 de eșecuri ale etapei C deja consemnate (diagnostic deschis), 5 în `test_stage_c3.py` (anterioare, cauză neanalizată, neatribuită), 12 eșecuri D analizate la L01, cele 2 erori de colectare TS-02 (`test_stage_d2.py`, `test_stage_d4.py`) și eșecul `test_pipeline.py` din lipsa PyTorch în venv-ul 3.10.20.
+    * `test_stage_b` și `test_stage_b_fixes`, singurele suite din regresie care folosesc `dataset_audit` și `audio_fingerprint`, trec integral pe ambele.
+* **Ce demonstrează fiecare caz, pe scurt.**
+  * **ST-06.** Pe codul vechi, o amprentă goală pe ultima poziție oprea întregul audit, iar pe celelalte poziții înregistrarea nu era numită. După corecție, auditul termină în toate cele 6 ordonări, găsește suprapunerea cunoscută cu aceleași poziții și numește înregistrarea neverificabilă cu motivul ei. **Limită:** nu rămâne niciuna specifică acestui caz; înregistrarea goală rămâne neverificabilă.
+  * **ST-17.** Pe codul vechi, fiecare dintre cele șase cazuri ducea la `INDEPENDENT` fără comparație completă (set gol, fără hashuri, parametri incompatibili, coduri 0, suprapunerea a 61-a, coduri la un bit). După corecție, fiecare dă `UNVERIFIED` cu motiv și numărători sau dovada directă (`NOT_INDEPENDENT`). Suprapunerea de după primele 50 de alinieri dă căutare incompletă la bugetul implicit și este găsită la buget mărit.
+  * **ST-26.** Pe codul vechi, un fragment comun de 0,3 s într-o aliniere de 2 s nu era găsit (BER diluat). După corecție, este localizat în ambele înregistrări, la 12–14 ms de pozițiile reale (toleranța 34 ms). Controalele fără fragment, cu fragment de 0,04 s, tăcere și ton staționar nu dau potrivire, iar tonul pur de 0,3 s dă rezultat neconcludent, nu potrivire.
+* **Limite rămase (rezultate negative incluse):**
+  * **Distanța Hamming ≥ 2.** O suprapunere în care fiecare cadru comparat diferă în cel puțin doi biți nu dă niciun candidat și nu este detectată. Limita este scrisă în raport (`method_limit`).
+  * **Bugetul de alinieri.** Peste `max_alignments`, căutarea este incompletă. Pe corpusuri reale, cu mult conținut asemănător, auditul poate da `UNVERIFIED` din cauza bugetului; mărirea lui este explicită (`--max-alignments`), nu automată.
+  * **Fragmente sub `min_overlap_seconds`.** Fragmentele de voce de 0,07 s și 0,05 s sunt detectate (regiuni de 0,098 s și 0,084 s, BER 0,0625 și 0,1346), fiindcă regiunea acoperă întinderea cadrelor (o fereastră plus pașii). Reutilizarea este reală, dar mai scurtă decât pragul nominal de 0,08 s.
+  * **Ton pur scurt.** Un ton pur de 440 Hz de 0,1 s comun celor două înregistrări este declarat potrivire (A [0,496, 0,602] s ↔ B [1,196, 1,302] s, BER 0,011): cealaltă înregistrare nu are ferestre nule care să-l egaleze. Reutilizarea este reală, dar conținutul este puțin informativ; la 0,3 s același ton este neconcludent.
+  * **Regiuni fără control.** Dacă cealaltă înregistrare este prea scurtă pentru vreo fereastră nulă, regiunea este păstrată cu `control_windows = 0`, deci fără control al alarmelor întâmplătoare.
+  * **Multiplicitatea nu este controlată.** Controlul este pe fiecare pereche. Pe mulți candidați, potrivirile întâmplătoare la BER ≤ 0,2 pe ferestre de 48 ms nu sunt limitate. Test de stres sintetic (200 de voci produse de același generator, cu fundamentale la 2,3 Hz sau 2,5 Hz distanță și semințe diferite, deci **fără conținut comun**, Python 3.10.20):
+    * auditul corpusului (13 333 de perechi între partiții): **663** (pas 2,3 Hz) și **618** (pas 2,5 Hz) perechi declarate pe codul nou, față de **4** pe codul vechi; 20 de perechi neconcludente; **172** și **159** de căutări incomplete la bugetul implicit;
+    * căutare directă cu buget nelimitat, pe toate cele 19 900 de perechi: **1297** perechi pentru populația cu fundamentale în trepte și **2694** pentru o populație cu fundamentale și începuturi aleatoare; BER 0,12–0,21, majoritatea la decalaje de peste 50 de cadre;
+    * acestea sunt **alarme false** ale metodei pe semnale sintetice foarte asemănătoare. Pragul nu a fost schimbat pentru a le ascunde: un prag ales după aceste rezultate ar fi ajustat pe rezultat. Pe corpusuri reale, perechile raportate trebuie citite ca **candidați de suprapunere**, cu pozițiile lor, nu ca dovadă finală. Rata alarmelor false pe vorbire reală nu a fost măsurată.
+  * **Cost.** Pe corpusul de stres, auditul durează 3,4–3,7 s pe codul nou, față de 0,5–0,6 s pe cel vechi (aproximativ 6×).
+  * **`INDEPENDENT`** înseamnă: nicio regiune găsită, căutare completă, toate înregistrările comparabile. Nu înseamnă absența dovedită a oricărei reutilizări.
+  * Datele reale nu au fost reanalizate; nu s-a rulat nimic pe TRAIN, VALIDATION sau TEST reale.
+* **Experiment sau hardware:** NU NECESITĂ.
+
 ## Constatări suplimentare urmărite (N-1…N-4, în afara celor 156)
 
 Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L31, N-3 în L54. N-4 a apărut în L02 și a fost remediată acolo, pentru că bloca direct controlul pozitiv DSR-33.
@@ -972,8 +1083,8 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | L05 | 1.3 | DSR-32 | L01 | Disjuncția identităților verificată la orice API care primește discovery și held-out | ÎNCHIS (`807df64`) |
 | L06 | 1.3 | ST-20 | — | Valori canonice și reguli de conflict TXT/CSV în raportul de vorbitori | ÎNCHIS (`6741983`) |
 | L07 | 1.4 | ST-16, DSR-30 | L06 | Identitatea vorbitorilor: client pe rând, aliasuri univoce, stare ambiguă explicită | ÎNCHIS (`ef7a039`) |
-| L08 | 1.5 | ST-06, ST-17, ST-26 | — | Verificarea suprapunerii: sume prefixate, corpusuri nevide, suprapuneri locale, limita detecției | PREGĂTIT (curent) |
-| L09 | 1.6 | ST-18, ST-24 | — | Importul negativelor: nume injective, manifest verificat, publicare atomică; licența exactă | PLANIFICAT |
+| L08 | 1.5 | ST-06, ST-17, ST-26 | — | Verificarea suprapunerii: sume prefixate, corpusuri nevide, suprapuneri locale, limita detecției | ÎNCHIS (`9319552`, `ce894f2`) |
+| L09 | 1.6 | ST-18, ST-24 | — | Importul negativelor: nume injective, manifest verificat, publicare atomică; licența exactă | PREGĂTIT (curent) |
 | L10 | 1.6 | ST-19, ST-22 | — | Metadate: rata fiecărei surse, ambiguitatea unității, delimitatori TextGrid | PLANIFICAT |
 | L11 | 1.7 | EN-05, INT-03 | — | Seturi sintetice cu toate partițiile; proveniența valorilor implicite alese pe TEST istoric | PLANIFICAT |
 | L12 | 2.1 | AC-04, DSR-28, DSR-31 | §1 (L01–L11) | Validarea finitudinii și domeniului parametrilor; buget zero; moduri repetate | PLANIFICAT |
@@ -1040,11 +1151,11 @@ Ordinea urmează loturile. **Fișiere** sunt căile citate în constatare (AUDIT
 | 8 | ST-20 | MEDIUM | Identitatea de partiție din CSV lipsește din raportul de vorbitori | L06 | — | R31 | `phonolab/speakers.py` | CONFIRMATĂ (rulare pe `be32b12`: partiția numai din CSV ignorată, scurgere 0; `Validation` / `val` dau o scurgere falsă; conflictul TXT/CSV refuzat de încărcător nu apare în raport) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`6741983`; `dataset.py`, `speakers.py`; o singură regulă, `resolve_split`) | TRECUT 8/8 L06 pe 3.13 și 3.10.20 (înainte: 7 eșuate, 1 trecut = cazul numai TXT) | NU NECESITĂ |
 | 9 | ST-16 | HIGH | Aliasul local al vorbitorului unește persoane contradictorii | L07 | L06 | R12, R31 | `phonolab/dataset.py`, `phonolab/dataset_audit.py` | CONFIRMATĂ (rulare pe `39bf88e`: B și rândul numai cu aliasul primesc `speaker = acct-A`, `client_id`; auditul numără 5 persoane în loc de 6 și exportă B ca `acct-A`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`ef7a039`; `dataset.py`, `dataset_audit.py`, `context.py`, `stage_d.py`; identitate pe rând, `AMBIGUOUS_ALIAS` explicit, gruparea pentru împărțire neschimbată) | TRECUT 10/10 L07 pe 3.13 și 3.10.20 (înainte: 7 eșuate, 3 trecute = controalele de reordonare) | NU NECESITĂ |
 | 10 | DSR-30 | MEDIUM | Modul de vorbitor confirmat pierde aliasuri deja asociate unui cont | L07 | L06 | R12, R15, R27 | `phonolab/dataset.py`, `phonolab/stage_d.py` | CONFIRMATĂ (rulare pe `39bf88e`: rândurile cu alias univoc ies din `confirmed_speaker`, 20 de rânduri în loc de 24, `UNIT_UNKNOWN` 4, `acct-A` cu o singură înregistrare) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`ef7a039`; `ACCOUNT_BY_ALIAS` cu originea legăturii, folosit de `stage_d.unit_of`; excluderile cu motiv) | TRECUT 10/10 L07 pe 3.13 și 3.10.20 (înainte: 7 eșuate, 3 trecute = controalele de reordonare) | NU NECESITĂ |
-| 11 | ST-06 | MEDIUM | O amprentă vidă la final poate opri verificarea independenței | L08 | — | R15, R31 | `phonolab/audio_fingerprint.py` | CONFIRMATĂ static (L07 → L08: `verifiable` dă lui `np.add.reduceat` indicele `len(codes)` pentru lungimile `[100,0]`, `IndexError`) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 12 | ST-17 | HIGH | Un set gol sau o amprentă necomparabilă poate certifica independența | L08 | — | R15, R31 | `phonolab/dataset_audit.py`, `phonolab/audio_fingerprint.py` | CONFIRMATĂ static (L07 → L08: `scope_ids` vid dă INDEPENDENT cu 0 înregistrări comparate; nivelul PCM complet fără `pcm_hashes`; `verifiable` numără codurile 0 / 0xFFFFFFFF neindexate; numai alinieri cu vot exact, cel mult 50) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 13 | ST-26 | MEDIUM | Raportarea suprapunerii de conținut compară întreaga aliniere | L08 | — | R15, R31 | `phonolab/audio_fingerprint.py`, `phonolab/dataset_audit.py` | CONFIRMATĂ static (L07 → L08: `_verify` calculează BER pe întreaga aliniere; o porțiune comună internă este diluată și nu are poziții raportate) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 14 | ST-18 | HIGH | Coliziuni de nume și reluare inconsistentă la importul negativelor | L09 | — | R14 | `phonolab/negatives.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 15 | ST-24 | MEDIUM | Identificatorul licenței este dedus dintr-un substring | L09 | — | R14 | `phonolab/negatives.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 11 | ST-06 | MEDIUM | O amprentă vidă la final poate opri verificarea independenței | L08 | — | R15, R31 | `phonolab/audio_fingerprint.py` | CONFIRMATĂ (rulare pe `b1e0e35`: `IndexError` în `verifiable` pentru `[100,0]` și `[0,100,0]`; auditul oprit când amprenta goală este ultima; pe alte poziții înregistrarea nu este numită) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`9319552`, `ce894f2`; sume prefixate, coduri comparabile, motivul fiecărei înregistrări neverificabile) | TRECUT 26/26 L08 pe 3.13 și 3.10.20 (înainte: 18 eșuate, 8 trecute = controalele și cazurile deja corecte) | NU NECESITĂ |
+| 12 | ST-17 | HIGH | Un set gol sau o amprentă necomparabilă poate certifica independența | L08 | — | R15, R31 | `phonolab/dataset_audit.py`, `phonolab/audio_fingerprint.py` | CONFIRMATĂ (rulare pe `b1e0e35`: `INDEPENDENT` pentru set TEST gol, istoric fără hashuri PCM, parametri incompatibili, coduri 0, suprapunerea a 61-a din 183 de candidați și coduri la un bit) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`9319552`, `ce894f2`; stări pe nivel cu eligibile / comparate / neverificate, buget cu căutare incompletă, candidați Hamming 1, parametri și PCM verificați) | TRECUT 26/26 L08 pe 3.13 și 3.10.20 (înainte: 18 eșuate, 8 trecute = controalele și cazurile deja corecte) | NU NECESITĂ |
+| 13 | ST-26 | MEDIUM | Raportarea suprapunerii de conținut compară întreaga aliniere | L08 | — | R15, R31 | `phonolab/audio_fingerprint.py`, `phonolab/dataset_audit.py` | CONFIRMATĂ (rulare pe `b1e0e35`: fragmentul comun de 0,3 s inserat în două înregistrări de 2 s nu este găsit, 0 perechi) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`9319552`, `ce894f2`; regiuni locale cu poziții în ambele înregistrări, control pe pereche; limitele în registru) | TRECUT 26/26 L08 pe 3.13 și 3.10.20 (înainte: 18 eșuate, 8 trecute = controalele și cazurile deja corecte) | NU NECESITĂ |
+| 14 | ST-18 | HIGH | Coliziuni de nume și reluare inconsistentă la importul negativelor | L09 | — | R14 | `phonolab/negatives.py` | CONFIRMATĂ static (L08 → L09: `_token` neinjectiv, `a b` și `a_b` dau același nume; TXT și CSV publicate separat; WAV lipsă doar raportat, neregenerat) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 15 | ST-24 | MEDIUM | Identificatorul licenței este dedus dintr-un substring | L09 | — | R14 | `phonolab/negatives.py` | CONFIRMATĂ static (L08 → L09: `licenses/by-nc` găsit cu `in` și în `by-nc-nd` / `by-nc-sa`; versiunea necitită) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 16 | ST-19 | MEDIUM | Scalele temporale în eșantioane se pierd chiar când sunt declarate | L10 | — | aria proprie (B / instrumente; fără cerință R1–34 citată) | `phonolab/corpus_links.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 17 | ST-22 | MEDIUM | Legăturile TextGrid pot altera etichete care conțin paranteze pătrate | L10 | — | aria proprie (B / instrumente; fără cerință R1–34 citată) | `phonolab/corpus_links.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 18 | EN-05 | MEDIUM | Corpusul sintetic admis poate avea partiția TEST goală | L11 | — | aria proprie a motorului livrat anterior (fără cerință R1–34 citată) | `phonolab/benchcorpus.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
@@ -1215,6 +1326,7 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 * Toate cele 156 de ID-uri au rând de oracol în AUDIT_TESTE_PAS_10.md (160 de rânduri: 156 plus cele 4 manifestări).
 * Toate ID-urile din AUDIT_REMEDIERI.md sunt acoperite. DSR-33 apare acolo în 1.1 și în 1.3 și a fost atribuit lui L02 (1.1). AC-33, ST-07, ST-15 și AR-04 sunt manifestările consolidate de mai sus.
 * Verificarea a fost făcută mecanic, cu aserțiuni care opresc generarea la orice abatere: număr, unicitate, acoperire de loturi și prezență în planul de teste.
+* **Reverificat după L08** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui.
 * **Reverificat după L07** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui.
 * **Reverificat după L06** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui.
 * **Reverificat după L05** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri.
@@ -1241,4 +1353,6 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 | 2026-12-10 | L06 | ST-20 implementat: o singură regulă de partiție declarată (`resolve_split`: TXT și CSV normalizate, conflict, valoare invalidă) folosită de încărcător și de raportul de vorbitori (`split_declarations`); conflictele listate explicit; totaluri pe persoană și partiție în `speakers-persons.csv` | `6741983` | Înainte (`be32b12`, 3.10.20): 7 eșuate / 1 trecut (numai TXT); demonstrația: partiția numai din CSV ignorată, `validation` / `val` = scurgere falsă, conflictul refuzat de încărcător nesemnalat. După: 8/8 pe 3.13 și 3.10.20; L01–L06 67/67 pe ambele (L01–L05 59/59). Regresia: 154 / 25 / 0 necolectabile, identic pe cod nou și pe `be32b12`, inclusiv mesajele (24 C cu diagnostic deschis; 1 `test_pipeline` din lipsa PyTorch în venv-ul 3.10, trecut pe 3.13 pe ambele). |
 | 2026-12-10 | L07 | L07 pregătit: ST-16 și DSR-30 reverificate static, criterii de acceptare | `39bf88e` | Neautorizat. Nimic implementat. |
 | 2026-12-10 | L07 | ST-16 și DSR-30 implementate: identitatea statistică pe rând (`ACCOUNT`, `ACCOUNT_BY_ALIAS` cu originea legăturii, `AMBIGUOUS_ALIAS`, `DECLARED_PERSON`, `UNKNOWN`) folosită de auditul datasetului, context și `confirmed_speaker` din D; excluderile D cu motiv; gruparea conservatoare pentru împărțire neschimbată | `ef7a039` | Înainte (`39bf88e`, 3.10.20): 7 eșuate / 3 trecute (controalele de reordonare); demonstrația: B și rândul ambiguu exportate ca `acct-A`, 5 persoane în loc de 6; rândurile aliasului univoc excluse din D; excluderi fără motiv. După: 10/10 pe 3.13 și 3.10.20; L01–L07 77/77 pe ambele (L01–L06 67/67). Amprenta datasetului și grupurile de împărțire identice cu baza. Regresia: 229 / 42 / 2 necolectabile, identic pe cod nou și pe `39bf88e`, inclusiv mesajele (24 C și 5 C3 cu cauză neanalizată, 12 D de la L01, 1 `test_pipeline` din lipsa PyTorch). |
-| 2026-12-10 | L08 | L08 pregătit: ST-06, ST-17 și ST-26 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. |
+| 2026-12-10 | L08 | L08 pregătit: ST-06, ST-17 și ST-26 reverificate static, criterii de acceptare | `b1e0e35` | Neautorizat. Nimic implementat. |
+| 2026-12-10 | L08 | ST-06, ST-17 și ST-26 implementate: numărători pe înregistrare din sume prefixate și coduri comparabile, cu motivul fiecărei înregistrări neverificabile; candidați exacți și la un bit, buget de alinieri cu căutare incompletă raportată; verificare pe ferestre locale cu poziții în ambele înregistrări și control pe pereche; stări pe nivel cu eligibile / comparate / neverificate; PCM și parametrii de amprentare verificați; `dataset-audit --max-alignments` | `9319552`, `ce894f2` | Înainte (`b1e0e35`, 3.10.20): 18 eșuate / 8 trecute (controalele și cazurile deja corecte); demonstrația: auditul oprit de amprenta goală ultima, `INDEPENDENT` în toate cele șase cazuri ST-17, fragmentul comun de 0,3 s negăsit. După: 26/26 pe 3.13 și 3.10.20; L01–L08 103/103 pe ambele. Regresia: 229 trecute / 42 eșuate / 2 erori de colectare, identic pe codul nou și pe bază (set și mesaje); `test_stage_b` și `test_stage_b_fixes` integral trecute. Rezultat negativ consemnat: pe 200 de voci sintetice fără conținut comun, 618–663 de perechi declarate (față de 4) și 159–172 de căutări incomplete; pragurile neschimbate. |
+| 2026-12-10 | L09 | L09 pregătit: ST-18 și ST-24 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. |
