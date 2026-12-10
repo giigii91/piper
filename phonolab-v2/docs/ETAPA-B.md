@@ -67,7 +67,7 @@ Importatorii scriu un corpus Phonolab de înregistrări de fundal (`background=t
 | format | structura citită | licența | grup de independență | roluri |
 |---|---|---|---|---|
 | `esc50` | `meta/esc50.csv`, `audio/` | CC BY-NC 3.0; refuz fără `--accept-license "CC BY-NC 3.0"` | clipul Freesound sursă (`src_file`) | fold-urile oficiale: 1–3 descoperire, 4 validare, 5 final (configurabil) |
-| `fsd50k` | `FSD50K.ground_truth/{dev,eval}.csv`, `FSD50K.{dev,eval}_audio/`, `FSD50K.metadata/*_clips_info_FSD50K.json` | **per clip** (CC0, CC-BY, CC-BY-NC, CC Sampling+), verificată clip cu clip; fără fișierul de licențe, refuz | autorul (`uploader`) | dev/train descoperire, dev/val validare, eval final |
+| `fsd50k` | `FSD50K.ground_truth/{dev,eval}.csv`, `FSD50K.{dev,eval}_audio/`, `FSD50K.metadata/*_clips_info_FSD50K.json` | **per clip**, identificată exact din URL (familia exactă, versiunea, jurisdicția: `CC-BY-NC-3.0` ≠ `CC-BY-NC-ND-3.0` ≠ `CC-BY-NC-SA-3.0`); `--accept-license CC-BY-NC` acceptă exact familia, în orice versiune, `CC-BY-NC-3.0` numai versiunea; licență lipsă sau necunoscută raportată explicit (L09); fără fișierul de licențe, refuz | autorul (`uploader`) | dev/train descoperire, dev/val validare, eval final |
 | `musan` | `noise/*/`, `music/*/` (niciodată `speech/`) | fișierul `LICENSE` din fiecare director, obligatoriu; acceptare `musan-per-directory` | fișierul | hash determinist |
 | `folder` | `<categorie>/**/*.wav` sau `manifest.csv` (`file, category[, group, license, attribution, role]`) | `--license` sau coloana `license`, obligatorie | declarat sau fișierul | declarat sau hash determinist |
 

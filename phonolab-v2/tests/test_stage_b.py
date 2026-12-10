@@ -246,12 +246,13 @@ def test_fsd50k_excludes_speech_labels_and_unaccepted_clip_licences(tmp_path):
     with pytest.raises(NegativeImportError):
         import_negatives("fsd50k", source, tmp_path / "neg")
     report = import_negatives("fsd50k", source, tmp_path / "neg", accept_license="CC0,CC-BY")
-    assert report["excluded"] == {"speech_or_voice_label": 2, "license_not_accepted:CC-BY-NC": 1}
+    # ST-24 (L09): the exact licence and its version are recorded; "CC-BY" accepts exactly CC-BY, any version
+    assert report["excluded"] == {"speech_or_voice_label": 2, "license_not_accepted:CC-BY-NC-3.0": 1}
     rows = {row["source_file"]: row for row in csv.DictReader((tmp_path / "neg" / "transcript.csv").open(encoding="utf-8"))}
     assert rows["FSD50K.dev_audio/1.wav"]["negative_role"] == "discovery"
     # Uploader u1 has a dev/train clip and an eval clip: the whole group goes to the final role.
     assert rows["FSD50K.dev_audio/5.wav"]["negative_role"] == rows["FSD50K.eval_audio/4.wav"]["negative_role"] == "final"
-    assert rows["FSD50K.dev_audio/1.wav"]["license"] == "CC-BY"
+    assert rows["FSD50K.dev_audio/1.wav"]["license"] == "CC-BY-3.0"
 
 
 def test_musan_imports_noise_and_vocal_free_music_only(tmp_path):

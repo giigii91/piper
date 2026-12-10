@@ -45,6 +45,14 @@ Patru probleme semnalate la aprobarea condiționată a etapei B. Versiunea răm�
 - fișiere șterse;
 - rol declarat diferit.
 
+**După L09 (ST-18, ST-24).**
+- Numele fișierelor sunt injective: două surse care se normalizează la același nume (`a b.wav` și `a_b.wav`, `A.wav` și `a.wav`) primesc fiecare sufixul `-<12 cifre hex din SHA-256 al căii relative>`. Numele fără coliziune nu se schimbă.
+- O generație se scrie complet în `.negatives-staging`, se confirmă prin `COMMIT.json` scris atomic, apoi se mută în loc. O întrerupere înainte de confirmare lasă neatinsă generația anterioară; după confirmare, importul următor termină mutările.
+- `transcript.txt` este derivat din `transcript.csv`. Manifestul (versiunea 3) păstrează SHA-256 al fiecărui fișier.
+- La `--update`, rândurile existente sunt verificate în ambele direcții. Un fișier lipsă sau modificat este scris din nou din sursă. Rândurile care împart un fișier (coliziunea veche) sunt importate din nou sub nume distincte. Fișierele pe care nu le descrie niciun rând sunt mutate în `.negatives-orphans`, nu șterse. O sursă care nu mai poate fi recitită oprește actualizarea; rândul ei nu este eliminat în tăcere.
+- Licențele FSD50K sunt identificate exact (familie, versiune, jurisdicție). `CC-BY-NC` acceptă numai BY-NC, nu ND sau SA. O licență lipsă (`missing_license`) sau necunoscută (`unknown_license`) este raportată explicit.
+- Comanda `--update` cu `transcript.txt` editat (altă partiție decât `negative_role`) este refuzată ca înainte. Un rând de transcriere lipsă este refăcut din rândul detaliat.
+
 ## 3. `dataset_audit.py`: stări INDEPENDENT / NOT_INDEPENDENT / UNVERIFIED
 
 **Defectul.** Lipsa suprapunerilor de ID-uri și de hash-uri PCM era raportată ca independență. Aceeași înregistrare convertită (alt format, altă rată, alt câștig) sau tăiată altfel are însă alt hash.

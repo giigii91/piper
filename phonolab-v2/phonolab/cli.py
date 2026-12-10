@@ -309,7 +309,8 @@ def parser():
     negatives.add_argument("--source", type=Path, required=True)
     negatives.add_argument("--output", type=Path, required=True)
     negatives.add_argument("--accept-license", help="licența acceptată explicit (ESC-50: 'CC BY-NC 3.0'; FSD50K: "
-                           "listă, de ex. 'CC0,CC-BY'; MUSAN: musan-per-directory)")
+                           "listă de licențe exacte, de ex. 'CC0,CC-BY' (orice versiune a exact acelei licențe) sau "
+                           "'CC-BY-NC-3.0' (numai acea versiune); MUSAN: musan-per-directory)")
     negatives.add_argument("--license", help="licența înregistrărilor proprii (format folder)")
     negatives.add_argument("--include-human-vocal", action="store_true",
                            help="include râs, tuse, respirație etc. ca grup separat (exclus implicit)")
@@ -788,7 +789,8 @@ def main(argv=None):
                                       folds=json.loads(args.folds) if args.folds else None,
                                       sample_rate=args.sample_rate, chunk_seconds=args.chunk_seconds,
                                       license_text=args.license, seed=args.seed, update=args.update)
-            _print({key: result[key] for key in ("added", "total_files", "roles", "groups_spanning_roles", "excluded")})
+            _print({key: result.get(key) for key in ("added", "total_files", "roles", "groups_spanning_roles", "excluded",
+                                                     "recovery", "rewritten_from_source", "verification")})
         elif args.command == "dataset-audit":
             from .dataset_audit import DEFAULT_EXPECTED_NEGATIVES, audit_dataset
             expected = _csv(args.expect_negatives) if args.expect_negatives else DEFAULT_EXPECTED_NEGATIVES
