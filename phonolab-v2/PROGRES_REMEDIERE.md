@@ -2,20 +2,34 @@
 
 ## Lotul curent
 
-**Niciun lot autorizat.** L02 este încheiat (secțiunea „Loturi încheiate / L02”).
+**L04 · DSR-26 (HIGH) · PREGĂTIT, neautorizat.** L03 este încheiat (secțiunea „Loturi încheiate / L03”). Implementarea și testele L04 așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
 
-* **Următorul în ordinea planului:** L03 · DSR-29 (HIGH), AR-09 (§1.2), fără dependențe.
-  * Nu este pregătit în detaliu: constatările lui nu au fost încă reverificate static.
-  * Pregătirea și implementarea așteaptă autorizarea separată.
-* **Etapele C și D rămân neaprobate.** Etapa E nu începe. Etapa 7 CUDA rămâne suspendată.
-* **Constatările suplimentare N-1…N-3.** Decizia a fost luată: urmărirea este aprobată, cu N-1 în L28, N-2 în L31 și N-3 în L54.
-  * Progresul lor se raportează separat, în secțiunea „Constatări suplimentare urmărite”, fiecare cu criteriul ei de acceptare.
-  * N-4, găsită și remediată în L02, este urmărită în aceeași secțiune.
-  * Bilanțul auditului rămâne **156** de ID-uri. Ordinea loturilor nu se schimbă.
 * **Repere.**
   * Lucru în `giigii91/piper`, ramura `ccr-f01b93b3-6fni21`, directorul `phonolab-v2/`.
-  * Baza este codul de după L02 (commitul `3070d47`); auditul se referă la `e10e192`.
-  * L02 a deplasat liniile din audit pentru `dataset.py` (`_read_root` împărțit în `_read_manifest` și `_read_audio_rows`, de la linia 576), `context.py` (de la 241), `stage_d.py` (de la 335, cu +16) și `cli.py` (de la 879, cu +2). Fiecare constatare se reverifică la începutul lotului ei.
+  * Baza este codul de după L03 (commitul `b38bfa6`); auditul se referă la `e10e192`, iar liniile lui nu mai sunt exacte pentru `context.py` și `stage_d.py`. Liniile de mai jos sunt cele actuale.
+* **Constatarea, reverificată static în codul de după L03 (CONFIRMATĂ).**
+  * Etapa C păstrează segmentele excluse: `load_context` le pune în `corpus.excluded`, cu motiv, etichetă, partiție și unitate (`context.py:400–406`). L03 a adăugat motivele `segment_id_collision` și `observation_collision`, iar duplicatele în `corpus.duplicates`. `measure_context` le inserează ca rânduri EXCLUDED (`context.py:798–807`, `keep_excluded`).
+  * Etapa D nu le vede:
+    * `_selected_sources` (`stage_d.py:335`) și deci `dataset_identity` (`stage_d.py:370`) și `collect_events` (`stage_d.py:388`) iterează numai `corpus.by_source()`, construit din `corpus.segments` (`context.py:144–148`);
+    * `_dataset_digest` (`stage_d.py:325–332`) conține numai sursele și segmentele selectate. O listă de excluderi diferită, cu aceleași segmente măsurabile, dă **același digest**;
+    * acoperirea din analiză (`coverage_tables`, apelat la `stage_d.py:2580`) are ca populație rândurile designului, deci numitorul nu conține segmentele excluse la aliniere. Dacă 9 din 10 segmente ale unui fonem nu pot fi localizate, acoperirea raportată poate fi 1/1.
+  * Coloana „excluded” din tabelele de acoperire D (`stage_d.py:3053–3059`) numără stările `states_with_exclusion` ale rândurilor existente (durată), nu excluderile de la aliniere.
+* **Cerințe afectate:** R13, R16, R27; PAS 7.9, PAS 9.3, PAS 9.9. AUDIT_REMEDIERI.md §1.2.
+* **Funcții de urmărit:**
+  * `phonolab/stage_d.py` `_dataset_digest`, `dataset_identity`, `collect_events`: registrul excluderilor (identificator, etichetă, unitate, partiție, motiv), al duplicatelor L03 și numărul rândurilor `segments_info` trebuie să intre în identitatea populației și în `stats` (ca metadate, fără citire audio);
+  * `phonolab/stage_d.py` `analyze` și `phonolab/coverage.py` `coverage_tables`: acoperirea raportată separat **înainte de aliniere** (numitorul include excluderile, pe etichetă și unitate) și **după aliniere** (cea de acum);
+  * `phonolab/stage_d.py` `eventset_provenance` și `EventSet.save/load`: registrul trebuie păstrat la salvare și verificat la reluare (un tabel de evenimente vechi, fără registru, trebuie raportat ca atare, nu presupus complet).
+* **Criteriul de acceptare pentru cazul defect** (AUDIT_TESTE_PAS_10.md, rândul DSR-26): două corpusuri sintetice cu **același singur segment măsurabil** și liste diferite de excluderi:
+  * digestul populației diferă;
+  * numărul de excluși și numitorii, pe etichetă și unitate, reflectă lista completă a fiecărui corpus;
+  * acoperirea „înainte de aliniere” este 1/10 acolo unde 9 din 10 segmente ale unui fonem sunt excluse, iar cea „după aliniere” rămâne raportată distinct.
+* **Criteriul de acceptare pentru controlul pozitiv:**
+  * fără excluderi, rezultatele analizei sunt neschimbate;
+  * etapa D citește în continuare numai audio TRAIN (regula L02): excluderile din alte partiții nu se citesc și nu intră în populația D, dar rămân numărate separat, ca metadate;
+  * duplicatele L03 nu devin observații: ele apar numai în registru.
+* **Experiment sau mediu:** NU NECESITĂ (stimuli sintetici deterministi).
+* **Consecință previzibilă, de confirmat la implementare:** schimbarea digestului face ca tabelele de evenimente și checkpoint-urile existente să fie raportate ca nepotrivite (DATASET_DIGEST_MISMATCH) și recolectate.
+* **După autorizare:** implementare, verificare statică, test pe cazul defect și pe control, testele L01–L03, actualizarea registrului, commit și push.
 
 ## Loturi încheiate
 
@@ -261,7 +275,7 @@ Adaptarea schimbă numai interfața sau numele. Oracolul matematic și cel de pr
   * **Regresia** (187 de teste): **identic pe codul nou și pe `3762520`: 163 trecute, 24 eșuate**, cu același set de 24 de ID-uri (comparat mecanic), în 395 s și 400 s.
     * `test_remediere_l01`, `test_dataset`, `test_integrity`, `test_pipeline`, `test_stage_b` și `test_stage_b_fixes` trec integral.
     * Toate cele 24 de eșecuri sunt în testele etapei C: `test_stage_c.py` 12, `test_stage_c2.py` 6, `test_stage_c_context.py` 3, `test_stage_c_fixes.py` 3. Sunt anterioare L02, fiindcă apar identic pe `3762520`.
-    * Nu au fost analizate în L02 (etapa C este neaprobată), deci **cauza lor este necunoscută**. Unele nume (`test_linear_chirps`, `test_nonlinear_trajectories`, `test_crossing_keeps_identity`) ating comportamentul descris de N-1, dar legătura **nu este confirmată**. Nu au fost consemnate în registru înainte, fiindcă regresia L01 a acoperit numai testele D.
+    * Nu au fost analizate în L02 (etapa C este neaprobată), deci **cauza lor este necunoscută**. Asemănarea numelui unor teste cu N-1 nu este o dovadă: nu se atribuie nicio cauză (vezi „Cele 24 de eșecuri ale testelor etapei C · diagnostic deschis”, după L03). Nu au fost consemnate în registru înainte, fiindcă regresia L01 a acoperit numai testele D.
     * Lista completă:
       * `test_stage_c.py::test_no_invented_points_when_unresolvable`
       * `test_stage_c.py::test_linear_chirps`
@@ -295,6 +309,115 @@ Adaptarea schimbă numai interfața sau numele. Oracolul matematic și cel de pr
   * Verificarea fizică între partiții, pe hash-ul fișierului și al PCM-ului, rămâne la încărcătorul general B (`splits=None`), fiindcă cere audio-ul tuturor partițiilor. Etapa D nu mai detectează singură un fișier TRAIN care este copia bit cu bit a unui fișier TEST. Detecția trebuie făcută de evaluarea B a aceluiași dataset; legătura este cu DSR-29 / L03.
   * DSR-32 rămâne deschis (L05).
   * Pe 3.10 a fost rulat numai ce privește L01 și L02, plus importul tuturor modulelor; suita completă nu a fost rulată pe 3.10.
+
+### L03 · DSR-29 (HIGH), AR-09 (MEDIUM) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC
+
+* **Commiturile codului:** `d232e0b` (implementarea) și `b38bfa6` (corecția unei regresii găsite de suita D, descrisă mai jos). Registrul a fost actualizat în ultimul commit.
+* **Constatările, reconfirmate prin rulare pe codul vechi** (`3ab41dc`, Python 3.10.20, `PYTHONPATH=.`; scriptul de demonstrație este temporar și necomis). Corpusul sintetic are 2 surse TRAIN × 4 segmente distincte, deci **8 observații**.
+  * **DSR-29, linie identică repetată** în `segments_info.csv` (1.wav):
+    * `load_context` dă 9 segmente, cu `1.wav` de două ori;
+    * `collect_events` dă 9 rânduri de evenimente pentru 8 identificatori, ambele rânduri `1.wav` cu aceeași cheie de evenimente;
+    * designul analizei D are **9 rânduri**. Observația este numărată de două ori.
+    * Efectul pe o proprietate măsurată (`isolated:res16:energy_db`, unitatea rec0): 5 rânduri pentru 4 identificatori. Mediana se schimbă de la −23,099531 dB, cu fiecare identificator o dată, la −23,099292 dB cu rândul repetat. Diferența este mică aici numai pentru că segmentele sintetice sunt tonuri aproape egale; mecanismul (ponderea dublă) nu depinde de semnal.
+  * **DSR-29, același id cu alt interval declarat** (1.wav, deplasat cu 20 ms, în fereastra de căutare de 50 ms): alinierea găsește ambele declarații în aceeași poziție (`exact` și `searched`). Rezultatul este același: 9 segmente, 9 rânduri de evenimente, 9 rânduri în design. Declarația contradictorie nu primește niciun diagnostic.
+  * **DSR-29, îmbinarea C/D** (`stage_d.py`, linia veche `index = {item.get("segment_id"): i ...}`, executată verbatim): pentru un tabel C cu `1.wav` pe rândurile 0 și 2, indexul este `{"1.wav": 2, "2.wav": 1}`. Rândul 0 nu este folosit niciodată și nu apare niciun avertisment.
+  * **AR-09** (fragmentele vechi din `analyze_c2.py` și `analyze_c3.py`, executate verbatim pe două tabele cu aceleași 3 observații, `1.wav` la 0 și 960 și `2.wav`, în altă ordine):
+    * C2: `1.wav@0` nou este asociat cu `1.wav@960` vechi, iar `1.wav@960` nou tot cu `1.wav@960` vechi. Rândul vechi `1.wav@0` nu este comparat cu nimic;
+    * C3 (cheie `(file, split)`): aceleași asocieri greșite;
+    * C3 pe două tabele disjuncte: **0 perechi și `meta_identical = True`** (adevăr vid).
+* **Regulile implementate (DSR-29), pe un singur concept de identitate:**
+  * **Observația** este intervalul fizic: sursa și eșantioanele [start, stop) după localizare (`Segment.observation_id`, `context.observation_key`). Identificatorul nu intră în `metadata()`, deci digesturile și cheile de cache existente nu se schimbă.
+  * **Ingestie, înainte de orice citire audio:**
+    * rândurile cu același `file` și toate coloanele egale sunt un singur rând (`corpus.duplicates`, tipul `identical_row`, cu numerele rândurilor);
+    * rândurile cu același `file` care diferă în orice coloană sunt o **coliziune**: segmentul este exclus (`segment_id_collision`), iar raportul păstrează rândurile și coloanele care diferă. Nu se alege una dintre declarații.
+  * **După localizare:**
+    * același interval, cu aceeași etichetă și aceleași metadate (`OBSERVATION_FIELDS`), sub alt nume este aceeași observație. Se păstrează id-ul cel mai mic, iar celălalt intră în `corpus.duplicates` (`same_observation`, cu `duplicate_of`);
+    * același interval și aceeași etichetă, dar cu alte metadate, este un conflict: ambele sunt excluse (`observation_collision`);
+    * același interval cu **etichete diferite** reprezintă adnotări distincte legitime. Ambele rânduri rămân, fiecare cu eticheta lui, grupate prin `observation_id` (`report["identity"]["multiple_annotations"]`). Nu se contopesc.
+  * **Gărzi API**, pentru corpusuri și tabele construite în memorie, toate înainte de orice citire sau scriere: `check_observation_identity` refuză un id repetat sau același interval cu aceeași etichetă sub mai multe nume, în:
+    * `stage_d._selected_sources`, deci `collect_events` și `dataset_identity`;
+    * `stage_d.analyze`, pe rândurile tabelului de evenimente;
+    * `context.measure_context`.
+  * **Îmbinarea C/D:** `stage_d.align_context_rows` folosește cheia `segment_id` numai dacă este injectivă. Un id repetat dă `AMBIGUOUS_SEGMENT_ID` (agregatele nu se folosesc), iar un id lipsă dă `NOT_ALIGNED`, ca înainte.
+* **Regulile implementate (AR-09):** `phonolab/table_match.py` (nou), cu `match_rows` și `metadata_identical`.
+  * Două rânduri sunt candidate dacă au același id (`segment_id`, altfel `file`) și sunt egale în fiecare câmp de identitate prezent pe ambele părți: partiție, sursă, interval, rată, PCM. Un câmp absent pe o parte nu confirmă și nu infirmă; este numărat în `unverified_fields`.
+  * O pereche se formează numai dintr-un grup conex 1–1. Orice alt grup este **AMBIGUOUS** și raportat (id, rândurile noi, rândurile vechi), fără nicio pereche. Un interval nou sub un nume vechi este **CONFLICT**.
+  * Verdictele sunt `MATCHED`, `PARTIAL`, `AMBIGUOUS` și `NO_OVERLAP` (zero comparații). `metadata_identical` întoarce `None` fără perechi, niciodată `True` prin adevăr vid.
+  * Scripturile de comparație folosesc comparatorul:
+    * `docs/rezultate-2.1/etapa-C2/analyze_c2.py`, `analyze_c2b.py` și `etapa-C3/analyze_c3.py` scriu `row_match` în ieșire;
+    * `etapa-D3/d1_compare.py` folosește `align_context_rows` și se oprește dacă alinierea nu este injectivă. Acest script nu era citat de AR-09, dar avea același tipar.
+  * **Rezultatele JSON deja publicate ale acestor scripturi nu au fost regenerate**: ele provin din corpusul real, care nu se folosește aici. Ele rămân rezultatele istorice ale codului vechi.
+* **Modificări (fișier: funcție):**
+  * `phonolab/context.py`: `Segment.observation_id`; `ContextCorpus.duplicates`; `observation_key`, `OBSERVATION_FIELDS`, `observation_identity`, `check_observation_identity` (noi); `load_context` (cele două faze DSR-29, raportul `identity`); `measure_context` (gardă).
+  * `phonolab/stage_d.py`: `_selected_sources` (gardă), `align_context_rows` (nou), `analyze` (gardă pe rândurile de evenimente; alinierea C/D prin `align_context_rows`).
+  * `phonolab/table_match.py` (nou).
+  * Cele 4 scripturi `docs/rezultate-2.1/...` de mai sus.
+  * `tests/test_remediere_l03.py`: 17 teste sintetice, nou. Folosesc sonda și generatorul de corpus din `test_remediere_l02.py`.
+* **Cerințe.**
+  * R13, R15, R16, R21, R27 și R31 primesc garanția că o observație intră o singură dată în populația D și în îmbinarea C/D (DSR-29).
+  * R16, R20 și R27: comparațiile de revizie nu mai asociază rânduri după o cheie neinjectivă (AR-09).
+  * Nicio cerință nu devine INTEGRALĂ: R13, R16 și R27 au încă DSR-26 (L04) deschis, iar R15 și R31 au DSR-25, DSR-32, ST-16 și ST-17.
+* **Verificare statică.**
+  * `py_compile` curat pe toate fișierele modificate, cu Python 3.13 și 3.10.20. `pyflakes` curat pe `context.py`, `stage_d.py`, `table_match.py` și pe test.
+  * Pe scripturile `docs`, pyflakes raportează 3 importuri nefolosite, **identice pe `3ab41dc`** (`EXCLUDED` în `analyze_c2.py`, `math` în `analyze_c3.py`, `is_evidence` în `d1_compare.py`). Nu au fost atinse.
+  * Scanarea AST nu găsește parametri nefolosiți noi; rămâne doar `context.py:1142 robust(beta)`, care exista dinainte.
+  * `grep`: nicio îmbinare `{... file / segment_id: i}` neverificată în `phonolab/` sau în scripturile `docs`.
+  * Rămân indecși pe `file` în `phonolab/speakers.py:560` și `phonolab/corpus_links.py:371`, pe tabelele de vorbitori ale etapei B. Nu fac parte din DSR-29 sau AR-09; manifestul B refuză deja un `file` repetat (`dataset.py`, `_read_manifest`). Raportul de vorbitori ține de ST-20 (L05+); nu au fost modificați.
+* **Mediul de test și o capcană găsită.**
+  * Venv-ul Python 3.13 al sesiunii are pachetul instalat editabil. Importul unui **modul nou** dintr-un worktree vechi cade pe arborele curent, deci la prima rulare „înainte” pe 3.13 cinci teste AR-09 au trecut folosind `table_match.py` cel nou. Rularea aceea nu este validă ca rezultat „înainte”.
+  * Rezultatele „înainte” de mai jos sunt pe Python 3.10.20 cu `PYTHONPATH=.`, unde `phonolab.table_match` lipsește corect (`ModuleNotFoundError`).
+  * La L01 și L02 nu s-au adăugat module noi, deci rezultatele lor „înainte” nu sunt afectate.
+* **Comenzile de test** (din `phonolab-v2/`):
+  * `python -m pytest tests/test_remediere_l03.py -q -p no:cacheprovider` (Python 3.13; Python 3.10.20 cu `PYTHONPATH=.`);
+  * pe codul vechi: același fișier copiat temporar într-un worktree la `3ab41dc`, cu Python 3.10.20 și `PYTHONPATH=.`;
+  * L01 + L02 + L03: `python -m pytest tests/test_remediere_l01.py tests/test_remediere_l02.py tests/test_remediere_l03.py -q -p no:cacheprovider`, cu ambele interpretoare;
+  * regresia: cele 187 de teste din L02, plus `test_remediere_l02.py`, plus suita D (`test_stage_d.py`, `test_stage_d3.py`, `test_stage_d5.py`, cu `--deselect tests/test_stage_d.py::test_orchestrator_end_to_end_on_synthetic_events`), pe codul nou și pe worktree-ul `3ab41dc`, cu Python 3.13. Suita D a fost inclusă fiindcă L03 modifică `analyze`.
+* **Rezultate efective.**
+  * **Înainte de corecție** (`3ab41dc`, Python 3.10.20): **17 eșuate, 0 trecute.**
+    * Linie repetată: `9 segmente încărcate pentru 8 observații`.
+    * Id cu alt interval: `1.wav folosit de 2 ori, deși declarațiile lui se contrazic`.
+    * Alt nume pentru același interval și aceeași etichetă: `9 segmente pentru 8 observații`.
+    * Cele două controale (intervale distincte; adnotări distincte) cad numai la atributul nou `observation_id`. Aserțiunile lor de comportament de dinainte (9 segmente păstrate, etichetele proprii) trec și pe codul vechi: comportamentul legitim era deja păstrat.
+    * Gărzile API: sonda înregistrează citirea sursei în `collect_events` / `dataset_identity` (ambele variante) și în `measure_context`. `analyze` nu refuză un tabel cu rând repetat (`DID NOT RAISE`).
+    * Alinierea C/D și comparatorul: `align_context_rows` și `phonolab.table_match` nu există; scripturile `docs` conțin încă `old_index`.
+    * Al 17-lea test (rânduri fără interval cunoscut) verifică regresia L03 de mai jos; pe codul vechi cade doar fiindcă `check_observation_identity` nu există.
+  * **După corecție:**
+    * Python 3.13: **17/17 trecute**.
+    * Python 3.10.20: **17/17 trecute**.
+    * Observațiile care ajung efectiv în analiza D (rândurile de evenimente și ale designului, verificate în test):
+      * cu linia repetată: 8 (înainte 9);
+      * cu id-ul în coliziune: 7, iar `1.wav` este exclus cu `segment_id_collision`, rândurile [2, 14] și coloanele `end_sec` și `start_sec`;
+      * cu alt nume pentru același interval: 8 (înainte 9);
+      * control cu interval suprapus parțial: 9;
+      * control cu adnotare distinctă: 9, cu 8 intervale și un grup de adnotări multiple.
+  * **Testele L01 + L02 + L03:** **42/42 trecute** pe Python 3.13 (4,6 s) și **42/42** pe Python 3.10.20 (7,3 s). Cele 25 de teste L01 + L02 trec pe ambele.
+  * **Regula L02 (D citește numai TRAIN):** fiecare test DSR-29 bazat pe fișiere are o partiție TEST cu WAV-uri invalide; sonda confirmă că nu a fost deschisă.
+  * **Regresia:** prima rulare pe codul `d232e0b`, cu Python 3.13: 273 de teste (cele 187 din L02, `test_remediere_l02.py` și suita D), plus testul end-to-end exclus.
+    * Rezultatul: cod nou **236 trecute, 37 eșuate**; bază `3ab41dc` **237 trecute, 36 eșuate**, în 1117 s și 1132 s.
+    * **Diferența este o regresie introdusă de L03:** `test_stage_d.py::test_orchestrator_refuses_validation_and_test` cădea pe codul nou cu `KeyError: 'stop'`, în loc de `StageDError`. Garda nouă din `analyze` cerea `start` și `stop`, iar tabelele de evenimente construite în memorie de acest test au numai `start`.
+      * Corecția (`b38bfa6`): un rând fără sursă, `start` sau `stop` nu primește un interval derivat din durată. Se verifică numai id-ul și se numără în `rows_without_interval`. Testul nou `test_rows_without_a_known_interval_are_checked_on_their_id_only` acoperă cazul.
+      * Rerulare după corecție a fișierelor atinse (`test_stage_d.py`, `test_stage_d3.py`, `test_stage_d5.py`, `test_stage_c_context.py`; 94 de teste): **79 trecute, 15 eșuate, exact setul de pe `3ab41dc`** (comparat mecanic), în 167 s. Celelalte fișiere ale regresiei aveau deja același rezultat pe codul nou și pe bază.
+    * **Cele 36 de eșecuri comune sunt anterioare L03.** Ele sunt cele 24 ale testelor etapei C (diagnostic deschis, mai jos) și cele 12 ale suitei D analizate după L01 (tabelul „Regresia D după L01”).
+    * Testul end-to-end D a rămas exclus (oprit după peste 41 de minute la L01, cauza duratei necunoscută).
+* **Consecințe de comportament (intenționate):**
+  * Un corpus cu rânduri repetate identic se încarcă acum cu mai puține segmente. Unul cu declarații contradictorii pierde segmentul respectiv (exclus, cu motiv).
+  * Raportul `load_context` are cheia nouă `identity`, iar `ContextCorpus` câmpul nou `duplicates`.
+  * Un `ContextCorpus` sau un `EventSet` construit în memorie cu observații repetate este refuzat.
+  * Un tabel C cu id-uri repetate nu se mai îmbină cu D: agregatele sunt raportate `AMBIGUOUS_SEGMENT_ID`.
+* **Limite rămase:**
+  * Copiile **între partiții** (un fișier TRAIN identic bit cu bit cu unul TEST) nu sunt detectate de etapa D, care nu citește TEST (L02). Verificarea rămâne la evaluarea B a aceluiași dataset. DSR-29 privește observațiile din aceeași populație.
+  * Două segmente cu același conținut PCM, dar din **surse diferite** (sursa duplicată sub alt nume), sunt intervale distincte după regula de mai sus. Unirea lor pentru split este făcută de L01 (componente de identitate PCM), dar ele rămân două rânduri în analiză. Nu este tratat aici, fiindcă nu este citat de DSR-29. Nu i-am atribuit un lot; rămâne de verificat dacă este acoperit de un ID existent.
+  * Populația exclusă la aliniere, inclusiv noile excluderi L03, nu intră încă în digestul și în numitorii D: este L04 (DSR-26).
+
+### Cele 24 de eșecuri ale testelor etapei C · diagnostic deschis
+
+* **Ce se știe.**
+  * Sunt 24 de teste din `test_stage_c.py` (12), `test_stage_c2.py` (6), `test_stage_c_context.py` (3) și `test_stage_c_fixes.py` (3). Lista completă este la L02, „Regresia”.
+  * Setul este identic, comparat mecanic, pe `3762520` (înainte de L02), pe `3070d47` (după L02), pe `3ab41dc` (înainte de L03) și pe codul L03. Nu provine din L02 sau L03.
+* **Ce nu se știe.**
+  * Cauza nu a fost analizată, fiindcă etapa C este neaprobată. Nu se știe la ce revizie a apărut fiecare eșec și nici ce verifică exact fiecare oracol față de comportamentul actual.
+  * **Nu se atribuie nicio cauză.** Asemănarea numelui unor teste (de exemplu `test_linear_chirps`, `test_nonlinear_trajectories`, `test_crossing_keeps_identity`) cu N-1 nu este o dovadă și nu leagă aceste eșecuri de N-1. Legătura cu orice constatare se poate stabili numai printr-o analiză țintită pe fiecare test (bisectare pe revizii, sonde pe semnalul testului), ca la cele 12 eșecuri D.
+* **Stare:** DIAGNOSTIC DESCHIS, fără lot atribuit. Testele nu au fost modificate, marcate `skip` sau `xfail`.
 
 ## Constatări suplimentare urmărite (N-1…N-4, în afara celor 156)
 
@@ -396,8 +519,8 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 |---|---|---|---|---|---|
 | L01 | 1.3 | DSR-23 | — | Componente conexe de identitate fizică înaintea splitului intern discovery / held-out | ÎNCHIS (`6dba05e`) |
 | L02 | 1.1 | INT-05, DSR-33 | — | SHA-256 incremental compatibil Python 3.10; partiția verificată înaintea citirii PCM (CLI și API). În afara celor 156: N-4, găsită și remediată aici | ÎNCHIS (`3070d47`) |
-| L03 | 1.2 | DSR-29, AR-09 | — | Unicitatea identității observației la ingestie și îmbinare; comparator de tabele cu cheie injectivă | PLANIFICAT |
-| L04 | 1.2 | DSR-26 | L03 | Populația exclusă la aliniere păstrată, cu motiv și numitori, inclusiv în digestul datasetului | PLANIFICAT |
+| L03 | 1.2 | DSR-29, AR-09 | — | Unicitatea identității observației la ingestie și îmbinare; comparator de tabele cu cheie injectivă | ÎNCHIS (`d232e0b`, `b38bfa6`) |
+| L04 | 1.2 | DSR-26 | L03 | Populația exclusă la aliniere păstrată, cu motiv și numitori, inclusiv în digestul datasetului | PREGĂTIT (curent) |
 | L05 | 1.3 | DSR-32 | L01 | Disjuncția identităților verificată la orice API care primește discovery și held-out | PLANIFICAT (parțial atins de L01: doar `stage_d.cancellation`) |
 | L06 | 1.3 | ST-20 | — | Valori canonice și reguli de conflict TXT/CSV în raportul de vorbitori | PLANIFICAT |
 | L07 | 1.4 | ST-16, DSR-30 | L06 | Identitatea vorbitorilor: client pe rând, aliasuri univoce, stare ambiguă explicită | PLANIFICAT |
@@ -462,9 +585,9 @@ Ordinea urmează loturile. **Fișiere** sunt căile citate în constatare (AUDIT
 | 1 | DSR-23 | CRITICAL | Aceeași înregistrare fizică poate apărea în discovery și held-out | L01 | — | R12, R15, R21, R24, R31; PAS 7.11, PAS 8.7, PAS 9.9 | `phonolab/dataset.py`, `phonolab/cancellation.py` | CONFIRMATĂ static (53c0d19) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`6dba05e`) | TRECUT 8/8 (înainte: 6 eșuate, defect reprodus) | NU NECESITĂ |
 | 2 | INT-05 | HIGH | Pe Python 3.10, încărcarea oricărui corpus nevid eșuează la primul WAV | L02 | — | R15, R16, R17, R31 | `phonolab/dataset.py` | CONFIRMATĂ (rulare pe Python 3.10.20 real: `AttributeError` la `dataset.py:584`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`3070d47`) | TRECUT 3/3 INT-05 (17/17 L02) pe 3.13 și pe 3.10.20 real | **Verificat pe Python 3.10.20 real** (uv) |
 | 3 | DSR-33 | MEDIUM | Verificarea strictă a partiției în API vine după citire sau procesare | L02 | — | R15, R31; PAS 9.9 | `phonolab/stage_d.py` | CONFIRMATĂ (rulare: sursa mixtă citită, WAV-ul TEST deschis de CLI) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`3070d47`) | TRECUT 14/14 DSR-33 (17/17 L02) pe 3.13 și pe 3.10.20 real | NU NECESITĂ |
-| 4 | DSR-29 | HIGH | Două înregistrări ale aceluiași segment pot dubla observația | L03 | — | R13, R15, R16, R21, R27, R31; PAS 9.9 | `phonolab/context.py`, `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 5 | AR-09 | MEDIUM | Comparația de tabele poate asocia rânduri după o cheie neinjectivă | L03 | — | R16, R20, R27 | `docs/rezultate-2.1/etapa-C2/analyze_c2.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 6 | DSR-26 | HIGH | Segmentele excluse la aliniere dispar din populația analizei D | L04 | L03 | R13, R16, R27; PAS 7.9, PAS 9.3, PAS 9.9 | `phonolab/context.py`, `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 4 | DSR-29 | HIGH | Două înregistrări ale aceluiași segment pot dubla observația | L03 | — | R13, R15, R16, R21, R27, R31; PAS 9.9 | `phonolab/context.py`, `phonolab/stage_d.py` | CONFIRMATĂ (rulare: 9 rânduri în analiză pentru 8 observații) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`d232e0b`, `b38bfa6`) | TRECUT 11/11 DSR-29 (17/17 L03) pe 3.13 și 3.10.20 | NU NECESITĂ |
+| 5 | AR-09 | MEDIUM | Comparația de tabele poate asocia rânduri după o cheie neinjectivă | L03 | — | R16, R20, R27 | `docs/rezultate-2.1/etapa-C2/analyze_c2.py` | CONFIRMATĂ (rulare: fragmentele vechi C2/C3 asociază două intervale cu un rând; tabele disjuncte „identice”) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`d232e0b`) | TRECUT 6/6 AR-09: 5 pe comparator, 1 pe scripturi (17/17 L03) pe 3.13 și 3.10.20 | NU NECESITĂ |
+| 6 | DSR-26 | HIGH | Segmentele excluse la aliniere dispar din populația analizei D | L04 | L03 | R13, R16, R27; PAS 7.9, PAS 9.3, PAS 9.9 | `phonolab/context.py`, `phonolab/stage_d.py` | CONFIRMATĂ static (L03 → L04) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 7 | DSR-32 | HIGH | API-ul de căutare acceptă mulțimi discovery și held-out suprapuse | L05 | L01 | R15, R21, R24, R31 | `phonolab/cancellation.py` | DE VERIFICAT | PARȚIAL prin L01 (`6dba05e`: numai componenta fizică în `stage_d.cancellation`); DESCHIS | NEAUTORIZAT (criteriile DSR-32 netestate) | NU NECESITĂ |
 | 8 | ST-20 | MEDIUM | Identitatea de partiție din CSV lipsește din raportul de vorbitori | L06 | — | R31 | `phonolab/speakers.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 9 | ST-16 | HIGH | Aliasul local al vorbitorului unește persoane contradictorii | L07 | L06 | R12, R31 | `phonolab/dataset.py`, `phonolab/dataset_audit.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
@@ -644,6 +767,7 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 * Toate cele 156 de ID-uri au rând de oracol în AUDIT_TESTE_PAS_10.md (160 de rânduri: 156 plus cele 4 manifestări).
 * Toate ID-urile din AUDIT_REMEDIERI.md sunt acoperite. DSR-33 apare acolo în 1.1 și în 1.3 și a fost atribuit lui L02 (1.1). AC-33, ST-07, ST-15 și AR-04 sunt manifestările consolidate de mai sus.
 * Verificarea a fost făcută mecanic, cu aserțiuni care opresc generarea la orice abatere: număr, unicitate, acoperire de loturi și prezență în planul de teste.
+* **Reverificat după L03** (2026-12-10), mecanic: tot **156** de rânduri, cu ID-uri unice, egale cu antetele din AUDIT_COMPLET.md. N-1…N-4 și cele 24 de eșecuri C (diagnostic deschis) nu sunt în tabel.
 * **Reverificat după L02** (2026-12-09), mecanic: tabelul are tot **156** de rânduri, cu ID-uri unice, egale cu mulțimea antetelor din AUDIT_COMPLET.md. Constatările suplimentare N-1…N-4 nu sunt în tabel și nu schimbă numărătoarea; progresul lor este raportat separat.
 
 ## Jurnal
@@ -656,3 +780,5 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 | 2026-12-09 | L01 | Analiza celor 12 eșecuri ale regresiei D: bisectare pe `6cdbc53`…`e10e192` (numai cele 12 teste), sonde sintetice, eșantion de stive pentru testul end-to-end | (acest commit) | Cauză confirmată pentru toate 12: 9 probe față de contracte schimbate (L53), #11 probă veche plus validare lipsă (N-2), #1 și #3 defect real de măsurare C introdus la PAS 1 (N-1, în afara celor 156; propunere L28). TS-01 și TS-02 confirmate prin rulare. 2 module necolectabile (63 de teste fără rezultat). Testul end-to-end: cauza duratei necunoscută. Niciun cod sau test modificat. |
 | 2026-12-09 | L28 / L31 / L54 | Decizia utilizatorului: urmărirea N-1 (L28), N-2 (L31) și N-3 (L54) aprobată, în afara celor 156 | (acest commit) | Secțiunea „Constatări suplimentare urmărite”, cu criteriu de acceptare pe fiecare; pentru N-1, comportamentul reprodus separat de ipoteza cauzei. Nimic implementat pentru ele. |
 | 2026-12-09 | L02 | INT-05 și DSR-33 implementate: `file_sha256` incremental; partiția din manifest verificată înaintea oricărei citiri PCM (`load_dataset(splits=)`, `load_context(splits=)`, `stage_d._selected_sources`, CLI `stage-d`); N-4 remediată | `3070d47` | Înainte: 16 eșuate / 1 trecut pe 3.13, 17 eșuate pe 3.10.20 real (defecte reproduse). După: 17/17 pe 3.13 și **17/17 pe Python 3.10.20 real**. L01: 8/8 pe ambele. Regresia: 163 trecute / 24 eșuate, identic pe codul nou și pe `3762520` (aceleași 24 de teste ale etapei C, anterioare L02, cauză neanalizată). DSR-32 rămâne deschis. |
+| 2026-12-10 | L03 | DSR-29 și AR-09 implementate: identitatea observației la ingestie, după localizare, în gărzile API C/D și la îmbinarea C/D; comparator de tabele univoc; scripturile docs C2/C3/D3 | `d232e0b`, `b38bfa6` | Înainte (`3ab41dc`, 3.10.20): 17/17 eșuate, defecte reproduse (9 rânduri în analiză pentru 8 observații; asocieri C2/C3 greșite; tabele disjuncte „identice”). După: 17/17 pe 3.13 și 3.10.20; L01+L02+L03 42/42 pe ambele. Regresie proprie găsită de suita D (`KeyError: 'stop'`) și corectată în `b38bfa6`; după corecție, setul de eșecuri este identic cu baza. |
+| 2026-12-10 | L04 | L04 pregătit: DSR-26 reverificat static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. |
