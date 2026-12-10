@@ -2,33 +2,51 @@
 
 ## Lotul curent
 
-**L06 · ST-20 (MEDIUM) · PREGĂTIT, neautorizat.** L05 este încheiat (secțiunea „Loturi încheiate / L05”). Implementarea și testele L06 așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
+**L07 · ST-16 (HIGH), DSR-30 (MEDIUM) · PREGĂTIT, neautorizat.** L06 este încheiat (secțiunea „Loturi încheiate / L06”). Implementarea și testele L07 așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
 
 * **Repere.**
   * Lucru în `giigii91/piper`, ramura `ccr-f01b93b3-6fni21`, directorul `phonolab-v2/`.
-  * Baza este codul de după L05 (commitul `807df64`). Auditul citează `speakers.py:325–336,392–396,492–510,546` și `dataset.py:562–564,597–600` la `e10e192`. Liniile de mai jos sunt cele actuale. `speakers.py` nu a fost modificat de L01–L05 (ultimul commit pe el: `cb8220b`, etapa B). `dataset.py` a fost modificat de L02 (`_read_manifest`), de aceea liniile lui s-au mutat.
-* **Constatarea, reverificată static în codul de după L05 (CONFIRMATĂ).**
-  * `speakers.link_speakers` (`speakers.py:299`) citește `transcript.txt` și `transcript.csv` (`speakers.py:322–326`). Pentru potrivirea clipurilor combină metadatele: CSV, apoi valorile nevide din TXT (`speakers.py:335`).
-  * Raportul de vorbitori `speakers._report` (`speakers.py:492`) indexează **numai rândurile TXT** (`rows = {row["file"]: row for row in txt_rows}`, linia 493). Partițiile unei persoane provin exclusiv din `rows[link.file].get("split")` (liniile 505–506), iar `declared_split_leakage` (liniile 510 și 546) se calculează pe ele. Partiția declarată numai în CSV este ignorată.
-  * Valoarea este comparată după `.casefold()`, **nu** după `dataset.normalize_split` (`dataset.py:326`, aliasurile `_SPLIT_ALIASES` de la `dataset.py:23`). Astfel `validation` și `val` ar apărea ca două partiții, deci o „scurgere” falsă. O valoare necunoscută, pe care încărcătorul o refuză (`DatasetError`), este numărată în raport fără diagnostic.
-  * Încărcătorul (`dataset._read_manifest`, `dataset.py:598–646`) aplică regula canonică:
-    * metadatele rândului sunt CSV, apoi valorile nevide din TXT;
-    * o valoare `split` dată în ambele fișiere care diferă după `normalize_split` este refuzată (`Conflicting split in TXT and CSV`);
-    * numele de fișier sunt normalizate prin `_file_name`.
-    * Raportul nu aplică niciuna dintre aceste reguli și nu are stare de conflict.
-  * **De verificat la începutul lotului:** cheile `file` brute din `speakers.py` (`details`, linia 326; `rows`, linia 493) față de `dataset._file_name`, de exemplu `wav\x.wav` față de `x.wav`. Același tip de index neinjectiv a fost notat la L03 (`speakers.py:560`, `corpus_links.py:371`). Trebuie stabilit dacă intră în ST-20 sau rămâne separat.
-* **Cerințe afectate:** R31. AUDIT_REMEDIERI.md §1.3 („Folosiți aceleași valori canonice și reguli de conflict TXT/CSV în raportul de vorbitori”).
+  * Baza este codul de după L06 (commitul `6741983`). Auditul citează liniile de la `e10e192`:
+    * ST-16: `dataset.py:626–639,649–659` și `dataset_audit.py:126–127,258–274`;
+    * DSR-30: `dataset.py:629–632,649–659`, `context.py:327–333` și `stage_d.py:81,549–556`.
+  * Liniile de mai jos sunt cele actuale. `_assign_splits` nu a fost modificat de L01–L06, dar s-a mutat odată cu `_read_manifest` (L02, L06). `context.py` a fost modificat de L02 și L03, iar `stage_d.py` de L01–L05. `dataset_audit.py` nu a fost modificat de L01–L06.
+* **ST-16, reverificat static în codul de după L06 (CONFIRMATĂ static).**
+  * `dataset._assign_splits` (`dataset.py:764`) unește într-o singură componentă `speakers` orice înregistrări care au în comun aliasul `speaker` sau `source_client_id` (`dataset.py:768–770`). Aceeași uniune intră și în grupul de împărțire (`groups`, liniile 769–770).
+  * Pentru fiecare componentă:
+    * dacă există mai multe conturi, se emite numai avertismentul `ambiguous_speaker_alias` (liniile 788–790);
+    * apoi `canonical = clients[0]` (linia 791) și `speaker_unit = "client_id"` pentru toți membrii (liniile 795–797).
+    * Două înregistrări cu aliasul `speaker1` și conturile `A` și `B`, plus un rând fără cont, devin toate `speaker = A`, `speaker_unit = client_id`.
+  * `dataset_audit._person` (`dataset_audit.py:126–127`) întoarce `record.speaker` pentru orice unitate din `PERSON_UNITS` (`client_id`, `declared_person`, linia 51). `_identity` (liniile 258–274) numără deci **o singură persoană** pentru conturile incompatibile, iar `persons` pe partiție (linia 242) le exportă sub identitatea `A`.
+  * În D, `stage_d.unit_of` (`stage_d.py:687–694`) preferă `source_client_id` pe rând. Rândurile cu propriul cont își păstrează contul, ceea ce limitează impactul pe acea cale, cum notează și auditul.
+* **DSR-30, reverificat static (CONFIRMATĂ static).**
+  * Un alias comun, cu `source_client_id` declarat numai la prima înregistrare: uniunea scrie ambelor `speaker = <cont>`, `speaker_unit = "client_id"`. `replace` schimbă numai aceste două câmpuri (`dataset.py:797`), deci a doua înregistrare rămâne cu `source_client_id = ""`.
+  * `context.load_context` transmite segmentului `speaker_unit_kind = record.speaker_unit` (`"client_id"`) și `source_client_id` gol (`context.py:480–481`, echivalentul actual al liniilor 327–333 citate).
+  * `stage_d.unit_of`: contul este gol, iar tipul `client_id` **nu** este în `CONFIRMED_KINDS` (`stage_d.py:87`: `confirmed`, `person`, `contributor`, `client`). Rezultatul este `""`, deci rândul iese din designul `confirmed_speaker` (`keep = unit != ""`, `stage_d.py:770–771`). Se pierde înregistrarea secundară a aceleiași persoane și contrastul între înregistrări.
+  * De la L04, rândul nu mai dispare fără urmă: este numărat `UNIT_UNKNOWN` în populația D (`stage_d.py:718,729`). Rămâne totuși exclus din analiză.
+* **De confirmat prin rulare la începutul lotului:** cele două constatări pe codul de după L06, cu date sintetice. Constatările de mai sus sunt numai statice.
+* **De verificat la începutul lotului:**
+  * cine mai folosește `Record.speaker` drept identitate de persoană: `speakers.py`, `cli.py`, exporturile datasetului, digestul datasetului;
+  * dacă schimbarea identității canonice modifică digestul datasetului, și deci cheile cache C și checkpoint D.
+* **Cerințe afectate:** R12, R15, R27 și R31. AUDIT_REMEDIERI.md §1.4 cere:
+  * păstrarea clientului identificat pe fiecare rând;
+  * identitatea canonică numai la aliasurile confirmate univoc;
+  * starea ambiguă explicită pentru rândurile fără dovezi suficiente;
+  * o legătură conservatoare între aliasuri pentru separarea partițiilor nu certifică aceeași persoană pentru inferență.
 * **Funcții de urmărit:**
-  * `phonolab/speakers.py`: `_report`, `link_speakers` (metadatele combinate) și `_markdown` (textul raportului);
-  * `phonolab/dataset.py`: `normalize_split` și regula de conflict din `_read_manifest`. Se reutilizează, fără o a doua implementare.
-* **Criteriul de acceptare** (AUDIT_TESTE_PAS_10.md, rândul ST-20), pe stimuli sintetici:
-  * aceleași înregistrări, cu partiția dată **numai în CSV**, apoi **numai în TXT**: raportul indică suprapunerea (aceeași persoană în mai multe partiții) în ambele situații;
-  * cu aceeași atribuire declarată, citirea din CSV și din TXT produce **același diagnostic** de suprapunere și **aceleași identități**;
-  * un conflict TXT/CSV pe care încărcătorul îl refuză nu este ascuns în raport.
-* **Control:** partiții identice în ambele fișiere și scrieri echivalente (`validation` / `val`) nu dau o suprapunere falsă.
-* **Experiment sau mediu:** NU NECESITĂ (stimuli sintetici; decodorul audio nu este necesar pentru legăturile textuale).
-* **Consecință previzibilă, de confirmat la implementare:** numărul `persons_in_several_splits` se poate schimba pe corpusurile care declară partiția numai în CSV. Etapa B nu este rerulată pe date reale în L06.
-* **După autorizare:** implementare, verificare statică, test pe cazul defect și pe control, testele L01–L05, actualizarea registrului, commit și push.
+  * `phonolab/dataset.py`: `_assign_splits` și `Record` (`speaker`, `speaker_unit`, `source_client_id`);
+  * `phonolab/dataset_audit.py`: `_person` și `_identity`;
+  * `phonolab/context.py`: construcția segmentului;
+  * `phonolab/stage_d.py`: `unit_of`, `CONFIRMED_KINDS` și `design_for`.
+* **Criteriile de acceptare** (AUDIT_TESTE_PAS_10.md, rândurile ST-16 și DSR-30), pe stimuli sintetici:
+  * **ST-16.** Două corpusuri cu aliasul `speaker1`, dar cu conturi diferite, plus un rând fără client. Numărul persoanelor și grupul de împărțire se verifică separat:
+    * conturile incompatibile nu devin aceeași persoană printr-un nume generic;
+    * proveniența ambiguă rămâne vizibilă;
+    * gruparea conservatoare pentru split rămâne distinctă de identitatea demonstrată.
+  * **DSR-30.** Două înregistrări, un alias și un singur cont atribuit, fără contradicție: aliasul confirmat neambiguu păstrează identitatea contului în toate înregistrările, inclusiv în designul `confirmed_speaker` din D.
+  * **Control DSR-30.** Aliasuri contradictorii: aliasul rămâne ambiguu și documentat.
+* **Control general:** împărțirea pe grupuri conservatoare (partițiile) rămâne aceeași ca înainte de L07. Se compară explicit.
+* **Experiment sau mediu:** NU NECESITĂ (stimuli sintetici).
+* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L06, regresia, actualizarea registrului, commit și push.
 
 ## Loturi încheiate
 
@@ -641,6 +659,92 @@ Adaptarea schimbă numai interfața sau numele. Oracolul matematic și cel de pr
   * Datele reale nu au fost reanalizate; nu s-a rulat nimic pe TRAIN, VALIDATION sau TEST reale.
 * **Experiment sau hardware:** NU NECESITĂ.
 
+### L06 · ST-20 (MEDIUM) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC
+
+* **Commitul codului:** `6741983`. Registrul a fost actualizat în commitul următor.
+* **Constatarea, reconfirmată prin rulare pe codul vechi.**
+  * Rularea s-a făcut pe un worktree la `be32b12`, cu Python 3.10.20 și `PYTHONPATH=<arbore>:<arbore>/tests`. Originea `phonolab.dataset` și `phonolab.speakers` a fost tipărită: worktree-ul vechi.
+  * Corpusul este sintetic: trei clipuri Common Voice (`client_a` cu două clipuri, `client_b` cu unul), legate textual prin coloana `speaker`, și trei WAV-uri de zgomot.
+  * Pentru fiecare caz se compară partiția dată de încărcător (`load_dataset`) cu raportul exportat (`speakers-report.json` și `.md`):
+
+| Caz | TXT / CSV | Încărcătorul | Raportul vechi | Raportul nou |
+|---|---|---|---|---|
+| numai CSV | — / `train`, `test`, `train` | `a1` train, `a2` test, `b1` train | **scurgere 0**: partiția din CSV este ignorată | scurgere 1 (`client_a`: `test`, `train`); partiții train 2 / val 0 / test 1, sursă `csv` 3 |
+| numai TXT | `train`, `test`, `train` / — | identic cu cazul de mai sus | scurgere 1 (`client_a`: `test`, `train`) | **identic** cu raportul vechi: scurgere 1, aceleași exemple, în aceeași ordine |
+| forme echivalente | `a1` `Validation` / `val`; `a2` `val` / —; `b1` — / `TRAIN` | `a1` val, `a2` val, `b1` train | **scurgere 1 falsă**: `client_a` în `val` și `validation` | scurgere 0; val 2, train 1; surse `txt` 1, `csv` 1, `txt+csv` 1; nicio problemă |
+| conflict | `a1` `train` / `test`; `a2` `train` / —; `b1` — / `train` | **refuză** datasetul: `Conflicting split in TXT and CSV for 0/a1.wav` | scurgere 0, **niciun semnal**: conflictul nu apare în raport | starea `CONFLICT` pentru `a1.wav` (TXT `train`, CSV `test`), `loader_refuses = true`, 1 persoană cu partiție nedeterminată (`client_a`), linia „Încărcătorul refuză acest dataset” în `.md` |
+
+  * Codul vechi nu exportă totaluri pe persoană și partiție. `speakers-persons.csv` nu exista.
+  * Pe codul nou, totalurile exportate sunt:
+    * numai CSV și numai TXT: `client_a` 2 segmente (train 1, test 1), `client_b` 1 (train 1);
+    * forme echivalente: `client_a` val 2, `client_b` train 1;
+    * conflict: `client_a` 2 segmente, train 1 și conflict 1, iar `a1.wav` nu este numărat în nicio partiție.
+* **Regula implementată** (o singură implementare, în `phonolab/dataset.py`; `SPLIT_DECLARATION_RULE`):
+  * valorile TXT și CSV ale unei înregistrări sunt normalizate separat prin `normalize_split`: `train` / `val` / `test`, `validation` și `valid` devin `val`, iar majusculele și forma Unicode sunt ignorate;
+  * o singură valoare dată: aceea;
+  * ambele date și egale după normalizare: aceea;
+  * ambele date și diferite: **`CONFLICT`**, iar încărcătorul refuză datasetul;
+  * o valoare necunoscută: **`INVALID`**, iar încărcătorul refuză datasetul;
+  * nicio valoare: `UNDECLARED`.
+  * `resolve_split(txt, csv)` aplică regula pe o înregistrare. `split_declarations(root)` o aplică tuturor înregistrărilor, cu citirea încărcătorului: `_read_table`, valori NFC, antete fără majuscule, chei `_file_name` și CSV unit pe numele fișierului.
+  * **Încărcătorul** (`_read_manifest`) folosește `resolve_split` în locul comparației proprii de până acum.
+  * **Raportul de vorbitori** (`speakers.link_speakers` / `_report`) citește partițiile numai prin `split_declarations`, deci prin aceeași funcție. Nu mai indexează coloana brută `split` din TXT și nu mai compară după `casefold`.
+  * O înregistrare pe care încărcătorul ar refuza-o (conflict, valoare invalidă, tabele de nerecitit) nu primește nicio partiție în raport. Este listată în `split_declarations.problems`, cu valorile TXT și CSV și mesajul încărcătorului, și numărată la persoanele cu partiție nedeterminată.
+* **Ce s-a verificat din „De verificat la începutul lotului”.**
+  * Căutarea partiției în raport folosește acum cheia încărcătorului (`_file_name` pe NFC), nu numele brut.
+  * Proba cu nume CSV de forma `wav/a1.wav`, față de `a1.wav` în TXT: încărcătorul nu le asociază, fiindcă numele sunt relative la `wav/`. Nici raportul nu le asociază: trei înregistrări `UNDECLARED` în ambele trasee, fără scurgere falsă. Încărcătorul atribuie apoi partiția automat, ca înainte.
+  * Indexul `details` după numele CSV brut (`speakers.py:336`), folosit numai pentru metadatele de potrivire a clipurilor, și cel de la `speakers.py:551`, folosit pentru etichete, **nu** țin de partiție. Rămân în afara ST-20, ca la L03.
+* **Modificări (fișier: funcție):**
+  * `phonolab/dataset.py`:
+    * noi: `resolve_split`, `split_declarations`, `SPLIT_DECLARATION_RULE`, `SPLIT_STATES` (`dataset.py:333–386`);
+    * modificată: `_read_manifest`, cu regula comună (`dataset.py:693–705`). `metadata["split"]` rămâne valoarea TXT, altfel cea din CSV, deci digestul datasetului nu se schimbă.
+  * `phonolab/speakers.py`:
+    * noi: `_declared`, `_split_report`, `PERSON_SPLIT_COLUMNS`, `PERSON_FIELDS`;
+    * modificate: `link_speakers` (citirea declarațiilor, exportul `speakers-persons.csv`), `_report` (partițiile canonice, `by_split` pe persoană, `persons_detail`, `split_declarations`, `persons_with_undetermined_split`), `_markdown` (două linii noi), docstring-ul modulului și importurile.
+  * `tests/test_remediere_l06.py`: 8 teste sintetice, nou.
+* **Consecințe de comportament (intenționate):**
+  * O valoare `split` necunoscută este refuzată acum la citirea manifestului, **înaintea oricărei citiri audio**, cu același mesaj ca înainte (`Unknown split 'x'. Expected train, val or test.`). Înainte, eroarea apărea mai târziu, la citirea rândurilor audio.
+  * Raportul de vorbitori are cheile noi `split_declarations` și `persons_detail`, plus câmpurile `persons_with_undetermined_split`, `undetermined_examples` și `rule` în `declared_split_leakage`. Fișierul nou `speakers-persons.csv` are, pe client, segmentele, clipurile, aliasurile din coloana `speaker`, segmentele pe `train` / `val` / `test` / nedeclarat / conflict / invalid / ilizibil, partițiile și indicatorul `several_splits`.
+  * Exemplele de scurgere păstrează ordinea alfabetică a ieșirii vechi (`["test", "train"]`). `persons_detail.splits` folosește ordinea `train`, `val`, `test`.
+  * `persons_in_several_splits` se poate schimba pe corpusurile care declară partiția numai în CSV (crește) sau care folosesc forme echivalente (scade). Etapa B nu a fost rerulată pe date reale.
+  * Codul CLI nu este modificat. Rezumatul tipărit de `phonolab speakers` include `declared_split_leakage`, deci și câmpurile noi de mai sus. `split_declarations` și totalurile pe persoană apar numai în raportul exportat.
+* **Cerințe.** R31: raportul de vorbitori folosește partiția canonică a încărcătorului și semnalează explicit conflictele. Nicio cerință nu devine INTEGRALĂ: R31 are încă ST-16, ST-17 și DSR-25 deschise. Etapele C și D rămân neaprobate.
+* **Verificare statică.**
+  * `py_compile` curat cu Python 3.13 și 3.10.20, iar `pyflakes` curat pe `dataset.py`, `speakers.py` și pe test.
+  * Scanarea AST nu găsește parametri nefolosiți în funcțiile noi sau modificate.
+  * Apelanții lui `normalize_split` și ai regulii de conflict au fost căutați în `phonolab/` și `tests/`. Regula există acum într-un singur loc (`resolve_split`), iar `speakers.py` nu mai are o comparație proprie.
+* **Comenzile de test** (din `phonolab-v2/`; originea modulelor este tipărită de un plugin pytest temporar):
+  * `python -m pytest tests/test_remediere_l06.py -q -p no:cacheprovider` (Python 3.13; Python 3.10.20 cu `PYTHONPATH=.:tests`);
+  * pe codul vechi: același fișier copiat temporar într-un worktree la `be32b12`, cu Python 3.10.20;
+  * L01–L06: `python -m pytest tests/test_remediere_l01.py … tests/test_remediere_l06.py -q -p no:cacheprovider`, cu ambele interpretoare;
+  * regresia: `tests/test_dataset.py`, `test_integrity.py`, `test_pipeline.py`, `test_stage_b.py`, `test_stage_b_fixes.py`, `test_stage_c.py`, `test_stage_c2.py`, `test_stage_c_context.py` și `test_stage_c_fixes.py` (toate suitele care importă `dataset` sau `speakers`). Rularea s-a făcut cu `--continue-on-collection-errors`, pe codul nou și pe worktree-ul `be32b12`, cu **același interpret** (Python 3.10.20, `PYTHONPATH=.`).
+* **Rezultate efective.**
+  * **Înainte de corecție** (`be32b12`, Python 3.10.20; modulele importate din worktree-ul vechi, verificat): **7 eșuate, 1 trecut.**
+    * Trece testul „numai TXT”, cum trebuie: comportamentul valid existent.
+    * „Numai CSV” cade pe scurgerea 0 în loc de 1.
+    * „Forme echivalente” cade pe scurgerea falsă (1 în loc de 0).
+    * „Conflict” cade pe lipsa oricărui semnal (`KeyError: 'split_declarations'`; scurgere 0, nimic despre conflict).
+    * Cele 3 teste de totaluri cad pe lipsa `speakers-persons.csv`.
+    * Testul regulii comune cade pe lipsa `resolve_split`.
+  * **După corecție:** **8/8 trecute** pe Python 3.13.18 și pe Python 3.10.20. Testele verifică:
+    * partiția fiecărui fișier în raport, egală cu cea a încărcătorului;
+    * scurgerea, partițiile și sursele pe fiecare caz;
+    * conflictul: refuzul încărcătorului cu mesajul lui, starea `CONFLICT` cu valorile TXT și CSV, persoana nedeterminată și linia din `.md`;
+    * totalurile pe vorbitor exportate (`speakers-persons.csv` și `persons_detail`), egale cu numărătorile încărcătorului pe client și partiție, cu suma egală cu numărul de segmente legate (cazurile numai CSV, numai TXT și forme echivalente);
+    * regula comună: `resolve_split` pe toate combinațiile; `split_declarations` identic cu încărcătorul; o valoare necunoscută (`dev`) refuzată de încărcător și raportată `INVALID`.
+  * **Demonstrația** (tabelul de mai sus) a fost rulată cu același script pe ambii arbori, cu Python 3.10.20 și originea modulelor tipărită.
+  * **Testele L01–L06:** **67/67 trecute** pe Python 3.13.18 (86 s) și **67/67** pe Python 3.10.20 (96 s). Cele **59** de teste L01–L05 trec pe ambele, iar modulele sunt importate din arborele curent (verificat). Cele două rulări s-au făcut în paralel.
+  * **Regresia:** cod nou și bază (`be32b12`), ambele pe Python 3.10.20 cu `PYTHONPATH=.`, fiecare din propriul arbore: **154 trecute, 25 eșuate, 0 erori de colectare** pe ambele, în 463 s și 460 s. **Setul de eșecuri este identic** (comparat mecanic), iar **mesajele de eroare sunt identice** (diferă numai calea arborelui și directorul temporar). Niciun fișier `phonolab/*.py` nu a fost modificat în timpul rulării.
+    * 24 de eșecuri sunt cele ale etapei C (`test_stage_c.py` 12, `test_stage_c2.py` 6, `test_stage_c_context.py` 3, `test_stage_c_fixes.py` 3), anterioare L06. Diagnosticul lor rămâne deschis.
+    * Al 25-lea, `test_pipeline.py::test_joint_research_fits_formulas_of_one_terminal_set_together`, ține de mediu, nu de cod: venv-ul Python 3.10.20 nu are dependența opțională PyTorch (`joint spectral training requires the optional PyTorch dependency`). Pe Python 3.13 (PyTorch 2.15.0+cpu) testul trece, atât pe codul nou cât și pe `be32b12`, cu originea modulelor verificată. La L02, `test_pipeline` trecea integral. Registrul L02 nu consemnează interpretorul regresiei, iar cauza diferenței nu este atribuită altfel decât prin această verificare: fără PyTorch cade pe ambii arbori, cu PyTorch trece pe ambii.
+    * `test_dataset`, `test_integrity`, `test_stage_b` și `test_stage_b_fixes` trec integral, la fel și restul din `test_pipeline`.
+* **Limite rămase:**
+  * Raportul descrie partițiile **declarate**. Partiția atribuită automat de încărcător înregistrărilor nedeclarate (`_assign_splits`) nu apare în raportul de vorbitori. Acele înregistrări sunt numărate `UNDECLARED`.
+  * Dacă tabelele nu pot fi citite de încărcător (de exemplu un `file` repetat), raportul marchează toate înregistrările `UNREADABLE`, cu mesajul încărcătorului, și nu numără nicio partiție.
+  * Identitatea persoanei în raport rămâne `client_id` din tabelele Common Voice. Uniunea aliasurilor din încărcător ține de ST-16 și DSR-30 (L07).
+  * Datele reale nu au fost reanalizate; nu s-a rulat nimic pe TRAIN, VALIDATION sau TEST reale.
+* **Experiment sau hardware:** NU NECESITĂ.
+
 ## Constatări suplimentare urmărite (N-1…N-4, în afara celor 156)
 
 Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L31, N-3 în L54. N-4 a apărut în L02 și a fost remediată acolo, pentru că bloca direct controlul pozitiv DSR-33.
@@ -744,8 +848,8 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | L03 | 1.2 | DSR-29, AR-09 | — | Unicitatea identității observației la ingestie și îmbinare; comparator de tabele cu cheie injectivă | ÎNCHIS (`d232e0b`, `b38bfa6`) |
 | L04 | 1.2 | DSR-26 | L03 | Populația exclusă la aliniere păstrată, cu motiv și numitori, inclusiv în digestul datasetului | ÎNCHIS (`bce33a2`) |
 | L05 | 1.3 | DSR-32 | L01 | Disjuncția identităților verificată la orice API care primește discovery și held-out | ÎNCHIS (`807df64`) |
-| L06 | 1.3 | ST-20 | — | Valori canonice și reguli de conflict TXT/CSV în raportul de vorbitori | PREGĂTIT (curent) |
-| L07 | 1.4 | ST-16, DSR-30 | L06 | Identitatea vorbitorilor: client pe rând, aliasuri univoce, stare ambiguă explicită | PLANIFICAT |
+| L06 | 1.3 | ST-20 | — | Valori canonice și reguli de conflict TXT/CSV în raportul de vorbitori | ÎNCHIS (`6741983`) |
+| L07 | 1.4 | ST-16, DSR-30 | L06 | Identitatea vorbitorilor: client pe rând, aliasuri univoce, stare ambiguă explicită | PREGĂTIT (curent) |
 | L08 | 1.5 | ST-06, ST-17, ST-26 | — | Verificarea suprapunerii: sume prefixate, corpusuri nevide, suprapuneri locale, limita detecției | PLANIFICAT |
 | L09 | 1.6 | ST-18, ST-24 | — | Importul negativelor: nume injective, manifest verificat, publicare atomică; licența exactă | PLANIFICAT |
 | L10 | 1.6 | ST-19, ST-22 | — | Metadate: rata fiecărei surse, ambiguitatea unității, delimitatori TextGrid | PLANIFICAT |
@@ -811,9 +915,9 @@ Ordinea urmează loturile. **Fișiere** sunt căile citate în constatare (AUDIT
 | 5 | AR-09 | MEDIUM | Comparația de tabele poate asocia rânduri după o cheie neinjectivă | L03 | — | R16, R20, R27 | `docs/rezultate-2.1/etapa-C2/analyze_c2.py` | CONFIRMATĂ (rulare: fragmentele vechi C2/C3 asociază două intervale cu un rând; tabele disjuncte „identice”) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`d232e0b`) | TRECUT 6/6 AR-09: 5 pe comparator, 1 pe scripturi (17/17 L03) pe 3.13 și 3.10.20 | NU NECESITĂ |
 | 6 | DSR-26 | HIGH | Segmentele excluse la aliniere dispar din populația analizei D | L04 | L03 | R13, R16, R27; PAS 7.9, PAS 9.3, PAS 9.9 | `phonolab/context.py`, `phonolab/stage_d.py` | CONFIRMATĂ (rulare pe `bc39ecf`: 10 eligibile, 9 excluse → acoperire 1/1; același digest și aceeași cheie checkpoint cu 9 sau 4 excluderi) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`bce33a2`; `stage_d.py`, `coverage.py`) | TRECUT 7/7 L04 pe 3.13 și 3.10.20 (înainte 0/7) | NU NECESITĂ |
 | 7 | DSR-32 | HIGH | API-ul de căutare acceptă mulțimi discovery și held-out suprapuse | L05 | L01 | R15, R21, R24, R31 | `phonolab/cancellation.py` | CONFIRMATĂ (rulare pe `4b88eb8`: o unitate comună, mulțimi identice și copii redenumite acceptate cu ajustare și confirmare; scorurile altei împărțiri refolosite de `confirm`, `search` și registrul D) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`807df64`; `cancellation.py`, `stage_d.py`; garda L01 `6dba05e` păstrată) | TRECUT 10/10 L05 pe 3.13 și 3.10.20 (înainte: 9 eșuate, 1 trecut = controlul) | NU NECESITĂ |
-| 8 | ST-20 | MEDIUM | Identitatea de partiție din CSV lipsește din raportul de vorbitori | L06 | — | R31 | `phonolab/speakers.py` | CONFIRMATĂ static (L05 → L06: `_report` citește partiția numai din TXT, cu `casefold` în loc de `normalize_split`, fără regula de conflict a încărcătorului) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 9 | ST-16 | HIGH | Aliasul local al vorbitorului unește persoane contradictorii | L07 | L06 | R12, R31 | `phonolab/dataset.py`, `phonolab/dataset_audit.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 10 | DSR-30 | MEDIUM | Modul de vorbitor confirmat pierde aliasuri deja asociate unui cont | L07 | L06 | R12, R15, R27 | `phonolab/dataset.py`, `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 8 | ST-20 | MEDIUM | Identitatea de partiție din CSV lipsește din raportul de vorbitori | L06 | — | R31 | `phonolab/speakers.py` | CONFIRMATĂ (rulare pe `be32b12`: partiția numai din CSV ignorată, scurgere 0; `Validation` / `val` dau o scurgere falsă; conflictul TXT/CSV refuzat de încărcător nu apare în raport) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`6741983`; `dataset.py`, `speakers.py`; o singură regulă, `resolve_split`) | TRECUT 8/8 L06 pe 3.13 și 3.10.20 (înainte: 7 eșuate, 1 trecut = cazul numai TXT) | NU NECESITĂ |
+| 9 | ST-16 | HIGH | Aliasul local al vorbitorului unește persoane contradictorii | L07 | L06 | R12, R31 | `phonolab/dataset.py`, `phonolab/dataset_audit.py` | CONFIRMATĂ static (L06 → L07: `_assign_splits` dă întregii componente `clients[0]` și `client_id`, cu numai un avertisment; `dataset_audit._person` numără conturile incompatibile ca o singură persoană) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 10 | DSR-30 | MEDIUM | Modul de vorbitor confirmat pierde aliasuri deja asociate unui cont | L07 | L06 | R12, R15, R27 | `phonolab/dataset.py`, `phonolab/stage_d.py` | CONFIRMATĂ static (L06 → L07: a doua înregistrare primește `speaker_unit = client_id` cu cont gol; `client_id` nu este în `CONFIRMED_KINDS`, deci rândul iese din `confirmed_speaker`, numărat `UNIT_UNKNOWN` de la L04) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 11 | ST-06 | MEDIUM | O amprentă vidă la final poate opri verificarea independenței | L08 | — | R15, R31 | `phonolab/audio_fingerprint.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 12 | ST-17 | HIGH | Un set gol sau o amprentă necomparabilă poate certifica independența | L08 | — | R15, R31 | `phonolab/dataset_audit.py`, `phonolab/audio_fingerprint.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 13 | ST-26 | MEDIUM | Raportarea suprapunerii de conținut compară întreaga aliniere | L08 | — | R15, R31 | `phonolab/audio_fingerprint.py`, `phonolab/dataset_audit.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
@@ -989,6 +1093,7 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 * Toate cele 156 de ID-uri au rând de oracol în AUDIT_TESTE_PAS_10.md (160 de rânduri: 156 plus cele 4 manifestări).
 * Toate ID-urile din AUDIT_REMEDIERI.md sunt acoperite. DSR-33 apare acolo în 1.1 și în 1.3 și a fost atribuit lui L02 (1.1). AC-33, ST-07, ST-15 și AR-04 sunt manifestările consolidate de mai sus.
 * Verificarea a fost făcută mecanic, cu aserțiuni care opresc generarea la orice abatere: număr, unicitate, acoperire de loturi și prezență în planul de teste.
+* **Reverificat după L06** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui.
 * **Reverificat după L05** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri.
 * **Reverificat după L04** (2026-12-10), mecanic: tot **156** de rânduri, cu ID-uri unice, egale cu antetele din AUDIT_COMPLET.md.
 * **Reverificat după L03** (2026-12-10), mecanic: tot **156** de rânduri, cu ID-uri unice, egale cu antetele din AUDIT_COMPLET.md. N-1…N-4 și cele 24 de eșecuri C (diagnostic deschis) nu sunt în tabel.
@@ -1009,4 +1114,6 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 | 2026-12-10 | L04 | DSR-26 implementat: registrul populației D (excluse cu motiv, duplicate, numărători în afara populației) în tabelul de evenimente, digestul datasetului, cheia checkpoint și proveniență; populația înainte de aliniere pe fonem și unitate în raport și în `population_*.csv` | `bce33a2` | Înainte (`bc39ecf`, 3.10.20): 7/7 eșuate, defect reprodus (acoperire 1/1 pentru 10 eligibile; același digest cu altă listă de excluderi). După: 7/7 pe 3.13 și 3.10.20; L01–L04 49/49 pe ambele. RESUME: reluarea după schimbarea excluderilor = rularea de la zero; reordonarea păstrează rezultatul. Regresia: 79 trecute / 15 eșuate / 2 necolectabile, identic pe cod nou și pe `bc39ecf` (aceleași eșecuri anterioare: 3 C cu diagnostic deschis, 12 D). |
 | 2026-12-10 | L05 | L05 pregătit: DSR-32 reverificat static, criterii de acceptare | `4b88eb8` | Neautorizat. Nimic implementat. |
 | 2026-12-10 | L05 | DSR-32 implementat: garda de disjuncție (unitate comună, mulțimi identice, componente fizice L01) în `search`, `confirm(discovery=)` și `stage_d.cancellation`, înaintea oricărei ajustări; proveniența împărțirii pe fiecare scor, verificată la refolosire (`confirm` refuză, `search` și registrul D recalculează) | `807df64` | Înainte (`4b88eb8`, 3.10.20): 9 eșuate / 1 trecut (controlul); demonstrația: toate cazurile defecte acceptate, cu ajustări și bootstrapuri held-out, scorurile altei împărțiri refolosite (registrul D: 9/9). După: 10/10 pe 3.13 și 3.10.20, cu zero apeluri de ajustare înaintea refuzului; L01–L05 59/59 pe ambele (L01–L04 49/49). Regresia: 79 / 15 / 2 necolectabile, identic pe cod nou și pe `4b88eb8`, inclusiv mesajele. |
-| 2026-12-10 | L06 | L06 pregătit: ST-20 reverificat static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. |
+| 2026-12-10 | L06 | L06 pregătit: ST-20 reverificat static, criterii de acceptare | `be32b12` | Neautorizat. Nimic implementat. |
+| 2026-12-10 | L06 | ST-20 implementat: o singură regulă de partiție declarată (`resolve_split`: TXT și CSV normalizate, conflict, valoare invalidă) folosită de încărcător și de raportul de vorbitori (`split_declarations`); conflictele listate explicit; totaluri pe persoană și partiție în `speakers-persons.csv` | `6741983` | Înainte (`be32b12`, 3.10.20): 7 eșuate / 1 trecut (numai TXT); demonstrația: partiția numai din CSV ignorată, `validation` / `val` = scurgere falsă, conflictul refuzat de încărcător nesemnalat. După: 8/8 pe 3.13 și 3.10.20; L01–L06 67/67 pe ambele (L01–L05 59/59). Regresia: 154 / 25 / 0 necolectabile, identic pe cod nou și pe `be32b12`, inclusiv mesajele (24 C cu diagnostic deschis; 1 `test_pipeline` din lipsa PyTorch în venv-ul 3.10, trecut pe 3.13 pe ambele). |
+| 2026-12-10 | L07 | L07 pregătit: ST-16 și DSR-30 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. |
