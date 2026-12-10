@@ -16,13 +16,19 @@ Every (segment, feature) entry has one of four states, counted separately (never
 70 / 80% cut). The *selection* analysis asks why a property is missing in a label: the share of its
 rows that are EXCLUDED (duration shorter than the window) or UNMEASURABLE, and the rank correlation of
 the label's PRESENT rate with the label's median duration (a duration-driven selection effect).
+
+DSR-26: :func:`coverage_tables` describes the population *after* alignment (measured rows).
+:func:`population_coverage` describes the whole D population *before* alignment: the segments excluded before
+measurement (alignment in the source, loader rules) are in the denominators, every entry of theirs EXCLUDED;
+the rate among the measured segments is reported next to it and is undetermined (``None``) when no segment of
+a group was measured.
 """
 
 from __future__ import annotations
 
 import math
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 
 import numpy as np
@@ -120,6 +126,73 @@ def coverage_tables(eventset, names: list[str], rows: np.ndarray, design, popula
     return out
 
 
+def population_coverage(eventset, names: list[str], rows: np.ndarray, labels, units, duration, excluded: list[dict], *,
+                        per_feature_labels: list[str] | None = None) -> dict:
+    """DSR-26: coverage per family x {label, unit} on the whole D population, *before* and *after* alignment.
+
+    Population of a group = its measured rows (``rows`` of the event set, with ``labels`` / ``units`` /
+    ``duration`` per row of ``rows``) plus its segments excluded before measurement (``excluded``: one entry per
+    segment with ``label`` / ``unit`` / ``reason``). Every entry (segment x feature of the family) of an excluded
+    segment is EXCLUDED (``excluded_alignment``, the reason is kept per segment in the population registry); the
+    entries of the measured rows keep their four states (``excluded_window``: structurally impossible window).
+
+    * ``present_rate_eligible = present / (eligible segments x features)`` -- before alignment;
+    * ``present_rate_measured = present / (measured segments x features)`` -- after alignment, the rate among the
+      measured segments, ``None`` when no segment of the group was measured (undetermined, never 0 or 1);
+    * ``measurement_coverage = measured / eligible`` segments.
+
+    ``per_feature_labels``: the same per feature x label. Descriptive: no selection reads it."""
+    labels = np.asarray(labels, dtype=str)
+    units = np.asarray(units, dtype=str)
+    duration = np.asarray(duration, dtype=float)
+    dims = {"label": (labels, [str(e["label"]) for e in excluded]), "unit": (units, [str(e["unit"]) for e in excluded])}
+    lut = np.zeros(4, dtype=np.int64)
+    for i, code in enumerate(CODES):
+        lut[code] = i
+    levels, inverse, measured, dropped = {}, {}, {}, {}
+    for dim, (values, gone) in dims.items():
+        levels[dim] = sorted(set(values.tolist()) | set(gone))
+        position = {level: j for j, level in enumerate(levels[dim])}
+        inverse[dim] = np.asarray([position[v] for v in values.tolist()], dtype=np.int64)
+        measured[dim] = np.bincount(inverse[dim], minlength=len(levels[dim]))
+        dropped[dim] = np.bincount(np.asarray([position[v] for v in gone], dtype=np.int64), minlength=len(levels[dim]))
+    counts = {dim: defaultdict(lambda dim=dim: np.zeros((len(levels[dim]), 4), dtype=np.int64)) for dim in dims}
+    features = {dim: Counter() for dim in dims}
+    per_feature = set(per_feature_labels or [])
+    feature_label = {}
+    for name in names:
+        states = lut[states_with_exclusion(eventset, name, rows, duration)]
+        fam = family_key(name)
+        for dim in dims:
+            k = len(levels[dim])
+            counts[dim][fam] += np.bincount(inverse[dim] * 4 + states, minlength=k * 4).reshape(k, 4)
+            features[dim][fam] += 1
+        if name in per_feature:
+            k = len(levels["label"])
+            c = np.bincount(inverse["label"] * 4 + states, minlength=k * 4).reshape(k, 4)
+            feature_label[name] = {level: _population_rates(c[j], int(measured["label"][j]), int(dropped["label"][j]), 1)
+                                   for j, level in enumerate(levels["label"])}
+    out = {"scope": "every measured TRAIN row + every TRAIN segment excluded before measurement",
+           "by_family": {dim: {fam: {level: _population_rates(c[j], int(measured[dim][j]), int(dropped[dim][j]),
+                                                             features[dim][fam])
+                                     for j, level in enumerate(levels[dim])}
+                               for fam, c in sorted(counts[dim].items())} for dim in dims},
+           "per_feature_label": feature_label}
+    return out
+
+
+def _population_rates(counts: np.ndarray, measured: int, excluded: int, features: int) -> dict:
+    p, a, u, e = (int(x) for x in counts)
+    measured_entries, excluded_entries = measured * features, excluded * features
+    eligible_entries = measured_entries + excluded_entries
+    return {"eligible_segments": measured + excluded, "measured_segments": measured, "excluded_segments": excluded,
+            "features": features, "present": p, "absent": a, "unmeasurable": u, "excluded_window": e,
+            "excluded_alignment": excluded_entries, "excluded": e + excluded_entries,
+            "present_rate_eligible": p / eligible_entries if eligible_entries else None,
+            "present_rate_measured": p / measured_entries if measured_entries else None,
+            "measurement_coverage": f"{measured}/{measured + excluded}"}
+
+
 def _bin(d: float) -> str:
     if not math.isfinite(d):
         return "unknown"
@@ -179,4 +252,4 @@ def selection_summary(selection: dict) -> dict:
 
 
 __all__ = ["CoverageRule", "STATES", "window_s", "states_with_exclusion", "family_key", "coverage_tables",
-           "selection_effects", "selection_summary"]
+           "population_coverage", "selection_effects", "selection_summary"]

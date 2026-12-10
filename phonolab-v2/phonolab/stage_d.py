@@ -11,6 +11,12 @@ Orchestrates, on TRAIN only (VALIDATION and TEST are refused):
    (internal / isolated / context), aggregated vs event features, and the cancellation search
    (:mod:`phonolab.cancellation`) with discovery / held-out units; time and memory of every phase.
 
+DSR-26: the D population is accountable for every eligible TRAIN segment, not only the measured ones. The
+segments excluded before measurement (with their reason) and the duplicates are kept in the event set
+(``stats["population"]``, :func:`population_registry`), enter the dataset digest and the checkpoint key, and are
+reported per label and unit before alignment (``report["population"]``, ``population_*.csv``) next to the
+coverage after alignment.
+
 Modes of the unit (``unit_mode``):
 
 * ``source_recording`` -- the unit is the source recording: speaker, microphone, channel and session are
@@ -49,7 +55,7 @@ from itertools import combinations, islice
 from .cancellation import (CONFIRMED_STATUSES, SplitIdentityError, check_split, confirm, discover, rank_normal, select,
                            split_design, _unit_effects)
 from .contrasts import analyze_contrasts, paths, verify_cover
-from .coverage import CoverageRule, coverage_tables, selection_summary
+from .coverage import CoverageRule, coverage_tables, population_coverage, selection_summary
 from .harmonics import SUBINTERVAL_FIELDS, harmonic_analysis
 from .phase_audit import compensation, phase_profiles, phase_rank, phase_sensitivity, recording_sensitive_properties
 from .uncertainty import inventory, perturbation_sensitivity
@@ -322,14 +328,87 @@ class EventBuilder:
                         cat(3, np.int8), meta, clusters, stats, subintervals)
 
 
-def _dataset_digest(sources: dict, segments: list[dict], splits: Sequence[str], max_sources: int | None) -> str:
+def _dataset_digest(sources: dict, segments: list[dict], splits: Sequence[str], max_sources: int | None,
+                    population: dict | None = None) -> str:
     """D11: SHA-256 of the dataset an event set describes -- the PCM identity of every selected source and the
-    metadata of every selected segment (labels, intervals, units, partitions, every metadata field)."""
+    metadata of every selected segment (labels, intervals, units, partitions, every metadata field). DSR-26: and
+    the population registry (:func:`population_registry`) -- the segments excluded before measurement with their
+    reason, the duplicates, the counts outside the D population; the order of its entries does not matter."""
     clean = [{k: v for k, v in item.items() if k != "event_keys"} for item in segments]
-    blob = json.dumps({"sources": {n: {k: sources[n][k] for k in SOURCE_IDENTITY_KEYS} for n in sorted(sources)},
-                       "segments": sorted(clean, key=lambda m: json.dumps(m, sort_keys=True, default=str)),
-                       "splits": sorted(set(splits)), "max_sources": max_sources}, sort_keys=True, default=str)
+    content = {"sources": {n: {k: sources[n][k] for k in SOURCE_IDENTITY_KEYS} for n in sorted(sources)},
+               "segments": _canonical(clean), "splits": sorted(set(splits)), "max_sources": max_sources}
+    if population is not None:
+        content["population"] = _population_identity(population, outside=True)
+    blob = json.dumps(content, sort_keys=True, default=str)
     return hashlib.sha256(blob.encode()).hexdigest()
+
+
+def _canonical(items) -> list:
+    """The entries in one order that does not depend on the order they were listed in."""
+    return sorted(items, key=lambda m: json.dumps(m, sort_keys=True, default=str))
+
+
+#: DSR-26: fields of a segment excluded before measurement kept in the stage D population registry (metadata of
+#: the stage C loader, no audio). The confirmed-speaker fields are empty when the loader does not record them
+EXCLUDED_FIELDS = ("segment_id", "source_record_id", "label", "split", "speaker_unit", "speaker_unit_kind",
+                   "source_client_id", "reason")
+#: DSR-29 duplicates (another row / name of a kept observation): recorded, never an observation of their own
+DUPLICATE_FIELDS = ("segment_id", "duplicate_of", "kind")
+POPULATION_RULE = ("eligible = measured TRAIN segments + TRAIN segments excluded before measurement (alignment or "
+                   "loader rule, with their reason); exclusions of other partitions, duplicates of observations "
+                   "outside the population and (with max_sources) of unselected sources are counted apart")
+
+
+def _population_identity(population: dict, *, outside: bool) -> dict:
+    """The part of the registry an identity is computed on: excluded segments and duplicates (canonical order);
+    ``outside`` adds the counts outside the D population (dataset digest; the analysis does not depend on them)."""
+    out = {"excluded": _canonical(population.get("excluded") or []),
+           "duplicates": _canonical(population.get("duplicates") or [])}
+    if outside:
+        out["outside"] = population.get("outside") or {}
+    return out
+
+
+def population_registry(corpus: ContextCorpus, splits: Sequence[str], selected: Sequence[str] | None = None) -> dict:
+    """DSR-26: the population stage D is accountable for, from the metadata of the stage C loader only (nothing
+    is read): every segment of ``splits`` excluded before measurement (``corpus.excluded``: segment id, source,
+    label, partition, unit, reason) and the DSR-29 duplicates of the observations of this population
+    (``corpus.duplicates``: recorded, never observations). ``selected``: the sources of a ``max_sources`` run --
+    exclusions of the other sources are counted apart. Exclusions of other partitions, duplicates of other
+    observations, segments of other partitions present in the corpus and the rows the TRAIN loader did not read
+    are counted in ``outside`` (by partition and reason), never added to the D population."""
+    allowed = set(splits)
+    chosen = None if selected is None else set(selected)
+    measured = {segment.segment_id for segment in corpus.segments
+                if segment.split in allowed and (chosen is None or segment.source in chosen)}
+    excluded = []
+    other_partitions: dict = defaultdict(Counter)
+    unselected = Counter()
+    for item in corpus.excluded:
+        entry = {key: str(item.get(key) or "") for key in EXCLUDED_FIELDS}
+        if entry["split"] not in allowed:
+            other_partitions[entry["split"] or "unknown"][entry["reason"]] += 1
+        elif chosen is not None and entry["source_record_id"] not in chosen:
+            unselected[entry["reason"]] += 1
+        else:
+            excluded.append(entry)
+    population_ids = measured | {entry["segment_id"] for entry in excluded}
+    duplicates, duplicates_outside = [], Counter()
+    for item in getattr(corpus, "duplicates", None) or []:
+        entry = {key: str(item.get(key) or "") for key in DUPLICATE_FIELDS}
+        if entry["duplicate_of"] in population_ids:
+            duplicates.append(entry)
+        else:
+            duplicates_outside[entry["kind"]] += 1
+    report = corpus.report or {}
+    outside = {"excluded_other_partitions": {split: dict(sorted(c.items())) for split, c in sorted(other_partitions.items())},
+               "excluded_unselected_sources": dict(sorted(unselected.items())),
+               "duplicates_outside_population": dict(sorted(duplicates_outside.items())),
+               "segments_other_partitions": dict(sorted(Counter(segment.split for segment in corpus.segments
+                                                                 if segment.split not in allowed).items())),
+               "not_read_by_partition": dict(sorted((report.get("not_read_by_partition") or {}).items()))}
+    return {"rule": POPULATION_RULE, "splits": sorted(allowed), "excluded": _canonical(excluded),
+            "duplicates": _canonical(duplicates), "outside": outside}
 
 
 def _selected_sources(corpus: ContextCorpus, splits: Sequence[str]) -> dict[str, list]:
@@ -371,25 +450,34 @@ def dataset_identity(corpus: ContextCorpus, *, splits: Sequence[str] = ("train",
     """Identity of the dataset :func:`collect_events` would collect (D11): the PCM of every selected source is
     read and hashed (:func:`phonolab.context.pcm_identity`), the segments' metadata taken from the corpus; the
     digest is the one stored as ``stats["dataset_digest"]`` (:func:`_dataset_digest`). TRAIN only; partitions
-    checked before any read (:func:`_selected_sources`)."""
+    checked before any read (:func:`_selected_sources`). DSR-26: the population registry (segments excluded before
+    measurement, duplicates, counts outside the population) is in the digest -- the same measurable segments with
+    another list of exclusions are another dataset; the same exclusions in another order are the same."""
     _refuse(splits)
     grouped = _selected_sources(corpus, splits)
     names = sorted(grouped)[:max_sources] if max_sources else sorted(grouped)
+    # DSR-26: the excluded segments and the duplicates are part of the identity (metadata, read before any PCM)
+    population = population_registry(corpus, splits, names if max_sources else None)
     sources = {}
     segments = []
     for name in names:
         identity = pcm_identity(read_audio(corpus.sources[name]))
         sources[name] = {k: identity[k] for k in SOURCE_IDENTITY_KEYS}
         segments += [segment.metadata() for segment in grouped[name]]
-    return {"digest": _dataset_digest(sources, segments, splits, max_sources), "sources": len(names),
-            "segments": len(segments)}
+    return {"digest": _dataset_digest(sources, segments, splits, max_sources, population), "sources": len(names),
+            "segments": len(segments), "excluded": len(population["excluded"]),
+            "duplicates": len(population["duplicates"])}
 
 
 def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureConfig | None = None,
                    splits: Sequence[str] = ("train",), modes: Sequence[str] = MODES, workers: int = 1,
                    max_sources: int | None = None, progress: Callable | None = None,
                    group_budget: int | None = None) -> EventSet:
-    """Events of every TRAIN segment in every mode (RESUME: stored identities are not recomputed)."""
+    """Events of every TRAIN segment in every mode (RESUME: stored identities are not recomputed).
+
+    DSR-26: ``stats["population"]`` keeps the population registry (:func:`population_registry`: the TRAIN segments
+    excluded before measurement with their reason, the duplicates, the counts outside the population), taken from
+    the corpus metadata before any read; it is part of ``stats["dataset_digest"]``."""
     _refuse(splits)
     config = config or MeasureConfig()
     for mode in modes:
@@ -408,6 +496,8 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
     group_ledger.begin(group_plan)
     group_target = group_plan["target"]
     names_sorted = sorted(grouped)[:max_sources] if max_sources else sorted(grouped)
+    # DSR-26: the population registry (excluded segments with their reason, duplicates), from metadata only
+    population = population_registry(corpus, splits, names_sorted if max_sources else None)
     tasks, keys, identities = [], {}, {}
     stats = Counter()
     for name in names_sorted:
@@ -482,15 +572,15 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
                   "producer": producer["code"], "producer_check": producer["status"], "modes": list(modes),
                   "splits": sorted(set(splits)), "group_budget": group_budget, "group_target": group_target,
                   "group_operation": group_plan["mode"], "max_sources": max_sources,
-                  "source_identities": identities,
-                  "dataset_digest": _dataset_digest(identities, meta, splits, max_sources)})
+                  "source_identities": identities, "population": population,
+                  "dataset_digest": _dataset_digest(identities, meta, splits, max_sources, population)})
     return builder.finish(meta, dict(clusters), dict(stats), dict(sub_tables))
 
 
 #: D10: keys of the event-set statistics and of every row needed to verify its provenance
 EVENT_STATS_KEYS = ("config", "config_key", "measurement_revision", "events_revision", "features_revision", "producer",
                     "producer_check", "modes", "source_identities", "group_budget", "dataset_digest", "splits",
-                    "max_sources")
+                    "max_sources", "population")
 EVENT_ROW_KEYS = ("segment_id", "label", "split", "unit", "source", "start", "stop", "sample_rate", "source_pcm_sha256",
                   "segment_pcm_sha256", "event_keys")
 SOURCE_IDENTITY_KEYS = ("pcm_sha256", "sample_rate", "length", "channels", "channel_used")
@@ -506,7 +596,14 @@ def eventset_provenance(eventset: "EventSet") -> dict:
     must be the key recomputed (:func:`phonolab.events.events_key`) from the configuration, the source PCM
     identity, the mode and the row's interval. Status VERIFIED or the first reason with its counts:
     PROVENANCE_MISSING (event set written before D10), MISSING_KEYS, REVISION_CHANGED, PRODUCER_CHANGED,
-    CONFIG_MISMATCH, MODE_MISSING, UNKNOWN_SOURCE, SOURCE_MISMATCH, KEY_MISMATCH."""
+    CONFIG_MISMATCH, MODE_MISSING, UNKNOWN_SOURCE, SOURCE_MISMATCH, KEY_MISMATCH, POPULATION_INCONSISTENT,
+    DATASET_DIGEST_MISMATCH.
+
+    DSR-26: the population registry (``stats["population"]``, :func:`population_registry`) is a required key --
+    an event set collected before it (``MISSING_KEYS``, ``stats_keys_missing: ["population"]``) does not say which
+    segments were excluded before measurement and is never taken as complete; its entries must not be rows of the
+    event set and must be of the analysed partitions (``POPULATION_INCONSISTENT``); it is part of the dataset
+    digest."""
     stats = eventset.stats or {}
     out = {"status": "VERIFIED", "rows_checked": 0, "missing_keys": 0, "mode_missing": 0, "unknown_source": 0,
            "source_mismatch": 0, "key_mismatch": 0}
@@ -562,10 +659,22 @@ def eventset_provenance(eventset: "EventSet") -> dict:
         if out[reason]:
             out["status"] = reason.upper()
             break
+    # DSR-26: the population registry must describe segments that are not rows (an excluded or duplicate id that is
+    # also a measured row would be counted twice) of the analysed partitions
+    population = stats["population"] if isinstance(stats["population"], dict) else {}
+    row_ids = {str(item.get("segment_id")) for item in eventset.meta}
+    out["population_excluded"] = len(population.get("excluded") or [])
+    clash = sorted({str(e.get("segment_id")) for e in population.get("excluded") or []} & row_ids)
+    clash += sorted({str(e.get("segment_id")) for e in population.get("duplicates") or []
+                     if e.get("segment_id") != e.get("duplicate_of")} & row_ids)
+    foreign = sorted({str(e.get("split")) for e in population.get("excluded") or []} - set(stats["splits"] or []))
+    if out["status"] == "VERIFIED" and (not population or clash or foreign
+                                        or any(k not in population for k in ("excluded", "duplicates", "outside"))):
+        out.update(status="POPULATION_INCONSISTENT", population_rows_clash=clash[:20], population_splits=foreign)
     # D11: the stored dataset digest must be the one of the stored sources and rows (labels, intervals, units,
-    # partitions, metadata)
-    if out["status"] == "VERIFIED" and _dataset_digest(sources, eventset.meta, stats["splits"],
-                                                       stats["max_sources"]) != stats["dataset_digest"]:
+    # partitions, metadata) -- DSR-26: and of the population registry
+    if out["status"] == "VERIFIED" and _dataset_digest(sources, eventset.meta, stats["splits"], stats["max_sources"],
+                                                       population) != stats["dataset_digest"]:
         out["status"] = "DATASET_DIGEST_MISMATCH"
     if out["status"] == "VERIFIED" and out.pop("status_if_rows_verified", None):
         out["status"] = "COMPATIBLE_ASSUMED"
@@ -575,11 +684,82 @@ def eventset_provenance(eventset: "EventSet") -> dict:
 
 # ------------------------------------------------------------------------------------------------- design
 
+def unit_of(item: dict, unit_mode: str) -> str:
+    """The unit of one row (or of one excluded segment) in ``unit_mode``: the source recording, or the confirmed
+    person / contributor id (``""`` when it has none)."""
+    if unit_mode == "source_recording":
+        return str(item.get("source_record_id") or item.get("source", "") or "")
+    client = item.get("source_client_id") or ""
+    kind = (item.get("speaker_unit_kind") or "").lower()
+    return str(client or (item.get("speaker_unit", "") if kind in CONFIRMED_KINDS else "") or "")
+
+
+#: DSR-26: the unit of a measured row / excluded segment without one in ``unit_mode`` (counted, never dropped)
+UNIT_UNKNOWN = "UNIT_UNKNOWN"
+
+
+def _coverage_ratio(measured: int, eligible: int) -> dict:
+    return {"measured": measured, "eligible": eligible, "text": f"{measured}/{eligible}",
+            "rate": measured / eligible if eligible else None}
+
+
+def population_summary(eventset: "EventSet", unit_mode: str) -> dict:
+    """DSR-26: the D population per label and per unit *before* alignment.
+
+    ``eligible = measured + excluded``: the measured rows of the event set and the segments excluded before
+    measurement (``stats["population"]``), each excluded segment in state EXCLUDED with its reason. The
+    measurement coverage of a label / unit is ``measured / eligible`` (``rate`` None when nothing is eligible).
+    Without the registry (an event set collected before DSR-26, or built in memory) the status is
+    REGISTRY_MISSING: the measured counts are reported, the eligible ones are unknown (None), never assumed equal
+    to the measured ones. Duplicates are listed apart (never observations); the counts outside the population
+    (other partitions, unselected sources) are reported as they were recorded."""
+    population = (eventset.stats or {}).get("population")
+    measured_label = Counter(str(item.get("label", "")) for item in eventset.meta)
+    measured_unit = Counter(unit_of(item, unit_mode) or UNIT_UNKNOWN for item in eventset.meta)
+    if not isinstance(population, dict):
+        return {"status": "REGISTRY_MISSING", "unit_mode": unit_mode,
+                "reason": "event set without the population registry (collected before DSR-26 or built in memory): "
+                          "the segments excluded before measurement are unknown",
+                "totals": {"measured": len(eventset.meta), "eligible": None, "excluded": None},
+                "by_label": {label: {"measured": n, "eligible": None, "excluded": None, "excluded_by_reason": None,
+                                     "measurement_coverage": None} for label, n in sorted(measured_label.items())},
+                "by_unit": {unit: {"measured": n, "eligible": None, "excluded": None, "excluded_by_reason": None,
+                                   "measurement_coverage": None} for unit, n in sorted(measured_unit.items())}}
+    excluded = [{"segment_id": e.get("segment_id", ""), "source_record_id": e.get("source_record_id", ""),
+                 "label": e.get("label", ""), "unit": unit_of(e, unit_mode) or UNIT_UNKNOWN,
+                 "split": e.get("split", ""), "state": "EXCLUDED", "reason": e.get("reason", "")}
+                for e in population.get("excluded") or []]
+    excluded = sorted(excluded, key=lambda e: (e["label"], e["unit"], e["segment_id"], e["reason"]))
+
+    def table(measured: Counter, key: str) -> dict:
+        reasons: dict = defaultdict(Counter)
+        for e in excluded:
+            reasons[e[key]][e["reason"]] += 1
+        out = {}
+        for level in sorted(set(measured) | set(reasons)):
+            m, x = measured.get(level, 0), sum(reasons[level].values())
+            out[level] = {"measured": m, "excluded": x, "eligible": m + x,
+                          "excluded_by_reason": dict(sorted(reasons[level].items())),
+                          "measurement_coverage": _coverage_ratio(m, m + x)}
+        return out
+
+    by_reason = Counter(e["reason"] for e in excluded)
+    return {"status": "RECORDED", "unit_mode": unit_mode, "rule": population.get("rule", POPULATION_RULE),
+            "totals": {"measured": len(eventset.meta), "excluded": len(excluded),
+                       "eligible": len(eventset.meta) + len(excluded),
+                       "excluded_by_reason": dict(sorted(by_reason.items())),
+                       "measurement_coverage": _coverage_ratio(len(eventset.meta), len(eventset.meta) + len(excluded)),
+                       "duplicates": len(population.get("duplicates") or [])},
+            "by_label": table(measured_label, "label"), "by_unit": table(measured_unit, "unit"),
+            "excluded_segments": excluded, "duplicates": _canonical(population.get("duplicates") or []),
+            "outside": population.get("outside") or {}}
+
+
 def design_for(meta: Sequence[dict], unit_mode: str) -> tuple[Design | None, np.ndarray, dict]:
     """Design of the rows and the evidence level of ``unit_mode`` (see the module docstring)."""
     if unit_mode not in UNIT_LABEL:
         raise StageDError(f"unit mode must be one of {tuple(UNIT_LABEL)}")
-    recording = np.asarray([item.get("source_record_id") or item.get("source", "") for item in meta], dtype=str)
+    recording = np.asarray([unit_of(item, "source_recording") for item in meta], dtype=str)
     kinds = Counter(item.get("speaker_unit_kind", "") for item in meta)
     if unit_mode == "source_recording":
         unit, keep = recording, np.ones(len(meta), dtype=bool)
@@ -587,12 +767,7 @@ def design_for(meta: Sequence[dict], unit_mode: str) -> tuple[Design | None, np.
                     "speaker_unit_kinds": dict(kinds),
                     "note": "speaker, microphone, channel and session effects are confounded: a unit effect is not timbre"}
     else:
-        ids = []
-        for item in meta:
-            client = item.get("source_client_id") or ""
-            kind = (item.get("speaker_unit_kind") or "").lower()
-            ids.append(client or (item.get("speaker_unit", "") if kind in CONFIRMED_KINDS else ""))
-        unit = np.asarray(ids, dtype=str)
+        unit = np.asarray([unit_of(item, unit_mode) for item in meta], dtype=str)
         keep = unit != ""
         per_speaker = Counter()
         for speaker in set(unit[keep].tolist()):
@@ -2051,6 +2226,11 @@ def eventset_digest(eventset: "EventSet") -> str:
     _digest_json(h, {k: v for k, v in (eventset.stats or {}).items()
                      if k in ("features_revision", "events_revision", "measurement_revision", "config_key", "producer",
                               "group_budget", "modes")})
+    # DSR-26: the population the analysis is accountable for (excluded segments with their reason, duplicates);
+    # an event set without the registry keeps its former digest
+    population = (eventset.stats or {}).get("population")
+    if isinstance(population, dict):
+        _digest_json(h, {"population": _population_identity(population, outside=False)})
     for key in sorted(getattr(eventset, "subintervals", {}) or {}, key=str):
         tables = eventset.subintervals[key]
         _digest_json(h, [str(key), sorted(int(r) for r in tables)])
@@ -2076,7 +2256,7 @@ def context_digest(table: "ContextTable | None") -> str | None:
 #: modules whose code determines each checkpointed phase (their sources, the sources of every module they import
 #: transitively and this module are fingerprinted: :func:`code_fingerprint`)
 PHASE_MODULES = {
-    "coverage_rates": ("coverage",),
+    "coverage_rates": ("coverage",), "population_coverage": ("coverage",),
     "phase_sensitivity": ("phase_audit", "events", "trajectory", "measurement", "tracking", "surfaces"),
     "point": ("decompose", "inference"), "deep": ("decompose", "inference"), "held": ("decompose", "inference"),
     "aggregated": ("decompose", "inference"), "aggregated_held": ("decompose", "inference"),
@@ -2513,6 +2693,9 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
               "checkpoint": None if checkpoint is None else str(checkpoint), "checkpoint_key": store.key,
               "features_revision": (eventset.stats or {}).get("features_revision"),
               "events_provenance": events_provenance}
+    # DSR-26: the population before alignment (measured + excluded with their reason), per label and unit -- also
+    # when no design can be built (e.g. every segment of the population excluded)
+    report["population"] = population_summary(eventset, unit_mode)
     if design is None:
         report["status"] = evidence["status"]
         return report
@@ -2581,6 +2764,20 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
         eventset, candidates, rows, design, in_disc, rule=rule, per_feature_labels=eligible),
         inputs={"candidates": candidates, "eligible": eligible, "rule": rule.__dict__})
     report["coverage_rates"]["selection_summary"] = selection_summary(report["coverage_rates"]["selection"])
+    report["coverage_rates"]["scope"] = ("after alignment: measured rows of the discovery units; the segments "
+                                         "excluded before measurement are in report['population']")
+    # DSR-26: per family x label / unit on the whole population, before alignment (excluded segments EXCLUDED)
+    # and after it (rate among the measured segments, undetermined when none was measured)
+    if report["population"]["status"] == "RECORDED":
+        gone = [{"label": e["label"], "unit": e["unit"]} for e in report["population"]["excluded_segments"]]
+        every = np.arange(len(eventset.meta))
+        report["population"]["coverage"] = cached("population_coverage", lambda: population_coverage(
+            eventset, candidates, every, [str(item.get("label", "")) for item in eventset.meta],
+            [unit_of(item, unit_mode) or UNIT_UNKNOWN for item in eventset.meta],
+            [float(item.get("duration_s") or math.nan) for item in eventset.meta], gone, per_feature_labels=eligible),
+            inputs={"candidates": candidates, "eligible": eligible, "excluded": gone, "unit_mode": unit_mode})
+    else:
+        report["population"]["coverage"] = None
     phase("coverage", start)
     # requirement 30: phase properties that move with polarity / time origin are never rewarded
     start = time.time()
@@ -2926,8 +3123,13 @@ def write_report(report: dict, output: str | Path) -> dict:
     big = ("events", "events_held_out", "aggregated", "unit_profiles", "recurrent", "labels", "cancellation", "presence",
            "evidence_only", "coverage_rates", "contrasts", "paths", "harmonics", "phase_sensitivity",
            "uncertainty_inventory", "perturbation_sensitivity", "resolution_study", "rare", "phase_profiles",
-           "path_acoustics")
+           "path_acoustics", "population")
     summary = {k: v for k, v in report.items() if not k.startswith("_") and k not in big}
+    population = report.get("population")
+    if population is not None:
+        # DSR-26: the totals in the summary; every label / unit / excluded segment in population*.csv / .json
+        summary["population"] = {k: population.get(k) for k in ("status", "unit_mode", "rule", "reason", "totals",
+                                                                 "outside") if k in population}
     summary["evidence_only_features"] = len(report.get("evidence_only") or [])
     for key in ("events", "aggregated"):
         if key in report:
@@ -3012,7 +3214,7 @@ def write_report(report: dict, output: str | Path) -> dict:
         files["lambda_audit.json"] = report["cancellation"].get("lambda_audit")
         files["cancellation_history.json"] = report["cancellation"].get("history")
     for key in ("contrasts", "paths", "harmonics", "phase_sensitivity", "uncertainty_inventory", "perturbation_sensitivity",
-                "resolution_study", "rare", "phase_profiles", "path_acoustics"):
+                "resolution_study", "rare", "phase_profiles", "path_acoustics", "population"):
         if key in report:
             files[f"{key}.json"] = report[key]
     if "coverage_rates" in report:
@@ -3059,6 +3261,38 @@ def write_report(report: dict, output: str | Path) -> dict:
                    ([name, label, r["n"], r["present"], r["absent"], r["unmeasurable"], r["excluded"], r.get("present_units"),
                      r.get("covered")] for name, per in cr["per_feature_label"].items() for label, r in per.items()))
         paths[path.name] = str(path)
+    if population is not None:
+        # DSR-26: counters per label and per unit before alignment; every excluded segment with its state and reason
+        for dim in ("label", "unit"):
+            path = output / f"population_{dim}.csv"
+            _write_csv(path, [dim, "eligible", "measured", "excluded", "measurement_coverage", "measurement_rate",
+                              "excluded_by_reason"],
+                       ([level, r["eligible"], r["measured"], r["excluded"],
+                         (r["measurement_coverage"] or {}).get("text"), (r["measurement_coverage"] or {}).get("rate"),
+                         None if r["excluded_by_reason"] is None else json.dumps(r["excluded_by_reason"], sort_keys=True)]
+                        for level, r in population[f"by_{dim}"].items()))
+            paths[path.name] = str(path)
+        if population.get("status") == "RECORDED":
+            path = output / "population_excluded.csv"
+            _write_csv(path, ["segment_id", "source_record_id", "label", "unit", "split", "state", "reason"],
+                       ([e["segment_id"], e["source_record_id"], e["label"], e["unit"], e["split"], e["state"], e["reason"]]
+                        for e in population["excluded_segments"]))
+            paths[path.name] = str(path)
+        if population.get("coverage"):
+            columns = ["eligible_segments", "measured_segments", "excluded_segments", "features", "present", "absent",
+                       "unmeasurable", "excluded_window", "excluded_alignment", "excluded", "present_rate_eligible",
+                       "present_rate_measured", "measurement_coverage"]
+            for dim in ("label", "unit"):
+                path = output / f"population_family_{dim}.csv"
+                _write_csv(path, ["family", dim, *columns],
+                           ([fam, level, *[r[c] for c in columns]]
+                            for fam, per in population["coverage"]["by_family"][dim].items() for level, r in per.items()))
+                paths[path.name] = str(path)
+            path = output / "population_feature_label.csv"
+            _write_csv(path, ["feature", "label", *columns],
+                       ([name, level, *[r[c] for c in columns]]
+                        for name, per in population["coverage"]["per_feature_label"].items() for level, r in per.items()))
+            paths[path.name] = str(path)
     if "cancellation" in report:
         path = output / "cancellation_discovery.csv"
         _write_csv(path, ["relation", "family", "op", "status", "reason", "priority", "explored", "rows", "unit_total", "label",
@@ -3081,4 +3315,4 @@ __all__ = ["eventset_provenance", "property_acoustics", "selection_history", "HI
            "STAGE_D_REVISION", "MIN_COVERAGE", "StageDError", "is_evidence", "EventSet", "collect_events", "design_for",
            "decompose_features", "unit_profiles", "recurrent_summary", "label_deviations", "mode_comparison",
            "cancellation", "analyze", "write_report", "EventBuilder", "presence_exclusivity", "family_of",
-           "HELD_OUT_INDEPENDENCE"]
+           "HELD_OUT_INDEPENDENCE", "population_registry", "population_summary", "unit_of"]
