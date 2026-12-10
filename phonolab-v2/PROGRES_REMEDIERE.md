@@ -2,41 +2,36 @@
 
 ## Lotul curent
 
-**L09 · ST-18 (HIGH), ST-24 (MEDIUM) · PREGĂTIT, neautorizat.** L08 este încheiat (secțiunea „Loturi încheiate / L08”). Implementarea și testele L09 așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
+**L10 · ST-19 (MEDIUM), ST-22 (MEDIUM) · PREGĂTIT, neautorizat.** L09 este încheiat (secțiunea „Loturi încheiate / L09”). Implementarea și testele L10 așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată. Problema deschisă N-5 (din L08) nu face parte din L10.
 
 * **Repere.**
   * Lucru în `giigii91/piper`, ramura `ccr-f01b93b3-6fni21`, directorul `phonolab-v2/`.
-  * Baza este codul de după L08 (commiturile `9319552`, `ce894f2`). Auditul citează liniile de la `e10e192`:
-    * ST-18: `negatives.py:101–104,414–435,447–462,517–542`;
-    * ST-24: `negatives.py:145–154,184–194`.
-  * `phonolab/negatives.py` nu a fost modificat de L01–L08 (ultimul commit care îl atinge este `cb8220b`, etapa B). Liniile de mai jos sunt cele actuale; ele diferă cu cel mult câteva rânduri de cele din audit.
-* **ST-18, reverificat static (CONFIRMATĂ static).**
-  * **Numele nu sunt injective.** `_token` (`negatives.py:101–103`) aplică NFC, `casefold` și înlocuiește orice secvență în afara `[\w.+-]` cu `_`. Numele fișierului importat (linia 433) este `{kind}/{_token(categorie)}/{_token(cale fără extensie)}{sufix}.wav`. Sursele `noise/a b.wav` și `noise/a_b.wav` (sau `A.wav` și `a.wav`) dau același nume.
-    * `_write_audio` (liniile 319–342) scrie direct la ținta finală (`shutil.copy2` sau `wavfile.write`), fără verificarea existenței: al doilea fișier îl suprascrie pe primul.
-    * Manifestele primesc două rânduri cu același `file`, fiecare cu alt `source_file`.
-  * **Publicarea nu este atomică pe generație.** TXT și CSV sunt scrise succesiv, fiecare atomic separat (`_atomic_rows`, liniile 453 și 454), apoi `negatives-import.json` și `negatives-report.json` cu `write_text` neatomic (liniile 460–462). WAV-urile sunt scrise înainte, direct în `wav/`.
-    * O întrerupere între liniile 453 și 454 lasă rânduri în TXT fără rândul CSV corespunzător.
-    * La reluare (`--update`), `known` (linia 414) se construiește numai din CSV, deci aceste rânduri sunt adăugate din nou în TXT (duplicate).
-    * `_check_update` (liniile 470–544) compară partiția numai pentru rândurile CSV (`wrong_split`); un rând TXT fără CSV nu este detectat.
-  * **WAV lipsă.** `_check_update` calculează `missing` (linia 521) și îl raportează numai în `existing_files_missing_on_disk` (linia 542). La import, cheia din CSV declanșează `continue` (linia 430), deci fișierul lipsă nu este refăcut, iar corpusul rămâne cu rânduri fără audio.
-* **ST-24, reverificat static (CONFIRMATĂ static).**
-  * `_license_name` (liniile 149–154) caută fragmente din `_LICENSE_URLS` (liniile 145–146) cu `in`. Fragmentul `licenses/by-nc` se găsește și în `licenses/by-nc-nd/…` și în `licenses/by-nc-sa/…`, deci ambele devin `CC-BY-NC`.
-  * `_fsd50k` (liniile 185–188) acceptă clipul dacă acest nume este în licențele acceptate. Aprobarea pentru CC-BY-NC se extinde astfel la ND și SA.
-  * Versiunea licenței nu este citită. Un URL necunoscut este întors ca atare și refuzat numai dacă nu coincide cu o licență acceptată.
-* **De confirmat prin rulare la începutul lotului:** ambele constatări, pe codul de după L08, cu date sintetice. Constatările de mai sus sunt numai statice.
-* **Cerințe afectate:** R14. AUDIT_REMEDIERI.md §1, punctul „Import și metadate”, cere:
-  * nume injective;
-  * un manifest verificat în ambele direcții (TXT ↔ CSV ↔ WAV);
-  * publicarea atomică a generației;
-  * compararea exactă a identificatorului și versiunii licenței fiecărui clip.
-* **Funcții de urmărit** (`phonolab/negatives.py`): `_token`, `_LICENSE_URLS`, `_license_name`, `_fsd50k`, `_write_audio`, `_atomic_rows`, `import_negatives` (numele, `known`, scrierea manifestelor) și `_check_update`. CLI: `negatives` din `phonolab/cli.py`.
-* **Criteriile de acceptare** (AUDIT_TESTE_PAS_10.md, rândurile ST-18 și ST-24), pe stimuli sintetici:
-  * **ST-18.** Coliziune după normalizare, întreruperi după fiecare salvare și WAV lipsă într-un corpus cu manifeste complete, comparate cu un import curat. Ambele fișiere legitime rămân accesibile, cu hashurile corecte. O reluare recuperează manifestul și PCM-ul integral după fiecare punct de întrerupere.
-  * **ST-24.** CC-BY-NC este acceptat exclusiv pentru segmentul URL exact. NC-ND și NC-SA sunt verificate explicit. Fiecare identificator de licență revine la varianta exactă. Aprobarea pentru NC nu se extinde la ND sau SA.
-* **Control general:** un import curat, fără coliziuni și fără întreruperi, produce aceleași fișiere, roluri și rânduri ca înainte. Criteriile de licență nu se relaxează, iar un identificator necunoscut este refuzat.
-* **Regresie de rulat:** `test_stage_b`, `test_stage_b_fixes` și `test_research_audit` (suitele care folosesc `negatives`), plus L01–L08.
+  * Baza este codul de după L09 (commitul `6ec8858`). Auditul citează liniile de la `e10e192`:
+    * ST-19: `corpus_links.py:485–505,525–535,647–685`;
+    * ST-22: `corpus_links.py:91–102,121–129`.
+  * `phonolab/corpus_links.py` nu a fost modificat de L01–L09 (ultimul commit care îl atinge este `cb8220b`, anterior reviziei auditate), deci liniile citate sunt și cele actuale.
+* **ST-19, reverificat static (CONFIRMATĂ static).**
+  * `_time_unit` (`corpus_links.py:647–686`): cu `time_unit = "samples"` declarat, întoarce `scale = None` (linia 655). Nu există nicio rată de eșantionare pe rând.
+  * `recover_corpus_links` completează `segment_times` numai dacă `unit_scale.get("scale")` este nenul (liniile 501–506). Cu eșantioane declarate, nu există timpi. Verificarea audio caută atunci în întreaga înregistrare (`best_alignment(recording, samples)`, liniile 525–534), nu la poziția declarată.
+    * Două segmente identice, la secunda 1 și la secunda 2, pot fi atribuite amândouă primei apariții, deși indexul declarat indică secunda 2.
+  * În modul automat, `votes.most_common(1)` (liniile 677–680) alege prima unitate la voturi egale. De exemplu, dacă toate pozițiile sunt 0, „s” și „ms” sunt confirmate la fel, iar rezultatul este `verified_by_audio` pentru „s”, fără ambiguitate.
+  * Unitatea „samples” din autodetecție (`sample_units_without_rate`) nu are nici ea o rată.
+* **ST-22, reverificat static (CONFIRMATĂ static).**
+  * `parse_textgrid` (`corpus_links.py:91–129`) aplică `re.sub(r"\[\s*\d*\s*\]", " ", text)` (linia 94) pe întregul text, înainte de tokenizare, inclusiv în interiorul șirurilor între ghilimele.
+  * O etichetă `"a[1]"` devine `"a "`, apoi `a` după `strip()` (linia 124). O etichetă `"[]"` devine goală. Un nume de tier ca `"phones[2]"` devine `phones`.
+* **De confirmat prin rulare la începutul lotului:** ambele constatări, pe codul de după L09, cu date sintetice. Constatările de mai sus sunt numai statice.
+* **Cerințe afectate:** aria proprie a etapei B (instrumentele de legare a corpusului; nicio cerință R1–R34 citată de audit). AUDIT_REMEDIERI.md §1, punctul „Import și metadate”, cere:
+  * interpretarea eșantioanelor la rata fiecărei surse;
+  * marcarea ambiguității unității;
+  * recunoașterea delimitatorilor TextGrid numai în afara șirurilor.
+* **Funcții de urmărit** (`phonolab/corpus_links.py`): `parse_textgrid`, `_TOKEN`, `_time_unit`, `recover_corpus_links` (`segment_times`, verificarea audio a poziției declarate) și opțiunea CLI `--time-unit`.
+* **Criteriile de acceptare** (AUDIT_TESTE_PAS_10.md, rândurile ST-19 și ST-22), pe stimuli sintetici:
+  * **ST-19.** Înregistrări cu rate diferite și segmente repetate la timpi cunoscuți, exprimați în eșantioane. Unitatea „eșantioane” folosește rata înregistrării respective. Fără dovadă discriminantă, modul automat rămâne ambiguu: o egalitate între explicații temporale incompatibile produce o stare ambiguă.
+  * **ST-22.** Un fișier în formatul lung cu etichetele `a[1]` și `[]` și cu nume de tier care conțin cifre. Eticheta și numele tier-ului sunt restituite exact, inclusiv conținutul dintre paranteze pătrate și cifrele interne.
+* **Control general:** TextGrid-urile fără paranteze în etichete (formatul lung, scurt și UTF-16 din testele existente) dau aceleași tier-uri și intervale. Timpii declarați în secunde sau milisecunde dau aceleași legături ca înainte.
+* **Regresie de rulat:** `test_stage_b` și `test_stage_b_fixes` (testele TextGrid și ale metadatelor corpusului), plus L01–L09 și cazurile din `tests/test_probleme_deschise.py`.
 * **Experiment sau mediu:** NU NECESITĂ (stimuli sintetici).
-* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L08, regresia, actualizarea registrului, commit și push.
+* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L09, regresia, actualizarea registrului, commit și push.
 
 ## Loturi încheiate
 
@@ -863,7 +858,7 @@ Adaptarea schimbă numai interfața sau numele. Oracolul matematic și cel de pr
   * Datele reale nu au fost reanalizate; nu s-a rulat nimic pe TRAIN, VALIDATION sau TEST reale.
 * **Experiment sau hardware:** NU NECESITĂ.
 
-### L08 · ST-06 (MEDIUM), ST-17 (HIGH), ST-26 (MEDIUM) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC
+### L08 · ST-06 (MEDIUM), ST-17 (HIGH), ST-26 (MEDIUM) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC · CLARIFICAT DUPĂ ÎNCHIDERE (problema deschisă N-5)
 
 * **Commiturile codului:** `9319552`, `ce894f2`. Al doilea corectează numai textul `CONTENT_METHOD_LIMIT`, care încă descria o variantă anterioară a controlului (interogarea inversată în timp). Registrul a fost actualizat în commitul următor.
 * **Mediul reproducerii.** Worktree la `b1e0e35` (codul de după L07), Python 3.10.20, `PYTHONPATH=<arbore>:<arbore>/tests`. Originea `phonolab`, `dataset_audit` și `audio_fingerprint` a fost tipărită: worktree-ul vechi pentru codul vechi, arborele curent pentru cel nou.
@@ -969,7 +964,7 @@ Linia exportată pentru bugetul depășit: „Căutare incompletă (bugetul de 5
   * **Fragmente sub `min_overlap_seconds`.** Fragmentele de voce de 0,07 s și 0,05 s sunt detectate (regiuni de 0,098 s și 0,084 s, BER 0,0625 și 0,1346), fiindcă regiunea acoperă întinderea cadrelor (o fereastră plus pașii). Reutilizarea este reală, dar mai scurtă decât pragul nominal de 0,08 s.
   * **Ton pur scurt.** Un ton pur de 440 Hz de 0,1 s comun celor două înregistrări este declarat potrivire (A [0,496, 0,602] s ↔ B [1,196, 1,302] s, BER 0,011): cealaltă înregistrare nu are ferestre nule care să-l egaleze. Reutilizarea este reală, dar conținutul este puțin informativ; la 0,3 s același ton este neconcludent.
   * **Regiuni fără control.** Dacă cealaltă înregistrare este prea scurtă pentru vreo fereastră nulă, regiunea este păstrată cu `control_windows = 0`, deci fără control al alarmelor întâmplătoare.
-  * **Multiplicitatea nu este controlată.** Controlul este pe fiecare pereche. Pe mulți candidați, potrivirile întâmplătoare la BER ≤ 0,2 pe ferestre de 48 ms nu sunt limitate. Test de stres sintetic (200 de voci produse de același generator, cu fundamentale la 2,3 Hz sau 2,5 Hz distanță și semințe diferite, deci **fără conținut comun**, Python 3.10.20):
+  * **Multiplicitatea nu este controlată.** Controlul este pe fiecare pereche. Pe mulți candidați, potrivirile întâmplătoare la BER ≤ 0,2 pe ferestre de 0,08 s de audio (24 de coduri; formularea anterioară, „48 ms”, numea numai avansul celor 24 de pași) nu sunt limitate. Test de stres sintetic (200 de voci produse de același generator, cu fundamentale la 2,3 Hz sau 2,5 Hz distanță și semințe diferite, deci **fără conținut comun**, Python 3.10.20):
     * auditul corpusului (13 333 de perechi între partiții): **663** (pas 2,3 Hz) și **618** (pas 2,5 Hz) perechi declarate pe codul nou, față de **4** pe codul vechi; 20 de perechi neconcludente; **172** și **159** de căutări incomplete la bugetul implicit;
     * căutare directă cu buget nelimitat, pe toate cele 19 900 de perechi: **1297** perechi pentru populația cu fundamentale în trepte și **2694** pentru o populație cu fundamentale și începuturi aleatoare; BER 0,12–0,21, majoritatea la decalaje de peste 50 de cadre;
     * acestea sunt **alarme false** ale metodei pe semnale sintetice foarte asemănătoare. Pragul nu a fost schimbat pentru a le ascunde: un prag ales după aceste rezultate ar fi ajustat pe rezultat. Pe corpusuri reale, perechile raportate trebuie citite ca **candidați de suprapunere**, cu pozițiile lor, nu ca dovadă finală. Rata alarmelor false pe vorbire reală nu a fost măsurată.
@@ -978,9 +973,135 @@ Linia exportată pentru bugetul depășit: „Căutare incompletă (bugetul de 5
   * Datele reale nu au fost reanalizate; nu s-a rulat nimic pe TRAIN, VALIDATION sau TEST reale.
 * **Experiment sau hardware:** NU NECESITĂ.
 
-## Constatări suplimentare urmărite (N-1…N-4, în afara celor 156)
+#### L08 · clarificare după închidere: testul de stres, verdictul și cei 0,08 s (2026-12-10, înaintea L09)
 
-Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L31, N-3 în L54. N-4 a apărut în L02 și a fost remediată acolo, pentru că bloca direct controlul pozitiv DSR-33.
+Clarificarea s-a făcut pe codul de după L08 (`b5a2e8d`, Python 3.10.20). Sursele sunt exportul auditului (`dataset-audit.json`, `dataset-audit.md`) refăcut pe corpusul de stres și traseul codului. Pragurile **nu** au fost modificate: `max_ber = 0,2`, `min_overlap_seconds = 0,08`, bugetul implicit de alinieri.
+
+* **Ce statut primește o pereche semnalată fals, în auditul unui singur corpus.** Corpusul are 200 de voci sintetice fără conținut comun (fundamentale la 2,3 Hz distanță, semințe diferite), repartizate pe partiții prin rotație.
+  * Perechea apare în `leakage.content_overlaps_across_splits.examples` (`_content_leakage`, `dataset_audit.py:461`, apelat la linia 269). Prima pereche exportată: `0/r015.wav` [train] [0,492, 0,58] s ↔ `0/r016.wav` [val] [0,096, 0,184] s, 0,088 s, BER 0,1864, `same_pcm: false`.
+  * Toate perechile exportate au `same_pcm: false`, iar `pcm_duplicates_in_several_splits = 0`. Nu există nicio copie PCM exactă.
+  * Contoarele exportate: `pairs` 663, `eligible` 200, `compared` 28, `unverified` 172, `incomplete_searches` 172, `inconclusive_pairs` 20, `complete: false`.
+  * **Scurgerea din interiorul corpusului nu are câmp de stare și nici verdict final.** Raportul nu are `state` pentru această secțiune, iar `previous_use` este `{"checked": false}`. CLI-ul tipărește numai contoarele.
+  * Fișierul `.md` (`dataset_audit.py:676–680`) scrie însă: „Același conținut audio în partiții diferite (conversii, decupaje suprapuse): 663 perechi; comparate 28 din 200 înregistrări, neverificate 172.” Un candidat aproximativ neconfirmat este deci **etichetat drept conținut identic**, deși nu este dovadă.
+* **Ce verdict final primește corpusul, la verificarea utilizării anterioare.** Vocile 0–99 formează corpusul anterior, vocile 100–199 sunt setul TEST; din nou, fără conținut comun.
+  * Nivelurile: `pcm` INDEPENDENT (100 eligibile, 100 comparate, 0 găsite); `source_recordings` și `persons` INDEPENDENT; `content` **NOT_INDEPENDENT** (100 eligibile, 99 comparate, 21 de înregistrări cu suprapunere, 20 de căutări incomplete).
+  * Starea totală este **NOT_INDEPENDENT**, iar `test_independent_of_previous` este `false`. Fișierul `.md` scrie „Conținut comun: `0/t100.wav` [0,138, 0,254] s ↔ `0/u094.wav` [0,096, 0,212] s (0,116 s, BER 0,1659)”, iar rândul total este NOT_INDEPENDENT.
+  * Traseul codului: `_previous_use` (`dataset_audit.py:541`) construiește `levels["content"] = _level(len(overlapping), …)` (linia 589). `_level` (linia 433) întoarce NOT_INDEPENDENT pentru orice valoare nenulă (linia 442: „an overlap found is NOT_INDEPENDENT whatever else is missing”). Starea totală este NOT_INDEPENDENT dacă un singur nivel este NOT_INDEPENDENT (liniile 630 și 633).
+  * **Concluzie: o singură potrivire aproximativă neconfirmată produce singură NOT_INDEPENDENT.** Este înregistrată ca problemă deschisă **N-5** (secțiunea „Constatări suplimentare urmărite”), cu un caz de regresie.
+* **Cazul minim** (`tests/test_probleme_deschise.py`, aceleași generatoare ca în stres): o voce TEST (`t100`) și o voce anterioară (`u094`), fără conținut comun.
+  * Codul de după L08: `content` NOT_INDEPENDENT (`t100` [0,144, 0,254] s ↔ `u094` [0,104, 0,214] s, 0,11 s, BER 0,1611), `pcm` INDEPENDENT, total NOT_INDEPENDENT.
+  * Codul dinainte de L08 (`b1e0e35`): total INDEPENDENT.
+* **Trei dovezi care trebuie ținute separat.** Cazul de regresie și criteriul N-5 le cer separat:
+  * **copia PCM exactă:** nivelul `pcm` (hash PCM identic). Este dovadă, nu candidat;
+  * **candidatul de suprapunere acustică:** regiunea aproximativă (BER ≤ 0,2 pe ferestre de 0,08 s) cu poziții în ambele înregistrări. Este o ipoteză de verificat, nu o dovadă;
+  * **căutarea incompletă:** bugetul de alinieri depășit (`incomplete_searches`). Înseamnă „neverificat”, nu „independent” și nici „dependent”.
+* **Controlul cu copie PCM exactă** (în același test): `u094` este copiat exact ca `t100`.
+  * Codul de după L08: `pcm` NOT_INDEPENDENT (exemplu `0/t100.wav`), total NOT_INDEPENDENT. Controlul trece.
+  * **Limită suplimentară, rezultat negativ:** nivelul `content` este însă **UNVERIFIED** (înregistrare neconcludentă). Vocea sintetică staționară dă ferestre nule cu 0 erori în altă poziție a celeilalte înregistrări, deci controlul pe pereche nu poate separa regiunea adevărată. Pe codul dinainte de L08, `content` era NOT_INDEPENDENT (0,8 s, BER 0,0). Copiile exacte ale unui conținut staționar sunt dovedite numai de nivelul PCM.
+* **Ce reprezintă cei 0,08 s.** Este **întinderea audio a unei ferestre de analiză**, nu durata fragmentului comun.
+  * `frames_for(0,08) = ceil((0,08 × 8000 − 256) / 16) = 24` de coduri (`audio_fingerprint.py:99–101`). Codul `n` acoperă eșantioanele `[n·16, (n+1)·16 + 256)`, deci 24 de coduri consecutive acoperă 24·16 + 256 = 640 de eșantioane = 0,08 s.
+  * O regiune raportată are `overlap_seconds = (cadre · HOP + FRAME) / RATE`, deci minimul raportat este 0,08 s. O fereastră este acceptată la BER ≤ 0,2. Un fragment comun mai scurt poate fi detectat: 0,05 s este raportat ca 0,084 s, iar 0,07 s ca 0,098 s (limita din secțiunea L08).
+  * `min_overlap_seconds` este numai un parametru transformat în `min_frames`; nu există o verificare separată a duratei fragmentului comun.
+  * **Corectură de formulare:** în limita „Multiplicitatea nu este controlată”, textul anterior spunea „ferestre de 48 ms”. 48 ms este numai avansul celor 24 de pași de 16 eșantioane; fereastra acoperă 0,08 s de audio. Textul a fost corectat mai sus.
+* **Starea verificării L08:** testele L08 rămân TRECUTE (26/26), iar implementarea rămâne cea închisă (`9319552`, `ce894f2`). N-5 este o problemă de interpretare a stării, deschisă și neimplementată; nu redeschide ST-06, ST-17 sau ST-26 ca ID-uri.
+
+### L09 · ST-18 (HIGH), ST-24 (MEDIUM) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC
+
+* **Commitul codului:** `6ec8858`. Registrul a fost actualizat în commitul următor.
+* **Mediul reproducerii.** Worktree la `b5a2e8d` (codul de după L08), Python 3.10.20, `PYTHONPATH=<arbore>:<arbore>/tests`. Originea `phonolab` și `phonolab.negatives` a fost tipărită: worktree-ul vechi pentru codul vechi, arborele curent pentru cel nou.
+  * Toate datele sunt sintetice: zgomot `int16` la 16 kHz cu sămânță, într-un director de probă în formatul „folder” (`noise/…`), și un director FSD50K construit local (CSV-uri `dev.csv`, `eval.csv`, `dev_clips_info_FSD50K.json` cu URL-urile de licență, WAV-uri de zgomot).
+  * Fiecare caz a fost rulat pe ambii arbori cu același script. „Aceeași colecție” înseamnă: rândurile TXT și CSV descriu aceleași fișiere, fiecare fișier există pe disc, iar sha256 al fiecărui fișier este cel al sursei lui. „Ca un import curat” înseamnă aceleași rânduri TXT și CSV, aceleași fișiere și aceleași hashuri ca un import făcut o singură dată, fără întrerupere.
+* **Constatarea, reconfirmată prin rulare pe codul vechi.**
+
+**ST-18, coliziunea de nume.** Sursele `noise/a b.wav` și `noise/a_b.wav` (respectiv `noise/A.wav` și `noise/a.wav`) au conținut diferit; `noise/c.wav` este martorul.
+
+| Caz | Cod vechi | Cod nou |
+|---|---|---|
+| `a b.wav` + `a_b.wav` | ambele rânduri CSV → `folder/noise/noise_a_b.wav`; 2 fișiere pe disc pentru 3 rânduri; conținutul lui `a b` pierdut (suprascris); aceeași colecție: **nu** | `noise_a_b-2f8ec663c9c3.wav` și `noise_a_b-9e5a5e8c50b0.wav`; 3 fișiere; fiecare conținut egal cu sursa lui; aceeași colecție: da |
+| `A.wav` + `a.wav` | ambele → `folder/noise/noise_a.wav`; conținutul lui `A` pierdut | `noise_a-5f334020ed2a.wav` și `noise_a-b0dbd0c7db87.wav`; ambele conținuturi păstrate |
+| control fără coliziune (`c`, `d`, `e`) | `folder/noise/noise_c.wav` … | identic (numele fără coliziune nu se schimbă) |
+| corpus vechi cu coliziunea deja publicată (manifest v2, un singur fișier pentru două rânduri), reluat cu `--update` | nereparat: chiar importul curat de referință cu aceleași două surse are coliziunea (aceeași colecție: nu) | rândul fără conținut propriu este scos (`name_shared_by_several_sources`) și ambele surse sunt scrise din nou cu nume distincte; aceeași colecție |
+
+**ST-18, întreruperea și WAV-ul lipsă.** O întrerupere (`BaseException`) a fost injectată pe rând la fiecare apel `os.replace` (fiecare salvare), la a doua copiere audio (`shutil.copy2`) și la ștergerea directorului de pregătire (`shutil.rmtree`). Varianta „cu WAV lipsă” șterge apoi un WAV publicat înainte de reluare. Fiecare punct a fost reluat de două ori, pentru surse distincte și pentru surse cu coliziune.
+
+| Caz | Cod vechi | Cod nou |
+|---|---|---|
+| puncte de întrerupere | 2 apeluri `os.replace` (TXT, CSV) + copierile audio | 12 apeluri `os.replace` (5 scrieri în pregătire, 3 mutări WAV, 4 mutări de metadate) + `copy2` + `rmtree` |
+| întrerupere la TXT (primul `replace`) | reluarea dă un import curat | idem |
+| întrerupere între TXT și CSV | TXT 3 rânduri, CSV 0, fără manifest; reluarea este **refuzată** („--update needs negatives-import.json”) | reluarea aruncă generația neîncheiată (fără `COMMIT.json`) sau o termină (cu `COMMIT.json`); ca un import curat |
+| oricare punct, cu un WAV șters înainte de reluare (distinct și cu coliziune) | aceleași 2 refuzuri; celelalte reiau corect | toate punctele: ca un import curat, după prima și după a doua reluare |
+| import întrerupt de codul vechi (TXT fără CSV, fără manifest, un WAV orfan) | refuzat | importat din nou (`incomplete_publication_without_manifest`); orfanul mutat în `.negatives-orphans/<generație>/` |
+| corpus complet, un WAV șters | nerescris; numai raportat (`existing_files_missing_on_disk`); 2 fișiere pentru 3 rânduri | rescris din sursă (`rows_dropped: missing_audio`, `rewritten_from_source: 1`); ca un import curat |
+| corpus complet, un WAV modificat | **nedetectat** (conținutul greșit rămâne) | detectat prin sha256 (`audio_hash_mismatch`) și rescris; ca un import curat |
+| WAV lipsă a cărui sursă a dispărut | — | refuzat explicit (`NegativeImportError: … cannot be written again`), nu omis în tăcere |
+
+**ST-24, licențele FSD50K.** Unsprezece clipuri sintetice: 1 `by-nc/3.0`, 2 `by-nc/4.0`, 3 `by-nc-nd/3.0`, 4 `by-nc-sa/3.0`, 5 `by-nc-nd/4.0/legalcode`, 6 `by-nc-sa/4.0`, 7 fără câmp de licență, 8 câmp gol, 9 `example.org`, 10 `by-nc-xx/3.0` (familie inexistentă), 11 `by-nc/2.5`.
+
+| Regula `--accept-license` | Cod vechi | Cod nou |
+|---|---|---|
+| `CC-BY-NC` | importă 1, 2, 3, 4, 5, 6, 10, 11, toate etichetate „CC-BY-NC” (ND, SA și familia inexistentă incluse); 7 și 8 → `license_not_accepted:unknown`; 9 → `license_not_accepted:http://example.org/licence/x` | importă **1 (CC-BY-NC-3.0), 2 (CC-BY-NC-4.0), 11 (CC-BY-NC-2.5)**; 3, 4, 5, 6 → `license_not_accepted:CC-BY-NC-ND-3.0`, `…-SA-3.0`, `…-ND-4.0`, `…-SA-4.0`; 7, 8 → `missing_license` (2); 9, 10 → `unknown_license` (2, cu URL-ul) |
+| `CC-BY-NC-3.0` | `NegativeImportError` (regula nerecunoscută) | numai 1 |
+| `CC BY-NC 4.0` | `NegativeImportError` | numai 2 |
+| `CC-BY-NC-ND` | `NegativeImportError` | 3 și 5 (CC-BY-NC-ND-3.0, CC-BY-NC-ND-4.0) |
+| `CC-BY-NC-SA-4.0` | `NegativeImportError` | numai 6 |
+| `CC0,CC-BY` | niciun import; toate cele 8 clipuri NC etichetate „CC-BY-NC” | niciun import; fiecare clip exclus cu identificatorul lui exact |
+
+* **Regula implementată.**
+  * **Nume (ST-18).** Numele de bază rămâne `<format>/<categorie>/<nume normalizat>[_<eșantion>].wav`. Când două surse distincte, din importul curent sau din corpusul păstrat, au același nume de bază, fiecare primește sufixul `-<primele 12 caractere hex din sha256(calea relativă NFC)>`. Numele deja publicate și necontestate nu se schimbă. Dacă un nume ar fi folosit de două ori, importul se oprește (`_names`).
+  * **Inspecția corpusului existent (ST-18).** La `--update`, fiecare rând CSV este păstrat numai dacă are un fișier propriu (nu împărțit cu altă sursă), nu este duplicat, fișierul există și, dacă manifestul are hashuri, sha256 coincide (`_inspect`). Rândurile scoase sunt scrise din nou din sursă; dacă sursa nu mai poate da acel fișier, importul este refuzat. TXT este derivat din CSV, deci un rând TXT fără CSV (sau invers) nu mai poate rămâne.
+  * **Publicarea pe generație (ST-18).** WAV-urile noi și cele patru fișiere de metadate (`transcript.csv`, `transcript.txt`, `negatives-import.json`, `negatives-report.json`) sunt scrise întâi în `.negatives-staging/`. Apoi `COMMIT.json` (generația, lista audio, fișierele de pus în carantină) este scris atomic, iar publicarea mută fișierele cu `os.replace` (`_publish`, idempotentă). La pornire, `_recover` aruncă o pregătire fără `COMMIT.json` și termină una cu `COMMIT.json`. Fișierele de pe disc care nu mai aparțin colecției sunt mutate în `.negatives-orphans/<generație>/`, nu șterse.
+  * **Manifestul v3 și verificarea.** `negatives-import.json` reține `files: {nume: sha256}`. După publicare, `verify_negatives` verifică: nicio publicare în curs, nume și surse unice, TXT derivat din CSV, manifestul egal cu rândurile, fiecare WAV prezent și listat; cu `hashes=True`, și sha256. O inconsistență după publicare oprește importul (`RuntimeError`).
+  * **Licența (ST-24).** URL-ul Creative Commons este analizat complet (`_CC_URL`): tipul (`licenses` / `publicdomain`), elementul exact al familiei (`CC_FAMILIES`: BY, BY-SA, BY-ND, BY-NC, BY-NC-SA, BY-NC-ND, Sampling+, NC-Sampling+, Sampling, CC0), versiunea și jurisdicția. Identificatorul este `<familie>-<versiune>[-<JURISDICȚIE>]`, de exemplu `CC-BY-NC-3.0`. O regulă acceptă fie exact acel identificator, fie exact familia (orice versiune); familia este aleasă după cel mai lung prefix, deci `CC-BY-NC` nu acoperă `CC-BY-NC-ND`. O regulă care nu numește nicio licență cunoscută este refuzată. Licența lipsă (`missing_license`) și URL-ul necunoscut (`unknown_license`, cu URL-ul în exemple) sunt raportate separat.
+* **Modificări.**
+  * `phonolab/negatives.py`:
+    * noi: `CC_FAMILIES`, `_CC_URL`, `LICENSE_RULE`, `_license_id`, `_license_token`, `_accepted_license`, `_atomic_text`, `_sha256`, `STAGING`, `COMMIT`, `ORPHANS`, `METADATA_FILES`, `MANIFEST_VERSION`, `NAMING_RULE`, `_checkpoint`, `_key`, `_base`, `_txt_row`, `_recover`, `_publish`, `_read_rows`, `_inspect`, `_names`, `verify_negatives`;
+    * modificate: `_fsd50k` (licența exactă, motive separate), `import_negatives` (recuperare, inspecție, pregătire, COMMIT, publicare, verificare; aceeași semnătură), `_check_update` (o partiție diferită se verifică numai pentru fișierele cu rând TXT; un rând TXT lipsă este refăcut), docstring-ul modulului;
+    * eliminate: `_LICENSE_URLS`, `_license_name`.
+  * `phonolab/cli.py`: textul `--accept-license`; comanda `negatives` tipărește și `recovery`, `rewritten_from_source`, `verification`.
+  * `tests/test_stage_b.py`: testul FSD50K așteaptă acum identificatorul exact (`license_not_accepted:CC-BY-NC-3.0`, `CC-BY-3.0`). Criteriul (clipul NC refuzat de regula `CC0,CC-BY`, clipul CC-BY acceptat, rolurile pe grup de uploader) nu s-a schimbat; s-a schimbat numai eticheta, care este acum exactă.
+  * `tests/test_remediere_l09.py`: 18 teste sintetice, nou. `tests/test_probleme_deschise.py`: cazul de regresie N-5 (strict xfail) și controlul PCM, nou.
+  * `docs/ETAPA-B.md` (celula de licență FSD50K) și `docs/REMEDIERE-B.md` („După L09”).
+* **Consecințe de comportament (intenționate):**
+  * numele fără coliziune nu se schimbă; numele cu coliziune primesc sufixul de hash;
+  * `negatives-import.json` trece la versiunea 3 (cu `files`). Un manifest v2 este acceptat la `--update`; hashurile lipsă sunt raportate (`hashes_without_reference`) și completate la publicare;
+  * o regulă `CC-BY-NC` nu mai importă ND sau SA; coloana `license` conține identificatorul exact (cu versiunea), nu familia;
+  * o regulă cu versiune sau scrisă cu spații (`CC BY-NC 4.0`) este acum recunoscută;
+  * un WAV lipsă sau modificat este rescris; o sursă care nu-l mai poate da produce refuz explicit.
+* **Cerințe.** R14: nume injective, manifest verificat în ambele direcții (TXT ↔ CSV ↔ WAV, cu sha256), publicare pe generație recuperabilă, licență cu familie și versiune exacte. Nicio cerință nu devine INTEGRALĂ (R14 are și alte ID-uri deschise în loturile ulterioare). Etapele C și D rămân neaprobate.
+* **Verificare statică.**
+  * `py_compile` curat pe Python 3.13.18 și 3.10.20; `pyflakes` curat pe `negatives.py`, `cli.py` și pe cele două fișiere de test.
+  * `_LICENSE_URLS` și `_license_name` nu mai au apelanți (căutare în `phonolab/` și `tests/`).
+  * Constrângerile generale sunt respectate: nicio caracteristică acustică nouă, niciun prag nou, nicio rețea neuronală. Codul atinge numai importul negativelor (CPU, fișiere), nu calea CUDA.
+* **Comenzile de test** (din `phonolab-v2/`; originea modulelor este tipărită de un plugin pytest temporar, care include acum `negatives`):
+  * `python -m pytest tests/test_remediere_l09.py tests/test_probleme_deschise.py -q -rxX -p no:cacheprovider` (Python 3.13; Python 3.10.20 cu `PYTHONPATH=.:tests`);
+  * pe codul vechi: aceleași fișiere copiate temporar într-un worktree la `b5a2e8d`, cu Python 3.10.20;
+  * L01–L09: `python -m pytest tests/test_remediere_l01.py … tests/test_remediere_l09.py tests/test_probleme_deschise.py -q -rxX -p no:cacheprovider`, cu ambele interpretoare;
+  * regresia: `test_dataset`, `test_integrity`, `test_stage_b`, `test_stage_b_fixes`, `test_research_audit` (suitele care folosesc `negatives`, încărcătorul datasetului și CLI-ul etapei B), pe codul nou și pe worktree-ul `b5a2e8d`, cu **același interpret** (Python 3.10.20, `PYTHONPATH=.`), fiecare din propriul arbore.
+* **Rezultate efective.**
+  * **Înainte de corecție** (`b5a2e8d`, Python 3.10.20; `phonolab` și `phonolab.negatives` importate din worktree-ul vechi, verificat): **16 eșuate, 2 trecute** din cele 18 L09.
+    * ST-18 (10 eșuate): coliziunea, în ambele variante (`3 == 3 and 2 == 3`: 3 rânduri, 2 fișiere); coliziunea veche nereparată la `--update`; cele 4 teste de întrerupere (cu coliziune: importul curat de referință este deja greșit; fără coliziune: codul vechi nu apelează `rmtree`, deci acel punct nu există, `DID NOT RAISE`; în demonstrație, reluarea după `replace#2` este refuzată); importul întrerupt de codul vechi (`--update needs … negatives-import.json`); WAV-ul lipsă nerescris; WAV-ul modificat nedetectat.
+    * ST-24 (6 eșuate): regula `CC-BY-NC` importă ND și SA; cele 4 reguli exacte dau `NegativeImportError`; `_license_id` nu există.
+    * Trec cele 2 controale: numele fără coliziune nu se schimbă; sursa dispărută este refuzată (și codul vechi refuză, cu alt motiv).
+    * `tests/test_probleme_deschise.py` pe același cod: controlul PCM trece, cazul N-5 este `xfailed` (comportamentul descris de N-5 există și înainte de L09).
+  * **După corecție:** **18/18 L09 trecute** pe Python 3.13.18 și pe Python 3.10.20; `test_probleme_deschise`: 1 trecut, 1 `xfailed` (N-5, strict), pe ambele. Modulele sunt importate din arborele curent (verificat).
+* **Testele L01–L09:** **122 trecute, 1 xfailed** pe Python 3.13.18 (99 s) și pe Python 3.10.20 (115 s): cele **103** teste L01–L08, cele 18 L09, controlul PCM și cazul N-5 (`xfailed`, strict). Modulele (`phonolab`, `dataset`, `speakers`, `stage_d`, `cli`, `dataset_audit`, `context`, `audio_fingerprint`, `negatives`) sunt importate din arborele curent (verificat).
+* **Regresia:** cod nou și bază (`b5a2e8d`), ambele pe Python 3.10.20: **72 trecute, 1 sărit** pe ambele; niciun eșec.
+  * Pe bază rulează fișierul `test_stage_b.py` vechi. Fișierul nou rulat pe codul vechi eșuează exact pe testul FSD50K adaptat (`license_not_accepted:CC-BY-NC` în loc de `…CC-BY-NC-3.0`), 19 trecute: diferența este eticheta exactă a licenței, nu criteriul.
+* **Ce demonstrează fiecare caz, pe scurt.**
+  * **ST-18.** Pe codul vechi, două surse cu același nume normalizat dădeau un singur fișier, iar conținutul uneia se pierdea fără nicio eroare. O întrerupere între TXT și CSV lăsa un corpus care nu mai putea fi reluat, iar un WAV lipsă sau schimbat rămânea așa. După corecție, ambele identități și ambele conținuturi sunt păstrate, iar orice punct de întrerupere, urmat sau nu de pierderea unui WAV, se recuperează la aceeași colecție ca un import curat; o a doua reluare nu mai schimbă nimic.
+  * **ST-24.** Pe codul vechi, aprobarea pentru NC acoperea ND și SA, iar versiunea nu era citită. După corecție, NC, NC-ND și NC-SA sunt distincte, versiunea este păstrată și poate fi cerută, iar licența lipsă și cea necunoscută sunt raportate separat.
+* **Limite rămase (rezultate negative incluse):**
+  * **Cost.** Fiecare `--update` citește și calculează sha256 pentru toate WAV-urile existente. Pe corpusuri mari, reluarea este proporțională cu volumul audio, nu cu numărul de fișiere noi.
+  * **Încărcătorul datasetului nu vede o publicare în curs.** `load_dataset` nu verifică `.negatives-staging/`. Între o întrerupere și reluarea importului, corpusul poate fi încărcat în starea veche; `verify_negatives` raportează `publication_pending`, dar nu este apelat de încărcător.
+  * **Coliziunea apărută incremental.** Dacă `a b.wav` a fost importat singur (nume fără sufix) și `a_b.wav` apare la un `--update`, numele vechi rămâne, iar cel nou primește sufix. Ambele identități sunt păstrate, dar numele diferă de cele ale unui import curat cu ambele surse.
+  * **Familia fără versiune.** Regula `CC-BY-NC` acceptă orice versiune a exact acestei familii (2.5, 3.0, 4.0); versiunea rămâne în identificator, iar o regulă cu versiune o restrânge. Comportamentul este păstrat pentru compatibilitate.
+  * **Numai FSD50K are licențe pe clip analizate din URL.** MUSAN folosește textul din fișierul `LICENSE` al fiecărui director, iar formatul „folder” coloana `license` sau textul dat la import (`--license`); acestea sunt păstrate ca text, fără identificator CC normalizat.
+  * Datele reale nu au fost importate sau reanalizate; nu s-a rulat nimic pe TRAIN, VALIDATION sau TEST reale.
+* **Experiment sau hardware:** NU NECESITĂ.
+
+## Constatări suplimentare urmărite (N-1…N-5, în afara celor 156)
+
+Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L31, N-3 în L54. N-4 a apărut în L02 și a fost remediată acolo, pentru că bloca direct controlul pozitiv DSR-33. N-5 a fost înregistrată pe 2026-12-10, la cererea utilizatorului (clarificarea L08), ca problemă deschisă cu un caz de regresie; lotul ei nu este stabilit.
 
 * Niciuna nu primește ID canonic. **Bilanțul auditului rămâne 156** (secțiunea „Verificarea registrului”), iar tabelul celor 156 nu le conține.
 * Progresul lor se raportează numai aici, fiecare cu criteriul lui de acceptare. O constatare N-x trece la ÎNCHISĂ după aceeași regulă ca un ID: implementare verificată static și test trecut. Experimentul, dacă este necesar, rămâne marcat separat.
@@ -992,6 +1113,7 @@ Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L3
 | N-2 | D | MEDIUM | `harmonics.periodicity_coevolution` acceptă stări din afara mulțimii definite și dă un acord fals | L31 (cu DSR-24, ST-10) | `109fe1b` (PAS 7) | CONFIRMATĂ (cod și rulare: #11) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | N-3 | D | LOW | `stage_d_audit.d2_checks` se oprește cu `KeyError` la o caracteristică nemăsurată, iar verificările rămase nu mai sunt raportate | L54 (cu AC-38, AC-39, ST-13) | `b9d4f36` (accesul direct, prezent și la `6cdbc53`); devine vizibil la `91e87f2`, prin N-1 | CONFIRMATĂ (rulare: #1) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | N-4 | D | HIGH (oprea orice colectare D nevidă) | `stage_d.collect_events` cădea cu `TypeError` la orice colectare nevidă: `stats` era un `Counter`, iar `Counter.update` *adună* valorile (dicționare, liste) la cheile existente | L02 (găsită și remediată acolo) | `d07fc6a` (PAS 8); absentă la `6cdbc53` | CONFIRMATĂ (rulare: `TypeError: unsupported operand type(s) for +: 'dict' and 'int'`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`3070d47`, `stage_d.py:452`) | TRECUT (L02: controlul pozitiv TRAIN) | NU NECESITĂ |
+| N-5 | B | HIGH (estimată: verdict de dependență fără dovadă) | Un candidat de suprapunere acustică aproximativ și neconfirmat decide singur NOT_INDEPENDENT la utilizarea anterioară; în corpus, aceleași candidaturi sunt scrise ca „același conținut audio” | nestabilit (decizia utilizatorului) | `9319552` (L08) | CONFIRMATĂ (rulare: 200 de voci sintetice fără conținut comun → 663 de perechi și NOT_INDEPENDENT cu `pcm` INDEPENDENT; cazul minim INDEPENDENT pe `b1e0e35`) | NEÎNCEPUTĂ | Caz de regresie `tests/test_probleme_deschise.py` (strict xfail) + control PCM (trece) | NU NECESITĂ |
 
 ### N-1 · etapa C · INTERFERENCE pe o singură componentă cu FM · lot gazdă L28
 
@@ -1056,6 +1178,24 @@ Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L3
 * **Criteriul de acceptare N-4:** o colectare TRAIN nevidă se termină, iar `stats["dataset_digest"]` este egal cu `dataset_identity(...)["digest"]` pe același corpus.
 * **Progres:** ÎNCHISĂ. Testul `test_train_only_source_is_collected_and_a_test_only_source_is_never_opened` trece pe 3.13 și pe 3.10 real; înainte de remediere cădea cu `TypeError`.
 
+### N-5 · etapa B · un candidat acustic neconfirmat decide singur NOT_INDEPENDENT · deschisă, fără lot
+
+Constatarea a fost găsită la clarificarea L08, cerută de utilizator înaintea L09 (secțiunea „L08 · clarificare după închidere”). Dovezile complete sunt acolo.
+
+* **Defectul.**
+  * La verificarea utilizării anterioare, `_previous_use` (`dataset_audit.py:589`) dă nivelului `content` starea NOT_INDEPENDENT pentru orice regiune aproximativă găsită (BER ≤ 0,2 pe ferestre de 0,08 s). `_level` (linia 442) nu deosebește dovada de candidat. Starea totală devine NOT_INDEPENDENT dacă un singur nivel este NOT_INDEPENDENT (liniile 630, 633).
+  * În auditul unui singur corpus, aceleași regiuni sunt numărate în `content_overlaps_across_splits` și scrise în `.md` drept „Același conținut audio în partiții diferite”, deși nu au stare.
+  * Pe 200 de voci sintetice fără conținut comun, codul de după L08 dă 663 de perechi în corpus și NOT_INDEPENDENT la utilizarea anterioară, cu `pcm` INDEPENDENT. Codul dinainte de L08 (`b1e0e35`) dădea INDEPENDENT pe cazul minim.
+* **Cazul de regresie:** `tests/test_probleme_deschise.py`.
+  * `test_unconfirmed_acoustic_candidate_does_not_decide_not_independent`, marcat `xfail(strict=True)`: o voce TEST și o voce anterioară, fără niciun eșantion comun. Cere: `pcm` INDEPENDENT; candidatul păstrat în `content.examples`, cu poziții; `content` diferit de NOT_INDEPENDENT; starea totală diferită de NOT_INDEPENDENT. Pe codul actual eșuează exact pe a treia aserțiune (verificat cu `--runxfail`). Când comportamentul se schimbă, testul devine XPASS, deci eroare, iar registrul trebuie actualizat odată cu remedierea.
+  * `test_exact_pcm_copy_is_its_own_evidence`, control: copia PCM exactă dă `pcm` NOT_INDEPENDENT și total NOT_INDEPENDENT. Trece și trebuie să treacă și după remediere.
+* **Criteriul de acceptare.**
+  * Trei stări distincte, separate în JSON, în `.md` și în CLI: **copia PCM exactă** (dovadă), **candidatul de suprapunere acustică** (ipoteză, cu poziții și BER, de confirmat) și **căutarea incompletă** (neverificat).
+  * Un candidat neconfirmat nu produce singur NOT_INDEPENDENT și nu este etichetat „același conținut”.
+  * O confirmare a candidatului trebuie definită și justificată separat; **pragurile actuale nu se ajustează după rezultatul testului de stres**.
+  * Copia PCM exactă rămâne NOT_INDEPENDENT. Limita constatată la control (copia exactă a unui conținut staționar dă `content` UNVERIFIED) rămâne consemnată.
+* **Stare:** CONFIRMATĂ prin rulare; NEÎNCEPUTĂ; fără lot gazdă atribuit. Decizia lotului aparține utilizatorului. Nu redeschide ST-06, ST-17 sau ST-26.
+
 ## Legendă și reguli
 
 * **Constatare:**
@@ -1084,8 +1224,8 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | L06 | 1.3 | ST-20 | — | Valori canonice și reguli de conflict TXT/CSV în raportul de vorbitori | ÎNCHIS (`6741983`) |
 | L07 | 1.4 | ST-16, DSR-30 | L06 | Identitatea vorbitorilor: client pe rând, aliasuri univoce, stare ambiguă explicită | ÎNCHIS (`ef7a039`) |
 | L08 | 1.5 | ST-06, ST-17, ST-26 | — | Verificarea suprapunerii: sume prefixate, corpusuri nevide, suprapuneri locale, limita detecției | ÎNCHIS (`9319552`, `ce894f2`) |
-| L09 | 1.6 | ST-18, ST-24 | — | Importul negativelor: nume injective, manifest verificat, publicare atomică; licența exactă | PREGĂTIT (curent) |
-| L10 | 1.6 | ST-19, ST-22 | — | Metadate: rata fiecărei surse, ambiguitatea unității, delimitatori TextGrid | PLANIFICAT |
+| L09 | 1.6 | ST-18, ST-24 | — | Importul negativelor: nume injective, manifest verificat, publicare atomică; licența exactă | ÎNCHIS (`6ec8858`) |
+| L10 | 1.6 | ST-19, ST-22 | — | Metadate: rata fiecărei surse, ambiguitatea unității, delimitatori TextGrid | PREGĂTIT (curent) |
 | L11 | 1.7 | EN-05, INT-03 | — | Seturi sintetice cu toate partițiile; proveniența valorilor implicite alese pe TEST istoric | PLANIFICAT |
 | L12 | 2.1 | AC-04, DSR-28, DSR-31 | §1 (L01–L11) | Validarea finitudinii și domeniului parametrilor; buget zero; moduri repetate | PLANIFICAT |
 | L13 | 2.2 | DSR-22, AC-18, AC-14 | §1 (L01–L11) | Rezoluția ca (eșantioane, rată, identificator); parser comun; >64 de stări; admisibilitate pe hop și rată | PLANIFICAT |
@@ -1133,7 +1273,7 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | L55 | 8.2 | AR-01, AR-03, AR-08, TS-06 | §2 (L12–L17), §3 (L18–L30) | Contabilitatea observabilă: schema înaintea valorilor, cadre distincte, numitor zero | PLANIFICAT |
 | L56 | 8.3 | AR-02, AR-06, AR-07, EN-01 | §2 (L12–L17) | Executabilitate: calibrare fixată, coduri de ieșire, gardă __main__, `doctor` | PLANIFICAT |
 
-Total: 56 de loturi și 156 de ID-uri, fiecare atribuit exact unui lot. Constatările suplimentare N-1…N-4 sunt menționate la loturile gazdă, dar nu intră în numărătoare.
+Total: 56 de loturi și 156 de ID-uri, fiecare atribuit exact unui lot. Constatările suplimentare N-1…N-5 sunt menționate la loturile gazdă (N-5: fără lot), dar nu intră în numărătoare.
 
 ## Registrul celor 156 de defecte
 
@@ -1152,12 +1292,12 @@ Ordinea urmează loturile. **Fișiere** sunt căile citate în constatare (AUDIT
 | 9 | ST-16 | HIGH | Aliasul local al vorbitorului unește persoane contradictorii | L07 | L06 | R12, R31 | `phonolab/dataset.py`, `phonolab/dataset_audit.py` | CONFIRMATĂ (rulare pe `39bf88e`: B și rândul numai cu aliasul primesc `speaker = acct-A`, `client_id`; auditul numără 5 persoane în loc de 6 și exportă B ca `acct-A`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`ef7a039`; `dataset.py`, `dataset_audit.py`, `context.py`, `stage_d.py`; identitate pe rând, `AMBIGUOUS_ALIAS` explicit, gruparea pentru împărțire neschimbată) | TRECUT 10/10 L07 pe 3.13 și 3.10.20 (înainte: 7 eșuate, 3 trecute = controalele de reordonare) | NU NECESITĂ |
 | 10 | DSR-30 | MEDIUM | Modul de vorbitor confirmat pierde aliasuri deja asociate unui cont | L07 | L06 | R12, R15, R27 | `phonolab/dataset.py`, `phonolab/stage_d.py` | CONFIRMATĂ (rulare pe `39bf88e`: rândurile cu alias univoc ies din `confirmed_speaker`, 20 de rânduri în loc de 24, `UNIT_UNKNOWN` 4, `acct-A` cu o singură înregistrare) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`ef7a039`; `ACCOUNT_BY_ALIAS` cu originea legăturii, folosit de `stage_d.unit_of`; excluderile cu motiv) | TRECUT 10/10 L07 pe 3.13 și 3.10.20 (înainte: 7 eșuate, 3 trecute = controalele de reordonare) | NU NECESITĂ |
 | 11 | ST-06 | MEDIUM | O amprentă vidă la final poate opri verificarea independenței | L08 | — | R15, R31 | `phonolab/audio_fingerprint.py` | CONFIRMATĂ (rulare pe `b1e0e35`: `IndexError` în `verifiable` pentru `[100,0]` și `[0,100,0]`; auditul oprit când amprenta goală este ultima; pe alte poziții înregistrarea nu este numită) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`9319552`, `ce894f2`; sume prefixate, coduri comparabile, motivul fiecărei înregistrări neverificabile) | TRECUT 26/26 L08 pe 3.13 și 3.10.20 (înainte: 18 eșuate, 8 trecute = controalele și cazurile deja corecte) | NU NECESITĂ |
-| 12 | ST-17 | HIGH | Un set gol sau o amprentă necomparabilă poate certifica independența | L08 | — | R15, R31 | `phonolab/dataset_audit.py`, `phonolab/audio_fingerprint.py` | CONFIRMATĂ (rulare pe `b1e0e35`: `INDEPENDENT` pentru set TEST gol, istoric fără hashuri PCM, parametri incompatibili, coduri 0, suprapunerea a 61-a din 183 de candidați și coduri la un bit) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`9319552`, `ce894f2`; stări pe nivel cu eligibile / comparate / neverificate, buget cu căutare incompletă, candidați Hamming 1, parametri și PCM verificați) | TRECUT 26/26 L08 pe 3.13 și 3.10.20 (înainte: 18 eșuate, 8 trecute = controalele și cazurile deja corecte) | NU NECESITĂ |
-| 13 | ST-26 | MEDIUM | Raportarea suprapunerii de conținut compară întreaga aliniere | L08 | — | R15, R31 | `phonolab/audio_fingerprint.py`, `phonolab/dataset_audit.py` | CONFIRMATĂ (rulare pe `b1e0e35`: fragmentul comun de 0,3 s inserat în două înregistrări de 2 s nu este găsit, 0 perechi) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`9319552`, `ce894f2`; regiuni locale cu poziții în ambele înregistrări, control pe pereche; limitele în registru) | TRECUT 26/26 L08 pe 3.13 și 3.10.20 (înainte: 18 eșuate, 8 trecute = controalele și cazurile deja corecte) | NU NECESITĂ |
-| 14 | ST-18 | HIGH | Coliziuni de nume și reluare inconsistentă la importul negativelor | L09 | — | R14 | `phonolab/negatives.py` | CONFIRMATĂ static (L08 → L09: `_token` neinjectiv, `a b` și `a_b` dau același nume; TXT și CSV publicate separat; WAV lipsă doar raportat, neregenerat) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 15 | ST-24 | MEDIUM | Identificatorul licenței este dedus dintr-un substring | L09 | — | R14 | `phonolab/negatives.py` | CONFIRMATĂ static (L08 → L09: `licenses/by-nc` găsit cu `in` și în `by-nc-nd` / `by-nc-sa`; versiunea necitită) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 16 | ST-19 | MEDIUM | Scalele temporale în eșantioane se pierd chiar când sunt declarate | L10 | — | aria proprie (B / instrumente; fără cerință R1–34 citată) | `phonolab/corpus_links.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 17 | ST-22 | MEDIUM | Legăturile TextGrid pot altera etichete care conțin paranteze pătrate | L10 | — | aria proprie (B / instrumente; fără cerință R1–34 citată) | `phonolab/corpus_links.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 12 | ST-17 | HIGH | Un set gol sau o amprentă necomparabilă poate certifica independența | L08 | — | R15, R31 | `phonolab/dataset_audit.py`, `phonolab/audio_fingerprint.py` | CONFIRMATĂ (rulare pe `b1e0e35`: `INDEPENDENT` pentru set TEST gol, istoric fără hashuri PCM, parametri incompatibili, coduri 0, suprapunerea a 61-a din 183 de candidați și coduri la un bit) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`9319552`, `ce894f2`; stări pe nivel cu eligibile / comparate / neverificate, buget cu căutare incompletă, candidați Hamming 1, parametri și PCM verificați) | TRECUT 26/26 L08 pe 3.13 și 3.10.20 (înainte: 18 eșuate, 8 trecute = controalele și cazurile deja corecte); reverificat după închidere (clarificarea L08): testele L08 trec în continuare, iar problema deschisă N-5 (candidat acustic neconfirmat → NOT_INDEPENDENT) este urmărită separat, cu caz de regresie strict xfail | NU NECESITĂ |
+| 13 | ST-26 | MEDIUM | Raportarea suprapunerii de conținut compară întreaga aliniere | L08 | — | R15, R31 | `phonolab/audio_fingerprint.py`, `phonolab/dataset_audit.py` | CONFIRMATĂ (rulare pe `b1e0e35`: fragmentul comun de 0,3 s inserat în două înregistrări de 2 s nu este găsit, 0 perechi) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`9319552`, `ce894f2`; regiuni locale cu poziții în ambele înregistrări, control pe pereche; limitele în registru) | TRECUT 26/26 L08 pe 3.13 și 3.10.20 (înainte: 18 eșuate, 8 trecute = controalele și cazurile deja corecte); reverificat după închidere (clarificarea L08): testele L08 trec în continuare, iar problema deschisă N-5 (candidat acustic neconfirmat → NOT_INDEPENDENT) este urmărită separat, cu caz de regresie strict xfail | NU NECESITĂ |
+| 14 | ST-18 | HIGH | Coliziuni de nume și reluare inconsistentă la importul negativelor | L09 | — | R14 | `phonolab/negatives.py` | CONFIRMATĂ (rulare pe `b5a2e8d`: `a b`/`a_b` și `A`/`a` dau un singur fișier pentru două rânduri, un conținut pierdut; reluarea după întreruperea dintre TXT și CSV refuzată; WAV lipsă nerescris, WAV modificat nedetectat) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`6ec8858`; nume cu sufix sha256 la coliziune, inspecție cu sha256, generație cu pregătire și COMMIT, recuperare idempotentă, manifest v3, `verify_negatives`) | TRECUT 18/18 L09 pe 3.13 și 3.10.20 (înainte, pe `b5a2e8d`: 16 eșuate, 2 trecute = controalele); L01–L09 122 trecute + N-5 xfailed pe ambele | NU NECESITĂ |
+| 15 | ST-24 | MEDIUM | Identificatorul licenței este dedus dintr-un substring | L09 | — | R14 | `phonolab/negatives.py` | CONFIRMATĂ (rulare pe `b5a2e8d`: regula `CC-BY-NC` importă NC-ND, NC-SA și o familie inexistentă, toate etichetate „CC-BY-NC”; regulile cu versiune refuzate; licența lipsă raportată ca `license_not_accepted:unknown`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`6ec8858`; URL CC analizat complet: familie exactă, versiune, jurisdicție; `missing_license` și `unknown_license` separate) | TRECUT 18/18 L09 pe 3.13 și 3.10.20 (înainte, pe `b5a2e8d`: 16 eșuate, 2 trecute = controalele); L01–L09 122 trecute + N-5 xfailed pe ambele | NU NECESITĂ |
+| 16 | ST-19 | MEDIUM | Scalele temporale în eșantioane se pierd chiar când sunt declarate | L10 | — | aria proprie (B / instrumente; fără cerință R1–34 citată) | `phonolab/corpus_links.py` | CONFIRMATĂ static (L09 → L10: `_time_unit` dă `scale = None` pentru eșantioane, fără rată pe sursă; fără timpi, verificarea audio caută în întreaga înregistrare; egalitatea de voturi alege prima unitate) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 17 | ST-22 | MEDIUM | Legăturile TextGrid pot altera etichete care conțin paranteze pătrate | L10 | — | aria proprie (B / instrumente; fără cerință R1–34 citată) | `phonolab/corpus_links.py` | CONFIRMATĂ static (L09 → L10: `re.sub(r"\[\s*\d*\s*\]", …)` aplicat și în interiorul șirurilor; `a[1]` → `a`, `[]` → gol) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 18 | EN-05 | MEDIUM | Corpusul sintetic admis poate avea partiția TEST goală | L11 | — | aria proprie a motorului livrat anterior (fără cerință R1–34 citată) | `phonolab/benchcorpus.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 19 | INT-03 | MEDIUM | Alegerea unor valori implicite reutilizează scorurile TEST ale benchmarkului istoric | L11 | — | R15, R31 | `phonolab/end_to_end.py`, `docs/rezultate-2.1/etapa-2/classic_worst_pair.py`, `docs/ETAPA-2.md` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 20 | AC-04 | HIGH | Configurația admite NaN care dezactivează filtrarea de fiabilitate | L12 | §1 (L01–L11) | R11 | `phonolab/measurement.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
@@ -1326,6 +1466,7 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 * Toate cele 156 de ID-uri au rând de oracol în AUDIT_TESTE_PAS_10.md (160 de rânduri: 156 plus cele 4 manifestări).
 * Toate ID-urile din AUDIT_REMEDIERI.md sunt acoperite. DSR-33 apare acolo în 1.1 și în 1.3 și a fost atribuit lui L02 (1.1). AC-33, ST-07, ST-15 și AR-04 sunt manifestările consolidate de mai sus.
 * Verificarea a fost făcută mecanic, cu aserțiuni care opresc generarea la orice abatere: număr, unicitate, acoperire de loturi și prezență în planul de teste.
+* **Reverificat după L09** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. N-5 nu este în tabel.
 * **Reverificat după L08** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui.
 * **Reverificat după L07** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui.
 * **Reverificat după L06** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui.
@@ -1355,4 +1496,7 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 | 2026-12-10 | L07 | ST-16 și DSR-30 implementate: identitatea statistică pe rând (`ACCOUNT`, `ACCOUNT_BY_ALIAS` cu originea legăturii, `AMBIGUOUS_ALIAS`, `DECLARED_PERSON`, `UNKNOWN`) folosită de auditul datasetului, context și `confirmed_speaker` din D; excluderile D cu motiv; gruparea conservatoare pentru împărțire neschimbată | `ef7a039` | Înainte (`39bf88e`, 3.10.20): 7 eșuate / 3 trecute (controalele de reordonare); demonstrația: B și rândul ambiguu exportate ca `acct-A`, 5 persoane în loc de 6; rândurile aliasului univoc excluse din D; excluderi fără motiv. După: 10/10 pe 3.13 și 3.10.20; L01–L07 77/77 pe ambele (L01–L06 67/67). Amprenta datasetului și grupurile de împărțire identice cu baza. Regresia: 229 / 42 / 2 necolectabile, identic pe cod nou și pe `39bf88e`, inclusiv mesajele (24 C și 5 C3 cu cauză neanalizată, 12 D de la L01, 1 `test_pipeline` din lipsa PyTorch). |
 | 2026-12-10 | L08 | L08 pregătit: ST-06, ST-17 și ST-26 reverificate static, criterii de acceptare | `b1e0e35` | Neautorizat. Nimic implementat. |
 | 2026-12-10 | L08 | ST-06, ST-17 și ST-26 implementate: numărători pe înregistrare din sume prefixate și coduri comparabile, cu motivul fiecărei înregistrări neverificabile; candidați exacți și la un bit, buget de alinieri cu căutare incompletă raportată; verificare pe ferestre locale cu poziții în ambele înregistrări și control pe pereche; stări pe nivel cu eligibile / comparate / neverificate; PCM și parametrii de amprentare verificați; `dataset-audit --max-alignments` | `9319552`, `ce894f2` | Înainte (`b1e0e35`, 3.10.20): 18 eșuate / 8 trecute (controalele și cazurile deja corecte); demonstrația: auditul oprit de amprenta goală ultima, `INDEPENDENT` în toate cele șase cazuri ST-17, fragmentul comun de 0,3 s negăsit. După: 26/26 pe 3.13 și 3.10.20; L01–L08 103/103 pe ambele. Regresia: 229 trecute / 42 eșuate / 2 erori de colectare, identic pe codul nou și pe bază (set și mesaje); `test_stage_b` și `test_stage_b_fixes` integral trecute. Rezultat negativ consemnat: pe 200 de voci sintetice fără conținut comun, 618–663 de perechi declarate (față de 4) și 159–172 de căutări incomplete; pragurile neschimbate. |
-| 2026-12-10 | L09 | L09 pregătit: ST-18 și ST-24 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. |
+| 2026-12-10 | L09 | L09 pregătit: ST-18 și ST-24 reverificate static, criterii de acceptare | `b5a2e8d` | Neautorizat. Nimic implementat. |
+| 2026-12-10 | L08 / N-5 | Clarificarea L08 cerută de utilizator: statutul perechilor false din testul de stres, verdictul final, semnificația celor 0,08 s; N-5 înregistrată ca problemă deschisă | `6ec8858` (caz de regresie), (acest commit) | În corpus: 663 de perechi fără stare, scrise „același conținut audio”, `same_pcm` fals, 0 duplicate PCM. La utilizarea anterioară: `content` NOT_INDEPENDENT (21 de înregistrări, 20 de căutări incomplete) cu `pcm` INDEPENDENT → total NOT_INDEPENDENT. 0,08 s = întinderea audio a ferestrei de 24 de coduri, nu durata fragmentului. Copia PCM exactă: `pcm` NOT_INDEPENDENT, dar `content` UNVERIFIED (limită). Pragurile neschimbate. |
+| 2026-12-10 | L09 | ST-18 și ST-24 implementate: nume cu sufix sha256 la coliziune; inspecția corpusului existent (nume împărțite, duplicate, WAV lipsă, sha256 diferit) și rescriere din sursă; publicare pe generație cu pregătire, `COMMIT.json`, recuperare idempotentă și carantină; manifest v3 cu sha256; `verify_negatives`; licența CC exactă (familie, versiune, jurisdicție), `missing_license` și `unknown_license` | `6ec8858` | Înainte (`b5a2e8d`, 3.10.20): 16 eșuate / 2 trecute (controalele). După: 18/18 pe 3.13 și 3.10.20; L01–L09 122 trecute + 1 xfailed (N-5) pe ambele. Regresia (5 suite, 3.10.20): 72 trecute / 1 sărit, identic pe cod nou și bază. |
+| 2026-12-10 | L10 | L10 pregătit: ST-19 și ST-22 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. |
