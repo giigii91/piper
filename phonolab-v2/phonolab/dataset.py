@@ -330,6 +330,62 @@ def normalize_split(value: str) -> str:
     return _SPLIT_ALIASES.get(key, "")
 
 
+#: ST-20: the one rule for the partition a record declares, used by the loader (:func:`_read_manifest`) and by the
+#: speaker report (:func:`split_declarations`, :mod:`phonolab.speakers`)
+SPLIT_DECLARATION_RULE = (
+    "the TXT and CSV values of a record, each normalized by normalize_split (train / val / test; validation and "
+    "valid -> val; case and Unicode form ignored); one value given -> that one; both given and equal after "
+    "normalization -> it; both given and different -> CONFLICT (the loader refuses the dataset); an unknown value -> "
+    "INVALID (the loader refuses the dataset); none -> UNDECLARED")
+SPLIT_STATES = ("DECLARED", "UNDECLARED", "CONFLICT", "INVALID")
+
+
+def resolve_split(txt_value: str = "", csv_value: str = "") -> dict:
+    """The partition declared by one record (:data:`SPLIT_DECLARATION_RULE`): ``split`` (canonical, ``""`` unless
+    DECLARED), ``state``, ``source`` (``txt``, ``csv`` or ``txt+csv``), the raw values and ``error``."""
+    out = {"split": "", "state": "UNDECLARED", "source": "", "txt": txt_value or "", "csv": csv_value or "",
+           "error": ""}
+    canonical = {}
+    for side, value in (("txt", txt_value or ""), ("csv", csv_value or "")):
+        if not value:
+            continue
+        try:
+            canonical[side] = normalize_split(value)
+        except DatasetError as error:
+            out.update(state="INVALID", error=str(error))
+            return out
+    values = set(canonical.values())
+    if len(values) > 1:
+        out.update(state="CONFLICT", error=f"Conflicting split in TXT and CSV ({txt_value!r} / {csv_value!r})")
+        return out
+    split = values.pop() if values else ""
+    if split:
+        out.update(split=split, state="DECLARED", source="+".join(side for side in canonical if canonical[side]))
+    return out
+
+
+def split_declarations(root: str | Path) -> dict[str, dict]:
+    """ST-20: the declared partition of every TXT record of a dataset root, read exactly as the loader reads it
+    (:func:`_read_table`: NFC values, case-folded headers; :func:`_file_name` keys; CSV joined on the file name)
+    and resolved by :func:`resolve_split`. A table the loader refuses (malformed, duplicate file, invalid file
+    name) raises :class:`DatasetError` with the loader's message; a record's CONFLICT / INVALID is a state."""
+    root = Path(root)
+    transcript, details_path = root / "transcript.txt", root / "transcript.csv"
+    details: dict[str, dict] = {}
+    for row in _read_table(details_path, ",", ("file",)) if details_path.exists() else []:
+        name = _file_name(row["file"])
+        if name in details:
+            raise DatasetError(f"Duplicate file {name!r} in {details_path}")
+        details[name] = row
+    out: dict[str, dict] = {}
+    for row in _read_table(transcript, "|", ("file", "speaker", "phoneme")):
+        name = _file_name(row["file"])
+        if name in out:
+            raise DatasetError(f"Duplicate file {name!r} in {transcript}")
+        out[name] = resolve_split(row.get("split", ""), details.get(name, {}).get("split", ""))
+    return out
+
+
 def _wav_format(path: Path) -> tuple[int, int, int]:
     """Inspect fmt before scipy decoding so packed PCM24 can be unshifted."""
     with path.open("rb") as wav:
@@ -634,14 +690,20 @@ def _read_manifest(root: Path, ordinal: int, aliases: Mapping[str, str]) -> tupl
             metadata["source_client_id"] = metadata["client_id"]
         if _common_voice(_provider(metadata)) and metadata.get("path") and not metadata.get("source_wav"):
             metadata["source_wav"] = metadata["path"]
-        for field_name in ("speaker", "phoneme", "split"):
+        for field_name in ("speaker", "phoneme"):
             given_in_csv = details.get(name, {}).get(field_name, "")
             if given_in_csv and row.get(field_name) and given_in_csv != row[field_name]:
-                same_split = field_name == "split" and normalize_split(given_in_csv) == normalize_split(row[field_name])
                 same_label = (field_name == "phoneme"
                               and aliases.get(given_in_csv, given_in_csv) == aliases.get(row[field_name], row[field_name]))
-                if not (same_split or same_label):
+                if not same_label:
                     raise DatasetError(f"Conflicting {field_name} in TXT and CSV for {record_id}")
+        # ST-20: the split by the rule shared with the speaker report (resolve_split); ``metadata["split"]`` (TXT
+        # value, else CSV) normalizes to the same canonical value whenever the declaration is valid
+        declared = resolve_split(row.get("split", ""), details.get(name, {}).get("split", ""))
+        if declared["state"] == "CONFLICT":
+            raise DatasetError(f"Conflicting split in TXT and CSV for {record_id}")
+        if declared["state"] == "INVALID":
+            raise DatasetError(declared["error"])
         manifest.append(_ManifestRow(record_id, name, wav_path, row, metadata, row_metadata, background))
     return manifest, sorted(details.keys() - seen), declaration
 

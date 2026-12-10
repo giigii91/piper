@@ -32,6 +32,15 @@ Nothing is invented: a segment without evidence keeps its identifier and is
 reported as unlinked. ``client_id`` names a Common Voice contributor account;
 the tables cannot prove that one account is one person or that one person used
 one account, and the report says so.
+
+Declared partitions (ST-20, L06): the report reads the partition of every
+record exactly as the loader does (:func:`phonolab.dataset.split_declarations`:
+TXT and CSV, canonical values through ``normalize_split``, the loader's
+TXT / CSV conflict rule, :data:`phonolab.dataset.SPLIT_DECLARATION_RULE`). A
+record the loader would refuse (conflicting or invalid partition, unreadable
+tables) gets no partition and is listed in ``split_declarations.problems`` with
+the loader's message; ``speakers-persons.csv`` gives the totals per person and
+partition.
 """
 
 from __future__ import annotations
@@ -56,7 +65,8 @@ from typing import Iterable, Mapping, Sequence
 import numpy as np
 from scipy.signal import fftconvolve, resample_poly
 
-from .dataset import read_audio
+from .dataset import (SPLIT_DECLARATION_RULE, SPLIT_STATES, SPLITS, DatasetError, _file_name, _nfc as _loader_nfc,
+                      read_audio, split_declarations)
 from . import STRATEGY_STAGE, __version__
 
 CLIP_COLUMNS = ("path", "source_wav", "recording", "clip", "source_clip", "source_path")
@@ -389,8 +399,14 @@ def link_speakers(dataset: str | Path, tables: Sequence[str | Path], *, clips: s
             if link.existing_client and link.existing_client != client:
                 link.status, link.reason = "conflict", "existing_client_id_differs"
 
+    # ST-20: the partition of every record by the loader's own reading and rule (TXT and CSV, canonical values,
+    # conflicts); a table the loader refuses is reported, never replaced by the raw TXT column
+    try:
+        declarations, unreadable = split_declarations(root), ""
+    except DatasetError as error:
+        declarations, unreadable = {}, str(error)
     result = _report(root, txt_rows, links, index, files, decoder, min_correlation, margin, unlinked_unit,
-                     apply=apply, resplit=resplit)
+                     apply=apply, resplit=resplit, declarations=declarations, unreadable=unreadable)
     result["audio_match"].update(verify_audio=verify_audio, min_match_seconds=min_match_seconds)
     result["corpus_metadata"] = corpus_report
     proposed = _proposed_details(csv_header, csv_rows, txt_rows, links, index, unlinked_unit, resplit)
@@ -409,6 +425,11 @@ def link_speakers(dataset: str | Path, tables: Sequence[str | Path], *, clips: s
         _write_csv(out / "corpus-links.csv", fields, rows)
     if apply:
         result["applied"] = _apply(root, proposed, txt_header, txt_rows, resplit)
+    _write_csv(out / "speakers-persons.csv", list(PERSON_FIELDS),
+               [{**{key: item[key] for key in PERSON_FIELDS if key in item},
+                 **{f"segments_{state}": item["segments_by_split"][state] for state in PERSON_SPLIT_COLUMNS},
+                 "splits": ";".join(item["splits"]), "several_splits": str(item["several_splits"]).lower()}
+                for item in result["persons_detail"]])
     (out / "speakers-report.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     (out / "speakers-report.md").write_text(_markdown(result), encoding="utf-8")
     return result
@@ -489,12 +510,51 @@ def _stats(values: Iterable[int]) -> dict | None:
     return {"min": values[0], "median": statistics.median(values), "max": values[-1], "count": len(values)}
 
 
-def _report(root, txt_rows, links, index, files, decoder, min_correlation, margin, unlinked_unit, *, apply, resplit):
+#: ST-20: per-person partition columns of ``speakers-persons.csv`` (canonical partitions, then the records whose
+#: partition is not determined: undeclared, conflicting TXT / CSV, invalid value, tables the loader refuses)
+PERSON_SPLIT_COLUMNS = (*SPLITS, "undeclared", "conflict", "invalid", "unreadable")
+PERSON_FIELDS = ("client_id", "segments", "clips", "speaker_column_ids",
+                 *(f"segments_{state}" for state in PERSON_SPLIT_COLUMNS), "splits", "several_splits")
+_STATE_COLUMN = {"UNDECLARED": "undeclared", "CONFLICT": "conflict", "INVALID": "invalid"}
+
+
+def _declared(name: str, declarations: dict, unreadable: str) -> dict:
+    """The loader's declaration of the TXT record ``name`` (:func:`phonolab.dataset.split_declarations`)."""
+    if unreadable:
+        return {"split": "", "state": "UNREADABLE", "source": "", "txt": "", "csv": "", "error": unreadable}
+    try:
+        key = _file_name(_loader_nfc(name))
+    except DatasetError as error:
+        return {"split": "", "state": "UNREADABLE", "source": "", "txt": "", "csv": "", "error": str(error)}
+    return declarations.get(key) or {"split": "", "state": "UNREADABLE", "source": "", "txt": "", "csv": "",
+                                     "error": f"{name!r} not found by the loader's reading"}
+
+
+def _split_report(links, declarations: dict, unreadable: str) -> dict:
+    """ST-20: the declared partitions of every segment (linked or not) by the loader's rule, with every record
+    the loader would refuse listed explicitly (TXT and CSV values, the loader's message)."""
+    by_link = [(link, _declared(link.file, declarations, unreadable)) for link in links]
+    problems = [{"file": link.file, "state": d["state"], "txt": d["txt"], "csv": d["csv"], "error": d["error"]}
+                for link, d in by_link if d["state"] in ("CONFLICT", "INVALID", "UNREADABLE")]
+    states = Counter(d["state"] for _, d in by_link)
+    return {"rule": SPLIT_DECLARATION_RULE, "status": "UNREADABLE" if unreadable else "READ",
+            "by_state": {state: int(states.get(state, 0)) for state in (*SPLIT_STATES, "UNREADABLE")},
+            "by_source": dict(sorted(Counter(d["source"] for _, d in by_link if d["state"] == "DECLARED").items())),
+            "by_split": {split: sum(1 for _, d in by_link if d["split"] == split) for split in SPLITS},
+            "problems": problems[:500], "problems_total": len(problems),
+            "loader_refuses": bool(problems),
+            "loader_message": unreadable or (problems[0]["error"] if problems else "")}
+
+
+def _report(root, txt_rows, links, index, files, decoder, min_correlation, margin, unlinked_unit, *, apply, resplit,
+            declarations=None, unreadable=""):
     rows = {row["file"]: row for row in txt_rows}
+    declarations = declarations or {}
     linked = [link for link in links if link.status == "linked"]
     evidence = Counter(kind.split(":")[0] if kind.startswith("metadata") else kind
                        for link in linked for kind in link.stems)
-    persons = defaultdict(lambda: {"segments": 0, "clips": set(), "speaker_ids": set(), "labels": set(), "splits": set()})
+    persons = defaultdict(lambda: {"segments": 0, "clips": set(), "speaker_ids": set(), "labels": set(), "splits": set(),
+                                   "by_split": Counter()})
     for link in linked:
         clip = index.clips[link.stem]
         person = persons[clip.client_id]
@@ -502,12 +562,24 @@ def _report(root, txt_rows, links, index, files, decoder, min_correlation, margi
         person["clips"].add(link.stem)
         person["speaker_ids"].add(link.speaker)
         person["labels"].add(rows[link.file].get("phoneme", ""))
-        if rows[link.file].get("split"):
-            person["splits"].add(rows[link.file]["split"].casefold())
+        # ST-20: the canonical partition by the loader's rule (TXT and CSV), never the raw TXT column
+        declared = _declared(link.file, declarations, unreadable)
+        if declared["state"] == "DECLARED":
+            person["splits"].add(declared["split"])
+            person["by_split"][declared["split"]] += 1
+        else:
+            person["by_split"][_STATE_COLUMN.get(declared["state"], "unreadable")] += 1
     speaker_ids = defaultdict(set)
     for link in linked:
         speaker_ids[link.speaker].add(index.clips[link.stem].client_id)
     leakage = {client: sorted(info["splits"]) for client, info in persons.items() if len(info["splits"]) > 1}
+    undetermined = sorted(client for client, info in persons.items()
+                          if any(info["by_split"][key] for key in ("conflict", "invalid", "unreadable")))
+    persons_detail = [{"client_id": client, "segments": info["segments"], "clips": len(info["clips"]),
+                       "speaker_column_ids": len(info["speaker_ids"]),
+                       "segments_by_split": {key: int(info["by_split"][key]) for key in PERSON_SPLIT_COLUMNS},
+                       "splits": sorted(info["splits"], key=SPLITS.index), "several_splits": client in leakage}
+                      for client, info in sorted(persons.items())]
     demographics = {}
     for key in ("speaker_gender", "speaker_age"):
         values = Counter()
@@ -543,7 +615,12 @@ def _report(root, txt_rows, links, index, files, decoder, min_correlation, margi
                     "clips_per_person": _stats(len(info["clips"]) for info in persons.values()),
                     "speaker_column_ids_per_person": _stats(len(info["speaker_ids"]) for info in persons.values()),
                     "labels_per_person": _stats(len(info["labels"]) for info in persons.values())},
-        "declared_split_leakage": {"persons_in_several_splits": len(leakage), "examples": dict(list(leakage.items())[:50])},
+        "declared_split_leakage": {"persons_in_several_splits": len(leakage), "examples": dict(list(leakage.items())[:50]),
+                                   "persons_with_undetermined_split": len(undetermined),
+                                   "undetermined_examples": undetermined[:50],
+                                   "rule": "canonical partitions of split_declarations (loader rule, TXT and CSV)"},
+        "split_declarations": _split_report(links, declarations, unreadable),
+        "persons_detail": persons_detail,
         "demographics_per_person": {key: dict(value) for key, value in demographics.items()},
         "unit_after_linking": {"client_id": len(linked),
                                unlinked_unit: sum(link.status != "linked" for link in links)},
@@ -649,7 +726,16 @@ def _markdown(result: dict) -> str:
         f"clipuri pe persoană: {persons['clips_per_person']}; identificatori `speaker` pe persoană: "
         f"{persons['speaker_column_ids_per_person']}; foneme pe persoană: {persons['labels_per_person']}.",
         f"- Persoane prezente în mai multe partiții declarate (scurgere): "
-        f"{result['declared_split_leakage']['persons_in_several_splits']}.",
+        f"{result['declared_split_leakage']['persons_in_several_splits']}; persoane cu partiție nedeterminată "
+        f"(conflict TXT/CSV, valoare invalidă, tabel refuzat): "
+        f"{result['declared_split_leakage']['persons_with_undetermined_split']}.",
+        f"- Partiții declarate (regula încărcătorului, TXT și CSV): {result['split_declarations']['by_split']}; "
+        f"stări: {result['split_declarations']['by_state']}; surse: {result['split_declarations']['by_source']}.",
+        *([f"- **Încărcătorul refuză acest dataset:** {result['split_declarations']['loader_message']} "
+           f"({result['split_declarations']['problems_total']} înregistrări: "
+           + "; ".join(f"{p['file']} {p['state']} TXT={p['txt']!r} CSV={p['csv']!r}"
+                       for p in result['split_declarations']['problems'][:20]) + ")."]
+          if result["split_declarations"]["loader_refuses"] else []),
         f"- Sex / vârstă (pe persoană, din metadatele Common Voice): {result['demographics_per_person']}.",
         f"- Aplicat: {result['apply']}; repartizare nouă: {result['resplit']}.",
         *(_corpus_markdown(result["corpus_metadata"]) if result.get("corpus_metadata") else []),
