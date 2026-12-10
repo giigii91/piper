@@ -27,18 +27,21 @@ if len(sys.argv) > 6 and sys.argv[6] == "--old-verdicts":
 sys.path.insert(0, repo_new)
 from phonolab.context import ContextTable, context_dependence, jsonable
 from phonolab.surfaces import PRESENT, ABSENT, UNMEASURABLE
+from phonolab.table_match import match_rows, metadata_identical
 
 out = {}
 new = ContextTable.load(new_path)
 with np.load(old_path, allow_pickle=False) as z:
     old_names = [str(n) for n in z["names"]]; old_values = z["values"]; old_states = z["states"]
     old_meta = json.loads(str(z["meta"]))
-key = lambda m: (m["file"], m["split"])
-old_index = {key(m): i for i, m in enumerate(old_meta)}
-pairs = [(i, old_index[key(m)]) for i, m in enumerate(new.meta) if key(m) in old_index]
-nr = np.asarray([p[0] for p in pairs]); orr = np.asarray([p[1] for p in pairs])
+# AR-09: unique associations only (segment id, partition, interval, PCM identity); ambiguity is reported
+match = match_rows(new.meta, old_meta)
+pairs = match.pairs
+out["row_match"] = match.summary()
+nr = np.asarray([p[0] for p in pairs], dtype=np.int64); orr = np.asarray([p[1] for p in pairs], dtype=np.int64)
 out["rows"] = {"new": len(new.meta), "old": len(old_meta), "matched": len(pairs)}
-out["meta_identical"] = all({k: v for k, v in new.meta[a].items()} == old_meta[b] for a, b in pairs)
+# None when nothing was associated: no comparison is never "identical"
+out["meta_identical"] = metadata_identical(new.meta, old_meta, match)
 ni = {n: i for i, n in enumerate(new.names)}; oi = {n: i for i, n in enumerate(old_names)}
 common = [n for n in new.names if n in oi]
 out["columns"] = {"new": len(new.names), "old": len(old_names), "common": len(common),

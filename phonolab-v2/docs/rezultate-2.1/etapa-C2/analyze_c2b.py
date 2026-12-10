@@ -3,12 +3,15 @@ import numpy as np
 from collections import defaultdict, Counter
 sys.path.insert(0, sys.argv[3])
 from phonolab.context import ContextTable, context_dependence, jsonable
+from phonolab.table_match import match_rows
 new = ContextTable.load(sys.argv[1])
 with np.load(sys.argv[2], allow_pickle=False) as z:
     old_names = [str(n) for n in z["names"]]; old_states = z["states"]; old_meta = json.loads(str(z["meta"]))
 oi = {n: i for i, n in enumerate(old_names)}
-old_index = {m["file"]: i for i, m in enumerate(old_meta) if m["split"] == "train"}
-train = new.rows(["train"]); nr = train; orr = np.asarray([old_index[new.meta[r]["file"]] for r in train])
+# AR-09: unique associations only (a repeated file name is ambiguous and reported, not matched to its last row)
+match = match_rows(new.meta, old_meta, new_rows=new.rows(["train"]),
+                   old_rows=[i for i, m in enumerate(old_meta) if m["split"] == "train"])
+nr = np.asarray([p[0] for p in match.pairs], dtype=np.int64); orr = np.asarray([p[1] for p in match.pairs], dtype=np.int64)
 lab = {0: "A", 1: "P", 2: "U"}
 trans = defaultdict(Counter)
 for j, n in enumerate(new.names):
@@ -19,7 +22,7 @@ for j, n in enumerate(new.names):
         for y in range(3):
             c = int(np.sum((a == x) & (b == y)))
             if c and x != y: trans[(mode, desc)][f"{lab[x]}->{lab[y]}"] += c
-out = {"transitions_by_descriptor": {f"{m}:{d}": dict(c) for (m, d), c in sorted(trans.items(), key=lambda kv: -sum(kv[1].values()))}}
+out = {"row_match": match.summary(), "transitions_by_descriptor": {f"{m}:{d}": dict(c) for (m, d), c in sorted(trans.items(), key=lambda kv: -sum(kv[1].values()))}}
 # per resolution of selected descriptors, per mode
 sel = {}
 for j, n in enumerate(new.names):

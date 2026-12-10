@@ -12,7 +12,8 @@ from phonolab.context import ContextTable  # noqa: E402
 from phonolab.contrasts import analyze_contrasts  # noqa: E402
 from phonolab.decompose import Projector, _shares  # noqa: E402
 from phonolab.inference import lambda_audit, variance_profile  # noqa: E402
-from phonolab.stage_d import HELD_OUT_INDEPENDENCE, EventSet, _columns, decompose_features, design_for, is_evidence  # noqa: E402
+from phonolab.stage_d import (HELD_OUT_INDEPENDENCE, EventSet, _columns, align_context_rows, decompose_features,  # noqa: E402
+                              design_for, is_evidence)
 
 t0 = time.time()
 with np.load(d1_events, allow_pickle=False) as data:
@@ -81,8 +82,10 @@ label_agg = [r["feature"] for r in csv.DictReader(open(f"{d1_out}/features_aggre
 d1_rows = {r["feature"]: r for f in ("features_events.csv", "features_aggregated.csv") for r in csv.DictReader(open(f"{d1_out}/{f}"))}
 cols = _columns(es, label_events, rows)
 table = ContextTable.load(ctx)
-index = {item.get("segment_id"): i for i, item in enumerate(table.meta)}
-take = np.asarray([index[str(s)] for s in design.segment_id])
+# DSR-29 / AR-09: the join on the segment id is used only when it is injective
+take, alignment = align_context_rows(table, design.segment_id)
+if take is None:
+    raise SystemExit(f"stage C table not aligned with the event rows: {alignment}")
 pos = {n: j for j, n in enumerate(table.names)}
 for n in label_agg:
     cols[f"aggregated:{n}"] = (table.values[take, pos[n]], table.states[take, pos[n]] == 1)

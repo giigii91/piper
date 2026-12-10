@@ -54,7 +54,7 @@ from .harmonics import SUBINTERVAL_FIELDS, harmonic_analysis
 from .phase_audit import compensation, phase_profiles, phase_rank, phase_sensitivity, recording_sensitive_properties
 from .uncertainty import inventory, perturbation_sensitivity
 from .resolution_study import analytic_limits, coverage_by_duration, empirical_coverage
-from .context import ContextCorpus, ContextError, ContextTable, _mono, pcm_identity
+from .context import ContextCorpus, ContextError, ContextTable, _mono, check_observation_identity, pcm_identity
 from .dataset import read_audio
 from .decompose import EFFECT_SIZE, UNIT_LABEL, Design, classify, decompose
 from .events import (EVENTS_REVISION, FEATURES_REVISION, EventCache, GroupLedger, entry_window, events_key,
@@ -343,7 +343,28 @@ def _selected_sources(corpus: ContextCorpus, splits: Sequence[str]) -> dict[str,
     if mixed:
         raise StageDError(f"source recordings with segments in several partitions (refused before reading): "
                           f"{dict(sorted(mixed.items())[:10])}")
+    # DSR-29: one row per observation (no repeated segment id, no interval named twice with one label), also
+    # before any read; distinct annotations of one interval are kept
+    check_observation_identity((segment.metadata() for segment in corpus.segments), error=StageDError)
     return {name: items for name, items in grouped.items() if items[0].split in allowed}
+
+
+def align_context_rows(context_table: ContextTable, segment_ids: Sequence[str]) -> tuple[np.ndarray | None, dict]:
+    """DSR-29: rows of the stage C table for the analysed segments, by segment id. The join is used only when
+    it is injective: a segment id on several table rows makes the alignment AMBIGUOUS (no row is chosen); an
+    analysed segment without a table row makes it NOT_ALIGNED. Returns the row indices (or None) and the
+    diagnostic."""
+    counts = Counter(str(item.get("segment_id")) for item in context_table.meta)
+    repeated = {name: count for name, count in sorted(counts.items()) if count > 1}
+    if repeated:
+        return None, {"status": "AMBIGUOUS_SEGMENT_ID", "repeated_segment_ids": len(repeated),
+                      "examples": dict(list(repeated.items())[:10])}
+    index = {str(item.get("segment_id")): i for i, item in enumerate(context_table.meta)}
+    ids = [str(s) for s in segment_ids]
+    missing = [s for s in ids if s not in index]
+    if missing:
+        return None, {"status": "NOT_ALIGNED", "missing_segments": len(missing)}
+    return np.asarray([index[s] for s in ids], dtype=np.int64), {"status": "ALIGNED", "rows": len(ids)}
 
 
 def dataset_identity(corpus: ContextCorpus, *, splits: Sequence[str] = ("train",), max_sources: int | None = None) -> dict:
@@ -2425,6 +2446,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     if provenance != "report" and events_provenance["status"] not in accepted:
         raise StageDError(f"event set provenance {events_provenance['status']}: collect the events again "
                           f"({json.dumps(events_provenance, sort_keys=True, default=str)})")
+    # DSR-29: every event row is one observation (a repeated row would count its evidence twice)
+    check_observation_identity(eventset.meta, error=StageDError)
     clock, phases = time.time(), {}
     bootstrap_budget = ANALYSIS_DEFAULTS["bootstrap_budget"] if bootstrap_budget is None else bootstrap_budget
     relation_budget = ANALYSIS_DEFAULTS["relation_budget"] if relation_budget is None else relation_budget
@@ -2652,18 +2675,18 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
         report["aggregated_provenance"] = provenance
     if context_table is not None:
         start = time.time()
-        index = {item.get("segment_id"): i for i, item in enumerate(context_table.meta)}
-        ids = [str(s) for s in design.segment_id]
-        missing = [s for s in ids if s not in index]
-        if provenance["status"] != "VERIFIED":
+        # DSR-29: the join on the segment id must be injective (a repeated id is AMBIGUOUS, never "the last row")
+        take, alignment = align_context_rows(context_table, design.segment_id)
+        if alignment["status"] == "AMBIGUOUS_SEGMENT_ID":
+            report["aggregated"] = {**alignment, "provenance": provenance}
+        elif provenance["status"] != "VERIFIED":
             # D5: values of another stage C revision / configuration / audio are never reused
             report["aggregated"] = {"status": "PROVENANCE_" + provenance["status"]
                                     if not provenance["status"].startswith("PROVENANCE") else provenance["status"],
                                     "provenance": provenance}
-        elif missing:
-            report["aggregated"] = {"status": "NOT_ALIGNED", "missing_segments": len(missing)}
+        elif take is None:
+            report["aggregated"] = alignment
         else:
-            take = np.asarray([index[s] for s in ids])
             agg_names = [name for name in context_table.names if not is_evidence(name)]
             agg_columns = Columns()                      # D11: stage C states (EXCLUDED included) kept
             for j, name in enumerate(context_table.names):

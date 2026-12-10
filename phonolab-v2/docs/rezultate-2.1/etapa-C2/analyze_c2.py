@@ -5,6 +5,7 @@ sys.path.insert(0, sys.argv[3])
 from collections import Counter, defaultdict
 from phonolab.context import ContextTable, compare_modes, context_dependence, jsonable
 from phonolab.surfaces import PRESENT, ABSENT, UNMEASURABLE, EXCLUDED
+from phonolab.table_match import match_rows
 new = ContextTable.load(sys.argv[1])
 with np.load(sys.argv[2], allow_pickle=False) as z:
     old_names = [str(n) for n in z["names"]]; old_values = z["values"]; old_states = z["states"]; old_meta = json.loads(str(z["meta"]))
@@ -13,11 +14,14 @@ out = {"rows_new": {s: int(len(new.rows([s]))) for s in ("train", "val")},
        "rows_old": dict(Counter(m["split"] for m in old_meta)), "columns_new": len(new.names), "columns_old": len(old_names)}
 reasons = Counter(m.get("excluded_reason") for m in new.meta if m.get("excluded_reason"))
 out["excluded_reasons"] = dict(reasons)
-# match rows by file
-old_index = {m["file"]: i for i, m in enumerate(old_meta) if m["split"] == "train"}
+# AR-09: rows associated only when the association is unique (segment id, interval, partition, PCM identity);
+# a repeated file name is reported as ambiguous, never matched with "the last row of that name"
 train = new.rows(["train"])
-pairs = [(r, old_index[new.meta[r]["file"]]) for r in train if new.meta[r]["file"] in old_index]
-nr = np.asarray([p[0] for p in pairs]); orr = np.asarray([p[1] for p in pairs])
+match = match_rows(new.meta, old_meta, new_rows=train,
+                   old_rows=[i for i, m in enumerate(old_meta) if m["split"] == "train"])
+out["row_match"] = match.summary()
+pairs = match.pairs
+nr = np.asarray([p[0] for p in pairs], dtype=np.int64); orr = np.asarray([p[1] for p in pairs], dtype=np.int64)
 out["matched_train_rows"] = len(pairs)
 common = [n for n in new.names if n in set(old_names)]
 out["common_columns"] = len(common); out["new_only_columns"] = [n for n in new.names if n not in set(old_names)]

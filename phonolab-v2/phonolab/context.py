@@ -96,6 +96,12 @@ class Segment:
         return self.file
 
     @property
+    def observation_id(self) -> str:
+        """DSR-29: the physical interval (source recording, first and last-plus-one sample). Two annotations of
+        the same interval share it; it is not part of :meth:`metadata` (no digest or cache key changes)."""
+        return observation_key(self.source, self.start, self.stop)
+
+    @property
     def speaker_unit(self) -> str:
         return self.unit
 
@@ -131,12 +137,73 @@ class ContextCorpus:
     report: dict = field(default_factory=dict)
     #: segments a declared rule excluded (not found in the source, ...), kept with their reason
     excluded: list[dict] = field(default_factory=list)
+    #: DSR-29: entries that were the same observation as a kept segment (an identical repeated row of
+    #: ``segments_info``, or another name of the same interval with the same annotation), with what they repeat
+    duplicates: list[dict] = field(default_factory=list)
 
     def by_source(self) -> dict[str, list[Segment]]:
         grouped: dict[str, list[Segment]] = defaultdict(list)
         for segment in self.segments:
             grouped[segment.source].append(segment)
         return dict(grouped)
+
+
+def observation_key(source: str, start, stop) -> str:
+    """DSR-29: identity of one physical observation -- a source recording and an interval in its samples."""
+    return f"{source}#{int(start)}-{int(stop)}"
+
+
+#: DSR-29: what two names of one interval with one label must share to be the same observation (otherwise their
+#: annotations conflict and neither is used)
+OBSERVATION_FIELDS = ("label", "split", "speaker_unit", "speaker_unit_kind", "raw_speaker", "source_client_id",
+                      "source_pcm_sha256", "segment_pcm_sha256", "sample_rate", "prev", "next", "condition", "emotion")
+
+
+def observation_identity(rows: Iterable[Mapping]) -> dict:
+    """DSR-29: is every row of a table (``segment_id``, ``source`` / ``source_record_id``, ``start``, ``stop``,
+    ``label``) one observation?
+
+    * ``duplicate_segment_ids``: one segment id on several rows (a join on the id would not be injective);
+    * ``duplicate_observations``: groups of ids naming the same interval with the same label (the same
+      observation counted once per name);
+    * ``multiple_annotations``: one interval with different labels -- legitimate distinct annotations, kept and
+      identifiable through the interval (:func:`observation_key`), never merged into one row.
+
+    Rows marked ``excluded_reason`` (stage C rows of excluded segments) count for the id only."""
+    ids: Counter = Counter()
+    by_observation: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    total = 0
+    for item in rows:
+        total += 1
+        segment_id = str(item.get("segment_id", item.get("file", "")))
+        ids[segment_id] += 1
+        if item.get("excluded_reason"):
+            continue
+        source = item.get("source_record_id") or item.get("source", "")
+        by_observation[observation_key(source, item["start"], item["stop"])].append((segment_id, str(item.get("label", ""))))
+    duplicates, annotations = [], {}
+    for key, members in sorted(by_observation.items()):
+        labels: dict[str, list[str]] = defaultdict(list)
+        for segment_id, label in members:
+            labels[label].append(segment_id)
+        duplicates += [sorted(names) for names in labels.values() if len(names) > 1]
+        if len(labels) > 1:
+            annotations[key] = sorted(segment_id for segment_id, _ in members)
+    return {"rows": total, "segment_ids": len(ids), "observations": len(by_observation),
+            "duplicate_segment_ids": {name: count for name, count in sorted(ids.items()) if count > 1},
+            "duplicate_observations": duplicates, "multiple_annotations": annotations}
+
+
+def check_observation_identity(rows: Iterable[Mapping], *, error: type[Exception] | None = None) -> dict:
+    """:func:`observation_identity`, refusing a repeated segment id or a repeated observation (``error``, default
+    :class:`ContextError`) before anything is read or measured; distinct annotations of one interval pass."""
+    identity = observation_identity(rows)
+    if identity["duplicate_segment_ids"] or identity["duplicate_observations"]:
+        raise (error or ContextError)(
+            "The same observation would be counted more than once (DSR-29): repeated segment ids "
+            f"{dict(list(identity['duplicate_segment_ids'].items())[:10])}, same interval and label under several "
+            f"names {identity['duplicate_observations'][:10]}")
+    return identity
 
 
 def check_inputs(names: Iterable[str]) -> None:
@@ -250,6 +317,14 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
     source recordings of the other partitions are never opened (counted in ``report["not_read_by_partition"]``).
     ``None``: every partition (the general loader, which also checks the audio across partitions).
 
+    DSR-29: every observation once. A row of ``segments_info`` repeated identically is one row
+    (``corpus.duplicates``); rows of one segment id that disagree are a collision -- the segment is excluded
+    (``segment_id_collision``) with the rows and columns that differ; another name of the same located interval
+    with the same label and metadata is the same observation (kept once, recorded in ``corpus.duplicates``), with
+    other metadata a conflict (``observation_collision``); different labels of one interval are distinct
+    annotations, kept as rows of their own and grouped by ``Segment.observation_id``. Counts in
+    ``report["identity"]``.
+
     Raises :class:`ContextLeakError` when a source recording or a speaker unit spans several partitions."""
     root = Path(root)
     info = Path(segments_info) if segments_info else root / "segments_info.csv"
@@ -273,9 +348,35 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
                     "label_examples": []}
     segments: list[Segment] = []
     excluded: list[dict] = []
+    duplicates: list[dict] = []
     by_source: dict[str, list[tuple[int, dict]]] = defaultdict(list)
     for number, row in enumerate(rows, start=2):
         by_source[row["source"]].append((number, row))
+    # DSR-29, before any audio is read: a segment id is one observation. Identical repeated rows are one row; rows
+    # of one id that declare different values (interval, source, neighbours, ...) are a collision -- which
+    # declaration is right is not known, so the segment is excluded with the rows and columns that disagree
+    by_file: dict[str, list[tuple[int, dict]]] = defaultdict(list)
+    for number, row in enumerate(rows, start=2):
+        by_file[row["file"]].append((number, row))
+    identity_report = {"exact_duplicate_rows": 0, "segment_id_collisions": 0, "same_observation_other_name": 0,
+                       "observation_collisions": 0, "multiple_annotation_groups": 0, "collisions": [],
+                       "multiple_annotations": []}
+    first_row: dict[str, int] = {}
+    collided: dict[str, dict] = {}
+    for name, items in by_file.items():
+        first_row[name] = items[0][0]
+        if len(items) == 1:
+            continue
+        if all(row == items[0][1] for _, row in items[1:]):
+            identity_report["exact_duplicate_rows"] += len(items) - 1
+            duplicates.append({"segment_id": name, "duplicate_of": name, "kind": "identical_row",
+                               "rows": [number for number, _ in items]})
+        else:
+            columns = sorted(key for key in set().union(*(row for _, row in items))
+                             if len({row.get(key) for _, row in items}) > 1)
+            collided[name] = {"segment_id": name, "rows": [number for number, _ in items], "columns": columns}
+    identity_report["segment_id_collisions"] = len(collided)
+    identity_report["collisions"] = [collided[name] for name in sorted(collided)][:20]
     not_read: Counter = Counter()
     if splits is not None:
         # DSR-33: the partitions of every source are known from the manifest; a mixed source is refused before
@@ -300,18 +401,30 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
 
     for source_name in sorted(by_source):
         path = files.get(source_name)
+        # DSR-29: every segment id once (its first row); a collided id is excluded without reading anything
+        source_rows = []
+        for number, row in by_source[source_name]:
+            if number != first_row[row["file"]]:
+                continue
+            if row["file"] in collided:
+                if row["file"] not in withheld:
+                    exclude(row, records.get(row["file"]), "segment_id_collision")
+                else:
+                    not_read[withheld[row["file"]].split] += 1
+                continue
+            source_rows.append((number, row))
         if splits is not None:
-            for _, row in by_source[source_name]:
+            for _, row in source_rows:
                 if row["file"] in withheld:
                     not_read[withheld[row["file"]].split] += 1
-            if not any(row["file"] in records for _, row in by_source[source_name]):
+            if not any(row["file"] in records for _, row in source_rows):
                 # no row of a requested partition: the source recording is not opened
-                for _, row in by_source[source_name]:
+                for _, row in source_rows:
                     if row["file"] not in withheld:
                         exclude(row, None, "not_in_dataset")
                 continue
         if path is None:
-            for _, row in by_source[source_name]:
+            for _, row in source_rows:
                 exclude(row, records.get(row["file"]), "source_missing")
             continue
         source_audio = read_audio(path)
@@ -319,7 +432,7 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
         identity = pcm_identity(source_audio)
         rate = source_audio.sample_rate
         tolerance = tolerance_lsb / 32768.0
-        for number, row in by_source[source_name]:
+        for number, row in source_rows:
             record = records.get(row["file"])
             if record is None:
                 if row["file"] not in withheld:
@@ -363,6 +476,50 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
                                     source_pcm_sha256=identity["pcm_sha256"], segment_pcm_sha256=segment_hash,
                                     condition=record.condition, emotion=record.emotion, provenance=provenance,
                                     identity_confidence=_identity_confidence(record)))
+    # DSR-29, after the location in the source: names of one interval. The same label with the same metadata is
+    # one observation (the smallest id is kept, the others are recorded as its duplicates); the same label with
+    # other metadata is a conflict (neither is used); different labels are distinct legitimate annotations, kept
+    # as separate rows and grouped by their interval (``Segment.observation_id``)
+    by_interval: dict[str, list[Segment]] = defaultdict(list)
+    for segment in segments:
+        by_interval[segment.observation_id].append(segment)
+    removed: set[str] = set()
+    for key in sorted(by_interval):
+        members = by_interval[key]
+        if len(members) == 1:
+            continue
+        by_label: dict[str, list[Segment]] = defaultdict(list)
+        for segment in members:
+            by_label[segment.label].append(segment)
+        for same in by_label.values():
+            if len(same) == 1:
+                continue
+            same = sorted(same, key=lambda s: s.segment_id)
+            signatures = {tuple(str(s.metadata()[f]) for f in OBSERVATION_FIELDS) for s in same}
+            if len(signatures) == 1:
+                for other in same[1:]:
+                    removed.add(other.segment_id)
+                    identity_report["same_observation_other_name"] += 1
+                    duplicates.append({"segment_id": other.segment_id, "duplicate_of": same[0].segment_id,
+                                       "kind": "same_observation", "observation_id": key})
+            else:
+                identity_report["observation_collisions"] += 1
+                for other in same:
+                    removed.add(other.segment_id)
+                    report["excluded"]["observation_collision"] += 1
+                    report["examples_excluded"].append((other.segment_id, "observation_collision"))
+                    excluded.append({"segment_id": other.segment_id, "source_record_id": other.source,
+                                     "reason": "observation_collision", "label": other.label, "split": other.split,
+                                     "speaker_unit": other.unit})
+        kept_labels = {label for label, same in by_label.items() if any(s.segment_id not in removed for s in same)}
+        if len(kept_labels) > 1:
+            identity_report["multiple_annotation_groups"] += 1
+            if len(identity_report["multiple_annotations"]) < 20:
+                identity_report["multiple_annotations"].append(
+                    {"observation_id": key, "segment_ids": sorted(s.segment_id for s in members
+                                                                  if s.segment_id not in removed)})
+    segments = [segment for segment in segments if segment.segment_id not in removed]
+    identity_report["observations"] = check_observation_identity(s.metadata() for s in segments)["observations"]
     splits_by_source: dict[str, set] = defaultdict(set)
     splits_by_unit: dict[str, set] = defaultdict(set)
     for segment in segments:
@@ -385,8 +542,9 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
                    "excluded": dict(report["excluded"]), "verification": dict(report["verification"]),
                    "partitions_read": None if splits is None else list(dataset.partitions_read),
                    "not_read_by_partition": dict(sorted(not_read.items())),
+                   "identity": identity_report,
                    "label_notation": dict(report["label_notation"])})
-    return ContextCorpus(root, segments, files, report, excluded)
+    return ContextCorpus(root, segments, files, report, excluded, duplicates)
 
 
 def admissibility(segments: Sequence[Segment], config: MeasureConfig) -> list[dict]:
@@ -566,6 +724,8 @@ def measure_context(corpus: ContextCorpus, cache: str | Path, *, config: Measure
     for mode in modes:
         if mode not in MODES:
             raise ContextError(f"Unknown mode {mode!r}")
+    # DSR-29: one row per observation, checked on the metadata before any audio is read or anything is written
+    check_observation_identity(segment.metadata() for segment in corpus.segments)
     store = MeasureCache(cache)
     producer = store.verify_producer()
     grouped = {name: items for name, items in corpus.by_source().items() if items[0].split in set(splits)}
