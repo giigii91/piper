@@ -51,7 +51,8 @@ FORBIDDEN_INPUTS = ("speaker", "source", "split", "partition", "group", "file", 
 METADATA_FIELDS = ("segment_id", "label", "split", "speaker_unit", "speaker_unit_kind", "raw_speaker",
                    "source_client_id", "source_record_id", "source_pcm_sha256", "segment_pcm_sha256",
                    "start", "stop", "sample_rate", "prev", "next", "condition", "emotion", "provenance",
-                   "identity_confidence", "verification")
+                   "identity_confidence", "verification", "speaker_identity", "speaker_identity_state",
+                   "speaker_identity_link")
 
 
 class ContextError(ValueError):
@@ -90,6 +91,11 @@ class Segment:
     emotion: str = ""
     provenance: str = ""
     identity_confidence: str = "unverified"
+    #: ST-16 / DSR-30: the loader's identity of the record (``phonolab.dataset.SPEAKER_IDENTITY_STATES``); ``unit``
+    #: stays the conservative group of linked aliases and accounts
+    speaker_identity: str = ""
+    speaker_identity_state: str = ""
+    speaker_identity_link: str = ""
 
     @property
     def segment_id(self) -> str:
@@ -301,6 +307,11 @@ def _locate(source: np.ndarray, segment: np.ndarray, declared: int, tolerance: f
 
 
 def _identity_confidence(record) -> str:
+    state = getattr(record, "speaker_identity_state", "")
+    if state == "ACCOUNT_BY_ALIAS":
+        return "client_id by a univocal alias (Common Voice account, not a verified person)"
+    if state == "AMBIGUOUS_ALIAS":
+        return "ambiguous alias (declared with several accounts): no identity"
     unit = getattr(record, "speaker_unit", "unverified")
     if unit == "client_id":
         return "client_id (Common Voice account, not a verified person)"
@@ -403,7 +414,13 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
         excluded.append({"segment_id": row["file"], "source_record_id": row["source"], "reason": reason,
                          "label": (record.phoneme if record is not None else row.get("xpf", "")),
                          "split": record.split if record is not None else "",
-                         "speaker_unit": record.speaker if record is not None else ""})
+                         "speaker_unit": record.speaker if record is not None else "",
+                         # ST-16 / DSR-30: the identity of the record travels with an excluded segment too
+                         "speaker_unit_kind": record.speaker_unit if record is not None else "",
+                         "source_client_id": record.source_client_id if record is not None else "",
+                         "speaker_identity": getattr(record, "speaker_identity", "") if record is not None else "",
+                         "speaker_identity_state": (getattr(record, "speaker_identity_state", "")
+                                                    if record is not None else "")})
 
     for source_name in sorted(by_source):
         path = files.get(source_name)
@@ -481,7 +498,10 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
                                     source_client_id=record.source_client_id,
                                     source_pcm_sha256=identity["pcm_sha256"], segment_pcm_sha256=segment_hash,
                                     condition=record.condition, emotion=record.emotion, provenance=provenance,
-                                    identity_confidence=_identity_confidence(record)))
+                                    identity_confidence=_identity_confidence(record),
+                                    speaker_identity=getattr(record, "speaker_identity", ""),
+                                    speaker_identity_state=getattr(record, "speaker_identity_state", ""),
+                                    speaker_identity_link=getattr(record, "speaker_identity_link", "")))
     # DSR-29, after the location in the source: names of one interval. The same label with the same metadata is
     # one observation (the smallest id is kept, the others are recorded as its duplicates); the same label with
     # other metadata is a conflict (neither is used); different labels are distinct legitimate annotations, kept
@@ -545,6 +565,8 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
                    "sources_by_split": dict(Counter(split_of_source.values())),
                    "units_per_source_max": max(units_per_source.values(), default=0),
                    "speaker_units": dataset.speaker_units if hasattr(dataset, "speaker_units") else None,
+                   "speaker_identity_states": dict(sorted(Counter(getattr(r, "speaker_identity_state", "") or
+                                                                  "NOT_RECORDED" for r in dataset.records).items())),
                    "excluded": dict(report["excluded"]), "verification": dict(report["verification"]),
                    "partitions_read": None if splits is None else list(dataset.partitions_read),
                    "not_read_by_partition": dict(sorted(not_read.items())),

@@ -25,6 +25,11 @@ Modes of the unit (``unit_mode``):
 * ``confirmed_speaker`` -- the unit is a confirmed person / contributor id (``source_client_id``, or the
   speaker unit when its kind is confirmed), recordings nested inside it. Without confirmed ids the analysis
   reports ``NO_CONFIRMED_IDENTITY`` (evidence level ``NONE``) and stops; it never falls back silently.
+  ST-16 / DSR-30: a row carrying the loader's identity (``speaker_identity_state``) is the account of that row
+  -- its own, or the one of a univocal alias (``ACCOUNT_BY_ALIAS``, with the origin of the link in
+  ``evidence["alias_links"]``); an ambiguous alias, a declared person and an unknown identity give no unit and
+  are counted with their reason (``evidence["excluded_by_reason"]``). The conservative group of linked aliases
+  (``speaker_unit``) is never a unit of this mode.
 
 Reliability, coverage, availability and padding indicators (:func:`is_evidence`) control the evidence; they
 are never decomposed as candidate properties. Every result is exploratory; with an unverified corpus the
@@ -61,7 +66,7 @@ from .phase_audit import compensation, phase_profiles, phase_rank, phase_sensiti
 from .uncertainty import inventory, perturbation_sensitivity
 from .resolution_study import analytic_limits, coverage_by_duration, empirical_coverage
 from .context import ContextCorpus, ContextError, ContextTable, _mono, check_observation_identity, pcm_identity
-from .dataset import read_audio
+from .dataset import ACCOUNT_STATES, SPEAKER_IDENTITY_RULE, read_audio
 from .decompose import EFFECT_SIZE, UNIT_LABEL, Design, classify, decompose
 from .events import (EVENTS_REVISION, FEATURES_REVISION, EventCache, GroupLedger, entry_window, events_key,
                      events_producer, measure_events, parse_feature, segment_features)
@@ -351,7 +356,7 @@ def _canonical(items) -> list:
 #: DSR-26: fields of a segment excluded before measurement kept in the stage D population registry (metadata of
 #: the stage C loader, no audio). The confirmed-speaker fields are empty when the loader does not record them
 EXCLUDED_FIELDS = ("segment_id", "source_record_id", "label", "split", "speaker_unit", "speaker_unit_kind",
-                   "source_client_id", "reason")
+                   "source_client_id", "speaker_identity", "speaker_identity_state", "reason")
 #: DSR-29 duplicates (another row / name of a kept observation): recorded, never an observation of their own
 DUPLICATE_FIELDS = ("segment_id", "duplicate_of", "kind")
 POPULATION_RULE = ("eligible = measured TRAIN segments + TRAIN segments excluded before measurement (alignment or "
@@ -689,6 +694,11 @@ def unit_of(item: dict, unit_mode: str) -> str:
     person / contributor id (``""`` when it has none)."""
     if unit_mode == "source_recording":
         return str(item.get("source_record_id") or item.get("source", "") or "")
+    # ST-16 / DSR-30: the loader's identity of the row -- its own account or the account of a univocal alias;
+    # never the conservative group of linked aliases (``speaker_unit``)
+    state = item.get("speaker_identity_state") or ""
+    if state:
+        return str(item.get("speaker_identity") or "") if state in ACCOUNT_STATES else ""
     client = item.get("source_client_id") or ""
     kind = (item.get("speaker_unit_kind") or "").lower()
     return str(client or (item.get("speaker_unit", "") if kind in CONFIRMED_KINDS else "") or "")
@@ -696,6 +706,57 @@ def unit_of(item: dict, unit_mode: str) -> str:
 
 #: DSR-26: the unit of a measured row / excluded segment without one in ``unit_mode`` (counted, never dropped)
 UNIT_UNKNOWN = "UNIT_UNKNOWN"
+#: ST-16 / DSR-30: why a row has no ``confirmed_speaker`` unit, by the loader's identity state
+IDENTITY_EXCLUSION = {"AMBIGUOUS_ALIAS": "ambiguous_alias", "DECLARED_PERSON": "declared_person_not_confirmed",
+                      "UNKNOWN": "no_account_no_link"}
+
+
+def identity_exclusion(item: dict) -> str:
+    """ST-16 / DSR-30: the reason a row has no ``confirmed_speaker`` unit (rows built without the loader's identity
+    state: ``no_confirmed_id``)."""
+    state = item.get("speaker_identity_state") or ""
+    return IDENTITY_EXCLUSION.get(state, "no_identity") if state else "no_confirmed_id"
+
+
+def _identity_evidence(meta: Sequence[dict], unit: np.ndarray, keep: np.ndarray) -> dict:
+    """ST-16 / DSR-30: what the ``confirmed_speaker`` units rest on -- the rows per identity state, the excluded
+    rows with their reason, whether each unit is an account or a person, the univocal alias links (with the
+    records that document them) and the ambiguous aliases."""
+    def link(item):
+        try:
+            return json.loads(item.get("speaker_identity_link") or "{}")
+        except ValueError:
+            return {}
+
+    states = Counter(item.get("speaker_identity_state") or "NOT_RECORDED" for item in meta)
+    reasons = Counter(identity_exclusion(item) for item, kept in zip(meta, keep) if not kept)
+    kinds: dict = defaultdict(set)
+    links: dict = {}
+    ambiguous = Counter()
+    for item, name, kept in zip(meta, unit, keep):
+        state = item.get("speaker_identity_state") or ""
+        if kept:
+            account = state in ACCOUNT_STATES or (not state and bool(item.get("source_client_id")))
+            kinds[str(name)].add("account" if account else "person")
+        if kept and state == "ACCOUNT_BY_ALIAS":
+            found = link(item)
+            key = (found.get("alias", ""), str(name))
+            entry = links.setdefault(key, {"alias": key[0], "account": key[1], "basis": found.get("basis", ""),
+                                           "rows": 0, "linking_records": found.get("linking_records", [])})
+            entry["rows"] += 1
+        elif state == "AMBIGUOUS_ALIAS":
+            found = link(item)
+            ambiguous[(found.get("alias", ""), tuple(found.get("accounts", ())))] += 1
+    return {"identity_rule": SPEAKER_IDENTITY_RULE,
+            "rows_by_identity_state": dict(sorted(states.items())),
+            "excluded_rows": int((~keep).sum()), "excluded_by_reason": dict(sorted(reasons.items())),
+            "evidence_identifies": {"account": sum(1 for k in kinds.values() if k == {"account"}),
+                                    "person": sum(1 for k in kinds.values() if "person" in k)},
+            "evidence_note": "account = a contributor account (client_id), not a verified person; person = a "
+                             "confirmed person kind declared in the metadata",
+            "alias_links": [links[key] for key in sorted(links)],
+            "ambiguous_aliases": [{"alias": alias, "accounts": list(accounts), "rows": n}
+                                  for (alias, accounts), n in sorted(ambiguous.items())]}
 
 
 def _coverage_ratio(measured: int, eligible: int) -> dict:
@@ -774,7 +835,7 @@ def design_for(meta: Sequence[dict], unit_mode: str) -> tuple[Design | None, np.
             per_speaker[len(set(recording[keep & (unit == speaker)].tolist()))] += 1
         evidence = {"unit_mode": unit_mode, "unit_meaning": UNIT_LABEL[unit_mode], "rows_with_identity": int(keep.sum()),
                     "speakers": len(set(unit[keep].tolist())), "speakers_by_recording_count": dict(sorted(per_speaker.items())),
-                    "speaker_unit_kinds": dict(kinds)}
+                    "speaker_unit_kinds": dict(kinds), **_identity_evidence(meta, unit, keep)}
         if not keep.any():
             evidence.update(status="NO_CONFIRMED_IDENTITY", evidence_level="NONE",
                             note="no confirmed person / contributor id: the confirmed_speaker analysis cannot run")

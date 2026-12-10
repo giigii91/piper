@@ -31,6 +31,23 @@ _PROVIDER_KEYS = ("source_dataset", "source_corpus", "dataset_provider", "provid
 #: ``source_recording`` - the identifier names a source recording, not a person;
 #: ``unverified`` - nothing establishes what the identifier names.
 SPEAKER_UNITS = ("client_id", "declared_person", "source_recording", "unverified")
+#: ST-16 / DSR-30: the statistical identity of one record (``Record.speaker_identity_state``):
+#: ``ACCOUNT`` - the record declares its own contributor account;
+#: ``ACCOUNT_BY_ALIAS`` - only the alias, declared in the loaded tables with exactly one account;
+#: ``AMBIGUOUS_ALIAS`` - only the alias, declared with several accounts: no identity;
+#: ``DECLARED_PERSON`` - no account; the corpus declares that the alias names a person (not verified);
+#: ``UNKNOWN`` - no account and no justified link.
+SPEAKER_IDENTITY_STATES = ("ACCOUNT", "ACCOUNT_BY_ALIAS", "AMBIGUOUS_ALIAS", "DECLARED_PERSON", "UNKNOWN")
+#: states whose identity is a contributor account (an account, not a verified person)
+ACCOUNT_STATES = ("ACCOUNT", "ACCOUNT_BY_ALIAS")
+SPEAKER_IDENTITY_RULE = (
+    "per record, from the manifest: its own contributor account (source_client_id / client_id) -> ACCOUNT; "
+    "otherwise its speaker alias, compared with every loaded record: declared with exactly one account (on records "
+    "that declare both, or the alias is that account's id) -> ACCOUNT_BY_ALIAS, that account, with the linking "
+    "records; declared with several accounts -> AMBIGUOUS_ALIAS, no identity; with none -> DECLARED_PERSON (the "
+    "alias, when every record of the alias declares speaker_unit=person) or UNKNOWN, no identity. An account "
+    "identifies a contributor account, not a verified person. The conservative union of aliases and accounts "
+    "(Record.speaker, Record.group) protects the split and is never used as an identity")
 _DECLARED_UNITS = {"person": "declared_person", "declared_person": "declared_person",
                    "source_recording": "source_recording", "recording": "source_recording",
                    "unverified": "unverified"}
@@ -123,6 +140,12 @@ class Record:
     label_set: tuple[str, ...] = ()
     scale: str = "full_scale"
     speaker_unit: str = "unverified"
+    #: ST-16 / DSR-30: the identity this record gives evidence for (an account or a declared person; "" for none),
+    #: its state (:data:`SPEAKER_IDENTITY_STATES`) and the origin of the link (JSON). ``speaker`` stays the
+    #: conservative group of linked aliases and accounts, used for the split only
+    speaker_identity: str = ""
+    speaker_identity_state: str = ""
+    speaker_identity_link: str = ""
 
     @property
     def file(self) -> str:
@@ -761,6 +784,52 @@ def _split_capacities(count: int, already: Counter) -> dict[str, int]:
     return targets
 
 
+def _speaker_identities(records: Sequence[Record]) -> list[tuple[str, str, dict, str]]:
+    """ST-16 / DSR-30: ``(identity, state, link, speaker_unit)`` of every record by :data:`SPEAKER_IDENTITY_RULE`,
+    from the records' own declarations (``raw_speaker``, ``source_client_id``, ``speaker_unit``) -- the same for
+    any order of the records. ``speaker_unit`` of a record follows its identity: ``client_id`` for an account,
+    ``unverified`` for an ambiguous alias, otherwise the weakest declaration of the records of its alias."""
+    declared: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+    account_records: dict[str, list[str]] = defaultdict(list)
+    alias_units: dict[str, set[str]] = defaultdict(set)
+    for record in records:
+        alias_units[record.raw_speaker].add(record.speaker_unit)
+        if record.source_client_id:
+            declared[record.raw_speaker][record.source_client_id].append(record.id)
+            account_records[record.source_client_id].append(record.id)
+    out = []
+    for record in records:
+        alias, own = record.raw_speaker, record.source_client_id
+        linked = {account: sorted(ids) for account, ids in declared.get(alias, {}).items()}
+        basis = dict.fromkeys(linked, "same_alias_declared_with_account")
+        if alias in account_records and alias not in linked:
+            linked[alias], basis[alias] = sorted(account_records[alias]), "alias_is_the_account_id"
+        if own:
+            link = {"evidence": "own_account", "account": own, "alias": alias}
+            others = sorted(set(linked) - {own})
+            if others:
+                link["alias_also_used_by_accounts"] = others
+            out.append((own, "ACCOUNT", link, "client_id"))
+        elif len(linked) == 1:
+            (account, ids), = linked.items()
+            out.append((account, "ACCOUNT_BY_ALIAS",
+                        {"evidence": "univocal_alias", "alias": alias, "account": account, "basis": basis[account],
+                         "linking_records": ids[:20], "linking_record_count": len(ids)}, "client_id"))
+        elif linked:
+            out.append(("", "AMBIGUOUS_ALIAS",
+                        {"evidence": "ambiguous_alias", "alias": alias, "accounts": sorted(linked),
+                         "linking_record_count": sum(len(ids) for ids in linked.values())}, "unverified"))
+        else:
+            unit = max(alias_units[alias], key=SPEAKER_UNITS.index)
+            if unit == "declared_person":
+                out.append((alias, "DECLARED_PERSON", {"evidence": "declared_person", "alias": alias,
+                                                       "speaker_unit": unit}, unit))
+            else:
+                out.append(("", "UNKNOWN", {"evidence": "no_account_no_link", "alias": alias, "speaker_unit": unit},
+                            unit))
+    return out
+
+
 def _assign_splits(records: list[Record], *, seed: int, strict: bool, issues: list[Issue]) -> list[Record]:
     speakers, sources, groups = (_Groups(len(records)) for _ in range(3))
     by_hash: dict[tuple[str, str], list[int]] = defaultdict(list)
@@ -784,17 +853,24 @@ def _assign_splits(records: list[Record], *, seed: int, strict: bool, issues: li
         code = "contradictory_duplicates" if len(labels) > 1 else "duplicate_audio"
         issues.append(Issue(code, f"Duplicate {' and '.join(kinds)} hash, labels {labels}", tuple(records[index].id for index in indices)))
 
+    # ST-16 / DSR-30: the identity of every record, from its own declarations (before the union below)
+    identities = _speaker_identities(records)
     for members in speakers.components().values():
         clients = sorted({records[index].source_client_id for index in members if records[index].source_client_id})
         if len(clients) > 1:
             issues.append(Issue("ambiguous_speaker_alias", f"A speaker alias links multiple source clients: {clients}", tuple(records[index].id for index in members)))
+        # the conservative group of the linked aliases and accounts (split and leakage only, never an identity)
         canonical = clients[0] if clients else min(records[index].speaker for index in members)
-        units = {records[index].speaker_unit for index in members}
-        # A component linked to a contributor account is that account; otherwise keep the weakest
-        # declaration of the linked identifiers (one unverified alias makes the whole group unverified).
-        unit = "client_id" if clients else max(units, key=SPEAKER_UNITS.index)
         for index in members:
-            records[index] = replace(records[index], speaker=canonical, speaker_unit=unit)
+            identity, state, link, unit = identities[index]
+            records[index] = replace(records[index], speaker=canonical, speaker_unit=unit, speaker_identity=identity,
+                                     speaker_identity_state=state,
+                                     speaker_identity_link=json.dumps(link, ensure_ascii=False, sort_keys=True))
+    ambiguous = sorted(records[index].id for index, item in enumerate(identities) if item[1] == "AMBIGUOUS_ALIAS")
+    if ambiguous:
+        issues.append(Issue("ambiguous_alias_without_account",
+                            f"{len(ambiguous)} records carry only an alias declared with several accounts: no speaker "
+                            "identity (kept in the split group of the alias)", tuple(ambiguous[:20])))
     for members in sources.components().values():
         canonical = min(records[index].source for index in members)
         for index in members:

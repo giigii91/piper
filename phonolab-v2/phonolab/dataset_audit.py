@@ -39,7 +39,7 @@ import numpy as np
 
 from .audio_fingerprint import PARAMETERS as FINGERPRINT_PARAMETERS
 from .audio_fingerprint import FingerprintIndex, FingerprintSet, fingerprint, frames_for
-from .dataset import SPLITS, Dataset, load_dataset
+from .dataset import ACCOUNT_STATES, SPEAKER_IDENTITY_RULE, SPEAKER_IDENTITY_STATES, SPLITS, Dataset, load_dataset
 from . import STRATEGY_STAGE, __version__
 
 INDEPENDENT, NOT_INDEPENDENT, UNVERIFIED = "INDEPENDENT", "NOT_INDEPENDENT", "UNVERIFIED"
@@ -124,7 +124,25 @@ def _robust_outliers(items: list[tuple[str, float]], threshold: float = 5.0) -> 
 
 
 def _person(record) -> str | None:
+    """ST-16: the identity a record gives evidence for (its account, the account of a univocal alias, or a declared
+    person), never the conservative group of linked aliases (``record.speaker``). A record without an identity
+    state (built outside the loader) keeps the earlier rule."""
+    state = getattr(record, "speaker_identity_state", "")
+    if state:
+        return (record.speaker_identity or None) if state in (*ACCOUNT_STATES, "DECLARED_PERSON") else None
     return record.speaker if record.speaker_unit in PERSON_UNITS else None
+
+
+def _account(record) -> str | None:
+    """ST-16: the contributor account a record gives evidence for (an account, not a verified person)."""
+    return (record.speaker_identity or None) if getattr(record, "speaker_identity_state", "") in ACCOUNT_STATES else None
+
+
+def _link(record) -> dict:
+    try:
+        return json.loads(getattr(record, "speaker_identity_link", "") or "{}")
+    except ValueError:
+        return {}
 
 
 def _stats(values: Iterable[int]) -> dict | None:
@@ -262,6 +280,13 @@ def _identity(speech) -> dict:
         records = [record for record in speech if record.split == split]
         per_split[split] = {"files": len(records), "source_recordings": len({r.source for r in records}),
                             "persons": len({p for r in records if (p := _person(r))}),
+                            # ST-16: accounts (evidence about an account) and declared persons, counted apart
+                            "accounts": len({a for r in records if (a := _account(r))}),
+                            "declared_persons": len({r.speaker_identity for r in records
+                                                     if getattr(r, "speaker_identity_state", "") == "DECLARED_PERSON"}),
+                            "records_without_identity": sum(1 for r in records if not _person(r)),
+                            # the conservative groups of linked aliases and accounts (split protection only)
+                            "speaker_link_groups": len({r.speaker for r in records}),
                             "speaker_ids_not_persons": len({r.speaker for r in records if not _person(r)})}
     person_fraction = sum(units[unit] for unit in PERSON_UNITS) / len(speech) if speech else 0.0
     level = ("persons" if person_fraction == 1.0 else "mixed" if person_fraction > 0 else "source_recordings_or_unverified")
@@ -270,8 +295,28 @@ def _identity(speech) -> dict:
         "mixed": "Doar o parte din segmente au persoană confirmată: analiza între vorbitori se raportează separat pe persoane și pe înregistrări-sursă.",
         "source_recordings_or_unverified": "Niciun segment nu are persoană confirmată: analiza între vorbitori este o analiză între înregistrări-sursă (sau identificatori neverificați), NU între persoane independente.",
     }[level]
+    states = Counter(getattr(record, "speaker_identity_state", "") or "NOT_RECORDED" for record in speech)
+    ambiguous, links = Counter(), {}
+    for record in speech:
+        link = _link(record)
+        if record.speaker_identity_state == "AMBIGUOUS_ALIAS":
+            ambiguous[(link.get("alias", ""), tuple(link.get("accounts", ())))] += 1
+        elif record.speaker_identity_state == "ACCOUNT_BY_ALIAS":
+            key = (link.get("alias", ""), link.get("account", ""))
+            entry = links.setdefault(key, {"alias": key[0], "account": key[1], "basis": link.get("basis", ""),
+                                           "records": 0, "linking_records": link.get("linking_records", [])})
+            entry["records"] += 1
     return {"speaker_units": dict(units), "person_fraction": person_fraction, "analysis_level": level,
-            "statement": statement, "per_split": per_split}
+            "statement": statement, "per_split": per_split,
+            "identity_rule": SPEAKER_IDENTITY_RULE,
+            "identity_states": {state: states.get(state, 0) for state in (*SPEAKER_IDENTITY_STATES, "NOT_RECORDED")},
+            "ambiguous_aliases": [{"alias": alias, "accounts": list(accounts), "records": n}
+                                  for (alias, accounts), n in sorted(ambiguous.items())],
+            "alias_links": [links[key] for key in sorted(links)],
+            "evidence_note": "Un cont (client_id) identifică un cont de contribuitor, nu o persoană verificată; o "
+                             "persoană declarată este o declarație a corpusului, neverificată pe audio. Rândurile cu "
+                             "alias ambiguu sau fără identitate nu sunt dovadă pentru nicio persoană; grupurile de "
+                             "legături (aliasuri și conturi unite) protejează numai împărțirea."}
 
 
 def _leakage(dataset: Dataset, speech) -> dict:
@@ -284,10 +329,12 @@ def _leakage(dataset: Dataset, speech) -> dict:
         return {value: sorted(found) for value, found in splits.items() if len(found) > 1}
 
     persons = spanning(_person)
+    link_groups = spanning(lambda record: record.speaker)
     sources = spanning(lambda record: record.source)
     hashes = spanning(lambda record: record.pcm_hash)
     return {"split_conflicts_reported_by_loader": sum(issue.code == "split_conflict" for issue in dataset.issues),
             "persons_in_several_splits": len(persons), "sources_in_several_splits": len(sources),
+            "speaker_link_groups_in_several_splits": len(link_groups),
             "pcm_duplicates_in_several_splits": len(hashes),
             "examples": {"persons": dict(list(persons.items())[:20]), "sources": dict(list(sources.items())[:20])},
             "note": "Încărcarea strictă refuză corpusul dacă partițiile declarate pun aceeași persoană, sursă sau "
@@ -484,10 +531,21 @@ def _markdown(report: dict) -> str:
     lines += ["| partiție | fișiere | înregistrări-sursă | persoane | identificatori care nu sunt persoane |", "|---|---|---|---|---|"]
     lines += [f"| {split} | {row['files']} | {row['source_recordings']} | {row['persons']} | {row['speaker_ids_not_persons']} |"
               for split, row in identity["per_split"].items()]
+    if "identity_states" in identity:
+        lines += ["", f"- Identitate pe rând (regula încărcătorului): {identity['identity_states']}.",
+                  "- Conturi / persoane declarate / grupuri de legături pe partiție: "
+                  + "; ".join(f"{split} {row['accounts']} / {row['declared_persons']} / {row['speaker_link_groups']}"
+                              for split, row in identity["per_split"].items()) + ".",
+                  *[f"- Alias ambiguu `{item['alias']}` (conturi {item['accounts']}): {item['records']} înregistrări fără "
+                    "identitate, nicio dovadă pentru vreunul dintre conturi." for item in identity["ambiguous_aliases"]],
+                  *[f"- Alias univoc `{item['alias']}` → cont `{item['account']}`: {item['records']} înregistrări; "
+                    f"legătura din {item['linking_records'][:5]} ({item['basis']})." for item in identity["alias_links"]],
+                  f"- {identity['evidence_note']}"]
     lines += ["", "## Scurgeri între partiții", "",
               f"- Conflicte raportate de încărcare: {leakage['split_conflicts_reported_by_loader']}; persoane în mai multe partiții: "
               f"{leakage['persons_in_several_splits']}; surse: {leakage['sources_in_several_splits']}; audio duplicat: "
-              f"{leakage['pcm_duplicates_in_several_splits']}.",
+              f"{leakage['pcm_duplicates_in_several_splits']}; grupuri de legături alias/cont: "
+              f"{leakage.get('speaker_link_groups_in_several_splits', 0)}.",
               "", "## Etichete", "",
               f"- Etichete lipsă pe partiții: {report['labels']['missing_in_split']}.",
               f"- Calitate (semnalări, nimic eliminat): {report['quality']['flags']}.",
