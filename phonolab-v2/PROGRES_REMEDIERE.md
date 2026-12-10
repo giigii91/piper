@@ -2,51 +2,45 @@
 
 ## Lotul curent
 
-**L07 · ST-16 (HIGH), DSR-30 (MEDIUM) · PREGĂTIT, neautorizat.** L06 este încheiat (secțiunea „Loturi încheiate / L06”). Implementarea și testele L07 așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
+**L08 · ST-06 (MEDIUM), ST-17 (HIGH), ST-26 (MEDIUM) · PREGĂTIT, neautorizat.** L07 este încheiat (secțiunea „Loturi încheiate / L07”). Implementarea și testele L08 așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
 
 * **Repere.**
   * Lucru în `giigii91/piper`, ramura `ccr-f01b93b3-6fni21`, directorul `phonolab-v2/`.
-  * Baza este codul de după L06 (commitul `6741983`). Auditul citează liniile de la `e10e192`:
-    * ST-16: `dataset.py:626–639,649–659` și `dataset_audit.py:126–127,258–274`;
-    * DSR-30: `dataset.py:629–632,649–659`, `context.py:327–333` și `stage_d.py:81,549–556`.
-  * Liniile de mai jos sunt cele actuale. `_assign_splits` nu a fost modificat de L01–L06, dar s-a mutat odată cu `_read_manifest` (L02, L06). `context.py` a fost modificat de L02 și L03, iar `stage_d.py` de L01–L05. `dataset_audit.py` nu a fost modificat de L01–L06.
-* **ST-16, reverificat static în codul de după L06 (CONFIRMATĂ static).**
-  * `dataset._assign_splits` (`dataset.py:764`) unește într-o singură componentă `speakers` orice înregistrări care au în comun aliasul `speaker` sau `source_client_id` (`dataset.py:768–770`). Aceeași uniune intră și în grupul de împărțire (`groups`, liniile 769–770).
-  * Pentru fiecare componentă:
-    * dacă există mai multe conturi, se emite numai avertismentul `ambiguous_speaker_alias` (liniile 788–790);
-    * apoi `canonical = clients[0]` (linia 791) și `speaker_unit = "client_id"` pentru toți membrii (liniile 795–797).
-    * Două înregistrări cu aliasul `speaker1` și conturile `A` și `B`, plus un rând fără cont, devin toate `speaker = A`, `speaker_unit = client_id`.
-  * `dataset_audit._person` (`dataset_audit.py:126–127`) întoarce `record.speaker` pentru orice unitate din `PERSON_UNITS` (`client_id`, `declared_person`, linia 51). `_identity` (liniile 258–274) numără deci **o singură persoană** pentru conturile incompatibile, iar `persons` pe partiție (linia 242) le exportă sub identitatea `A`.
-  * În D, `stage_d.unit_of` (`stage_d.py:687–694`) preferă `source_client_id` pe rând. Rândurile cu propriul cont își păstrează contul, ceea ce limitează impactul pe acea cale, cum notează și auditul.
-* **DSR-30, reverificat static (CONFIRMATĂ static).**
-  * Un alias comun, cu `source_client_id` declarat numai la prima înregistrare: uniunea scrie ambelor `speaker = <cont>`, `speaker_unit = "client_id"`. `replace` schimbă numai aceste două câmpuri (`dataset.py:797`), deci a doua înregistrare rămâne cu `source_client_id = ""`.
-  * `context.load_context` transmite segmentului `speaker_unit_kind = record.speaker_unit` (`"client_id"`) și `source_client_id` gol (`context.py:480–481`, echivalentul actual al liniilor 327–333 citate).
-  * `stage_d.unit_of`: contul este gol, iar tipul `client_id` **nu** este în `CONFIRMED_KINDS` (`stage_d.py:87`: `confirmed`, `person`, `contributor`, `client`). Rezultatul este `""`, deci rândul iese din designul `confirmed_speaker` (`keep = unit != ""`, `stage_d.py:770–771`). Se pierde înregistrarea secundară a aceleiași persoane și contrastul între înregistrări.
-  * De la L04, rândul nu mai dispare fără urmă: este numărat `UNIT_UNKNOWN` în populația D (`stage_d.py:718,729`). Rămâne totuși exclus din analiză.
-* **De confirmat prin rulare la începutul lotului:** cele două constatări pe codul de după L06, cu date sintetice. Constatările de mai sus sunt numai statice.
-* **De verificat la începutul lotului:**
-  * cine mai folosește `Record.speaker` drept identitate de persoană: `speakers.py`, `cli.py`, exporturile datasetului, digestul datasetului;
-  * dacă schimbarea identității canonice modifică digestul datasetului, și deci cheile cache C și checkpoint D.
-* **Cerințe afectate:** R12, R15, R27 și R31. AUDIT_REMEDIERI.md §1.4 cere:
-  * păstrarea clientului identificat pe fiecare rând;
-  * identitatea canonică numai la aliasurile confirmate univoc;
-  * starea ambiguă explicită pentru rândurile fără dovezi suficiente;
-  * o legătură conservatoare între aliasuri pentru separarea partițiilor nu certifică aceeași persoană pentru inferență.
+  * Baza este codul de după L07 (commitul `ef7a039`). Auditul citează liniile de la `e10e192`:
+    * ST-06: `audio_fingerprint.py:54–55,92–96,114–121`;
+    * ST-17: `dataset_audit.py:405–435,439–471` și `audio_fingerprint.py:114–120,127–145,158–166`;
+    * ST-26: `audio_fingerprint.py:168–180` și `dataset_audit.py:386–401,424–435`.
+  * `audio_fingerprint.py` nu a fost modificat de L01–L07: liniile citate sunt și cele actuale. `dataset_audit.py` a fost modificat de L07 (`_person`, `_identity`, `_leakage`, `_markdown`), deci liniile de mai jos sunt cele actuale.
+* **ST-06, reverificat static (CONFIRMATĂ static).**
+  * `FingerprintSet.verifiable` (`audio_fingerprint.py:114–121`) calculează `np.add.reduceat(strong, offsets[:-1])`.
+  * Pentru lungimile `[100, 0]`, indicii sunt `[0, 100]`, iar 100 este egal cu lungimea vectorului. NumPy ridică `IndexError` înainte ca masca `lengths > 0` să fie aplicată.
+  * `verifiable` este apelat de `_content_leakage` (`dataset_audit.py:446`) și de `_previous_use` (liniile 457 și 480), deci auditul se oprește când ultima înregistrare nu are amprentă.
+* **ST-17, reverificat static (CONFIRMATĂ static).** În `dataset_audit._previous_use` (`dataset_audit.py:452–520`):
+  * `scope_ids` (linia 455) poate fi vid (niciun rând TEST). Toate nivelurile dau atunci zero suprapuneri și zero lipsuri, deci `INDEPENDENT` cu `records_compared = 0` și `test_independent_of_previous = True`.
+  * Nivelul PCM (linia 465) este `_state(len(pcm_hits), True)`: declarat complet chiar dacă fișierul vechi nu are `pcm_hashes` (`used_pcm` este atunci vid).
+  * `verifiable` numără cadrele puternice cu codurile 0 și 0xFFFFFFFF, pe care `FingerprintIndex` le elimină (`audio_fingerprint.py:129`). O înregistrare „verificabilă” poate deci să nu aibă niciun cod indexabil.
+  * `FingerprintIndex.matches` (liniile 135–166) caută numai alinieri cu cel puțin un cod identic și verifică doar primele `max_candidates = 50`. Lipsa unui candidat este tratată ca absența suprapunerii.
+  * Parametrii de amprentare ai fișierului vechi nu sunt comparați cu cei curenți înainte de comparație.
+* **ST-26, reverificat static (CONFIRMATĂ static).**
+  * `FingerprintIndex._verify` (`audio_fingerprint.py:168–180`) calculează BER pe toate cadrele puternice ale alinierii.
+  * O porțiune comună scurtă într-o aliniere lungă este diluată de restul alinierii: suprapunerea locală nu este găsită și nu are poziții raportate.
+  * `_content_leakage` și `_previous_use` raportează numai `overlap_seconds` și `ber` pe întreaga aliniere.
+* **De confirmat prin rulare la începutul lotului:** cele trei constatări, pe codul de după L07, cu date sintetice. Constatările de mai sus sunt numai statice.
+* **Cerințe afectate:** R15 și R31. AUDIT_REMEDIERI.md §1.5 cere:
+  * diferențe între sume prefixate pentru segmentele vide;
+  * corpusuri nevide, PCM verificabil și configurații de amprentare comparabile;
+  * detectarea suprapunerilor pe intervale locale contigue, cu poziții și prag pentru alarme întâmplătoare;
+  * un rezultat negativ care păstrează limita metodei de detecție.
 * **Funcții de urmărit:**
-  * `phonolab/dataset.py`: `_assign_splits` și `Record` (`speaker`, `speaker_unit`, `source_client_id`);
-  * `phonolab/dataset_audit.py`: `_person` și `_identity`;
-  * `phonolab/context.py`: construcția segmentului;
-  * `phonolab/stage_d.py`: `unit_of`, `CONFIRMED_KINDS` și `design_for`.
-* **Criteriile de acceptare** (AUDIT_TESTE_PAS_10.md, rândurile ST-16 și DSR-30), pe stimuli sintetici:
-  * **ST-16.** Două corpusuri cu aliasul `speaker1`, dar cu conturi diferite, plus un rând fără client. Numărul persoanelor și grupul de împărțire se verifică separat:
-    * conturile incompatibile nu devin aceeași persoană printr-un nume generic;
-    * proveniența ambiguă rămâne vizibilă;
-    * gruparea conservatoare pentru split rămâne distinctă de identitatea demonstrată.
-  * **DSR-30.** Două înregistrări, un alias și un singur cont atribuit, fără contradicție: aliasul confirmat neambiguu păstrează identitatea contului în toate înregistrările, inclusiv în designul `confirmed_speaker` din D.
-  * **Control DSR-30.** Aliasuri contradictorii: aliasul rămâne ambiguu și documentat.
-* **Control general:** împărțirea pe grupuri conservatoare (partițiile) rămâne aceeași ca înainte de L07. Se compară explicit.
+  * `phonolab/audio_fingerprint.py`: `FingerprintSet.verifiable`, `FingerprintIndex.__init__`, `matches` și `_verify`;
+  * `phonolab/dataset_audit.py`: `_state`, `_content_leakage`, `_previous_use`, `_load_previous` și scrierea `dataset-fingerprints.json`.
+* **Criteriile de acceptare** (AUDIT_TESTE_PAS_10.md, rândurile ST-06, ST-17 și ST-26), pe stimuli sintetici:
+  * **ST-06.** Lungimile `[100,0]`, `[0,100,0]`, `[0,0]` și setul vid: nicio excepție; ultimul segment scurt este marcat neverificabil, iar elementele insuficiente rămân identificate individual.
+  * **ST-17.** Set TEST vid, amprente puternice identice cu codul 0, coduri apropiate fără potrivire exactă, peste 50 de alinieri și JSON vechi fără hashuri. Fiecare dă `UNVERIFIED` sau dovada directă a suprapunerii, niciodată `INDEPENDENT` dintr-o comparație neconcludentă. Suprapunerea demonstrată prin conținut prevalează față de numele diferite.
+  * **ST-26.** Alinieri cu un segment comun numai în interior și cu margini necorelate. Subsecvența comună suficient de lungă este localizată și raportată cu pozițiile din ambele surse. Marginile distincte nu șterg dovada.
+* **Control general:** pe un corpus fără suprapuneri, cu toate nivelurile verificabile, starea rămâne `INDEPENDENT`. Pragurile de detecție (`max_ber`, `min_overlap_seconds`) nu se schimbă pentru a obține un rezultat.
 * **Experiment sau mediu:** NU NECESITĂ (stimuli sintetici).
-* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L06, regresia, actualizarea registrului, commit și push.
+* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L07, regresia, actualizarea registrului, commit și push.
 
 ## Loturi încheiate
 
@@ -745,6 +739,134 @@ Adaptarea schimbă numai interfața sau numele. Oracolul matematic și cel de pr
   * Datele reale nu au fost reanalizate; nu s-a rulat nimic pe TRAIN, VALIDATION sau TEST reale.
 * **Experiment sau hardware:** NU NECESITĂ.
 
+### L07 · ST-16 (HIGH), DSR-30 (MEDIUM) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC
+
+* **Commitul codului:** `ef7a039`. Registrul a fost actualizat în commitul următor.
+* **Traseul identității, urmărit în cod** (la `39bf88e`):
+  * **Manifestul:**
+    * `_read_manifest` citește aliasul local (`speaker`, din TXT) și contul (`source_client_id` sau `client_id`, din CSV);
+    * `_read_audio_rows` construiește `Record` cu `raw_speaker`, `source_client_id` și `speaker_unit`: `client_id` dacă rândul are cont, altfel declarația corpusului.
+  * **Încărcătorul:** `_assign_splits` unește aliasurile și conturile într-o componentă.
+    * Componenta servește la împărțire, în `groups` și în `record.group`.
+    * Tot ea scria peste fiecare rând `speaker = clients[0]` și `speaker_unit = client_id`. Aceasta este sursa ambelor defecte.
+  * **`record.speaker`** este folosit ca grup de vorbitor (nu ca persoană dovedită) de:
+    * protecția împotriva scurgerilor: `research.py:1141`, `protocol.py`, `experiments.py` și verificarea partițiilor din context;
+    * amprenta datasetului (`dataset.py`, lista `manifest` din `load_dataset`).
+  * **Auditul datasetului:** `_person` întorcea `record.speaker` pentru unitățile `client_id` / `declared_person`. Rezultatul intra în numărul de persoane, în persoanele exportate în `dataset-fingerprints.json`, în scurgerile între partiții și în comparația cu corpusurile folosite anterior.
+  * **Contextul:**
+    * segmentul primea `unit = record.speaker`, `speaker_unit_kind = record.speaker_unit` și `source_client_id`;
+    * segmentele excluse la aliniere păstrau numai `speaker_unit`.
+  * **Etapa D:**
+    * metadatele segmentelor devin `eventset.meta`, apoi trec prin `design_for` → `unit_of`;
+    * în modul `confirmed_speaker`, unitatea era `source_client_id` sau, dacă tipul era în `CONFIRMED_KINDS` (`confirmed`, `person`, `contributor`, `client`), `speaker_unit`;
+    * `client_id` și `declared_person` nu sunt în `CONFIRMED_KINDS`;
+    * un rând fără unitate ieșea din design (`keep = unit != ""`) și era numărat `UNIT_UNKNOWN` în populație (L04), fără motiv.
+* **Constatarea, reconfirmată prin rulare pe codul vechi.**
+  * Mediul: worktree la `39bf88e`, Python 3.10.20, `PYTHONPATH=<arbore>:<arbore>/tests`. Originea `phonolab.dataset`, `dataset_audit`, `context` și `stage_d` a fost tipărită: worktree-ul vechi.
+  * Corpusul este sintetic:
+    * înregistrări-sursă cu câte 4 segmente (`a`, `e`, `s`, `m`) tăiate exact din ele;
+    * fiecare segment este un rând TXT cu aliasul sursei și un rând CSV cu contul ei, gol pentru rândurile care au numai aliasul;
+    * patru surse de umplutură au conturile `acct-C` … `acct-F`.
+  * Rezultatele, pe cod vechi și pe cod nou:
+
+| Caz | Cod vechi | Cod nou |
+|---|---|---|
+| **Alias ambiguu** (`spk` cu `acct-A` și `acct-B`; X numai cu `spk`) | Încărcătorul: `speaker = acct-A` pentru A, B și X, toate `client_id`. Auditul: **5 persoane**; B și X exportate ca `acct-A`. D: B rămâne `acct-B` (contul propriu din `unit_of`); X exclus, fără motiv. | A `ACCOUNT acct-A`, B `ACCOUNT acct-B`; X `AMBIGUOUS_ALIAS`, fără identitate, `speaker_unit = unverified`, cu conturile aliasului în legătură. Auditul: 6 persoane = 6 conturi, X fără persoană, aliasul ambiguu listat. D: A și B pe conturile lor; X exclus cu `ambiguous_alias` (4), aliasul ambiguu raportat. Problema nouă `ambiguous_alias_without_account` în încărcător. |
+| **Alias univoc** (`spk` numai cu `acct-A`; X numai cu `spk`) | Auditul: X = `acct-A`. D: **X exclus** (tipul `client_id` lipsește din `CONFIRMED_KINDS`): 20 de rânduri cu identitate, A cu o singură înregistrare (`SPEAKER_SINGLE_RECORDING`); `analyze`: `UNIT_UNKNOWN` 4, `acct-A` 4. | X `ACCOUNT_BY_ALIAS acct-A`, cu `linking_records` = cele 4 rânduri A și baza legăturii. D: 24 de rânduri; X sub unitatea `acct-A`; A are două înregistrări (`SPEAKER_ACROSS_RECORDINGS`, `{1: 4, 2: 1}`). `analyze`: `acct-A` 8 (a, e, s, m câte 2), fără `UNIT_UNKNOWN`; `evidence.alias_links` păstrează originea legăturii. |
+| **Identitate necunoscută** (U, alias `anon`, fără cont) | Auditul: U fără persoană. D: U exclus, numărat `UNIT_UNKNOWN` 4, **fără motiv**. | U `UNKNOWN`, cu legătura `no_account_no_link` și unitatea declarată. Auditul: 24 de fișiere, 4 fără identitate. D: U exclus cu `no_account_no_link` (4); `rows_with_identity` 20 + `excluded_rows` 4 = 24; populația: `UNIT_UNKNOWN` 4. |
+| **Reordonare** (toate tabelele în ordine inversă, toate cele trei cazuri) | Identic (amprentă, grupuri, audit, unități D) | Identic, inclusiv identitățile, legăturile, auditul și dovezile D |
+
+  * **Controlul grupării pentru împărțire:** amprenta datasetului și dimensiunile grupurilor de împărțire sunt **identice** pe codul vechi și pe cel nou în toate cele trei cazuri (`0cf29686…`, `f7d0b334…`, `58ef15fb…`).
+* **Regula implementată** (`phonolab/dataset.py`, `SPEAKER_IDENTITY_RULE`). Identitatea se stabilește pe fiecare înregistrare, din propriile ei declarații comparate cu toate înregistrările încărcate:
+  * cont propriu → `ACCOUNT`, acel cont. Dacă aliasul este folosit și cu alte conturi, ele apar în `alias_also_used_by_accounts`;
+  * numai aliasul, declarat în tabele cu un singur cont (pe rânduri care declară ambele, sau aliasul este chiar id-ul contului) → `ACCOUNT_BY_ALIAS`, acel cont. Legătura păstrează aliasul, contul, baza și înregistrările care o documentează;
+  * numai aliasul, declarat cu mai multe conturi → `AMBIGUOUS_ALIAS`, nicio identitate;
+  * aliasul nu este declarat cu niciun cont → `DECLARED_PERSON` (aliasul, dacă toate înregistrările lui declară `speaker_unit = person`) sau `UNKNOWN`, nicio identitate.
+  * Un cont identifică un cont de contribuitor, **nu o persoană verificată**. O persoană declarată este o declarație a corpusului, neverificată pe audio.
+  * **Gruparea conservatoare** (`Record.speaker`, uniunea aliasurilor și conturilor, și `Record.group`) rămâne neschimbată și servește numai împărțirii și protecției împotriva scurgerilor. Nu este niciodată folosită ca identitate.
+  * `speaker_unit` urmează identitatea rândului: `client_id` pentru un cont, `unverified` pentru un alias ambiguu, altfel declarația cea mai slabă a aliasului, ca înainte.
+* **Unde se folosește identitatea pe rând:**
+  * `dataset_audit`:
+    * `_person` (persoane, persoanele exportate, scurgeri, comparația cu corpusurile anterioare);
+    * `_identity` adaugă, pe partiție, conturi / persoane declarate / înregistrări fără identitate / grupuri de legături, plus stările, aliasurile ambigue, legăturile univoce cu originea lor și nota despre ce identifică dovada;
+    * `_leakage` adaugă `speaker_link_groups_in_several_splits`;
+    * raportul `.md` are liniile corespunzătoare.
+  * `context`:
+    * segmentul poartă `speaker_identity`, `speaker_identity_state` și `speaker_identity_link` (în `METADATA_FIELDS`, deci și în digestul D);
+    * segmentele excluse poartă identitatea și tipul;
+    * `identity_confidence` numește aliasul univoc și pe cel ambiguu;
+    * raportul are `speaker_identity_states`.
+  * `stage_d`:
+    * `unit_of` folosește identitatea încărcătorului în modul `confirmed_speaker` (cont propriu sau al aliasului univoc), niciodată grupul;
+    * rândurile fără identitate de stare (construite manual, în afara încărcătorului) păstrează regula veche;
+    * `design_for` raportează `rows_by_identity_state`, `excluded_rows`, `excluded_by_reason` (`ambiguous_alias`, `declared_person_not_confirmed`, `no_account_no_link`), `evidence_identifies` (`account` / `person`), `alias_links` (cu înregistrările care documentează legătura) și `ambiguous_aliases`;
+    * `EXCLUDED_FIELDS` păstrează identitatea segmentelor excluse.
+* **Ce nu s-a schimbat (intenționat):**
+  * regula `confirmed_speaker` pentru persoanele declarate. `declared_person` nu era în `CONFIRMED_KINDS` și rămâne exclus, acum cu motivul `declared_person_not_confirmed`. Admiterea lui ar fi o relaxare a criteriului, neautorizată;
+  * amprenta datasetului (identitatea este derivată din metadatele deja incluse în ea);
+  * grupurile și partițiile;
+  * mesajele de refuz pentru scurgeri.
+* **Modificări (fișier: funcție):**
+  * `phonolab/dataset.py`:
+    * noi: `SPEAKER_IDENTITY_STATES`, `ACCOUNT_STATES`, `SPEAKER_IDENTITY_RULE`, `_speaker_identities`, câmpurile `Record.speaker_identity`, `speaker_identity_state` și `speaker_identity_link`;
+    * modificată: `_assign_splits` (identitatea pe rând, `speaker_unit` pe rând, problema `ambiguous_alias_without_account`).
+  * `phonolab/dataset_audit.py`:
+    * noi: `_account`, `_link`;
+    * modificate: `_person`, `_identity`, `_leakage`, `_markdown`, importurile.
+  * `phonolab/context.py`: `Segment` (3 câmpuri), `METADATA_FIELDS`, `_identity_confidence`, `load_context` (segmentele excluse, segmentele, raportul).
+  * `phonolab/stage_d.py`:
+    * noi: `IDENTITY_EXCLUSION`, `identity_exclusion`, `_identity_evidence`;
+    * modificate: `unit_of`, `design_for`, `EXCLUDED_FIELDS`, docstring-ul modulului, importurile.
+  * `tests/test_remediere_l07.py`: 10 teste sintetice, nou.
+* **Consecințe de comportament (intenționate):**
+  * **digestul D** se schimbă pentru orice corpus încărcat prin context, fiindcă metadatele segmentelor au câmpuri noi. Tabelele de evenimente existente nu mai sunt refolosite, ci recalculate. Cheile cache ale etapei C nu conțin metadate;
+  * **auditul datasetului** numără persoanele după identitatea pe rând. Pe un corpus cu alias ambiguu, numărul de persoane crește (conturile nu mai sunt contopite), iar rândurile ambigue apar fără persoană. Comparația cu corpusurile folosite anterior devine UNVERIFIED pentru ele (`speech_records_without_person_now`), nu INDEPENDENT;
+  * **`speaker_unit`** al rândurilor cu alias ambiguu devine `unverified` (înainte `client_id`). `Dataset.speaker_units` și `analysis_level` din cercetare se schimbă pentru astfel de corpusuri;
+  * **D `confirmed_speaker`** primește rândurile aliasurilor univoce: mai multe rânduri și mai multe înregistrări pe unitate, deci alt nivel de dovadă posibil.
+* **Cerințe.** R12, R15, R27 și R31: identitatea vorbitorului pe rând, cu legături univoce documentate și stări ambigue explicite. Gruparea conservatoare pentru împărțire rămâne distinctă. Nicio cerință nu devine INTEGRALĂ: R15 și R31 au încă ST-17 și DSR-25 deschise, iar R12 și R27 au alte ID-uri deschise. Etapele C și D rămân neaprobate.
+* **Verificare statică.**
+  * `py_compile` curat cu Python 3.13 și 3.10.20, iar `pyflakes` curat pe cele patru module și pe test.
+  * Scanarea AST nu găsește parametri nefolosiți în funcțiile noi sau modificate. Singura excepție, `speech` din `_leakage`, era nefolosit și înainte de L07.
+  * Folosirile lui `record.speaker`, `speaker_unit` și `_person` au fost căutate în `phonolab/`. Cele de grupare (cercetare, protocol, experimente, augmentare, context) au rămas pe `record.speaker`, intenționat.
+* **Comenzile de test** (din `phonolab-v2/`; originea modulelor este tipărită de un plugin pytest temporar, care include acum `dataset_audit` și `context`):
+  * `python -m pytest tests/test_remediere_l07.py -q -p no:cacheprovider` (Python 3.13; Python 3.10.20 cu `PYTHONPATH=.:tests`);
+  * pe codul vechi: același fișier copiat temporar într-un worktree la `39bf88e`, cu Python 3.10.20;
+  * L01–L07: `python -m pytest tests/test_remediere_l01.py … tests/test_remediere_l07.py -q -p no:cacheprovider`, cu ambele interpretoare;
+  * regresia: `test_dataset`, `test_integrity`, `test_pipeline`, `test_stage_b`, `test_stage_b_fixes`, `test_stage_c`, `test_stage_c2`, `test_stage_c3`, `test_stage_c_context`, `test_stage_c_fixes`, `test_stage_d`, `test_stage_d2`, `test_stage_d3`, `test_stage_d4` și `test_stage_d5` (toate suitele care importă `dataset`, `dataset_audit`, `context` sau `stage_d`).
+    * Opțiuni: `--deselect tests/test_stage_d.py::test_orchestrator_end_to_end_on_synthetic_events --continue-on-collection-errors`.
+    * Rulată pe codul nou și pe worktree-ul `39bf88e`, cu **același interpret** (Python 3.10.20, `PYTHONPATH=.`).
+* **Rezultate efective.**
+  * **Înainte de corecție** (`39bf88e`, Python 3.10.20; modulele importate din worktree-ul vechi, verificat): **7 eșuate, 3 trecute.** Fiecare eșec este pe o aserțiune de comportament:
+    * alias ambiguu: persoana exportată pentru B este `acct-A`, nu `acct-B`;
+    * alias univoc: rândurile X sunt excluse din `confirmed_speaker` (traseul `design_for` și traseul `analyze`, 20 de rânduri în loc de 24);
+    * identitate necunoscută: fără motivul excluderii (`excluded_by_reason` absent), atât în `design_for`, cât și în `analyze`;
+    * gruparea pentru împărțire: identitatea statistică lipsește (`None`), deci nu este distinctă de grup;
+    * cont sau persoană: persoana declarată nu are stare.
+    * Trec cele 3 teste de reordonare. Pe codul vechi reordonarea nu schimba nici atribuirile, nici numărătorile (verificat și în demonstrație): ele sunt controlul.
+  * **După corecție:** **10/10 trecute** pe Python 3.13.18 și pe Python 3.10.20, cu modulele importate din arborele curent (verificat). Testele verifică, pe fiecare caz:
+    * alias ambiguu: A și B pe conturile proprii în încărcător, audit și D; rândul numai cu aliasul are starea `AMBIGUOUS_ALIAS`, nu are persoană, este exclus din D cu `ambiguous_alias` și nu adaugă rânduri la `acct-A` sau `acct-B`; aliasul ambiguu este raportat cu conturile lui;
+    * alias univoc: rândurile numai cu aliasul ajung în designul `confirmed_speaker` și în `analyze` sub `acct-A` (24 de rânduri, `acct-A` măsurat 8), cu originea legăturii (alias, cont, bază, înregistrările care o documentează);
+    * identitate necunoscută: rândurile rămân numărate (auditul, `excluded_rows`, populația D) cu motivul `no_account_no_link`;
+    * reordonarea tuturor tabelelor păstrează atribuirile, legăturile și numărătorile în toate cele trei cazuri;
+    * gruparea pentru împărțire rămâne comună (A, B și X în același grup și aceeași partiție) și distinctă de identitatea statistică; partițiile care ar separa grupul sunt refuzate („leak”);
+    * raportul spune ce identifică dovada: `evidence_identifies` (`account` / `person`), persoana declarată exclusă cu `declared_person_not_confirmed`.
+  * **Testele L01–L07:** **77/77 trecute** pe Python 3.13.18 (294 s) și **77/77** pe Python 3.10.20 (426 s): cele **67** de teste L01–L06 plus cele 10 L07. Modulele (`phonolab`, `dataset`, `dataset_audit`, `context`, `stage_d`, `speakers`, `cli`) sunt importate din arborele curent (verificat). Rulările s-au făcut în paralel cu regresia.
+  * **Regresia:** cod nou și bază (`39bf88e`), ambele pe Python 3.10.20 cu `PYTHONPATH=.`, fiecare din propriul arbore (originea modulelor verificată): **229 trecute, 42 eșuate, 2 erori de colectare** pe ambele, în 1329 s și 1312 s (rulate în paralel). **Setul de eșecuri este identic** (comparat mecanic), iar **mesajele de eroare sunt identice** (diferă numai calea arborelui și directorul temporar). Niciun fișier `phonolab/*.py` nu a fost modificat în timpul rulării.
+    * 24 de eșecuri sunt cele ale etapei C deja consemnate (`test_stage_c.py` 12, `test_stage_c2.py` 6, `test_stage_c_context.py` 3, `test_stage_c_fixes.py` 3). Diagnosticul lor rămâne deschis.
+    * 5 eșecuri sunt în `test_stage_c3.py`, suită rulată acum pentru prima dată într-o regresie a remedierii (L07 o include fiindcă importă `context`). Ele apar identic pe `39bf88e`, deci sunt anterioare L07. Cauza lor nu a fost analizată și nu este atribuită.
+    * 12 eșecuri D (`test_stage_d.py` 1, `test_stage_d3.py` 1, `test_stage_d5.py` 10): toate sunt printre cele 12 analizate la L01, identice pe bază.
+    * Cele 2 erori de colectare sunt `test_stage_d2.py` și `test_stage_d4.py` (ImportError, TS-02, L53), identice pe bază.
+    * 1 eșec `test_pipeline.py::test_joint_research_fits_formulas_of_one_terminal_set_together`: lipsa dependenței opționale PyTorch în venv-ul 3.10.20, ca la L06; identic pe bază.
+    * `test_dataset`, `test_integrity`, `test_stage_b` și `test_stage_b_fixes` trec integral.
+* **Limite rămase:**
+  * Spațiul de nume al aliasurilor este global: același alias în două corpusuri încărcate împreună este comparat ca un singur alias. Este alegerea conservatoare: un rând care are numai aliasul primește un cont numai dacă niciun corpus nu declară aliasul cu alt cont.
+  * Pentru persoanele declarate fără cont, două corpusuri cu același alias și `speaker_unit = person` dau aceeași identitate declarată, ca înainte. Distincția pe corpus nu a fost introdusă, fiindcă `declared_person` nu intră oricum în `confirmed_speaker`.
+  * Legătura univocă este directă (alias ↔ cont pe aceleași rânduri). Un lanț prin alt alias nu creează o legătură. Un alias folosit numai cu `acct-A` este univoc chiar dacă `acct-A` mai are un alt alias, ambiguu.
+  * Contul nu este verificat pe audio. Dovada rămâne la nivel de cont.
+  * `speaker_ids_not_persons` din audit numără etichetele grupurilor de legături ale rândurilor fără persoană. Pentru un alias ambiguu, eticheta este cea a grupului (`acct-A`), deci se citește împreună cu `records_without_identity`.
+  * Datele reale nu au fost reanalizate; nu s-a rulat nimic pe TRAIN, VALIDATION sau TEST reale.
+* **Experiment sau hardware:** NU NECESITĂ.
+
 ## Constatări suplimentare urmărite (N-1…N-4, în afara celor 156)
 
 Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L31, N-3 în L54. N-4 a apărut în L02 și a fost remediată acolo, pentru că bloca direct controlul pozitiv DSR-33.
@@ -849,8 +971,8 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | L04 | 1.2 | DSR-26 | L03 | Populația exclusă la aliniere păstrată, cu motiv și numitori, inclusiv în digestul datasetului | ÎNCHIS (`bce33a2`) |
 | L05 | 1.3 | DSR-32 | L01 | Disjuncția identităților verificată la orice API care primește discovery și held-out | ÎNCHIS (`807df64`) |
 | L06 | 1.3 | ST-20 | — | Valori canonice și reguli de conflict TXT/CSV în raportul de vorbitori | ÎNCHIS (`6741983`) |
-| L07 | 1.4 | ST-16, DSR-30 | L06 | Identitatea vorbitorilor: client pe rând, aliasuri univoce, stare ambiguă explicită | PREGĂTIT (curent) |
-| L08 | 1.5 | ST-06, ST-17, ST-26 | — | Verificarea suprapunerii: sume prefixate, corpusuri nevide, suprapuneri locale, limita detecției | PLANIFICAT |
+| L07 | 1.4 | ST-16, DSR-30 | L06 | Identitatea vorbitorilor: client pe rând, aliasuri univoce, stare ambiguă explicită | ÎNCHIS (`ef7a039`) |
+| L08 | 1.5 | ST-06, ST-17, ST-26 | — | Verificarea suprapunerii: sume prefixate, corpusuri nevide, suprapuneri locale, limita detecției | PREGĂTIT (curent) |
 | L09 | 1.6 | ST-18, ST-24 | — | Importul negativelor: nume injective, manifest verificat, publicare atomică; licența exactă | PLANIFICAT |
 | L10 | 1.6 | ST-19, ST-22 | — | Metadate: rata fiecărei surse, ambiguitatea unității, delimitatori TextGrid | PLANIFICAT |
 | L11 | 1.7 | EN-05, INT-03 | — | Seturi sintetice cu toate partițiile; proveniența valorilor implicite alese pe TEST istoric | PLANIFICAT |
@@ -916,11 +1038,11 @@ Ordinea urmează loturile. **Fișiere** sunt căile citate în constatare (AUDIT
 | 6 | DSR-26 | HIGH | Segmentele excluse la aliniere dispar din populația analizei D | L04 | L03 | R13, R16, R27; PAS 7.9, PAS 9.3, PAS 9.9 | `phonolab/context.py`, `phonolab/stage_d.py` | CONFIRMATĂ (rulare pe `bc39ecf`: 10 eligibile, 9 excluse → acoperire 1/1; același digest și aceeași cheie checkpoint cu 9 sau 4 excluderi) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`bce33a2`; `stage_d.py`, `coverage.py`) | TRECUT 7/7 L04 pe 3.13 și 3.10.20 (înainte 0/7) | NU NECESITĂ |
 | 7 | DSR-32 | HIGH | API-ul de căutare acceptă mulțimi discovery și held-out suprapuse | L05 | L01 | R15, R21, R24, R31 | `phonolab/cancellation.py` | CONFIRMATĂ (rulare pe `4b88eb8`: o unitate comună, mulțimi identice și copii redenumite acceptate cu ajustare și confirmare; scorurile altei împărțiri refolosite de `confirm`, `search` și registrul D) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`807df64`; `cancellation.py`, `stage_d.py`; garda L01 `6dba05e` păstrată) | TRECUT 10/10 L05 pe 3.13 și 3.10.20 (înainte: 9 eșuate, 1 trecut = controlul) | NU NECESITĂ |
 | 8 | ST-20 | MEDIUM | Identitatea de partiție din CSV lipsește din raportul de vorbitori | L06 | — | R31 | `phonolab/speakers.py` | CONFIRMATĂ (rulare pe `be32b12`: partiția numai din CSV ignorată, scurgere 0; `Validation` / `val` dau o scurgere falsă; conflictul TXT/CSV refuzat de încărcător nu apare în raport) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`6741983`; `dataset.py`, `speakers.py`; o singură regulă, `resolve_split`) | TRECUT 8/8 L06 pe 3.13 și 3.10.20 (înainte: 7 eșuate, 1 trecut = cazul numai TXT) | NU NECESITĂ |
-| 9 | ST-16 | HIGH | Aliasul local al vorbitorului unește persoane contradictorii | L07 | L06 | R12, R31 | `phonolab/dataset.py`, `phonolab/dataset_audit.py` | CONFIRMATĂ static (L06 → L07: `_assign_splits` dă întregii componente `clients[0]` și `client_id`, cu numai un avertisment; `dataset_audit._person` numără conturile incompatibile ca o singură persoană) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 10 | DSR-30 | MEDIUM | Modul de vorbitor confirmat pierde aliasuri deja asociate unui cont | L07 | L06 | R12, R15, R27 | `phonolab/dataset.py`, `phonolab/stage_d.py` | CONFIRMATĂ static (L06 → L07: a doua înregistrare primește `speaker_unit = client_id` cu cont gol; `client_id` nu este în `CONFIRMED_KINDS`, deci rândul iese din `confirmed_speaker`, numărat `UNIT_UNKNOWN` de la L04) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 11 | ST-06 | MEDIUM | O amprentă vidă la final poate opri verificarea independenței | L08 | — | R15, R31 | `phonolab/audio_fingerprint.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 12 | ST-17 | HIGH | Un set gol sau o amprentă necomparabilă poate certifica independența | L08 | — | R15, R31 | `phonolab/dataset_audit.py`, `phonolab/audio_fingerprint.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 13 | ST-26 | MEDIUM | Raportarea suprapunerii de conținut compară întreaga aliniere | L08 | — | R15, R31 | `phonolab/audio_fingerprint.py`, `phonolab/dataset_audit.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 9 | ST-16 | HIGH | Aliasul local al vorbitorului unește persoane contradictorii | L07 | L06 | R12, R31 | `phonolab/dataset.py`, `phonolab/dataset_audit.py` | CONFIRMATĂ (rulare pe `39bf88e`: B și rândul numai cu aliasul primesc `speaker = acct-A`, `client_id`; auditul numără 5 persoane în loc de 6 și exportă B ca `acct-A`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`ef7a039`; `dataset.py`, `dataset_audit.py`, `context.py`, `stage_d.py`; identitate pe rând, `AMBIGUOUS_ALIAS` explicit, gruparea pentru împărțire neschimbată) | TRECUT 10/10 L07 pe 3.13 și 3.10.20 (înainte: 7 eșuate, 3 trecute = controalele de reordonare) | NU NECESITĂ |
+| 10 | DSR-30 | MEDIUM | Modul de vorbitor confirmat pierde aliasuri deja asociate unui cont | L07 | L06 | R12, R15, R27 | `phonolab/dataset.py`, `phonolab/stage_d.py` | CONFIRMATĂ (rulare pe `39bf88e`: rândurile cu alias univoc ies din `confirmed_speaker`, 20 de rânduri în loc de 24, `UNIT_UNKNOWN` 4, `acct-A` cu o singură înregistrare) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`ef7a039`; `ACCOUNT_BY_ALIAS` cu originea legăturii, folosit de `stage_d.unit_of`; excluderile cu motiv) | TRECUT 10/10 L07 pe 3.13 și 3.10.20 (înainte: 7 eșuate, 3 trecute = controalele de reordonare) | NU NECESITĂ |
+| 11 | ST-06 | MEDIUM | O amprentă vidă la final poate opri verificarea independenței | L08 | — | R15, R31 | `phonolab/audio_fingerprint.py` | CONFIRMATĂ static (L07 → L08: `verifiable` dă lui `np.add.reduceat` indicele `len(codes)` pentru lungimile `[100,0]`, `IndexError`) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 12 | ST-17 | HIGH | Un set gol sau o amprentă necomparabilă poate certifica independența | L08 | — | R15, R31 | `phonolab/dataset_audit.py`, `phonolab/audio_fingerprint.py` | CONFIRMATĂ static (L07 → L08: `scope_ids` vid dă INDEPENDENT cu 0 înregistrări comparate; nivelul PCM complet fără `pcm_hashes`; `verifiable` numără codurile 0 / 0xFFFFFFFF neindexate; numai alinieri cu vot exact, cel mult 50) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 13 | ST-26 | MEDIUM | Raportarea suprapunerii de conținut compară întreaga aliniere | L08 | — | R15, R31 | `phonolab/audio_fingerprint.py`, `phonolab/dataset_audit.py` | CONFIRMATĂ static (L07 → L08: `_verify` calculează BER pe întreaga aliniere; o porțiune comună internă este diluată și nu are poziții raportate) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 14 | ST-18 | HIGH | Coliziuni de nume și reluare inconsistentă la importul negativelor | L09 | — | R14 | `phonolab/negatives.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 15 | ST-24 | MEDIUM | Identificatorul licenței este dedus dintr-un substring | L09 | — | R14 | `phonolab/negatives.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 16 | ST-19 | MEDIUM | Scalele temporale în eșantioane se pierd chiar când sunt declarate | L10 | — | aria proprie (B / instrumente; fără cerință R1–34 citată) | `phonolab/corpus_links.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
@@ -1093,6 +1215,7 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 * Toate cele 156 de ID-uri au rând de oracol în AUDIT_TESTE_PAS_10.md (160 de rânduri: 156 plus cele 4 manifestări).
 * Toate ID-urile din AUDIT_REMEDIERI.md sunt acoperite. DSR-33 apare acolo în 1.1 și în 1.3 și a fost atribuit lui L02 (1.1). AC-33, ST-07, ST-15 și AR-04 sunt manifestările consolidate de mai sus.
 * Verificarea a fost făcută mecanic, cu aserțiuni care opresc generarea la orice abatere: număr, unicitate, acoperire de loturi și prezență în planul de teste.
+* **Reverificat după L07** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui.
 * **Reverificat după L06** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui.
 * **Reverificat după L05** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri.
 * **Reverificat după L04** (2026-12-10), mecanic: tot **156** de rânduri, cu ID-uri unice, egale cu antetele din AUDIT_COMPLET.md.
@@ -1116,4 +1239,6 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 | 2026-12-10 | L05 | DSR-32 implementat: garda de disjuncție (unitate comună, mulțimi identice, componente fizice L01) în `search`, `confirm(discovery=)` și `stage_d.cancellation`, înaintea oricărei ajustări; proveniența împărțirii pe fiecare scor, verificată la refolosire (`confirm` refuză, `search` și registrul D recalculează) | `807df64` | Înainte (`4b88eb8`, 3.10.20): 9 eșuate / 1 trecut (controlul); demonstrația: toate cazurile defecte acceptate, cu ajustări și bootstrapuri held-out, scorurile altei împărțiri refolosite (registrul D: 9/9). După: 10/10 pe 3.13 și 3.10.20, cu zero apeluri de ajustare înaintea refuzului; L01–L05 59/59 pe ambele (L01–L04 49/49). Regresia: 79 / 15 / 2 necolectabile, identic pe cod nou și pe `4b88eb8`, inclusiv mesajele. |
 | 2026-12-10 | L06 | L06 pregătit: ST-20 reverificat static, criterii de acceptare | `be32b12` | Neautorizat. Nimic implementat. |
 | 2026-12-10 | L06 | ST-20 implementat: o singură regulă de partiție declarată (`resolve_split`: TXT și CSV normalizate, conflict, valoare invalidă) folosită de încărcător și de raportul de vorbitori (`split_declarations`); conflictele listate explicit; totaluri pe persoană și partiție în `speakers-persons.csv` | `6741983` | Înainte (`be32b12`, 3.10.20): 7 eșuate / 1 trecut (numai TXT); demonstrația: partiția numai din CSV ignorată, `validation` / `val` = scurgere falsă, conflictul refuzat de încărcător nesemnalat. După: 8/8 pe 3.13 și 3.10.20; L01–L06 67/67 pe ambele (L01–L05 59/59). Regresia: 154 / 25 / 0 necolectabile, identic pe cod nou și pe `be32b12`, inclusiv mesajele (24 C cu diagnostic deschis; 1 `test_pipeline` din lipsa PyTorch în venv-ul 3.10, trecut pe 3.13 pe ambele). |
-| 2026-12-10 | L07 | L07 pregătit: ST-16 și DSR-30 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. |
+| 2026-12-10 | L07 | L07 pregătit: ST-16 și DSR-30 reverificate static, criterii de acceptare | `39bf88e` | Neautorizat. Nimic implementat. |
+| 2026-12-10 | L07 | ST-16 și DSR-30 implementate: identitatea statistică pe rând (`ACCOUNT`, `ACCOUNT_BY_ALIAS` cu originea legăturii, `AMBIGUOUS_ALIAS`, `DECLARED_PERSON`, `UNKNOWN`) folosită de auditul datasetului, context și `confirmed_speaker` din D; excluderile D cu motiv; gruparea conservatoare pentru împărțire neschimbată | `ef7a039` | Înainte (`39bf88e`, 3.10.20): 7 eșuate / 3 trecute (controalele de reordonare); demonstrația: B și rândul ambiguu exportate ca `acct-A`, 5 persoane în loc de 6; rândurile aliasului univoc excluse din D; excluderi fără motiv. După: 10/10 pe 3.13 și 3.10.20; L01–L07 77/77 pe ambele (L01–L06 67/67). Amprenta datasetului și grupurile de împărțire identice cu baza. Regresia: 229 / 42 / 2 necolectabile, identic pe cod nou și pe `39bf88e`, inclusiv mesajele (24 C și 5 C3 cu cauză neanalizată, 12 D de la L01, 1 `test_pipeline` din lipsa PyTorch). |
+| 2026-12-10 | L08 | L08 pregătit: ST-06, ST-17 și ST-26 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. |
