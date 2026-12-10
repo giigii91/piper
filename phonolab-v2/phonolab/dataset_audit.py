@@ -450,9 +450,12 @@ CONTENT_METHOD_LIMIT = (
     "cadru comparat diferă în cel puțin doi biți nu dă niciun candidat și nu este detectată. Se verifică cel mult "
     "max_candidates alinieri pe înregistrare; peste buget, căutarea este incompletă. Ferestrele au min_overlap_seconds, "
     "toate cadrele comparabile în ambele înregistrări, și BER cel mult max_ber; codurile 0 și 0xFFFFFFFF nu sunt "
-    "comparate. O aliniere a cărei verificare de control (interogarea inversată în timp, la același decalaj) acceptă "
-    "și ea o fereastră este neconcludentă. INDEPENDENT înseamnă: nicio regiune găsită, căutare completă, toate "
-    "înregistrările comparabile — nu absența dovedită a oricărei reutilizări.")
+    "comparate. Fereastra cea mai bună a unei regiuni este comparată cu ferestrele celeilalte înregistrări aflate la "
+    "cel puțin FRAME/HOP + 1 cadre de aliniere; dacă una dintre ele este la fel de bună sau mai bună, regiunea este "
+    "neconcludentă și înregistrarea rămâne neverificată. Controlul este pe fiecare pereche: nu limitează potrivirile "
+    "întâmplătoare pe mulți candidați, deci perechile raportate sunt candidați de suprapunere cu pozițiile lor. "
+    "INDEPENDENT înseamnă: nicio regiune găsită, căutare completă, toate înregistrările comparabile — nu absența "
+    "dovedită a oricărei reutilizări.")
 
 
 def _content_leakage(dataset, content, min_frames, max_ber, max_candidates=50) -> dict:
