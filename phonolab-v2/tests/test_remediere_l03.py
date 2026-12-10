@@ -252,6 +252,22 @@ def test_analysis_refuses_an_event_table_with_a_repeated_row(tmp_path):
         analyze(eventset, bootstrap=2, test_bootstrap=2, synthetic_audits=False, profiles=False, cancel=False)
 
 
+def test_rows_without_a_known_interval_are_checked_on_their_id_only():
+    """Un rând fără ``stop`` (tabel de evenimente construit în memorie) nu primește un interval inventat din durată:
+    se verifică numai id-ul. Regresie găsită în L03 pe ``test_stage_d.py`` (``KeyError: 'stop'``)."""
+    from phonolab.context import check_observation_identity, observation_identity
+
+    rows = [{"segment_id": "a", "source_record_id": "u1", "start": 0, "duration_s": 0.06, "label": "x"},
+            {"segment_id": "b", "source_record_id": "u1", "start": 0, "duration_s": 0.06, "label": "x"}]
+    identity = check_observation_identity(rows, error=StageDError)
+    assert identity["rows_without_interval"] == 2 and identity["observations"] == 0
+    assert identity["duplicate_observations"] == []
+    repeated = rows + [dict(rows[0])]
+    assert observation_identity(repeated)["duplicate_segment_ids"] == {"a": 2}
+    with pytest.raises(StageDError, match="DSR-29"):
+        check_observation_identity(repeated, error=StageDError)
+
+
 def _table(ids):
     meta = [{"segment_id": name, "label": "a", "split": "train", "source": "rec.wav", "start": 100 * k,
              "stop": 100 * k + 50} for k, name in enumerate(ids)]

@@ -169,10 +169,12 @@ def observation_identity(rows: Iterable[Mapping]) -> dict:
     * ``multiple_annotations``: one interval with different labels -- legitimate distinct annotations, kept and
       identifiable through the interval (:func:`observation_key`), never merged into one row.
 
-    Rows marked ``excluded_reason`` (stage C rows of excluded segments) count for the id only."""
+    Rows marked ``excluded_reason`` (stage C rows of excluded segments) count for the id only. A row without a
+    source, ``start`` or ``stop`` has no known interval: it is checked on its id only and counted in
+    ``rows_without_interval`` (no interval is derived from a duration or a position)."""
     ids: Counter = Counter()
     by_observation: dict[str, list[tuple[str, str]]] = defaultdict(list)
-    total = 0
+    total = without_interval = 0
     for item in rows:
         total += 1
         segment_id = str(item.get("segment_id", item.get("file", "")))
@@ -180,6 +182,9 @@ def observation_identity(rows: Iterable[Mapping]) -> dict:
         if item.get("excluded_reason"):
             continue
         source = item.get("source_record_id") or item.get("source", "")
+        if not source or item.get("start") in (None, "") or item.get("stop") in (None, ""):
+            without_interval += 1
+            continue
         by_observation[observation_key(source, item["start"], item["stop"])].append((segment_id, str(item.get("label", ""))))
     duplicates, annotations = [], {}
     for key, members in sorted(by_observation.items()):
@@ -190,6 +195,7 @@ def observation_identity(rows: Iterable[Mapping]) -> dict:
         if len(labels) > 1:
             annotations[key] = sorted(segment_id for segment_id, _ in members)
     return {"rows": total, "segment_ids": len(ids), "observations": len(by_observation),
+            "rows_without_interval": without_interval,
             "duplicate_segment_ids": {name: count for name, count in sorted(ids.items()) if count > 1},
             "duplicate_observations": duplicates, "multiple_annotations": annotations}
 
