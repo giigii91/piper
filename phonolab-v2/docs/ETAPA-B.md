@@ -114,7 +114,7 @@ Importatorii scriu un corpus Phonolab de înregistrări de fundal (`background=t
 
 `dataset-quality.csv` conține variabilele de perturbare per segment: durată, nivel RMS și de vârf, DC, saturare, energia la margini, energia scăzută la început și sfârșit. Sunt păstrate pentru detectarea scurgerilor în etapele următoare și nu sunt terminale ale formulelor.
 
-`dataset-fingerprints.json` conține hash-urile PCM și persoanele pe partiție. Cu `--previous-audit`, un corpus nou este verificat față de corpusurile deja folosite: suprapunere PCM și de persoane în TEST și VALIDATION, plus `test_independent_of_previous`. Acesta este mecanismul pentru **corpusul final nou, neatins**, cerut la completarea 11.
+`dataset-fingerprints.json` conține hash-urile PCM și persoanele pe partiție. Cu `--previous-audit`, un corpus nou este verificat față de corpusurile deja folosite: suprapunere PCM și de persoane în TEST și VALIDATION, plus `test_independent_of_previous`. După L08b, o potrivire acustică aproximativă este raportată ca candidat neconfirmat și lasă independența neverificată (`UNVERIFIED`); numai o dovadă (de exemplu copia PCM exactă) dă `NOT_INDEPENDENT` (docs/REMEDIERE-B.md). Acesta este mecanismul pentru **corpusul final nou, neatins**, cerut la completarea 11.
 
 ## 2. Teste și rezultate măsurate (CPU, mediul de dezvoltare)
 

@@ -16,11 +16,18 @@ reported instead of aborting, and writes:
 
 Independence of a corpus from the corpora already used is reported per level (exact PCM, audio content
 including conversions and overlapping cuts, source recordings, persons) with one of three states:
-``NOT_INDEPENDENT`` (an overlap was found), ``UNVERIFIED`` (no overlap found, but the level could not be
+``NOT_INDEPENDENT`` (an overlap was proved), ``UNVERIFIED`` (nothing proved, but the level could not be
 checked for every record: missing person or source identity, records too short for a content comparison,
-an earlier fingerprint file without that information) and ``INDEPENDENT`` (checked for every record, no
-overlap). The absence of overlaps among the identifiers that happen to be known is never reported as
-independence.
+an incomplete or inconclusive search, an unconfirmed acoustic candidate, an earlier fingerprint file without
+that information) and ``INDEPENDENT`` (checked for every record, nothing found). The absence of overlaps among
+the identifiers that happen to be known is never reported as independence. The splits of one corpus get the
+same verdict for their audio (``leakage.audio_across_splits``: exact PCM and audio content).
+
+N-5 (L08b): the evidence is classified per pair (:data:`EVIDENCE_RULE`). An identical PCM hash of the whole
+records is proof (``exact_pcm_copy``). An approximate acoustic region (BER at most ``max_ber`` on windows of
+``min_overlap_seconds``) is an ``unconfirmed_acoustic_candidate``: it is kept with its positions and BER for
+investigation, but alone it leaves the independence unverified; it never gives ``NOT_INDEPENDENT`` and is never
+called the same audio content. The detection thresholds are unchanged.
 
 Nothing is removed: outliers, uncertain alignments and suspicious segments are
 listed for inspection only.
@@ -39,7 +46,8 @@ import numpy as np
 
 from .audio_fingerprint import PARAMETERS as FINGERPRINT_PARAMETERS
 from .audio_fingerprint import FingerprintIndex, FingerprintSet, fingerprint, frames_for
-from .dataset import ACCOUNT_STATES, SPEAKER_IDENTITY_RULE, SPEAKER_IDENTITY_STATES, SPLITS, Dataset, load_dataset
+from .dataset import (ACCOUNT_STATES, SPEAKER_IDENTITY_RULE, SPEAKER_IDENTITY_STATES, SPLITS, Dataset, DatasetError,
+                      load_dataset, normalize_split)
 from . import STRATEGY_STAGE, __version__
 
 INDEPENDENT, NOT_INDEPENDENT, UNVERIFIED = "INDEPENDENT", "NOT_INDEPENDENT", "UNVERIFIED"
@@ -268,6 +276,7 @@ def audit_dataset(roots: str | Path | Sequence[str | Path], output: str | Path, 
     (output / "dataset-fingerprints.json").write_text(json.dumps(fingerprints, ensure_ascii=False, indent=1), encoding="utf-8")
     report["leakage"]["content_overlaps_across_splits"] = _content_leakage(dataset, content, min_frames, max_ber,
                                                                            max_alignments)
+    report["leakage"]["audio_across_splits"] = _audio_across_splits(dataset, report["leakage"]["content_overlaps_across_splits"])
     report["previous_use"] = _previous_use(dataset, content, _load_previous(previous), scope=independence_scope,
                                            min_frames=min_frames, max_ber=max_ber,
                                            min_overlap_seconds=min_overlap_seconds, max_candidates=max_alignments)
@@ -341,6 +350,10 @@ def _leakage(dataset: Dataset, speech) -> dict:
             "speaker_link_groups_in_several_splits": len(link_groups),
             "pcm_duplicates_in_several_splits": len(hashes),
             "examples": {"persons": dict(list(persons.items())[:20]), "sources": dict(list(sources.items())[:20])},
+            # N-5 (L08b): these counts use the splits after the loader's reassignment; the verdict on audio between
+            # the declared splits is ``audio_across_splits``.
+            "counts_basis": "partițiile atribuite de încărcător (după mutarea înregistrărilor legate), nu cele declarate; "
+                            "verdictul pentru audio între partițiile declarate este audio_across_splits",
             "note": "Încărcarea strictă refuză corpusul dacă partițiile declarate pun aceeași persoană, sursă sau "
                     "același audio în partiții diferite; auditul încarcă nestrict pentru a raporta toate conflictele."}
 
@@ -430,18 +443,86 @@ def _independence(speech, negatives) -> dict:
     return result
 
 
-def _level(found: int, eligible: int, compared: int, *, previous_complete: bool = True, **details) -> dict:
-    """ST-17: a level is INDEPENDENT only if it had records to check, compared every one of them and the previous
-    corpus could be compared in full; an overlap found is NOT_INDEPENDENT whatever else is missing."""
+def _level(found: int, eligible: int, compared: int, *, previous_complete: bool = True, candidates: int = 0,
+           incomplete: int = 0, inconclusive: int = 0, **details) -> dict:
+    """ST-17, N-5: a level is INDEPENDENT only if it had records to check, compared every one of them, the previous
+    corpus could be compared in full and nothing was found. Only a proved overlap (``found``) is NOT_INDEPENDENT,
+    whatever else is missing; unconfirmed candidates, incomplete and inconclusive searches leave it UNVERIFIED."""
     unverified = eligible - compared
     reasons = [] if eligible else ["no_records_in_scope"]
     if unverified:
         reasons.append("records_not_compared")
     if not previous_complete:
         reasons.append("previous_corpus_not_fully_comparable")
+    if incomplete:
+        reasons.append("incomplete_search")
+    if inconclusive:
+        reasons.append("inconclusive_search")
+    if candidates:
+        reasons.append("unconfirmed_acoustic_candidates")
     state = NOT_INDEPENDENT if found else (INDEPENDENT if not reasons else UNVERIFIED)
     return {"state": state, "eligible": eligible, "compared": compared, "unverified": unverified,
-            "unverified_reasons": reasons, **details}
+            "unverified_reasons": reasons, "proved": found, **details}
+
+
+#: N-5 (L08b): what each kind of finding proves.
+EXACT_PCM, ACOUSTIC_CANDIDATE = "exact_pcm_copy", "unconfirmed_acoustic_candidate"
+EVIDENCE_RULE = (
+    "Dovadă certă: hash PCM identic al înregistrărilor întregi (copie PCM exactă); dă NOT_INDEPENDENT și când "
+    "analiza acustică este neconcludentă. Candidat de suprapunere acustică: o regiune aproximativă (BER cel mult "
+    "max_ber pe ferestre de min_overlap_seconds), păstrată cu pozițiile și BER pentru investigație; neconfirmat, "
+    "nu este dovadă de conținut comun și lasă independența neverificată (UNVERIFIED), nu NOT_INDEPENDENT. O căutare "
+    "incompletă (bugetul de alinieri atins) sau neconcludentă lasă de asemenea independența neverificată. Pragurile "
+    "de detecție nu au fost schimbate.")
+REASON_TEXT = {
+    "no_records_in_scope": "nicio înregistrare în domeniu",
+    "records_not_compared": "înregistrări necomparate",
+    "previous_corpus_not_fully_comparable": "corpusul anterior nu este comparabil integral",
+    "incomplete_search": "căutare incompletă (bugetul de alinieri atins)",
+    "inconclusive_search": "căutare neconcludentă (controlul perechii nu separă regiunea)",
+    "unconfirmed_acoustic_candidates": "candidați acustici neconfirmați (nu sunt dovadă)",
+}
+LEVEL_NAMES = {"pcm": "PCM", "content": "conținut audio", "source_recordings": "înregistrări-sursă",
+               "persons": "persoane"}
+METHODS = {
+    "pcm": "hash PCM al fiecărei înregistrări întregi, comparat exact",
+    "content": "amprentă de conținut: candidați din coduri identice sau la un bit, regiuni locale verificate "
+               "(min_overlap_seconds, max_ber, max_alignments) cu control pe pereche",
+    "source_recordings": "identitatea înregistrării-sursă (stem de clip, sursa declarată)",
+    "persons": "persoana (cont sau persoană declarată) a înregistrărilor de vorbire",
+}
+
+
+def _overall(states) -> str:
+    states = list(states)
+    return NOT_INDEPENDENT if NOT_INDEPENDENT in states else UNVERIFIED if UNVERIFIED in states else INDEPENDENT
+
+
+def _conclusion(state: str, levels: dict, population: dict) -> dict:
+    """N-5: the verdict in words — what proves it, why the independence stays unverified, or which methods and
+    which population were checked when nothing was found."""
+    proved = [f"{LEVEL_NAMES[key]} (înregistrări cu dovadă: {level['proved']})" for key, level in levels.items()
+              if level["state"] == NOT_INDEPENDENT]
+    open_ = [f"{LEVEL_NAMES[key]}: " + ", ".join(REASON_TEXT.get(reason, reason) for reason in level["unverified_reasons"])
+             for key, level in levels.items() if level["state"] == UNVERIFIED]
+    checked = [f"{LEVEL_NAMES[key]} ({METHODS[key]}; {level['compared']} din {level['eligible']} comparate)"
+               for key, level in levels.items() if level["state"] == INDEPENDENT]
+    if state == NOT_INDEPENDENT:
+        text = "NOT_INDEPENDENT: dovadă certă la " + "; ".join(proved) + "."
+        if open_:
+            text += " Rămân neverificate: " + "; ".join(open_) + "."
+    elif state == UNVERIFIED:
+        text = "UNVERIFIED: independența rămâne neverificată — " + "; ".join(open_) + "."
+        if any("unconfirmed_acoustic_candidates" in level["unverified_reasons"] for level in levels.values()):
+            text += (" Candidații acustici sunt păstrați cu pozițiile și BER pentru investigație; neconfirmați, nu "
+                     "justifică NOT_INDEPENDENT și nu arată același conținut audio.")
+    else:
+        text = ("INDEPENDENT conform protocolului: metode verificate complet — " + "; ".join(checked)
+                + f". Populație: {json.dumps(population, ensure_ascii=False)}. Nu înseamnă absența dovedită a "
+                "oricărei reutilizări (limita metodei de conținut).")
+    return {"state": state, "statement": text, "proved_by": proved, "unverified_because": open_,
+            "verified_methods": [key for key, level in levels.items() if level["state"] == INDEPENDENT],
+            "population": population}
 
 
 #: ST-26 / ST-17: what a negative content comparison can and cannot show.
@@ -458,6 +539,21 @@ CONTENT_METHOD_LIMIT = (
     "dovedită a oricărei reutilizări.")
 
 
+def _declared_split(record) -> str:
+    """N-5 (L08b): the partition the corpus declares for a record (TXT / CSV), else the one the loader assigned. The
+    non-strict loader moves linked records (the same PCM, person or source) into one split; comparing the assigned
+    splits only would hide exactly the leak the audit has to report."""
+    try:
+        declared = normalize_split(record.metadata.get("split", "") or "")
+    except DatasetError:
+        declared = ""
+    return declared or record.split
+
+
+SPLIT_BASIS = ("partiția declarată în TXT / CSV, altfel cea atribuită de încărcător (încărcătorul nestrict mută "
+               "înregistrările legate în aceeași partiție; auditul compară partițiile declarate)")
+
+
 def _content_leakage(dataset, content, min_frames, max_ber, max_candidates=50) -> dict:
     """The same audio (converted or cut with overlap) in two different splits of this corpus.
 
@@ -466,17 +562,21 @@ def _content_leakage(dataset, content, min_frames, max_ber, max_candidates=50) -
     region in both records."""
     records = dataset.records
     index = FingerprintIndex(content)
-    splits = [record.split for record in records]
+    splits = [_declared_split(record) for record in records]
     reasons = content.unverifiable_reasons(min_frames)
     found, incomplete, inconclusive = {}, [], set()
+    alignments = {"verified": 0, "candidates": 0}
     for position, record in enumerate(records):
         if reasons[position] is not None:
             continue
         codes, strong = content.record(position)
         search = index.search(codes, strong, min_frames=min_frames, max_ber=max_ber, max_candidates=max_candidates,
-                              exclude=lambda other, split=record.split: splits[other] == split)
+                              exclude=lambda other, split=splits[position]: splits[other] == split)
+        alignments["verified"] += search["verified"]
+        alignments["candidates"] += search["candidates"]
         if not search["complete"]:
-            incomplete.append(record.id)
+            incomplete.append({"record": record.id, "candidates": search["candidates"], "verified": search["verified"],
+                               "stop_reason": "alignment_budget_reached"})
         for other in search["inconclusive"]:
             inconclusive.add(tuple(sorted((record.id, records[other].id))))
         for match in search["matches"]:
@@ -486,30 +586,79 @@ def _content_leakage(dataset, content, min_frames, max_ber, max_candidates=50) -
             key = (a.id, b.id)
             a_side, b_side = ("query", "other") if forward else ("other", "query")
             a_frames, b_frames = match[f"{a_side}_frames"], match[f"{b_side}_frames"]
-            item = {"a": a.id, "a_split": a.split, "b": b.id, "b_split": b.split,
+            item = {"a": a.id, "a_split": _declared_split(a), "b": b.id, "b_split": _declared_split(b),
                     "overlap_seconds": round(match["overlap_seconds"], 4), "ber": round(match["ber"], 4),
                     "a_seconds": [round(value, 4) for value in match[f"{a_side}_seconds"]],
                     "b_seconds": [round(value, 4) for value in match[f"{b_side}_seconds"]],
                     "a_frames": list(a_frames), "b_frames": list(b_frames), "same_pcm": a.pcm_hash == b.pcm_hash}
+            item["evidence"] = EXACT_PCM if item["same_pcm"] else ACOUSTIC_CANDIDATE
             if key not in found or (item["ber"], -item["overlap_seconds"]) < (found[key]["ber"], -found[key]["overlap_seconds"]):
                 found[key] = item
     pairs = [found[key] for key in sorted(found)]
-    unverifiable = [{"record": records[i].id, "split": records[i].split, "reason": reason}
+    unverifiable = [{"record": records[i].id, "split": splits[i], "reason": reason}
                     for i, reason in enumerate(reasons) if reason is not None]
     inconclusive_pairs = sorted(inconclusive - set(found))
-    unverified = ({item["record"] for item in unverifiable} | set(incomplete)
-                  | {record_id for pair in inconclusive_pairs for record_id in pair})
+    incomplete_ids = {item["record"] for item in incomplete}
+    inconclusive_ids = {record_id for pair in inconclusive_pairs for record_id in pair}
+    unverified = {item["record"] for item in unverifiable} | incomplete_ids | inconclusive_ids
     compared = len(records) - len(unverified)
+    confirmed = {record_id for pair in pairs if pair["evidence"] == EXACT_PCM for record_id in (pair["a"], pair["b"])}
+    candidates = {record_id for pair in pairs if pair["evidence"] == ACOUSTIC_CANDIDATE
+                  for record_id in (pair["a"], pair["b"])} - confirmed
     return {"pairs": len(pairs), "examples": pairs[:50],
+            "exact_pcm_pairs": sum(pair["evidence"] == EXACT_PCM for pair in pairs),
+            "unconfirmed_candidate_pairs": sum(pair["evidence"] == ACOUSTIC_CANDIDATE for pair in pairs),
+            "records_confirmed_by_pcm": len(confirmed), "records_with_unconfirmed_candidates": len(candidates),
             "records_too_short_to_compare": len(unverifiable),
             "unverifiable_records": unverifiable[:50], "unverifiable_reasons": dict(Counter(item["reason"] for item in unverifiable)),
             "eligible": len(records), "compared": compared, "unverified": len(records) - compared,
             "incomplete_searches": len(incomplete), "incomplete_examples": incomplete[:20],
+            "inconclusive_records": len(inconclusive_ids - incomplete_ids - {item["record"] for item in unverifiable}),
             "inconclusive_pairs": [list(pair) for pair in inconclusive_pairs[:20]],
+            "alignments_verified": alignments["verified"], "alignment_candidates": alignments["candidates"],
             "complete": not unverifiable and not incomplete and not inconclusive_pairs,
-            "max_candidates": max_candidates, "method_limit": CONTENT_METHOD_LIMIT,
-            "note": "Perechi cu același conținut audio (conversii, decupaje suprapuse) în partiții diferite, cu pozițiile "
-                    "regiunii comune în ambele înregistrări (secunde de la începutul fiecărei înregistrări)."}
+            "max_candidates": max_candidates, "method_limit": CONTENT_METHOD_LIMIT, "evidence_rule": EVIDENCE_RULE,
+            "split_basis": SPLIT_BASIS,
+            "note": "Perechi de înregistrări din partiții diferite cu o regiune acustică apropiată, cu pozițiile ei în "
+                    "ambele înregistrări (secunde de la începutul fiecăreia) și BER. evidence = exact_pcm_copy: hash PCM "
+                    "identic (dovadă); unconfirmed_acoustic_candidate: candidat de investigat, nu dovadă de conținut comun."}
+
+
+def _audio_across_splits(dataset, leak: dict) -> dict:
+    """N-5 (L08b): the verdict on the audio of the splits of one corpus — exact PCM (proof) and audio content
+    (proved only by an exact PCM copy; acoustic candidates, incomplete and inconclusive searches leave it
+    unverified). Persons and source recordings are counted apart in ``leakage`` and are not part of this verdict."""
+    records = dataset.records
+    by_hash = defaultdict(list)
+    for record in records:
+        by_hash[record.pcm_hash].append(record)
+    copies = [group for group in by_hash.values() if len({_declared_split(record) for record in group}) > 1]
+    copied = sorted(record.id for group in copies for record in group)
+    moved = [{"record": record.id, "declared": _declared_split(record), "assigned": record.split}
+             for record in records if _declared_split(record) != record.split]
+    levels = {
+        "pcm": _level(len(copied), len(records), len(records), overlaps=len(copied),
+                      examples=[{"records": sorted(record.id for record in group),
+                                 "splits": sorted({_declared_split(record) for record in group})} for group in copies[:20]]),
+        "content": _level(leak["records_confirmed_by_pcm"], leak["eligible"], leak["compared"],
+                          candidates=leak["records_with_unconfirmed_candidates"], incomplete=leak["incomplete_searches"],
+                          inconclusive=leak["inconclusive_records"],
+                          exact_pcm_pairs=leak["exact_pcm_pairs"], unconfirmed_candidate_pairs=leak["unconfirmed_candidate_pairs"],
+                          records_with_unconfirmed_candidates=leak["records_with_unconfirmed_candidates"],
+                          incomplete_searches=leak["incomplete_searches"],
+                          alignments_verified=leak["alignments_verified"], alignment_candidates=leak["alignment_candidates"],
+                          max_candidates=leak["max_candidates"]),
+    }
+    state = _overall(level["state"] for level in levels.values())
+    per_split = dict(Counter(_declared_split(record) for record in records))
+    population = {"records": len(records), "per_split": per_split,
+                  "compared_between": ("fiecare înregistrare cu înregistrările din celelalte partiții declarate"
+                                       if len(per_split) > 1 else
+                                       "o singură partiție declarată: nu există perechi de înregistrări între partiții")}
+    return {"state": state, "levels": levels, "conclusion": _conclusion(state, levels, population),
+            "split_basis": SPLIT_BASIS, "records_moved_by_loader": len(moved), "moved_examples": moved[:20],
+            "methods": {key: METHODS[key] for key in levels}, "evidence_rule": EVIDENCE_RULE,
+            "not_included": "persoane, înregistrări-sursă și grupuri de legături: contoarele din leakage, separat"}
 
 
 def _pcm_inventory(entry) -> tuple[set | None, str | None]:
@@ -563,31 +712,43 @@ def _previous_use(dataset, content, previous, *, scope, min_frames, max_ber, min
         else:
             old_set = entry["content_set"]
             index = FingerprintIndex(old_set)
-            hits, overlapping, incomplete, inconclusive, compared = [], set(), [], [], 0
+            hits, confirmed, candidates, incomplete, inconclusive, compared = [], set(), set(), [], [], 0
+            alignments = {"verified": 0, "candidates": 0}
             for i in scope_ids:
                 if reasons[i] is not None:
                     continue
                 codes, strong = content.record(i)
                 search = index.search(codes, strong, min_frames=min_frames, max_ber=max_ber, max_candidates=max_candidates)
+                alignments["verified"] += search["verified"]
+                alignments["candidates"] += search["candidates"]
                 for match in search["matches"]:
-                    old_id = old_records[match["record"]]["id"] if old_records else match["record"]
-                    hits.append({"record": records[i].id, "previous_record": old_id,
+                    old = old_records[match["record"]] if old_records else {}
+                    same_pcm = bool(old.get("pcm_hash")) and old.get("pcm_hash") == records[i].pcm_hash
+                    hits.append({"record": records[i].id, "previous_record": old.get("id", match["record"]),
                                  "overlap_seconds": round(match["overlap_seconds"], 4), "ber": round(match["ber"], 4),
                                  "record_seconds": [round(value, 4) for value in match["query_seconds"]],
-                                 "previous_seconds": [round(value, 4) for value in match["other_seconds"]]})
-                if search["matches"]:
-                    overlapping.add(records[i].id)
+                                 "previous_seconds": [round(value, 4) for value in match["other_seconds"]],
+                                 "same_pcm": same_pcm, "evidence": EXACT_PCM if same_pcm else ACOUSTIC_CANDIDATE})
+                    (confirmed if same_pcm else candidates).add(records[i].id)
                 if not search["complete"]:
                     incomplete.append({"record": records[i].id, "candidates": search["candidates"],
-                                       "verified": search["verified"]})
-                if search["inconclusive"] and not search["matches"]:
+                                       "verified": search["verified"], "stop_reason": "alignment_budget_reached"})
+                elif search["inconclusive"]:
                     inconclusive.append(records[i].id)
-                if search["matches"] or (search["complete"] and not search["inconclusive"]):
+                else:
                     compared += 1
             now = [{"record": records[i].id, "reason": reasons[i]} for i in scope_ids if reasons[i] is not None]
             before = [index for index, reason in enumerate(old_set.unverifiable_reasons(min_frames)) if reason is not None]
-            levels["content"] = _level(len(overlapping), len(scope_ids), compared, previous_complete=not before,
-                                       overlapping_records=len(overlapping), examples=hits[:20],
+            candidates -= confirmed
+            overlapping = confirmed | candidates
+            levels["content"] = _level(len(confirmed), len(scope_ids), compared, previous_complete=not before,
+                                       candidates=len(candidates), incomplete=len(incomplete),
+                                       inconclusive=len(inconclusive),
+                                       overlapping_records=len(overlapping), records_confirmed_by_pcm=len(confirmed),
+                                       records_with_unconfirmed_candidates=len(candidates), examples=hits[:20],
+                                       alignments_verified=alignments["verified"],
+                                       alignment_candidates=alignments["candidates"],
+                                       evidence_rule=EVIDENCE_RULE,
                                        records_too_short_now=len(now), unverifiable_now=now[:20],
                                        unverifiable_reasons_now=dict(Counter(item["reason"] for item in now)),
                                        records_too_short_before=len(before),
@@ -626,13 +787,17 @@ def _previous_use(dataset, content, previous, *, scope, min_frames, max_ber, min
                                    overlapping_persons=len(person_hits), examples=person_hits[:20],
                                    speech_records_without_person_now=unknown_now,
                                    speech_records_without_person_before=unknown_before, **({"reason": reason} if reason else {}))
-        states = [level["state"] for level in levels.values()]
-        overall = NOT_INDEPENDENT if NOT_INDEPENDENT in states else UNVERIFIED if UNVERIFIED in states else INDEPENDENT
-        comparisons.append({"previous": entry["path"], "state": overall, "levels": levels})
-    states = [item["state"] for item in comparisons]
-    overall = NOT_INDEPENDENT if NOT_INDEPENDENT in states else UNVERIFIED if UNVERIFIED in states else INDEPENDENT
+        overall = _overall(level["state"] for level in levels.values())
+        population = {"scope": scope, "records_in_scope": len(scope_ids), "speech_records_in_scope": len(speech_ids),
+                      "previous_records": len(old_records) if old_records is not None else None}
+        comparisons.append({"previous": entry["path"], "state": overall, "levels": levels,
+                            "conclusion": _conclusion(overall, levels, population)})
+    overall = _overall(item["state"] for item in comparisons)
+    statement = (" ".join(f"{item['previous']}: {item['conclusion']['statement']}" for item in comparisons)
+                 if len(comparisons) > 1 else comparisons[0]["conclusion"]["statement"])
     return {"checked": True, "scope": scope, "records_compared": len(scope_ids), "records_in_scope": len(scope_ids),
-            "state": overall, "comparisons": comparisons, "test_independent_of_previous": overall == INDEPENDENT,
+            "state": overall, "conclusion": statement, "evidence_rule": EVIDENCE_RULE,
+            "comparisons": comparisons, "test_independent_of_previous": overall == INDEPENDENT,
             **({"reason": "no records in the comparison scope"} if not scope_ids else {}),
             "note": "INDEPENDENT numai dacă domeniul are înregistrări și fiecare nivel a putut fi verificat pentru fiecare "
                     "înregistrare (eligibile = comparate efectiv); lipsa suprapunerilor între identificatorii cunoscuți "
@@ -662,7 +827,9 @@ def _markdown(report: dict) -> str:
                     f"legătura din {item['linking_records'][:5]} ({item['basis']})." for item in identity["alias_links"]],
                   f"- {identity['evidence_note']}"]
     lines += ["", "## Scurgeri între partiții", "",
-              f"- Conflicte raportate de încărcare: {leakage['split_conflicts_reported_by_loader']}; persoane în mai multe partiții: "
+              f"- Conflicte raportate de încărcare: {leakage['split_conflicts_reported_by_loader']}; după repartizarea "
+              "încărcătorului (partiții atribuite, nu cele declarate; pentru audio vezi „Audio între partițiile "
+              "corpusului”): persoane în mai multe partiții: "
               f"{leakage['persons_in_several_splits']}; surse: {leakage['sources_in_several_splits']}; audio duplicat: "
               f"{leakage['pcm_duplicates_in_several_splits']}; grupuri de legături alias/cont: "
               f"{leakage.get('speaker_link_groups_in_several_splits', 0)}.",
@@ -673,47 +840,87 @@ def _markdown(report: dict) -> str:
               f"- Pe partiții: { {split: (row['files'], row['groups']) for split, row in negatives['per_split'].items()} } (fișiere, grupuri).",
               f"- Grupuri care traversează partițiile: {negatives['groups_spanning_splits']}; fără licență: {negatives['without_license']}.",
               f"- Categorii cerute lipsă în descoperire: {negatives['missing_for_discovery']}; în validare: {negatives['missing_for_validation']}.",
-              f"- Același conținut audio în partiții diferite (conversii, decupaje suprapuse): "
-              f"{leakage['content_overlaps_across_splits']['pairs']} perechi; comparate "
-              f"{leakage['content_overlaps_across_splits'].get('compared')} din "
-              f"{leakage['content_overlaps_across_splits'].get('eligible')} înregistrări, neverificate "
-              f"{leakage['content_overlaps_across_splits'].get('unverified')}.",
-              *[f"  - `{pair['a']}` [{pair['a_split']}] {pair['a_seconds']} s ↔ `{pair['b']}` [{pair['b_split']}] "
-                f"{pair['b_seconds']} s ({pair['overlap_seconds']} s, BER {pair['ber']})."
-                for pair in leakage['content_overlaps_across_splits']['examples'][:20]],
-              *[f"  - Neverificabilă: `{item['record']}` ({item['reason']})."
-                for item in leakage['content_overlaps_across_splits'].get('unverifiable_records', [])[:20]],
-              *([f"  - Căutări incomplete (bugetul de alinieri): "
-                 f"{leakage['content_overlaps_across_splits']['incomplete_examples'][:5]}."]
-                if leakage['content_overlaps_across_splits'].get('incomplete_searches') else []),
+              "", "## Audio între partițiile corpusului", "", *_splits_markdown(leakage),
               "", "## Independența față de corpusurile folosite", "", *_previous_markdown(report["previous_use"]), ""]
     return "\n".join(lines)
+
+
+def _levels_table(rows, first: str = "corpus anterior", header: bool = True) -> list[str]:
+    """rows: (corpus, method name, level). The reason column names every cause of an UNVERIFIED state."""
+    lines = ([f"| {first} | metodă | stare | eligibile | comparate | neverificate | motiv |", "|---|---|---|---|---|---|---|"]
+             if header else [])
+    for corpus, name, level in rows:
+        why = "; ".join([*level.get("unverified_reasons", []), *([level["reason"]] if level.get("reason") else [])])
+        lines.append(f"| {corpus} | {name} | {level['state']} | {level.get('eligible', '')} | "
+                     f"{level.get('compared', '')} | {level.get('unverified', '')} | {why} |")
+    return lines
+
+
+def _hit_line(evidence: str, left: str, right: str, overlap, ber) -> str:
+    if evidence == EXACT_PCM:
+        return f"- Copie PCM exactă (dovadă): {left} ↔ {right} (regiune {overlap} s, BER {ber})."
+    return (f"- Candidat acustic neconfirmat (de investigat, nu este dovadă de conținut comun): {left} ↔ {right} "
+            f"({overlap} s, BER {ber}).")
+
+
+def _search_lines(level: dict, examples_key: str = "incomplete_examples") -> list[str]:
+    lines = []
+    if level.get("incomplete_searches"):
+        lines.append(f"- Căutare incompletă (bugetul de {level['max_candidates']} alinieri depășit), înregistrări: "
+                     f"{level['incomplete_searches']}; căutarea s-a oprit la buget (alignment_budget_reached); "
+                     f"alinieri verificate "
+                     f"{level.get('alignments_verified')} din {level.get('alignment_candidates')} candidate; exemple "
+                     f"{[(item['record'], item['verified'], item['candidates']) for item in level.get(examples_key, [])[:5]]} "
+                     "(înregistrare, verificate, candidate).")
+    return lines
+
+
+def _splits_markdown(leakage: dict) -> list[str]:
+    verdict, leak = leakage["audio_across_splits"], leakage["content_overlaps_across_splits"]
+    levels = verdict["levels"]
+    lines = [f"- **Stare: {verdict['state']}.** {verdict['conclusion']['statement']}", f"- Regula dovezilor: {verdict['evidence_rule']}",
+             f"- În afara acestui verdict: {verdict['not_included']}.", ""]
+    lines += _levels_table([("acest corpus", LEVEL_NAMES[key], level) for key, level in levels.items()], first="corpus")
+    lines += ["", f"- Copii PCM exacte între partiții (înregistrări): {levels['pcm']['overlaps']} "
+                  f"{[item['records'] for item in levels['pcm']['examples'][:5]]}.",
+              f"- Candidați de suprapunere acustică neconfirmați (perechi / înregistrări): "
+              f"{leak['unconfirmed_candidate_pairs']} / {leak['records_with_unconfirmed_candidates']}; perechi "
+              f"confirmate prin PCM exact: {leak['exact_pcm_pairs']}; înregistrări comparate {leak['compared']} din "
+              f"{leak['eligible']}, neverificate {leak['unverified']}."]
+    lines += [_hit_line(pair["evidence"], f"`{pair['a']}` [{pair['a_split']}] {pair['a_seconds']} s",
+                        f"`{pair['b']}` [{pair['b_split']}] {pair['b_seconds']} s", pair["overlap_seconds"], pair["ber"])
+              for pair in leak["examples"][:20]]
+    lines += [f"- Neverificabilă: `{item['record']}` ({item['reason']})." for item in leak.get("unverifiable_records", [])[:20]]
+    lines += _search_lines(leak)
+    if leak.get("inconclusive_pairs"):
+        lines.append(f"- Perechi neconcludente (controlul perechii nu separă regiunea): {leak['inconclusive_pairs'][:5]}.")
+    lines.append(f"- Limita metodei: {leak['method_limit']}")
+    return lines
 
 
 def _previous_markdown(previous: dict) -> list[str]:
     if not previous.get("checked"):
         return ["- Nu a fost cerută (`--previous-audit`)."]
     lines = [f"- **Stare: {previous['state']}** (înregistrări în domeniu: {previous['records_in_scope']}, "
-             f"domeniu: {previous['scope']}).", f"- {previous['note']}"]
+             f"domeniu: {previous['scope']}).", f"- Concluzie: {previous['conclusion']}",
+             f"- Regula dovezilor: {previous['evidence_rule']}", f"- {previous['note']}"]
     if previous.get("reason"):
         lines.append(f"- Motiv: {previous['reason']}.")
-    names = (("pcm", "PCM"), ("content", "conținut audio"), ("source_recordings", "înregistrări-sursă"), ("persons", "persoane"))
-    lines += ["", "| corpus anterior | metodă | stare | eligibile | comparate | neverificate | motiv |", "|---|---|---|---|---|---|---|"]
+    lines += ["", *_levels_table([])]
     for item in previous["comparisons"]:
-        for key, name in names:
-            level = item["levels"][key]
-            why = "; ".join([*level.get("unverified_reasons", []), *([level["reason"]] if level.get("reason") else [])])
-            lines.append(f"| {item['previous']} | {name} | {level['state']} | {level.get('eligible', '')} | "
-                         f"{level.get('compared', '')} | {level.get('unverified', '')} | {why} |")
+        lines += _levels_table([(item["previous"], LEVEL_NAMES[key], item["levels"][key]) for key in LEVEL_NAMES],
+                               header=False)
         lines.append(f"| {item['previous']} | total | {item['state']} | | | | |")
     for item in previous["comparisons"]:
         content = item["levels"]["content"]
         for hit in content.get("examples", [])[:20]:
-            lines.append(f"- Conținut comun: `{hit['record']}` {hit.get('record_seconds')} s ↔ `{hit['previous_record']}` "
-                         f"{hit.get('previous_seconds')} s ({hit['overlap_seconds']} s, BER {hit['ber']}).")
-        if content.get("incomplete_searches"):
-            lines.append(f"- Căutare incompletă (bugetul de {content['max_candidates']} alinieri depășit) pentru "
-                         f"{content['incomplete_searches']} înregistrări: {content['incomplete_examples'][:5]}.")
+            lines.append(_hit_line(hit.get("evidence", ACOUSTIC_CANDIDATE), f"`{hit['record']}` {hit.get('record_seconds')} s",
+                                   f"`{hit['previous_record']}` {hit.get('previous_seconds')} s",
+                                   hit["overlap_seconds"], hit["ber"]))
+        lines += _search_lines(content)
+        if content.get("inconclusive_records"):
+            lines.append(f"- Înregistrări neconcludente (controlul perechii nu separă regiunea): "
+                         f"{content['inconclusive_records'][:5]}.")
         if content.get("unverifiable_now"):
             lines.append(f"- Neverificabile acum: {content['unverifiable_now'][:5]}.")
         if content.get("method_limit"):

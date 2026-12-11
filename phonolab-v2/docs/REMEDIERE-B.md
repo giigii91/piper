@@ -75,12 +75,18 @@ Patru probleme semnalate la aprobarea condiționată a etapei B. Versiunea răm�
   - `source_recordings`: identitatea înregistrării-sursă, din metadate (`stem:<clip>`) sau din sursa declarată;
   - `persons`: aceeași persoană.
 - **Starea fiecărui nivel și starea globală:**
-  - `NOT_INDEPENDENT` dacă cel puțin un nivel găsește o suprapunere;
+  - `NOT_INDEPENDENT` dacă cel puțin un nivel găsește o suprapunere dovedită (după L08b: hash PCM identic, persoană sau înregistrare-sursă comună; o regiune acustică aproximativă singură nu este dovadă);
   - `UNVERIFIED` dacă un nivel nu poate fi verificat (un fișier de amprente vechi v1, înregistrări mai scurte decât suprapunerea minimă, înregistrări fără sursă sau vorbire fără persoană);
   - după L08, tot `UNVERIFIED` și pentru: un domeniu fără înregistrări, un istoric fără hash-uri PCM, parametri de amprentare diferiți, înregistrări numai cu coduri necomparabile, căutări incomplete și regiuni neconcludente. Fiecare nivel raportează câte înregistrări erau eligibile, câte au fost comparate efectiv și câte au rămas neverificate;
   - `INDEPENDENT` numai dacă toate nivelurile sunt verificate și curate.
   - `test_independent_of_previous` este adevărat numai pentru `INDEPENDENT`.
-- **Scurgeri între partițiile aceluiași corpus:** `leakage.content_overlaps_across_splits`.
+- **Scurgeri între partițiile aceluiași corpus:** `leakage.content_overlaps_across_splits` (perechile, fiecare cu `evidence`) și, după L08b, verdictul `leakage.audio_across_splits` (niveluri `pcm` și `content`, aceleași stări, pe partițiile declarate).
+- **După L08b (N-5): interpretarea dovezilor.**
+  - Copia PCM exactă (hash identic al înregistrărilor întregi) este dovadă: `NOT_INDEPENDENT`, și când analiza acustică a copiei este neconcludentă.
+  - O regiune acustică aproximativă (BER ≤ `max_ber` pe ferestre de `min_overlap_seconds`) este un candidat neconfirmat (`evidence = unconfirmed_acoustic_candidate`): păstrat cu pozițiile și BER pentru investigație, lasă nivelul `UNVERIFIED` (motiv `unconfirmed_acoustic_candidates`) și nu este numit „același conținut audio”.
+  - O căutare incompletă rămâne `UNVERIFIED` (motiv `incomplete_search`), cu alinierile verificate, cele candidate și motivul opririi (`alignment_budget_reached`).
+  - Fiecare verdict are o concluzie în cuvinte (`conclusion`): dovada, motivele pentru care independența rămâne neverificată sau metodele și populația verificate complet.
+  - Pragurile de detecție nu s-au schimbat. Consecință: o conversie sau o tăietură suprapusă a unui audio folosit este găsită și localizată, dar rămâne `UNVERIFIED`, nu `NOT_INDEPENDENT`; confirmarea ei cere un criteriu definit și calibrat separat.
 - **Fișiere scrise:** `dataset-fingerprints.npz` (amprentele) și `dataset-fingerprints.json` (versiunea 2: înregistrări, partiții, persoane, surse, parametrii amprentei).
 
 **Teste:**

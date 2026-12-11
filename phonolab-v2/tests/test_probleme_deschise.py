@@ -1,8 +1,12 @@
-"""Open problems found during the remediation, outside the 156 audited IDs (PROGRES_REMEDIERE.md, N-5 ...).
+"""Problems found during the remediation, outside the 156 audited IDs (PROGRES_REMEDIERE.md, N-5 ...).
 
-Each open problem has a regression case marked ``xfail(strict=True)``: it states the expected behaviour, fails on the
+An open problem gets a regression case marked ``xfail(strict=True)``: it states the expected behaviour, fails on the
 current code, and turns into an error (XPASS) as soon as the behaviour changes, so the registry has to be updated
-together with the fix. The controls next to it pass and must keep passing.
+together with the fix. Once the problem is fixed, the marker is removed and the same assertions run as a normal test.
+The controls next to it pass and must keep passing.
+
+* N-5, fixed in L08b: an unconfirmed acoustic candidate no longer decides NOT_INDEPENDENT (same assertions as the
+  case registered before the fix; the ``xfail`` marker was removed).
 """
 
 from __future__ import annotations
@@ -32,8 +36,6 @@ def _previous_use(tmp_path, previous, audio):
     return json.loads((tmp_path / "new-audit" / "dataset-audit.json").read_text(encoding="utf-8"))["previous_use"]
 
 
-@pytest.mark.xfail(strict=True, reason="N-5 deschisă: o potrivire acustică aproximativă neconfirmată decide singură "
-                                       "NOT_INDEPENDENT (nivelul conținut și verdictul total)")
 def test_unconfirmed_acoustic_candidate_does_not_decide_not_independent(tmp_path, previous):
     result = _previous_use(tmp_path, previous, NEW)
     levels = result["comparisons"][0]["levels"]

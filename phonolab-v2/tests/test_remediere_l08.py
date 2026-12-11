@@ -8,6 +8,8 @@ Synthetic data only. Every case is checked in the returned report and in the exp
 * ST-17: an empty TEST scope, a history without PCM hashes, incompatible fingerprint parameters and records made
   only of incomparable codes are UNVERIFIED, with eligible / compared / unverified counts per method; an overlap
   that the alignment budget does not reach makes the search incomplete; codes one bit apart are still candidates.
+* N-5 (L08b): every acoustic region found is an unconfirmed candidate (kept with positions and BER); it leaves the
+  level UNVERIFIED and is never NOT_INDEPENDENT by itself. The localisation criteria below are unchanged.
 * ST-26: a fragment shared at known positions by two otherwise different records is localised in both; records
   without a shared fragment, with a fragment too short or uninformative, are not declared a match.
 """
@@ -304,9 +306,12 @@ def test_overlap_beyond_the_alignment_budget_makes_the_search_incomplete(tmp_pat
     assert "Căutare incompletă (bugetul de 50 alinieri depășit)" in markdown
     full = audit_dataset(root, tmp_path / "b", previous=[history], max_alignments=5000)
     content = full["previous_use"]["comparisons"][0]["levels"]["content"]
-    assert content["state"] == "NOT_INDEPENDENT" and content["incomplete_searches"] == 0
+    # N-5 (L08b): the overlap is reached and localised, but an acoustic region alone is a candidate, not proof
+    assert content["state"] == "UNVERIFIED" and content["incomplete_searches"] == 0
+    assert content["unverified_reasons"] == ["unconfirmed_acoustic_candidates"]
     [hit] = content["examples"]
     assert hit["previous_record"] == "prev/target.wav" and hit["ber"] == 0.0
+    assert hit["evidence"] == "unconfirmed_acoustic_candidate"
     assert hit["record_seconds"] == [round(60 * HOP / RATE, 4), round((100 * HOP + FRAME) / RATE, 4)]
     assert hit["previous_seconds"] == [round(100 * HOP / RATE, 4), round((140 * HOP + FRAME) / RATE, 4)]
 
@@ -317,9 +322,11 @@ def test_codes_one_bit_apart_are_still_candidates(tmp_path):
     history = _budget_history(tmp_path / "history", query, np.random.default_rng(6), decoys=0, flip=True)
     report = audit_dataset(root, tmp_path / "a", previous=[history])
     content = report["previous_use"]["comparisons"][0]["levels"]["content"]
-    assert content["state"] == "NOT_INDEPENDENT"                            # before L08: no exact vote, INDEPENDENT
+    # before L08: no exact vote, INDEPENDENT; N-5 (L08b): the candidate is found, but leaves the level UNVERIFIED
+    assert content["state"] == "UNVERIFIED" and content["records_with_unconfirmed_candidates"] == 1
     [hit] = content["examples"]
     assert hit["previous_record"] == "prev/target.wav" and hit["ber"] == pytest.approx(1 / 32, abs=1e-4)
+    assert hit["evidence"] == "unconfirmed_acoustic_candidate"
     assert "Hamming 1" in content["method_limit"]
 
 
@@ -355,13 +362,17 @@ def test_shared_internal_fragment_is_localised_in_both_records(tmp_path):
     assert (pair["a"], pair["b"]) == ("0/A.wav", "0/B.wav") and pair["ber"] < 0.05
     assert _near(pair["a_seconds"][0], 0.5) and _near(pair["a_seconds"][1], 0.8)
     assert _near(pair["b_seconds"][0], 1.2) and _near(pair["b_seconds"][1], 1.5)
+    assert pair["evidence"] == "unconfirmed_acoustic_candidate" and pair["same_pcm"] is False
+    assert inside["leakage"]["audio_across_splits"]["state"] == "UNVERIFIED"   # N-5 (L08b): a candidate, not proof
     content = across["previous_use"]["comparisons"][0]["levels"]["content"]
-    assert content["state"] == "NOT_INDEPENDENT"
+    assert content["state"] == "UNVERIFIED" and content["unverified_reasons"] == ["unconfirmed_acoustic_candidates"]
     [hit] = content["examples"]
     assert _near(hit["record_seconds"][0], 1.2) and _near(hit["record_seconds"][1], 1.5)
     assert _near(hit["previous_seconds"][0], 0.5) and _near(hit["previous_seconds"][1], 0.8)
     _, markdown = _exported(tmp_path / "x-across")
-    assert f"Conținut comun: `0/B.wav` {hit['record_seconds']} s ↔ `0/A.wav` {hit['previous_seconds']} s" in markdown
+    assert (f"Candidat acustic neconfirmat (de investigat, nu este dovadă de conținut comun): `0/B.wav` "
+            f"{hit['record_seconds']} s ↔ `0/A.wav` {hit['previous_seconds']} s") in markdown
+    assert "Conținut comun:" not in markdown and "Același conținut audio" not in markdown
 
 
 def test_records_without_a_shared_fragment_are_not_matched(tmp_path):

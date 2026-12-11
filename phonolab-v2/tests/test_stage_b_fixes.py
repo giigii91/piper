@@ -433,12 +433,16 @@ def test_converted_audio_and_overlapping_cuts_are_not_independent(tmp_path, used
                                          encoding="utf-8")
     report = audit_dataset(root, tmp_path / "a", previous=[used["audit"]])
     content = report["previous_use"]["comparisons"][0]["levels"]["content"]
-    assert _levels(report)["pcm"] == "INDEPENDENT" and content["state"] == "NOT_INDEPENDENT"
+    # N-5 (L08b): the conversion and the overlapping cut are found and localised, but an acoustic region alone is an
+    # unconfirmed candidate: the corpus is not certified independent (UNVERIFIED), and not declared NOT_INDEPENDENT
+    assert _levels(report)["pcm"] == "INDEPENDENT" and content["state"] == "UNVERIFIED"
+    assert "unconfirmed_acoustic_candidates" in content["unverified_reasons"]
     found = {(hit["record"], hit["previous_record"]) for hit in content["examples"]}
     assert found == {("0/c.wav", "0/u1.wav"), ("0/o.wav", "0/u4.wav")}
+    assert {hit["evidence"] for hit in content["examples"]} == {"unconfirmed_acoustic_candidate"}
     overlap = {hit["record"]: hit["overlap_seconds"] for hit in content["examples"]}
     assert 0.08 <= overlap["0/o.wav"] <= 0.11 and all(hit["ber"] < 0.1 for hit in content["examples"])
-    assert report["previous_use"]["state"] == "NOT_INDEPENDENT"
+    assert report["previous_use"]["state"] == "UNVERIFIED" and report["previous_use"]["test_independent_of_previous"] is False
 
 
 def test_same_source_recording_in_another_format_is_not_independent(tmp_path, used):
@@ -479,7 +483,10 @@ def test_mp3_conversion_of_used_audio_is_found(tmp_path, used):
     _table(root / "transcript.txt", ["file", "speaker", "phoneme", "emotion", "condition", "split"], [["m.wav", "q", "a", "", "", ""]], "|")
     assert decoded.sample_rate == 22050
     report = audit_dataset(root, tmp_path / "a", previous=[used["audit"]])
-    assert report["previous_use"]["comparisons"][0]["levels"]["content"]["state"] == "NOT_INDEPENDENT"
+    content = report["previous_use"]["comparisons"][0]["levels"]["content"]
+    # N-5 (L08b): found (a candidate with positions and BER), but not proof: UNVERIFIED, never INDEPENDENT
+    assert content["state"] == "UNVERIFIED" and content["records_with_unconfirmed_candidates"] == 1
+    assert [hit["previous_record"] for hit in content["examples"]] == ["0/u3.wav"]
 
 
 def test_overlapping_cuts_in_different_splits_of_one_corpus_are_leakage(tmp_path):

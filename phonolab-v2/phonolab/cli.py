@@ -334,8 +334,8 @@ def parser():
     audit.add_argument("--independence-scope", choices=("all", "test"), default="all",
                        help="înregistrările comparate cu corpusurile anterioare")
     audit.add_argument("--min-overlap-seconds", type=float, default=0.08,
-                       help="suprapunerea audio minimă comparabilă prin amprentă")
-    audit.add_argument("--max-ber", type=float, default=0.2, help="rata maximă de biți diferiți pentru același audio")
+                       help="întinderea audio a ferestrei de comparare prin amprentă (nu durata fragmentului comun)")
+    audit.add_argument("--max-ber", type=float, default=0.2, help="rata maximă de biți diferiți a unei ferestre candidat (un candidat acustic nu este dovadă)")
     audit.add_argument("--max-alignments", type=_positive, default=50,
                        help="alinieri candidate verificate pe înregistrare; peste buget, căutarea este raportată incompletă")
 
@@ -799,12 +799,18 @@ def main(argv=None):
                                    independence_scope=args.independence_scope,
                                    min_overlap_seconds=args.min_overlap_seconds, max_ber=args.max_ber,
                                    max_alignments=args.max_alignments)
+            splits = result["leakage"]["audio_across_splits"]
             _print({"identity": result["identity"], "leakage": {key: value for key, value in result["leakage"].items()
-                                                                if key not in {"examples", "note"}},
+                                                                if key not in {"examples", "note", "audio_across_splits"}},
+                    # N-5 (L08b): the verdict on the audio between the splits, with its reason in words
+                    "audio_across_splits": {"state": splits["state"],
+                                            "levels": {key: level["state"] for key, level in splits["levels"].items()},
+                                            "conclusion": splits["conclusion"]["statement"]},
                     "negatives": {key: result["negatives"][key] for key in ("groups_spanning_splits",
                                                                              "missing_for_discovery", "missing_for_validation")},
                     "quality_flags": result["quality"]["flags"],
-                    "previous_use": {key: result["previous_use"].get(key) for key in ("checked", "state", "scope", "records_compared")}
+                    "previous_use": {key: result["previous_use"].get(key) for key in ("checked", "state", "scope", "records_compared",
+                                                                                      "conclusion")}
                     | {"levels": [{level: info["state"] for level, info in item["levels"].items()}
                                   for item in result["previous_use"].get("comparisons", [])]}})
         elif args.command == "measure":
