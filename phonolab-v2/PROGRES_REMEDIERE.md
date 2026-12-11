@@ -2,35 +2,36 @@
 
 ## Lotul curent
 
-**L16 · AC-35 (HIGH), AC-36 (HIGH), DSR-20 (HIGH) · PREGĂTIT, neautorizat.** L15 este încheiat (secțiunea „Loturi încheiate / L15”). Implementarea și testele L16 așteaptă o autorizare separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
+**L17 · DSR-25 (HIGH), EN-10 (HIGH), EN-34 (MEDIUM) · PREGĂTIT, neautorizat.** L16 este încheiat (secțiunea „Loturi încheiate / L16”). Implementarea și testele L17 așteaptă o autorizare separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
 
 * **Repere.**
   * Se lucrează în `giigii91/piper`, pe ramura `ccr-f01b93b3-6fni21`, în directorul `phonolab-v2/`.
-  * Baza este codul de după L15 (commitul `1d7c502`).
-  * Auditul citează liniile de la `e10e192`. `measure_run.py`, `events.py` și `stage_d.py` au fost modificate de L01–L15, deci liniile de mai jos sunt cele de după L15. `tracking.py` și `causal.py` nu au fost atinse de L15.
-* **AC-35, reverificat static: CONFIRMATĂ static.**
-  * `measure_run.py:133–152` (`compact`): `output = {"unresolved_points": …, "resolutions": []}` (linia 137). Câmpurile globale `cross_resolution` (`tracking.py:1166`; în flux `causal.py:921`), `ambiguous_points` (`tracking.py:499`; `causal.py:920`) și eticheta cauzală `causal` (`causal.py:921`) nu intră în payload.
-  * `measure_run.py:439–473` (`load_measurement`) citește numai `payload` și `sample_rate`. `summary` păstrează `ambiguous_points` (`measure_run.py:289`), dar citirea nu îl folosește.
-  * Payload-ul nu are o versiune de schemă. O bază veche nu poate fi deosebită de una nouă căreia îi lipsesc aceleași câmpuri.
-* **AC-36, reverificat static: CONFIRMATĂ static.**
-  * `measure_run.py:312`: `changed` verifică hashul PCM numai pentru `records`, deci numai pentru înregistrările selectate de `splits` / `limit`.
-  * `measure_run.py:322–331`: metadatele se actualizează pentru **toate** rândurile stocate (`done.items()`, din `every`), fără verificarea hashului PCM pentru cele neselectate.
-  * O înregistrare neselectată cu alt PCM primește deci metadatele noi peste măsurătoarea și hashul vechi. `partition_integrity` (`measure_run.py:410`) lucrează pe rândurile stocate, cu hashurile vechi.
-* **DSR-20, reverificat static: CONFIRMATĂ static.**
-  * `events.py:2043`: `EVENT_PRODUCERS = (("events", "measure_events"), ("events", "segment_events"))`. Verificat prin `provenance.reached`: din aceste rădăcini se ating 27 de definiții, dar **nu** `segment_features`, `pair_relations`, `group_relations` sau `GroupLedger`.
-  * `stage_d.py:594`: `collect_events` salvează în EventSet ieșirea `segment_features` (proprietățile derivate, tabelele subinterval și grupurile din `GroupLedger`).
-  * `stage_d.py:672` (`eventset_provenance`) compară numai amprenta producătorului evenimentelor brute. O schimbare numai a codului derivat, fără `FEATURES_REVISION` nou, lasă un NPZ vechi VERIFIED.
-* **De confirmat prin rulare la începutul lotului:** pe codul de după L15, cu date sintetice. Constatările de mai sus sunt numai statice.
-* **Cerințe afectate:** AC-35 — R7, R9, R16, R17; AC-36 — R15, R16, R17, R31; DSR-20 — R6, R16, R31.
-* **Ce cere AUDIT_REMEDIERI.md §2, punctul 3 (2.3 în plan), partea rămasă după L15:** diagnosticul multirezoluție păstrat în schema de serializare; la reluare, verificarea tuturor rândurilor care vor primi metadate și a tuturor câmpurilor care intră în rezultat, inclusiv după actualizări parțiale; producătorul derivatelor înregistrat separat de cel al valorilor brute.
+  * Baza este codul de după L16 (commitul `b7b725f`).
+  * Auditul citează liniile de la `e10e192`. `stage_d.py`, `context.py` și `research.py` au fost modificate de L01–L16, deci liniile de mai jos sunt cele de după L16.
+* **DSR-25, reverificat static: CONFIRMATĂ static.**
+  * `stage_d.py:277–297` (`EventSet.save`) scrie `names`, `rows`, `cols`, `values`, `states`, `meta`, clusterele și tabelele subinterval fără un digest al acestui material.
+  * `stage_d.py:299–325` (`EventSet.load`) face numai verificarea structurală `check_eventset_structure` (`stage_d.py:121`, o intrare de clustere pe rând și mod). Nu verifică dimensiunile `rows` / `cols` / `values` / `states` una față de alta, intervalul indicilor sau legătura valorilor cu coloanele.
+  * `eventset_provenance` (`stage_d.py:642`) și `_dataset_digest` (`stage_d.py:377`) acoperă sursele, metadatele rândurilor și populația, nu valorile. O arhivă cu valori sau coloane permutate și aceleași chei de sursă rămâne VERIFIED.
+  * Aceeași lipsă în etapa C: `context.py:773–788` (`ContextTable.save` / `load`) fără digest al valorilor; `verify_provenance` (`context.py:900`) compară sursele.
+* **EN-10, reverificat static: CONFIRMATĂ static.**
+  * `research.py:1028` (`_inherit`): liniile 1043–1046 compară câmpurile configurației din afara domeniului, `training_identity` și `version`, dar nu `algorithm_revision`.
+  * La RESUME, `state.py:114` refuză un jurnal cu altă `algorithm_revision`. Importul printr-o extindere nu aplică aceeași regulă, deci scorurile altei revizii pot fi adoptate.
+  * Istoricul importului (`inherited_from`) nu păstrează identitatea reviziei jurnalului sursă.
+* **EN-34, reverificat static: CONFIRMATĂ static.**
+  * `research.py:958` (`_candidate`): semnătura candidatului este digestul AST al formulei.
+  * `research.py:1467`: blocarea pentru evaluarea independentă este `{signature, dataset, external}`. Coeficienții și pragurile regulii calibrate nu intră în blocare.
+  * `model_digest` apare numai în rezultat (`research.py:1514`), după evaluare. Două reguli cu același AST și coeficienți sau praguri diferite trec de aceeași blocare.
+* **De confirmat prin rulare la începutul lotului:** pe codul de după L16, cu date sintetice. Constatările de mai sus sunt numai statice.
+* **Cerințe afectate:** DSR-25 — R6, R15, R16, R17, R31. EN-10 și EN-34 — aria proprie a motorului livrat anterior (fără cerință R1–34 citată).
+* **Ce cere AUDIT_REMEDIERI.md §2, punctul 4 (2.4 în plan):** legarea ID-ului rândului, a numelui și ordinii coloanei, a valorilor, stărilor, clusterelor și subintervalelor; verificarea dimensiunilor, indicilor și digestului materialului produs la încărcarea NPZ; aceeași revizie la importul și reutilizarea unui rezultat; digestul coeficienților și al regulii calibrate la fixarea modelului pentru o evaluare independentă.
 * **Criteriile de acceptare** (AUDIT_TESTE_PAS_10.md), pe stimuli sintetici:
-  * **AC-35:** comparare structurală describe → compact → pack → load pe un exemplu ambiguu și pe un flux cauzal. Toate câmpurile de ambiguitate, corespondență și proveniență trec neschimbate prin serializare, inclusiv cauzalitatea și numărul ipotezelor. O bază veche, fără aceste câmpuri, primește o stare explicită, nu valori implicite;
-  * **AC-36:** două înregistrări; fișierul neselectat este înlocuit cu o copie a celuilalt și i se schimbă splitul; reluare cu limită. Înlocuirea PCM sau schimbarea splitului invalidează intrările afectate înainte de combinare. Un martor cu manifest identic se poate relua;
-  * **DSR-20:** două revizii cu același producător brut și producători diferiți ai proprietăților derivate. O schimbare numai a producătorului derivat invalidează certificarea acelor coloane și păstrează distinctă proveniența valorilor brute.
-* **Control general:** bazele și tabelele existente fără diferențe își păstrează rezultatele. Cele vechi, fără câmpurile noi, primesc un statut explicit și nu sunt reinterpretate. Proveniența per revizie din L15 (`check_producer`, `cache_origin`) rămâne neschimbată.
-* **Regresie de rulat:** testele etapelor C și D care folosesc `measure_run`, cache-ul de evenimente, `eventset_provenance` și CLI `stage-d` (cu diagnosticul C și D deschis comparat cu baza), plus L01–L15, L08b și `tests/test_probleme_deschise.py`.
+  * **DSR-25:** o arhivă structurată valid, cu valori sau coloane permutate și chei de sursă identice, este refuzată înaintea construirii matricelor de selecție, ca și o arhivă reordonată ori cu valori diferite de digestul înscris. Controlul nemodificat este acceptat;
+  * **EN-10:** două jurnale cu aceleași date și aceeași versiune, dar revizii incompatibile. Scorurile reviziei incompatibile nu sunt adoptate drept măsurători ale producătorului curent. Istoricul importului păstrează ambele identități;
+  * **EN-34:** două reguli sintetice cu AST și manifest identice, dar coeficienți sau praguri diferite. Blocarea pentru evaluarea independentă le distinge. Se folosesc exclusiv tabele artificiale.
+* **Control general:** arhivele și jurnalele fără diferențe își păstrează rezultatele. Cele vechi, fără digest sau fără identitatea reviziei, primesc un statut explicit și nu sunt reinterpretate. Proveniența din L15–L16 (`check_producer`, `cache_origin`, producătorul derivatelor) rămâne neschimbată.
+* **Regresie de rulat:** testele etapelor C și D care salvează și încarcă `EventSet` / `ContextTable` și CLI `stage-d` (cu diagnosticul C și D deschis comparat cu baza), testele motorului de cercetare pentru extindere și evaluarea independentă, plus L01–L16, L08b și `tests/test_probleme_deschise.py`.
 * **Experiment sau mediu:** NU NECESITĂ (stimuli sintetici). Nu se rulează nimic pe VALIDATION sau TEST reale.
-* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L15 și L08b, regresia, actualizarea registrului, commitul și push-ul.
+* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L16 și L08b, regresia, actualizarea registrului, commitul și push-ul.
 
 ## Loturi încheiate
 
@@ -1997,6 +1998,121 @@ Rezultatele negative sunt incluse.
 * **Proprietățile derivate ale evenimentelor (`segment_features`) nu au încă producător propriu** (DSR-20, L16). Cerința „producătorii derivatelor” din AUDIT_REMEDIERI.md §2.3 este acoperită aici pentru baza C (`measure_run`), nu și pentru EventSet.
 * **Experiment sau hardware:** NU NECESITĂ.
 
+### L16 · AC-35 (HIGH), AC-36 (HIGH), DSR-20 (HIGH) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC
+
+* **Autorizare:** utilizatorul, 2026-12-11. Punct de plecare: registrul `ec5ab21` și codul `1d7c502`.
+* **Commitul codului:** `b7b725f`. Registrul este actualizat în commitul următor.
+* **Constatările, confirmate prin rulare** pe `1d7c502` (Python 3.13.18, numai date sintetice: tonuri generate). Fiecare defect a fost reprodus separat.
+  * **AC-35.** Corpus `make_synthetic_dataset` cu două înregistrări înlocuite de perechi de tonuri neseparabile la ferestrele scurte: P = 1000 Hz (0,3) + 1045 Hz (0,24) și Q = 1000 Hz (0,3) + 1046 Hz (0,27), 0,6 s, PCM pe 16 biți. Configurația are rezoluțiile 4, 16, 64, 128 și 240 ms și fereastra `blackman-harris`. Măsurarea s-a făcut prin `measure_dataset`, citirea prin `load_measurement`. Descrierea dinainte de salvare a fost calculată din același PCM.
+    * **Același total, alte diagnostice.** P și Q au fiecare **21 de puncte marcate** (`cross_flags != 0`), dar diagnosticele diferă:
+      * P: 0 UNRESOLVED și 21 ambigue; pe rezoluția de 64 de eșantioane 7 ALTERNATIVES, pe cea de 256 1 AMBIGUOUS și 13 ALTERNATIVES;
+      * Q: 2 UNRESOLVED și 19 ambigue; pe 64 2 MIXTURE și 6 ALTERNATIVES, pe 256 13 ALTERNATIVES.
+    * **Ce se pierdea.** `load_measurement` nu avea `ambiguous_points`, `cross_resolution` și `causal`. Rămânea numai `unresolved_points`. Pe fluxul cauzal (`alignment="causal"`), eticheta `causal: True` a descrierii se pierdea la fel. Payload-ul nu avea versiune de schemă.
+    * **Ce se păstra.** Coloanele pe punct `cross` (stările pentru fiecare rezoluție mai lungă) și `cross_flags` erau identice cu cele dinainte de salvare, deci asocierea stare → punct → rezoluție era stocată. Recalculat din ele cu funcțiile lui `tracking.cross_resolution_evidence`, diagnosticul pe rezoluție este **exact** cel dinainte de salvare, pe toate înregistrările, centrat și cauzal.
+  * **AC-36.** Corpus `make_synthetic_dataset`; A = `0/1.wav` și B = `0/2.wav` au fost măsurate (rezoluția 8 ms). Apoi PCM-ul lui B a fost schimbat sub același identificator, iar reluarea a fost cerută cu `limit=1`, deci numai pentru A.
+    * **B copie a lui A**, aceeași partiție: reluarea a fost acceptată. Rândul B păstrează hashul și măsurătoarea vechi, cu metadatele identice. Reluarea care include B este refuzată („changed”), deci baza diferă de o măsurare de la zero (`pcm_hash`, `seconds`, `payload`, `summary` ale lui B).
+    * **Alt PCM și altă partiție** (B trece la vorbitorul 1, partiția `val`): reluarea numai cu A a fost acceptată și a actualizat **8 câmpuri de metadate ale lui B**: `split`, `speaker`, `raw_speaker`, `group`, `source`, `source_aliases`, `source_client_id`, `provenance`. Le-a scris peste măsurătoarea și hashul PCM vechi. `partition_integrity` a raportat o bază curată. Reluarea cu B a fost refuzată.
+    * **Martori:** cu PCM neschimbat, cu sau fără schimbarea partiției, reluările sunt acceptate, iar baza este identică cu cea de la zero.
+  * **DSR-20.** Corpusul D sintetic (`population_root`, 6 surse TRAIN, 46 de segmente), `stage-d` prin CLI cu rezoluția 16 ms, modul `isolated`. Proba folosește mecanismul normal al amprentei. Într-o copie a arborelui `1d7c502` s-a schimbat **numai** implementarea unei proprietăți derivate: `apc` în `trajectory.phase_properties`, înmulțit cu 0,5. Funcția este atinsă numai din `segment_features`, nu din `EVENT_PRODUCERS`. Fiecare arbore a fost rulat în propriul subproces.
+    * amprenta producătorului evenimentelor brute, calculată de fiecare arbore din sursa lui, este **aceeași** (`033d3a6d…`);
+    * NPZ-ul salvat de codul original și redeschis sub codul nou: **VERIFIED**. `stage-d` cu codul nou l-a **reutilizat** (fără recolectare), iar `summary.json` raportează VERIFIED. Valorile `apc` vechi (suma pe 92 de valori: −4,7549) erau astfel certificate sub noul producător, deși o colectare de la zero cu codul nou dă −2,3775;
+    * pe `1d7c502` orice NPZ este „vechi” (fără amprenta derivatelor), iar statutul exportat era VERIFIED.
+* **Implementare.**
+  * **AC-35, `phonolab/measure_run.py`:**
+    * `PAYLOAD_SCHEMA = 2`. `compact` scrie `payload_schema` și diagnosticul descrierii, `DIAGNOSTIC_KEYS`: `unresolved_points`, `ambiguous_points`, `cross_resolution` (stările pe fiecare rezoluție) și `causal` (eticheta descrierii; o descriere centrată nu o are, deci False);
+    * `point_diagnostics` recalculează diagnosticul din coloanele stocate (`crossres.combined` pe stările din `cross`, totalurile din `cross_flags`), cu aceleași funcții ca descrierea;
+    * `stored_diagnostics`, apelată de `load_measurement` înainte de regenerare, cu și fără derivate, are trei cazuri:
+      * schema 2: valorile stocate, verificate față de coloane și față de alinierea configurației (`diagnostics.status` STORED, altfel STORED_INCONSISTENT, cu valorile păstrate);
+      * payload scris înainte de L16: diagnosticul se recalculează din coloane, iar `causal` vine din alinierea configurației stocate. Statutul este RECOMPUTED_FROM_POINT_COLUMNS, cu sursa fiecărei valori, dacă totalurile recalculate sunt egale cu cele stocate (`unresolved_points` din payload, ambele totaluri din `summary`). Altfel statutul este NOT_RECOVERABLE și cele trei valori sunt `None`, nu implicite;
+      * o schemă necunoscută este refuzată.
+    * `stored_diagnostics` intră în `DERIVED_PRODUCERS`, iar `compact` este deja în `RAW_PRODUCERS`. Ambele amprente se schimbă deci față de L15.
+  * **AC-36, `phonolab/measure_run.py`, `phonolab/cli.py`:**
+    * `measure_dataset` verifică PCM-ul **fiecărui rând stocat care este încă în set**, selectat sau nu, înainte de orice scriere;
+    * fără opțiune: RESUME refuzat (`MeasureResumeError`; mesajul spune câte rânduri sunt în afara selecției). Nimic nu este scris;
+    * `invalidate_changed=True` (CLI `measure --invalidate-changed`), înainte de orice actualizare de metadate sau reutilizare:
+      * rândul este copiat în `invalidated_records` (id, hashul PCM vechi, configurația, splitul, eticheta, metadatele și hashul lor vechi, motivul `PCM_CHANGED`) și șters din `records`. Hashul noului audio nu intră în rând; apare numai în raport;
+      * o înregistrare selectată este măsurată din nou din audio-ul curent, una neselectată rămâne absentă până o selectează o rulare;
+      * raportul are `invalidated_changed_audio`, `invalidated_examples` și `invalidated_not_measured_again`.
+    * rândurile cu PCM neschimbat își primesc metadatele curente, ca înainte.
+  * **DSR-20, `phonolab/events.py`, `phonolab/stage_d.py`:**
+    * `FEATURE_PRODUCERS = (("events", "segment_features"), ("events", "GroupLedger"))`. `features_producer()` calculează amprenta prin `provenance.producer_fingerprint`: definițiile din `events` și `trajectory` atinse din aceste rădăcini (verificat: 110 definiții, între care `pair_relations`, `group_relations`, `entry_dynamics`, `phase_properties`, față de 27 din `EVENT_PRODUCERS`), plus modulele de măsurare în întregime;
+    * `collect_events` înregistrează `stats["features_producer"]`;
+    * `eventset_provenance` compară exact și raportează separat `raw_producer` și `features_producer`:
+      * o schimbare numai a derivării dă FEATURES_PRODUCER_CHANGED;
+      * un NPZ scris înainte de L16 dă FEATURES_PRODUCER_NOT_RECORDED;
+      * o amprentă malformată dă FEATURES_PRODUCER_INVALID_STORED.
+      * Niciuna nu este VERIFIED, deci `stage-d` recolectează setul din cache-ul de evenimente (brutele, VERIFIED, se reutilizează), iar `analyze(provenance="require")` îl refuză.
+    * `GroupLedger` (valorile de grup persistente) este cheiat după `FEATURES_REVISION|features_producer()`: grupurile examinate de alt cod al aceleiași revizii nu se reutilizează.
+  * Documentat în `docs/ARHITECTURA.md`. Pragurile și valorile implicite nu se schimbă.
+* `tests/test_remediere_l16.py`: 10 funcții de test, 15 cazuri cu parametrizări, nou. Stimuli sintetici.
+  * **AC-35:**
+    * totaluri marcate egale (21 = 21) cu diagnostice diferite: după salvare și `load_measurement` (cu și fără derivate), `cross_resolution`, `ambiguous_points`, `unresolved_points`, `causal` și asocierea fiecărei stări cu punctul ei sunt cele dinainte de salvare, iar cele două înregistrări rămân distinse;
+    * fluxul cauzal: `causal` True și stările motorului cauzal păstrate;
+    * payload de dinainte de L16, centrat și cauzal: RECOMPUTED_FROM_POINT_COLUMNS, egal cu descrierea, citirea nu scrie nimic; totaluri stocate contradictorii dau NOT_RECOVERABLE, cu `None`; o schemă necunoscută este refuzată.
+  * **AC-36:**
+    * B copie a lui A, respectiv B cu alt PCM și alt split: reluarea numai cu A este refuzată, iar baza rămâne octet cu octet aceeași, inclusiv rândul B;
+    * aceleași două cazuri cu invalidare explicită: B este arhivat cu identitatea și metadatele vechi, fără hashul nou, și nu se mai citește și nu intră în partiții. Reluarea care include B îl măsoară, iar baza este identică (payload decodat, sumar, metadate, hash) cu o măsurare de la zero pe aceleași intrări;
+    * martori cu PCM identic, fără și cu schimbarea splitului: reluare acceptată, metadatele curente, baza identică cu cea de la zero;
+    * CLI `measure`: refuz fără opțiune, invalidare raportată cu `--invalidate-changed`.
+  * **DSR-20:**
+    * mecanismul normal al amprentei, descris mai sus, într-o copie a arborelui testat și în subproces:
+      * amprenta brută este aceeași, iar cea a derivatelor este detectată ca schimbată;
+      * NPZ-ul vechi sub codul nou dă FEATURES_PRODUCER_CHANGED, cu brutele VERIFIED;
+      * `stage-d` îl recolectează din cache, cu 0 evenimente recalculate;
+      * valorile `apc` după recolectare sunt cele ale unei colectări de la zero cu codul nou, diferite de cele vechi;
+      * control: cu codul original, NPZ-ul se reutilizează; înapoi la original, NPZ-ul produs de codul nou nu este VERIFIED.
+    * NPZ fără amprenta derivatelor:
+      * FEATURES_PRODUCER_NOT_RECORDED în `eventset_provenance`, în raport și în `summary.json` scris;
+      * refuzat cu `provenance="require"`;
+      * recolectat prin `stage-d`, cu 46 de evenimente reutilizate și 0 recalculate; noul NPZ este VERIFIED, cu amprenta, și apoi se reutilizează;
+    * reacția la o amprentă injectată (verifică reacția, nu detectarea): după salvare și redeschidere prin `stage-d`, recolectat sub alt producător și reutilizat sub cel original;
+    * registrul grupurilor nu returnează valorile altui producător al derivatelor; sub același producător le returnează.
+
+#### Rezultatul pe codul corectat
+
+Python 3.13.18, aceiași stimuli.
+
+| Verificare | `1d7c502` | după L16 |
+|---|---|---|
+| AC-35: P și Q, 21 = 21 puncte marcate, diagnostice diferite | după încărcare numai `unresolved_points` (0, respectiv 2); `ambiguous_points`, `cross_resolution`, `causal` lipsesc | toate prezente, egale cu descrierea, `diagnostics` STORED; P și Q distinse |
+| AC-35: flux cauzal | `causal` pierdut | `causal: True`, stările motorului cauzal păstrate |
+| AC-35: payload de dinainte de L16 | (singurul format) | RECOMPUTED_FROM_POINT_COLUMNS, egal cu descrierea; NOT_RECOVERABLE dacă totalurile contrazic coloanele |
+| AC-36: B cu alt PCM și alt split, reluare numai cu A | acceptată; 8 câmpuri noi scrise peste măsurătoarea veche | refuzată, nimic scris; cu `--invalidate-changed`, B arhivat cu metadatele vechi și eliminat |
+| AC-36: reluarea care include B | refuzată, baza diferă de cea de la zero | după invalidare: B remăsurat, baza identică cu cea de la zero |
+| AC-36: martori cu PCM identic | identici cu cea de la zero | identici cu cea de la zero |
+| DSR-20: NPZ vechi sub alt producător al derivatelor | VERIFIED, reutilizat (suma `apc` −4,7549) | FEATURES_PRODUCER_CHANGED (brute VERIFIED), recolectat: −2,3775 = de la zero |
+| DSR-20: NPZ fără amprenta derivatelor | VERIFIED | FEATURES_PRODUCER_NOT_RECORDED, exportat, recolectat |
+| DSR-20: producătorul original | reutilizat | reutilizat, VERIFIED |
+
+* **Statică:**
+  * `py_compile` trece pe Python 3.13 și pe 3.10.20 pentru fișierele modificate și pentru testele L16;
+  * `pyflakes` nu raportează nimic pentru `measure_run.py`, `events.py`, `stage_d.py`, `cli.py` și testele L16;
+  * modulele se importă din arborele curent (`phonolab-v2/`), verificat cu pluginul de origine; în proba DSR-20, fiecare subproces verifică arborele din care importă `events`.
+* **Înainte de corecție** (testele L16 pe `1d7c502`, Python 3.10.20): **13 eșuate, 2 trecute** (martorii AC-36 cu PCM identic, corect).
+  * **11 eșecuri de comportament:**
+    * diagnosticul lipsește după încărcare (4: totaluri egale, flux cauzal, payload vechi centrat și cauzal);
+    * reluarea numai cu A nu este refuzată (2) și CLI `measure` nu refuză;
+    * NPZ-ul cu alt producător al derivatelor este VERIFIED, prin mecanismul normal și prin amprentă injectată (2);
+    * NPZ-ul fără amprentă este VERIFIED;
+    * registrul grupurilor returnează valorile altui producător.
+  * **2 eșecuri de interfață:** invalidarea explicită AC-36 (parametrul `invalidate_changed` lipsește, 2 cazuri).
+* **După corecție:**
+  * **15/15 L16** pe Python 3.13 și pe 3.10.20.
+  * **248/248 pe Python 3.13.18 și pe 3.10.20 (cele 233 anterioare — L01–L15, L08b și N-5 — plus 15 L16), cu modulele importate din `phonolab-v2/`**
+* **Regresie:** cod nou față de baza `1d7c502`, cu aceleași fișiere de test. Salvare, încărcare, proveniență și RESUME: suitele etapelor C și D (`tests/test_stage_c*.py`, `tests/test_stage_d*.py`, care folosesc `measure_run`, `MeasureCache`, `EventCache`, `GroupLedger`, `check_producer`, `verify_provenance`, `eventset_provenance` și CLI `stage-d`), rulate pe ambii arbori (3.13.18), fiecare cu modulele importate din arborele propriu: **C 45 eșuate / 124 trecute / 1 omis**; **D 13 eșuate / 57 trecute + 2 erori de colectare (`test_stage_d4.py`)**. Testele eșuate și mesajele lor sunt aceleași pe codul nou și pe bază, identice și cu L15. Eșecurile C/D sunt preexistente, au diagnosticul deschis și nu sunt atribuite lui L16. Testele RESUME / proveniență din L02, L04, L12, L13 și L15 (`measure_dataset`, `load_measurement`, cache-ul de evenimente, reluarea checkpointului, producătorii) sunt incluse în cele 248. Etapele C și D rămân neaprobate.
+
+#### Limite rămase
+
+Rezultatele negative sunt incluse.
+
+* **AC-35, recuperarea unui payload vechi este o recalculare, nu o citire.** Ea este exactă numai pentru că stările fiecărui punct au fost stocate și se folosesc aceleași funcții. `causal` este dedus din configurație, pe care `describe` o urmează. Numărul de interpretări al unei stări ALTERNATIVES (detaliul `interpretations` din `crossres.classify`) nu există nici în descrierea dinainte de salvare, deci nu este nici stocat, nici recuperabil.
+* **AC-36, invalidarea este explicită.** Implicit, un PCM schimbat oriunde în bază, inclusiv în afara selecției, blochează orice reluare. Este o restricție nouă pentru reluările limitate pe un corpus modificat. `invalidated_records` păstrează identitatea și metadatele vechi, nu măsurătoarea.
+* **Bazele C scrise de L15 nu se mai reiau.** `compact` (producătorul brut) și `stored_diagnostics` (producătorul derivatelor) s-au schimbat, așa că AC-37 refuză reluarea. Citirea cere `derived=False` sau acceptarea explicită, iar diagnosticul primește statutul pentru payload vechi. Se remăsoară într-un director nou.
+* **Seturile de evenimente și registrele de grupuri de dinainte de L16** sunt recolectate. Evenimentele brute din cache rămân reutilizabile, iar grupurile se examinează din nou.
+* **Amprentele sunt ale surselor**, ca în D10 și L15: orice schimbare într-o definiție atinsă, inclusiv comentarii, schimbă producătorul. Eroarea este de partea recolectării, niciodată a certificării. Producătorul derivatelor include modulele de măsurare întregi, deci se schimbă și la orice schimbare a producătorului brut.
+* **Digestul valorilor NPZ** (legarea `names`/`rows`/`cols`/`values`/`states` de rânduri) rămâne pentru L17 (DSR-25).
+* **Experiment sau hardware:** NU NECESITĂ.
+
 ## Constatări suplimentare urmărite (N-1…N-5, în afara celor 156)
 
 Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L31, N-3 în L54. N-4 a apărut în L02 și a fost remediată acolo, pentru că bloca direct controlul pozitiv DSR-33. N-5 a fost înregistrată pe 2026-12-10, la cererea utilizatorului (clarificarea L08), ca problemă deschisă cu un caz de regresie; lotul ei nu era stabilit. Pe 2026-12-11 utilizatorul a autorizat lotul separat L08b, înaintea L10 și în afara celor 56; N-5 a fost remediată acolo (`678a367`).
@@ -2130,8 +2246,8 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | L13 | 2.2 | DSR-22, AC-18, AC-14 | §1 (L01–L11) | Rezoluția ca (eșantioane, rată, identificator); parser comun; >64 de stări; admisibilitate pe hop și rată | ÎNCHIS (`00aaa2e`) |
 | L14 | 2.2 | EN-02 | L13 | Codare injectivă a selectorilor numerici ai terminalelor | ÎNCHIS (`427656d`) |
 | L15 | 2.3 | DSR-06, AC-37, DSR-09 | §1 (L01–L11) | Identități distincte PCM / configurație / producători; proveniență per intrare și revizie | ÎNCHIS (`1d7c502`) |
-| L16 | 2.3 | AC-35, AC-36, DSR-20 | L15 | Diagnostic multirezoluție serializat; RESUME parțial; NPZ cu derivate de alt cod | PREGĂTIT (curent) |
-| L17 | 2.4 | DSR-25, EN-10, EN-34 | L15, L16 | Legarea rând / coloană / valori / stări la încărcarea NPZ; revizie la import; digestul coeficienților | PLANIFICAT |
+| L16 | 2.3 | AC-35, AC-36, DSR-20 | L15 | Diagnostic multirezoluție serializat; RESUME parțial; NPZ cu derivate de alt cod | ÎNCHIS (`b7b725f`) |
+| L17 | 2.4 | DSR-25, EN-10, EN-34 | L15, L16 | Legarea rând / coloană / valori / stări la încărcarea NPZ; revizie la import; digestul coeficienților | PREGĂTIT (curent) |
 | L18 | 3.1 | TS-07 | §2 (L12–L17) | Dominanța în bandă pe același suport temporal | PLANIFICAT |
 | L19 | 3.2 | AC-01, AC-03, INT-06 | §2 (L12–L17) | Limita formatului din norma L1 a ferestrei; formatul certificabil separat de grila dedusă; energia pe bandă | PLANIFICAT |
 | L20 | 3.2 | AC-05, AC-13, AC-15 | L19 | Starea energiei nemăsurabile; toleranța de aliniere per sursă; predicția flat-top | PLANIFICAT |
@@ -2209,9 +2325,9 @@ Ordinea urmează loturile. **Fișiere** sunt căile citate în constatare (AUDIT
 | 27 | DSR-06 | HIGH | Configurații C și D verificate separat (ipoteza 6) | L15 | §1 (L01–L11) | R6, R8, R16, R31; PAS 6.7, PAS 8.2, PAS 8.4, PAS 8.10, PAS 9.9, PAS 9.11 | `phonolab/stage_d.py` | CONFIRMATĂ (rulare pe `427656d`: setul de evenimente cu 16 ms, `blackman-harris`, hop 1 ms; tabele C autentice pentru aceleași surse, segmente și rezoluție nominală, cu altă fereastră (`hann`) sau alt hop (2 ms): VERIFIED la `verify_provenance` și 45 de descriptori fiecare în rezultatul combinat al lui `stage_d.analyze`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`1d7c502`; `stage_d.context_compatibility`: toate câmpurile `MeasureConfig` ale tabelului C egale cu ale setului de evenimente, altfel `CONFIG_INCOMPATIBLE` cu câmpurile și valorile, `CONFIG_UNKNOWN` fără configurație; verificarea înaintea inventarului, deci un tabel exclus nu apare nicăieri; `aggregated_compatibility` în raport) | TRECUT (L15, 3 cazuri: numai fereastra, numai hopul -> excluse cu motivul în raport și în `summary.json`; setări identice -> descriptorii C în descompunere, în analiza combinată și în raport; plus respingerea cu `--accept-assumed-cache`; pe `427656d` 2 eșecuri de comportament și 1 de interfață) | NU NECESITĂ |
 | 28 | AC-37 | HIGH | Baza de măsurători C poate combina producători diferiți cu aceeași versiune nominală | L15 | §1 (L01–L11) | R16, R17 | `phonolab/measure_run.py` | CONFIRMATĂ (rulare pe `427656d`: producătorul B, aceeași versiune 2.6.2 și revizie C8, altă implementare: RESUME acceptat, baza amestecă 3 înregistrări A și 2 B (`unresolved_points` [0, 0, 0, 1000, 1000]); citirea unei înregistrări A regenerează derivatele cu B fără avertisment; controlul cu A dă aceleași valori) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`1d7c502`; `measure_run.raw_producer` / `derived_producer` înregistrate în `meta`; RESUME refuzat pentru alt producător sau bază fără înregistrare, înainte de orice scriere; `load_measurement` raportează ambele stări și refuză derivatele altui cod, cu acceptare explicită etichetată `DERIVED_BY_OTHER_PRODUCER`) | TRECUT (L15, 4 cazuri: RESUME cu B refuzat și baza neschimbată, control A reluat; citire cu regenerarea derivatelor refuzată, valorile brute cu statut, acceptarea etichetată, control A VERIFIED; bază fără înregistrare cu statut explicit; reluarea = de la zero; pe `427656d` 3 eșecuri de comportament și 1 de interfață) | NU NECESITĂ |
 | 29 | DSR-09 | HIGH | Proveniență atribuită întregii baze și acceptare C inconsistentă (ipoteza 9) | L15 | §1 (L01–L11) | R6, R16, R31; PAS 8.4, PAS 8.5, PAS 8.10, PAS 9.9 | `phonolab/provenance.py`, `phonolab/events.py`, `phonolab/context.py`, `phonolab/stage_d.py` | CONFIRMATĂ (rulare pe `427656d`: prima scriere B într-o bază cu numai A iese COMPATIBLE_ASSUMED (46 de intrări A numărate), aceeași scriere într-o bază goală VERIFIED, la evenimente și la C; cu `--accept-assumed-cache` EventSet-ul asumat este admis, descriptorii C asumați excluși) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`1d7c502`; revizia stocată pe fiecare intrare, înregistrarea numără intrările reviziei ei; intrările vechi fără revizie contează numai la origine neverificată (`cache_origin`); înregistrările de dinainte de L15 păstrate, cu modul de numărare; `stage_d.context_acceptance`: aceeași regulă pentru EventSet și C, eticheta COMPATIBLE_ASSUMED păstrată în raport, incompatibilitățile demonstrate respinse și cu opțiunea) | TRECUT (L15, 5 cazuri: bază A + prima scriere B = bază goală, raportul reluat = de la zero; intrări vechi cu origine verificată / neverificată / înregistrare veche păstrată; matricea 2 × 2 × 2 a deciziilor; CLI cu opțiunea activată și dezactivată, reluare = de la zero; respingerea incompatibilităților; pe `427656d` 4 eșecuri de comportament și 1 de interfață) | NU NECESITĂ |
-| 30 | AC-35 | HIGH | Persistența măsurătorilor pierde diagnosticul multirezoluție | L16 | L15 | R7, R9, R16, R17; PAS 2.6 | `phonolab/measure_run.py`, `phonolab/tracking.py`, `phonolab/causal.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 31 | AC-36 | HIGH | RESUME parțial poate alătura rezultatul audio vechi metadatelor noi | L16 | L15 | R15, R16, R17, R31 | `phonolab/measure_run.py`, `phonolab/dataset.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 32 | DSR-20 | HIGH | Un NPZ cu proprietăți derivate de alt cod poate avea proveniență VERIFIED | L16 | L15 | R6, R16, R17, R31; PAS 8.1, PAS 8.2, PAS 8.4, PAS 8.5, PAS 9.9 | `phonolab/events.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 30 | AC-35 | HIGH | Persistența măsurătorilor pierde diagnosticul multirezoluție | L16 | L15 | R7, R9, R16, R17; PAS 2.6 | `phonolab/measure_run.py`, `phonolab/tracking.py`, `phonolab/causal.py` | CONFIRMATĂ (rulare pe `1d7c502`: P și Q cu câte 21 de puncte marcate și diagnostice diferite (0/21 și 2/19 UNRESOLVED/ambigue, alte stări pe rezoluțiile de 64 și 256 de eșantioane); după `load_measurement` rămânea numai `unresolved_points`, iar `ambiguous_points`, `cross_resolution` și `causal` lipseau, centrat și cauzal; coloanele `cross` / `cross_flags` stocate reproduceau exact diagnosticul) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`b7b725f`; `PAYLOAD_SCHEMA` 2, `compact` scrie diagnosticul și eticheta cauzală; `stored_diagnostics` la citire: STORED / STORED_INCONSISTENT verificat față de coloane și configurație; payload vechi RECOMPUTED_FROM_POINT_COLUMNS din coloanele pe punct sau NOT_RECOVERABLE cu `None`; schemă necunoscută refuzată) | TRECUT (L16, 4 cazuri: totaluri egale cu diagnostice diferite păstrate pe punct și rezoluție după salvare și încărcare; flux cauzal; payload vechi centrat și cauzal, cu cazul contradictoriu și schema necunoscută; pe `1d7c502` 4 eșecuri de comportament) | NU NECESITĂ |
+| 31 | AC-36 | HIGH | RESUME parțial poate alătura rezultatul audio vechi metadatelor noi | L16 | L15 | R15, R16, R17, R31 | `phonolab/measure_run.py`, `phonolab/cli.py` | CONFIRMATĂ (rulare pe `1d7c502`: B cu alt PCM sub același ID, reluare numai cu A acceptată; cu alt split, 8 câmpuri de metadate noi scrise peste măsurătoarea și hashul vechi ale lui B, `partition_integrity` curat; reluarea cu B refuzată, baza diferită de cea de la zero; martorii cu PCM identic corecți) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`b7b725f`; `measure_dataset` verifică PCM-ul tuturor rândurilor stocate încă în set, selectate sau nu, înainte de orice scriere; implicit RESUME refuzat; `invalidate_changed` / CLI `--invalidate-changed` arhivează rândul în `invalidated_records` cu identitatea și metadatele vechi, fără hashul nou, și îl elimină înaintea actualizării metadatelor) | TRECUT (L16, 7 cazuri: refuz fără scriere pentru copie a lui A și pentru alt PCM cu alt split; invalidare explicită, apoi reluarea cu B = măsurarea de la zero; martori cu PCM identic, cu și fără alt split = de la zero; CLI; pe `1d7c502` 3 eșecuri de comportament și 2 de interfață) | NU NECESITĂ |
+| 32 | DSR-20 | HIGH | Un NPZ cu proprietăți derivate de alt cod poate avea proveniență VERIFIED | L16 | L15 | R6, R16, R17, R31; PAS 8.1, PAS 8.2, PAS 8.4, PAS 8.5, PAS 9.9 | `phonolab/events.py`, `phonolab/stage_d.py` | CONFIRMATĂ (rulare pe `1d7c502`, mecanismul normal al amprentei: copie a arborelui cu numai `apc` din `trajectory.phase_properties` schimbat; amprenta brută identică, NPZ-ul vechi VERIFIED și reutilizat de `stage-d` (suma `apc` −4,7549 față de −2,3775 de la zero); orice NPZ era fără amprenta derivatelor și VERIFIED) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`b7b725f`; `events.FEATURE_PRODUCERS` / `features_producer()` prin `producer_fingerprint` (110 definiții atinse, față de 27 brute); `collect_events` o înregistrează; `eventset_provenance` raportează separat `raw_producer` și `features_producer`, cu FEATURES_PRODUCER_CHANGED / NOT_RECORDED / INVALID_STORED, recolectare din cache-ul brut; `GroupLedger` cheiat și după producătorul derivatelor) | TRECUT (L16, 4 cazuri: mecanismul normal în subproces pe o copie a arborelui, cu recolectare = de la zero și controlul cu codul original; NPZ fără amprentă cu statutul exportat în `summary.json`; amprentă injectată după salvare și redeschidere; registrul grupurilor; pe `1d7c502` 4 eșecuri de comportament) | NU NECESITĂ |
 | 33 | DSR-25 | HIGH | Verificarea NPZ nu leagă coloanele și valorile de metadatele declarate | L17 | L15, L16 | R6, R15, R16, R17, R31; PAS 8.1, PAS 8.4, PAS 9.9 | `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 34 | EN-10 | HIGH | Importarea rezultatelor permite altă revizie a algoritmului | L17 | L15, L16 | aria proprie a motorului livrat anterior (fără cerință R1–34 citată) | `phonolab/research.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 35 | EN-34 | MEDIUM | Amprenta setului independent lasă coeficienții din afara blocării | L17 | L15, L16 | aria proprie a motorului livrat anterior (fără cerință R1–34 citată) | `phonolab/research.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
@@ -2365,6 +2481,7 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 * Toate cele 156 de ID-uri au rând de oracol în AUDIT_TESTE_PAS_10.md (160 de rânduri: 156 plus cele 4 manifestări).
 * Toate ID-urile din AUDIT_REMEDIERI.md sunt acoperite. DSR-33 apare acolo în 1.1 și în 1.3 și a fost atribuit lui L02 (1.1). AC-33, ST-07, ST-15 și AR-04 sunt manifestările consolidate de mai sus.
 * Verificarea a fost făcută mecanic, cu aserțiuni care opresc generarea la orice abatere: număr, unicitate, acoperire de loturi și prezență în planul de teste.
+* **Reverificat după L16** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56. AC-33 rămâne manifestare a DSR-22 (tabelul manifestărilor), nu ID canonic.
 * **Reverificat după L15** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56. AC-33 rămâne manifestare a DSR-22 (tabelul manifestărilor), nu ID canonic.
 * **Reverificat după L14** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56. AC-33 rămâne manifestare a DSR-22 (tabelul manifestărilor), nu ID canonic.
 * **Reverificat după L13** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56. AC-33 rămâne manifestare a DSR-22 (tabelul manifestărilor), nu ID canonic.
@@ -2419,4 +2536,6 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 | 2026-12-11 | L14 | EN-02 implementat: nume injective pentru selectorii în Hz (numele neambigue neschimbate), refuzul a doi selectori distincți cu același nume, versiunea identității terminalelor în jurnal, jurnale vechi reluate compatibil sau refuzate explicit la coliziune, ambiguitatea raportată la rejucare și moștenire | `427656d` | Înainte (`00aaa2e`, 3.10.20): 1000,4999 și 1000,5001 Hz deveneau un singur terminal `hz1000.5`; `sub(A, B)` = 0 în loc de 2400, supraviețuitorul depindea de ordine; jurnalul cu coliziune se relua în tăcere. După: două terminale, valorile evaluării separate în ambele ordini; același bin FFT dă valori egale cu identități distincte; jurnalele vechi neambigue își păstrează rezultatele, cel cu coliziune este refuzat și raportat. L14 10/10 (pe bază: 9 eșuate, 1 trecut (reîncărcarea configurației, neafectată de coliziune); 7 eșecuri sunt comportamentale: nume identice `hz1000.5` pentru 1000,4999 și 1000,5001 Hz; domeniu cu un singur selector în ambele ordini (supraviețuitorul este ultimul); formula primește o singură intrare în loc de două în ambele ordini; un singur nume în cazul aceluiași bin FFT; jurnalul cu coliziune este reluat (ieșire 0 în loc de 2). Celelalte 2 sunt de interfață: testele jurnalului nou și ale jurnalului vechi neambiguu se opresc la cheia `terminal_identity`, absentă pe bază, înainte de verificările de comportament); L01–L13, L08b și N-5: **221/221 pe Python 3.13.18 și pe 3.10.20 (cele 211 anterioare — L01–L13, L08b și N-5 — plus 10 L14), cu modulele importate din `phonolab-v2/`**. Regresie: R 162 trecute + 2 omise, identic cu baza (3.10.20: 107 + 4 omise); C 45/124/1 și D 13/57 + 2 erori de colectare, identice cu baza și cu L13. |
 | 2026-12-11 | L15 | L15 pregătit: DSR-06, AC-37 și DSR-09 reverificate static, criterii de acceptare | `eca333f` | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
 | 2026-12-11 | L15 | DSR-06, AC-37 și DSR-09 implementate: compatibilitatea configurației complete C/D în `stage_d`; producătorii măsurătorilor brute și ai derivatelor înregistrați în baza C, RESUME și citire refuzate pentru alt producător; revizia pe fiecare intrare de cache, înregistrarea numărată pe revizie, originea intrărilor vechi; aceeași regulă de acceptare pentru EventSet și C, cu eticheta păstrată | `1d7c502` | Înainte (`427656d`): tabelele C cu altă fereastră sau alt hop intrau VERIFIED în rezultatul combinat; producătorul B cu aceeași versiune relua baza și regenera derivatele în tăcere; prima scriere B într-o bază A ieșea COMPATIBLE_ASSUMED, iar C asumat era exclus cu `--accept-assumed-cache`. După: excluse cu motivul; refuzat înainte de orice scriere, citirea numai la cerere explicită etichetată; VERIFIED ca într-o bază goală, aceeași decizie pentru EventSet și C. L15 12/12 (pe bază: 12/12 eșuate, 9 de comportament, 3 de interfață); L01–L14, L08b și N-5: **233/233 pe Python 3.13.18 și pe 3.10.20 (cele 221 anterioare — L01–L14, L08b și N-5 — plus 12 L15), cu modulele importate din `phonolab-v2/`**. Regresie: C 45/124/1 și D 13/57 + 2 erori de colectare, identice cu baza și cu L14. |
-| 2026-12-11 | L16 | L16 pregătit: AC-35, AC-36 și DSR-20 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
+| 2026-12-11 | L16 | L16 pregătit: AC-35, AC-36 și DSR-20 reverificate static, criterii de acceptare | `ec5ab21` | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
+| 2026-12-11 | L16 | AC-35, AC-36 și DSR-20 implementate: diagnosticul multirezoluție și eticheta cauzală în payload-ul versionat, statut explicit la citirea unui payload vechi; RESUME refuzat pentru orice rând stocat cu PCM schimbat, invalidare explicită arhivată; producătorul derivatelor înregistrat și comparat separat de cel brut în EventSet și în registrul grupurilor | `b7b725f` | Înainte (`1d7c502`): după încărcare rămânea numai `unresolved_points`, deci P și Q (21 = 21 puncte marcate) nu se mai distingeau; reluarea numai cu A scria 8 câmpuri noi peste măsurătoarea veche a lui B; un NPZ cu `apc` de alt cod era VERIFIED și reutilizat. După: diagnosticul STORED, egal cu cel dinainte de salvare; refuz fără scriere sau invalidare explicită, reluarea = de la zero; FEATURES_PRODUCER_CHANGED și recolectare = de la zero. L16 15/15 (pe bază: 13 eșuate, 11 de comportament și 2 de interfață; 2 martori trecuți); L01–L15, L08b și N-5: **248/248 pe Python 3.13.18 și pe 3.10.20 (cele 233 anterioare — L01–L15, L08b și N-5 — plus 15 L16), cu modulele importate din `phonolab-v2/`**. Regresie: C 45/124/1 și D 13/57 + 2 erori de colectare, identice cu baza și cu L15. |
+| 2026-12-11 | L17 | L17 pregătit: DSR-25, EN-10 și EN-34 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
