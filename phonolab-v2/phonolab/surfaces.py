@@ -779,7 +779,9 @@ def cross_resolution(short: Resolution, long: Resolution, frames_short: np.ndarr
 # ----------------------------------------------------------------------------------------- one interval
 
 def _label(resolution: Resolution) -> str:
-    return f"{resolution.spec.size * 1000 / resolution.sample_rate:g}"
+    from .reslabels import resolution_label
+
+    return resolution_label(resolution.spec.size, resolution.sample_rate)
 
 
 def interval_descriptors(analysis: Analysis, start_s: float, end_s: float, mode: str, *,

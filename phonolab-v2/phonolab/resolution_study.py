@@ -37,11 +37,13 @@ from functools import lru_cache
 import numpy as np
 
 from .measurement import COSINE_WINDOWS, LOBE_HALF_WIDTH, MeasureConfig
+from .reslabels import RES_VALUE, resolution_ms
 from .trajectory import GLS_STRIDE, noise_correlation, stride_points
 
 WINDOWS_S = (0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.24)
 ORDERS = {0: "level", 1: "slope", 2: "curvature", 3: "third derivative"}
-_RES = re.compile(r"^(?P<mode>[^:]+):res(?P<ms>\d+):crank(?P<k>\d+):(?P<prop>\w+)$")
+#: DSR-22 (L13): integer and decimal labels (``res8.5``, ``res7.98186``; :mod:`phonolab.reslabels`)
+_RES = re.compile(rf"^(?P<mode>[^:]+):res(?P<ms>{RES_VALUE}):crank(?P<k>\d+):(?P<prop>\w+)$")
 
 
 def _correlation(lag: np.ndarray, window_s: float, window: str) -> np.ndarray:
@@ -206,19 +208,25 @@ def _run_comparison(rows: list[dict], run_spans: dict) -> dict:
 
 
 def coverage_by_duration(eventset, rows: np.ndarray, mask: np.ndarray, *, hop_s: float = 0.001,
-                         window: str = "blackman-harris", bands_ms=(1, 2, 4, 8, 16, 32, 64, 128, 256, 512)) -> dict:
+                         window: str = "blackman-harris", bands_ms=(1, 2, 4, 8, 16, 32, 64, 128, 256, 512),
+                         windows: dict | None = None) -> dict:
     """Per mode:resolution and clean-span band: components, shares with a measured slope / curvature and the
     share below the analytic limit of the slope of the GLS estimator (not measurable by it at that
-    resolution; an estimator limit, not a physical impossibility)."""
+    resolution; an estimator limit, not a physical impossibility).
+
+    DSR-22 (L13): every label, integer or decimal. ``windows`` (:func:`phonolab.reslabels.resolution_windows`)
+    gives the exact window of each label (``samples / sample_rate``; the label is rounded to six digits);
+    without it the duration is read from the label."""
     stems = defaultdict(set)
     for name in eventset.names:
         m = _RES.match(name)
         if m and m["prop"] == "ton":
-            stems[(m["mode"], int(m["ms"]))].add(int(m["k"]))
+            stems[(m["mode"], m["ms"])].add(int(m["k"]))
     out = {}
     take = rows[mask]
-    for (mode, ms), ranks in sorted(stems.items()):
-        W = ms / 1000.0
+    for (mode, ms), ranks in sorted(stems.items(), key=lambda item: (item[0][0], resolution_ms(item[0][1]))):
+        exact = (windows or {}).get(f"res{ms}")
+        W = exact["window_s"] if exact else resolution_ms(ms) / 1000.0
         limit = {k: minimum_span(k, W, hop_s, window, "frequency") for k in (1, 2)}
         spans, slope, curv = [], [], []
         for k in sorted(ranks):
@@ -252,7 +260,9 @@ def coverage_by_duration(eventset, rows: np.ndarray, mask: np.ndarray, *, hop_s:
             table.append({"span_ms": [lo, hi], "components": int(sel.sum()), "slope_measured": float(has_s[sel].mean()),
                           "curvature_measured": float(has_c[sel].mean()),
                           "below_slope_limit": float((span[sel] < limit[1]).mean())})
-        out[f"{mode}:res{ms}"] = {"window_ms": ms, "components": int(len(span)),
+        out[f"{mode}:res{ms}"] = {"window_ms": resolution_ms(ms), "window_s": W,
+                                  "windows": [dict(w) for w in exact["windows"]] if exact else None,
+                                  "components": int(len(span)),
                                   "median_span_ms": float(np.median(span) * 1000) if len(span) else None,
                                   "slope_limit_ms": limit[1] * 1000, "curvature_limit_ms": limit[2] * 1000,
                                   "below_gls_limit_slope_share": float((span < limit[1]).mean()) if len(span) else None,

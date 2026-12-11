@@ -118,6 +118,25 @@ Un bool sau un text nu este acceptat ca număr. Refuzul acoperă API-ul, `from_d
 
 Efect asupra RESUME: un director de rezultate sau un tabel de context salvat cu o configurație neadmisă (de exemplu NaN) nu mai poate fi continuat sau reîncărcat cu acea configurație. Se măsoară din nou într-un director nou.
 
+**L13 (AC-18, AC-14).**
+
+- **Stările multirezoluție (AC-18).** Un punct are câte o stare (4 biți) pentru fiecare rezoluție mai lungă. În memorie, starea împachetată este un întreg Python nemărginit. Înainte de L13, coloana `cross` era convertită în `int64`, ceea ce ducea la două defecte:
+  - de la 16 rezoluții mai lungi cu o stare ≥ 8 pe ultima poziție (17 rezoluții în total), cuvântul depășea 2^63;
+  - de la 17 rezoluții mai lungi, orice stare nenulă pe ultima poziție depășea 2^64.
+
+  Pe traseul offline apărea `OverflowError`. Pe traseele cauzal și streaming, coloana trecea prin `float64`, astfel că starea 9 (UNAVAILABLE) pe poziția cea mai înaltă se citea 8, iar stările de jos erau rotunjite. Pe semnalul sintetic de test, 253 din 277 de vectori de stări ieșeau greșiți, fără nicio eroare. Acum stocarea este exactă pentru orice număr de rezoluții (`crossres.to_words` / `from_words`):
+  - până la 15 rezoluții mai lungi (16 în total), un cuvânt `int64` pe punct, ca înainte (60 de biți);
+  - peste această limită, un rând de cuvinte de 60 de biți pe punct (`(puncte, ceil(n/15))`).
+
+  Fiecare cuvânt stocat este în [0, 2^60), deci nicio conversie nu îl poate depăși, înfășura sau rotunji. Aceeași reprezentare se folosește în `Track.arrays()`, pe ieșirile cauzale (istoric complet și fluxul mărginit, pe bucăți) și în stocarea SQLite a `measure`: `compact` → `pack` → `unpack` → `regenerate`. Coloanele scrise înainte de L13 cu cel mult 15 rezoluții mai lungi (un cuvânt pe punct) se citesc la fel. O coloană veche cu un cuvânt pe punct pentru mai mult de 15 rezoluții mai lungi putea fi deja înfășurată sau rotunjită: `measure_run.regenerate` / `load_measurement` o refuză explicit (`MeasureResumeError`) și nu o reinterpretează. Se măsoară într-un director nou. Sunt refuzate:
+  - o stare în afara [0, 15] la împachetare, pentru că ar suprascrie vecina;
+  - o coloană în `float`;
+  - un cuvânt cu stări dincolo de numărul declarat de poziții.
+- **Admisibilitatea internă (AC-14).** `context.admissibility` numără, pentru fiecare segment, ancorele interne (`measurement.interior_anchors`), adică cadrele pe care modul `internal` le măsoară efectiv. Fiecare segment folosește fereastra și hop-ul ratei proprii.
+  - **Grila.** Grila hop pornește la primul eșantion al intervalului. Poziția segmentului în sursă nu contează; contează lungimea lui în eșantioane.
+  - **Înainte de L13.** Testul era `lungime ≥ N + 1`, cu ferestrele ratei primului segment aplicate tuturor. Pentru N=64 și hop=8, prima ancoră este 40 și cere 72 de eșantioane, deci 65–71 de eșantioane erau numărate greșit ca admisibile. Într-un lot 16/48 kHz, rezultatul depindea de ordinea segmentelor.
+  - **Raportul.** Are câte un rând pe (rezoluție, rată, split), cu `window_samples`, `hop_samples`, `sample_rate`, `resolution` și `internal_frames` (totalul ancorelor). Nu depinde de ordinea segmentelor.
+
 - **Ferestre noi:** Nuttall și flat-top (cosinus generalizate, derivate exacte). Diferența față de `scipy.signal.get_window` este ≤ 8e-16.
 - **Rezoluții:** de la 8 eșantioane (0,5 ms) până la 240 ms (3.840 de eșantioane). Peste 240 ms, configurația este refuzată. Seturi predefinite:
   - `short` = 1–8 ms;

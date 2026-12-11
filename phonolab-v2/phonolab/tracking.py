@@ -60,6 +60,12 @@ def confirmed_mask(arrays: dict) -> np.ndarray:
 
 # ----------------------------------------------------------------------------------------- tracks
 
+def _cross_words(cross: list, positions: int) -> np.ndarray:
+    from .crossres import to_words
+
+    return to_words(cross, positions)
+
+
 @dataclass
 class Track:
     id: int
@@ -78,6 +84,7 @@ class Track:
     last_slope: float = 0.0   # Hz/s of the latest prediction line
     clean_index: list = field(default_factory=list)  # absolute positions of points appended with flags 0
     base: int = 0             # absolute position of ``frames[0]`` (points before it were trimmed away)
+    cross_positions: int = 0  # AC-18: longer resolutions whose statuses ``cross`` packs (set with the evidence)
 
     def append(self, peaks: Peaks, row: int) -> None:
         if int(peaks.flags[row]) == 0:
@@ -99,7 +106,8 @@ class Track:
                 "time": np.asarray(self.times), "frequency": np.asarray(self.frequencies),
                 "amplitude": np.asarray(self.amplitudes), "phase": np.asarray(self.phases),
                 "snr_db": np.asarray(self.snr_db), "flags": np.asarray(self.flags, dtype=np.int64),
-                "cross": np.asarray(self.cross, dtype=np.int64),
+                # AC-18 (L13): exact for any number of longer resolutions (crossres.to_words / from_words)
+                "cross": _cross_words(self.cross, self.cross_positions),
                 "cross_flags": np.asarray(self.cross_flags, dtype=np.int64)}
 
     def clean_points(self, count: int) -> tuple[np.ndarray, np.ndarray]:
@@ -1093,6 +1101,7 @@ def cross_resolution_evidence(analysis: Analysis, peaks: list[Peaks], trackers: 
                         statuses[track.id][point][offset] = crossres.CROSSING
         tally = {name: 0 for name in crossres.STATUS_NAMES}
         for track in trackers[index].tracks:
+            track.cross_positions = count - index - 1
             for point, found in enumerate(statuses[track.id]):
                 track.cross[point] = crossres.pack(found)
                 decisive = crossres.combined(found)

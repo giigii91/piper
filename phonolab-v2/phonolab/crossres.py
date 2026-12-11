@@ -94,16 +94,79 @@ INTERPRETATIONS = ("one_modulated_component", "several_components")
 _PRIORITY = (MIXTURE, CROSSING, UNCERTAIN, ALTERNATIVES)
 
 
+#: AC-18 (L13): statuses per stored 64-bit word. 15 x 4 bits = 60 bits: every status at every one of these
+#: positions fits a non-negative ``int64``. Up to 15 longer resolutions (16 in all) the stored column holds one
+#: word per point, exactly as before L13; beyond, one row of :func:`words_needed` words per point.
+WORD_POSITIONS = 15
+_WORD_BITS = BITS * WORD_POSITIONS
+_WORD_MASK = (1 << _WORD_BITS) - 1
+_STATUS_MASK = (1 << BITS) - 1
+
+
 def pack(statuses) -> int:
-    """Statuses found with the longer resolutions (nearest first) in one integer."""
+    """Statuses found with the longer resolutions (nearest first) in one (unbounded Python) integer. A status
+    outside ``[0, 2**BITS)`` would overwrite its neighbour: it is refused (AC-18)."""
     word = 0
     for position, status in enumerate(statuses):
-        word |= int(status) << (BITS * position)
+        value = int(status)
+        if value != status or not 0 <= value <= _STATUS_MASK:
+            raise ValueError(f"cross-resolution status {status!r} at position {position} is not in [0, {_STATUS_MASK}]")
+        word |= value << (BITS * position)
     return word
 
 
 def unpack(word: int, count: int) -> list[int]:
-    return [(int(word) >> (BITS * position)) & ((1 << BITS) - 1) for position in range(count)]
+    return [(int(word) >> (BITS * position)) & _STATUS_MASK for position in range(count)]
+
+
+def words_needed(positions: int) -> int:
+    """Stored 64-bit words per point for ``positions`` longer resolutions (AC-18)."""
+    return max(1, -(-int(positions) // WORD_POSITIONS))
+
+
+def to_words(packed, positions: int) -> np.ndarray:
+    """AC-18 (L13): exact ``int64`` storage of the packed statuses of ``positions`` longer resolutions -- shape
+    ``(points,)`` up to :data:`WORD_POSITIONS` positions (the representation before L13), else
+    ``(points, words_needed(positions))`` with word ``j`` holding positions ``[15 j, 15 j + 15)``. Every stored
+    word lies in ``[0, 2**60)``: no conversion can overflow, wrap or round it. A word with a status beyond
+    ``positions``, or negative, is refused."""
+    values = from_words(packed) if isinstance(packed, np.ndarray) else [int(value) for value in packed]
+    positions = int(positions)
+    if positions < 0:
+        raise ValueError("positions must be >= 0")
+    for value in values:
+        if value < 0 or value >> (BITS * positions):
+            raise ValueError(f"packed statuses {value} do not fit {positions} positions of {BITS} bits")
+    chunks = words_needed(positions)
+    if chunks == 1:
+        return np.asarray(values, dtype=np.int64)
+    return np.asarray([[(value >> (_WORD_BITS * j)) & _WORD_MASK for j in range(chunks)] for value in values],
+                      dtype=np.int64).reshape(len(values), chunks)
+
+
+def from_words(stored) -> list[int]:
+    """Packed statuses (Python integers, :func:`unpack`) of a stored column of :func:`to_words` -- one word per
+    point (also every column written before L13) or one row of words per point. Floating-point storage (which
+    rounds the low statuses) is refused."""
+    array = np.asarray(stored)
+    if array.size == 0:
+        return []
+    if array.dtype.kind == "O":
+        values = [int(value) for value in array.reshape(-1)] if array.ndim == 1 else None
+        if values is None:
+            raise ValueError("an object column of packed statuses must be one-dimensional")
+        if any(value < 0 for value in values):
+            raise ValueError("negative packed statuses")
+        return values
+    if array.dtype.kind not in "iu":
+        raise ValueError(f"packed statuses stored as {array.dtype} lose bits: integer storage is required")
+    if (array < 0).any():
+        raise ValueError("negative packed statuses (a wrapped 64-bit word)")
+    if array.ndim == 1:
+        return [int(value) for value in array]
+    if array.ndim != 2 or (array > _WORD_MASK).any():
+        raise ValueError("stored words of packed statuses must be (points,) or (points, words) of 60-bit words")
+    return [sum(int(word) << (_WORD_BITS * j) for j, word in enumerate(row)) for row in array]
 
 
 def combined(statuses) -> int:

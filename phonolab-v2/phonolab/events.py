@@ -86,6 +86,7 @@ from typing import Mapping
 import numpy as np
 
 from .measurement import LOBE_HALF_WIDTH, MEASUREMENT_REVISION, MeasureConfig
+from .reslabels import resolution_label
 from .tracking import confirmed_mask, local_valid
 from .surfaces import (MODES, PRESENT, UNMEASURABLE, energy_spectrum, floor_energy, frame_centres,
                        select_frames, unresolved_coverage)
@@ -486,9 +487,14 @@ def segment_events(analysis, description, start_s: float, end_s: float, mode: st
         raise ValueError(f"mode must be one of {MODES}")
     peaks = peaks if peaks is not None else [resolution.peaks() for resolution in analysis.resolutions]
     out = {"mode": mode, "duration_s": end_s - start_s, "resolutions": []}
+    # DSR-22 (L13): the label of every window (``res8.5`` for 136 samples at 16 kHz); two windows of one analysis
+    # never share a label (it would merge their features)
+    labels = [resolution_label(resolution.spec.size, resolution.sample_rate) for resolution in analysis.resolutions]
+    if len(set(labels)) != len(labels):
+        raise ValueError(f"two resolutions of one analysis have the same label: {labels}")
     for index, resolution in enumerate(analysis.resolutions):
         frames = select_frames(resolution, start_s, end_s, mode)
-        label = f"{resolution.spec.size * 1000 / resolution.sample_rate:g}"
+        label = labels[index]
         entry = {"label": label, "frames": int(len(frames)), "lobe_hz": LOBE_HALF_WIDTH[resolution.spec.window] * resolution.bin_hz,
                  "hop_s": resolution.spec.hop / resolution.sample_rate,
                  "window_s": resolution.spec.size / resolution.sample_rate, "window": resolution.spec.window}

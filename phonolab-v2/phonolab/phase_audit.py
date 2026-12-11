@@ -54,6 +54,7 @@ import numpy as np
 
 from .events import measure_events, segment_features
 from .measurement import MeasureConfig
+from .reslabels import RES_VALUE, resolution_label, resolution_ms
 
 ANGLE_TOL = math.pi / 8
 MAG_TOL = 0.1
@@ -76,7 +77,9 @@ FLOOR_DB = 45.0
 #: amplitude scale of the synthetic signals (peak ~ -1 dBFS): the noise floor stays far above the artifact
 #: floor of the measurement chain (format + precision, per frame) under every gain of the audit
 LEVEL = 3.0
-_NAME = re.compile(r"^(?P<mode>[^:]+):res(?P<res>\d+):crank(?P<sel>[\d~]+):(?P<prop>\w+)$")
+#: DSR-22 (L13): integer and decimal labels; ``res`` is read with :func:`phonolab.reslabels.resolution_ms` (an int
+#: for an integer label, as before)
+_NAME = re.compile(rf"^(?P<mode>[^:]+):res(?P<res>{RES_VALUE}):crank(?P<sel>[\d~]+):(?P<prop>\w+)$")
 
 
 def _source(kind: str, sr: int, seconds: float, *, shift: int = 0, weak: bool = False,
@@ -157,7 +160,7 @@ def _components(features: dict) -> dict:
     for name, (state, value) in features.items():
         m = _NAME.match(name)
         if m and state == 1 and m["prop"] == "f" and "~" not in m["sel"]:
-            out[(m["mode"], int(m["res"]))][int(m["sel"])] = value
+            out[(m["mode"], resolution_ms(m["res"]))][int(m["sel"])] = value
     return out
 
 
@@ -168,7 +171,7 @@ def _phase_values(features: dict) -> dict:
         m = _NAME.match(name)
         if not m or state != 1:
             continue
-        key = (m["mode"], int(m["res"]), tuple(int(s) for s in m["sel"].split("~")))
+        key = (m["mode"], resolution_ms(m["res"]), tuple(int(s) for s in m["sel"].split("~")))
         prop = m["prop"]
         if prop == "rph_c":
             s = features.get(name[: -len("rph_c")] + "rph_s")
@@ -320,7 +323,8 @@ def phase_sensitivity(sr: int = 16000, seconds: float = 0.35, resolutions=(0.032
         sensitive_to = sorted(t for t, f in by_t.items() if f["sensitive"] > 0 and t != "resolution")
         noise_first = next((t for t in NOISE_TRANSFORMS if by_t.get(t, {}).get("sensitive", 0) > 0), None)
         res = by_t.get("resolution", {})
-        longest = max(int(round(r * 1000)) for r in resolutions)
+        # DSR-22 (L13): the labels the measurement gives the windows (exact, not the requested seconds rounded)
+        longest = max(resolution_ms(resolution_label(spec.size, sr)) for spec in config.specs(sr))
         if res.get("measured"):
             res_state = "MEASURED"
         elif res.get("lost"):

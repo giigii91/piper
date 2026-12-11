@@ -239,6 +239,7 @@ class _ResolutionState:
     def __init__(self, engine: "CausalEngine", index: int, spec, first_frame: int):
         config, rate = engine.config, engine.sample_rate
         self.engine, self.index, self.spec, self.config, self.rate = engine, index, spec, config, rate
+        self.cross_positions = len(engine.specs) - index - 1     # AC-18: statuses packed per point
         self.bin_hz = rate / spec.size
         self.hop_s = spec.hop / rate
         self.lobe_hz = LOBE_HALF_WIDTH[spec.window] * self.bin_hz
@@ -688,7 +689,8 @@ class _ResolutionState:
                    "onset_available_s": state.onset_available / self.rate, "offset_available_s": offset_available / self.rate,
                    "available_s": available / self.rate, "causal": True}
         if self.engine.keep_history:
-            summary["columns"] = {name: np.asarray(values) for name, values in state.columns.items()}
+            summary["columns"] = {name: (crossres.to_words(values, self.cross_positions) if name == "cross"
+                                         else np.asarray(values)) for name, values in state.columns.items()}
         self.engine._emit(self, "tracks", summary)
         self.done_info[state.id] = {"clean": state.clean, "onset_s": onset, "offset_s": offset,
                                     "uncertainty": self.engine.hop_s / 2, "available": available}
@@ -728,7 +730,8 @@ class _ResolutionState:
         count = upto - state.column_base
         if count <= 0:
             return
-        chunk = {name: np.asarray(values[:count]) for name, values in state.columns.items()}
+        chunk = {name: (crossres.to_words(values[:count], self.cross_positions) if name == "cross"
+                        else np.asarray(values[:count])) for name, values in state.columns.items()}
         for values in state.columns.values():
             del values[:count]
         state.column_base = upto
@@ -934,7 +937,7 @@ def assemble(records: list[dict], engine: CausalEngine) -> dict:
             if columns is None:
                 parts = columns_by_track.get(summary["id"], {name: [] for name in POINT_COLUMNS})
                 columns = {name: np.concatenate(values) if values else np.zeros(0) for name, values in parts.items()}
-            tracks.append(_track_dict(summary, columns))
+            tracks.append(_track_dict(summary, columns, len(engine.states) - state.index - 1))
         tracks.sort(key=lambda item: item["id"])
         events = sorted((record["item"] for record in mine if record["kind"] == "events"), key=lambda item: item["time_s"])
         relations = sorted((record["item"] for record in mine if record["kind"] == "relations"),
@@ -952,7 +955,7 @@ def assemble(records: list[dict], engine: CausalEngine) -> dict:
     return output
 
 
-def _track_dict(summary: dict, columns: dict) -> dict:
+def _track_dict(summary: dict, columns: dict, cross_positions: int = 0) -> dict:
     arrays = {"frame": np.asarray(columns["frame"], dtype=np.int64),
               "frame_time": np.asarray(columns["frame_time"], dtype=np.float64),
               "time": np.asarray(columns["time"], dtype=np.float64),
@@ -961,7 +964,8 @@ def _track_dict(summary: dict, columns: dict) -> dict:
               "phase": np.asarray(columns["phase"], dtype=np.float64),
               "snr_db": np.asarray(columns["snr_db"], dtype=np.float64),
               "flags": np.asarray(columns["flags"], dtype=np.int64),
-              "cross": np.asarray(columns["cross"], dtype=np.int64),
+              # AC-18 (L13): the packed statuses stay exact (never through float64, never wrapped)
+              "cross": crossres.to_words(columns["cross"], cross_positions),
               "cross_flags": np.asarray(columns["cross_flags"], dtype=np.int64),
               "local_available_s": np.asarray(columns["local_available_s"], dtype=np.float64),
               "available_s": np.asarray(columns["available_s"], dtype=np.float64)}

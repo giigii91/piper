@@ -41,11 +41,13 @@ from scipy.stats import chi2
 from .events import feature_units, measure_events, parse_feature, segment_features
 from .grammar import Columns, evaluate, evaluate_fitted, generate, se_name
 from .measurement import MeasureConfig
+from .reslabels import RES_TOKEN
 from .trajectory import SHAPE_INDEXED
 
 ALPHA = 0.001
 STATUSES = ("PROPAGATED", "SE_NAMED_MISSING", "BOUNDED", "DISCRETE", "IS_UNCERTAINTY", "UNDETERMINED")
-_CRANK = re.compile(r"^(?P<stem>[^:]+:res\d+):crank(?P<k>\d+):f$")
+#: DSR-22 (L13): every resolution label (``res8.5`` too): a decimal stem used to escape the stability mask
+_CRANK = re.compile(rf"^(?P<stem>[^:]+:{RES_TOKEN}):crank(?P<k>\d+):f$")
 
 
 def family(name: str) -> str:

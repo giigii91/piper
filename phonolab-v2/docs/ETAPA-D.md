@@ -1197,3 +1197,16 @@ Cu `--workers > 1`, setează înainte `$env:OMP_NUM_THREADS = "1"`.
 - **Bugete.** Bugetele (`--bootstrap-budget`, `--relation-budget`, `--chain-budget`, `--lazy-budget`, `--continue-search`, `--held-out-features`, `--group-budget`, `--rare-*`) sunt întregi ≥ 0. `--exploration` este o fracție finită din [0, 1]. O valoare negativă este refuzată de parser și, în API, de `analyze`, `cancellation`, `RelationLedger.plan` și `collect_events`, înainte de orice evaluare și scriere.
 - **Bugetul 0.** Este valid: zero evaluări în familia respectivă, iar o cerere ulterioară cu buget pozitiv continuă de la același cursor.
 - **Blocul de planificare.** Un bloc explicit este un întreg ≥ 1. Când lipsește, blocul este bugetul; pentru bugetul 0 este `ANALYSIS_DEFAULTS["relation_budget"]`. Raportul păstrează sursa în `summary.schedule_block_source`. Înainte de L12, `cancellation(budget=0)` fără bloc repeta aceeași stare a planificării la nesfârșit.
+
+**L13 (DSR-22, inclusiv AC-33).** O rezoluție este identificată de fereastra ei `(eșantioane, rată)`.
+- **Eticheta.** Numele unei proprietăți poartă `res{etichetă}`, cu eticheta `eșantioane × 1000 / rată` în format `:g` (`phonolab.reslabels`). O etichetă întreagă (`res16`) rămâne neschimbată, iar o fereastră fracționară are o etichetă zecimală. Exemple:
+  - 136 de eșantioane la 16 kHz → `res8.5`;
+  - 352 de eșantioane la 44,1 kHz → `res7.98186`.
+- **Înainte de L13.** Consumatorii recunoșteau numai `res\d+`:
+  - analiza armonică și perechile ei (`lr` și coevoluția) omiteau rezoluțiile zecimale, iar la 44,1 kHz le omiteau pe toate;
+  - acoperirea după durată (`coverage_by_duration`) le omitea și ea;
+  - calibrarea perturbațiilor (`perturbation_sensitivity`) nu le aplica masca de stabilitate a numărului de componente, astfel că realizările cu un alt număr de componente intrau în aceeași coloană `crank`;
+  - auditul fazei nu le citea.
+- **Acum.** Toți acești consumatori folosesc același parser (`reslabels.COMPONENT_NAME` / `RES_TOKEN`), iar sortarea se face după valoare.
+- **Fereastra exactă.** Acoperirea după durată primește fereastra exactă a fiecărei etichete din configurația înregistrată și din ratele rândurilor (`reslabels.resolution_windows`). Raportul conține `window_s = eșantioane / rată`, `windows` și limita GLS a pantei pentru acea fereastră. O etichetă rotunjită care ar numi două durate diferite este refuzată.
+- **Limită rămasă.** Rotunjirea duratelor la `hop_s` în acoperire rămâne aceeași ca înainte; L13 nu o modifică.

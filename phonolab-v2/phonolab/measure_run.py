@@ -36,7 +36,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__
+from . import __version__, crossres
 from .dataset import load_dataset
 from .fourier import SpectralEngine
 from .measurement import DITHER_STATUS, FORMAT_INTERPRETATION, MEASUREMENT_REVISION, MeasureConfig, analyze
@@ -114,10 +114,18 @@ def regenerate(stored: dict, config: MeasureConfig, sample_rate: int) -> dict:
     errors, phase deviation): the same functions as the analysis, so the values are identical. A causal
     configuration regenerates causal fits (only past points), as the causal engine computed them."""
     causal = config.alignment == "causal"
-    for result in stored["resolutions"]:
+    count = len(stored["resolutions"])
+    for index, result in enumerate(stored["resolutions"]):
         frames_per_window = result["size"] / result["hop"]
         bin_hz = sample_rate / result["size"]
         points, offsets = result.pop("points", {}), result.pop("offsets", np.zeros(1, np.int64))
+        # AC-18 (L13): more than 15 longer resolutions are stored as rows of 60-bit words. A one-word column there
+        # was written before L13, through int64 / float64, and may hold wrapped or rounded statuses: refused, never
+        # reinterpreted (remeasure into a new results directory)
+        cross = points.get("cross")
+        if cross is not None and len(cross) and count - index - 1 > crossres.WORD_POSITIONS and np.ndim(cross) == 1:
+            raise MeasureResumeError(f"stored cross-resolution statuses of {count} resolutions predate L13 (one 64-bit "
+                                     "word per point cannot hold them exactly): remeasure into a new results directory")
         for index, track in enumerate(result["tracks"]):
             lower, upper = int(offsets[index]), int(offsets[index + 1])
             arrays = {key: np.asarray(value[lower:upper], dtype=np.int64 if key in _INTEGER else np.float64)

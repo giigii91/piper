@@ -38,7 +38,7 @@ import numpy as np
 from scipy.stats import f as f_distribution
 
 from .dataset import load_dataset, read_audio
-from .measurement import MEASUREMENT_REVISION, MeasureConfig, analyze
+from .measurement import MEASUREMENT_REVISION, MeasureConfig, analyze, interior_anchors
 from .surfaces import (ABSENT, EXCLUDED, MODES, PRESENT, SURFACES_REVISION, UNMEASURABLE, IntervalMeasures,
                        interval_descriptors, measure_interval)
 
@@ -600,16 +600,31 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
 
 
 def admissibility(segments: Sequence[Segment], config: MeasureConfig) -> list[dict]:
-    """Per resolution and partition: segments long enough for one strictly internal frame (window plus
-    its lag sample); the others need the context -- never extrapolated from the segment alone."""
+    """Per resolution, sample rate and split: the segments the ``internal`` mode can measure.
+
+    AC-14 (L13): a segment is internally admissible at a resolution when it has at least one interior anchor
+    (:func:`phonolab.measurement.interior_anchors`: the window and its lag sample inside the interval, on the hop
+    grid of the interval's own timeline -- the frames :func:`phonolab.measurement.analyze_interior` measures),
+    computed with the window and hop of the segment's *own* sample rate. Before L13 the test was
+    ``length >= size + 1`` (a length can pass it with no anchor on the grid) with the windows of the first
+    segment's rate for every segment. ``internal_frames`` is the total number of interior anchors. The rows are
+    ordered by resolution, rate and split: the order of the segments does not change the report."""
+    from .reslabels import resolution_label
+
+    groups: dict[tuple[int, str], list[Segment]] = defaultdict(list)
+    for segment in segments:
+        groups[(int(segment.sample_rate), segment.split)].append(segment)
     rows = []
-    for spec in config.specs(segments[0].sample_rate if segments else 16000):
-        for split in sorted({segment.split for segment in segments}):
-            chosen = [segment for segment in segments if segment.split == split]
-            internal = sum(1 for segment in chosen if segment.stop - segment.start >= spec.size + 1)
-            rows.append({"window_ms": spec.size * 1000 / chosen[0].sample_rate if chosen else None,
-                         "split": split, "segments": len(chosen), "internal_admissible": internal,
-                         "context_only": len(chosen) - internal})
+    for position, seconds in enumerate(config.resolutions_s):
+        for rate, split in sorted(groups):
+            spec = config.specs(rate)[position]
+            chosen = groups[(rate, split)]
+            frames = [len(interior_anchors(spec, int(segment.stop) - int(segment.start))) for segment in chosen]
+            internal = sum(1 for count in frames if count > 0)
+            rows.append({"window_ms": spec.size * 1000 / rate, "resolution": "res" + resolution_label(spec.size, rate),
+                         "resolution_s": seconds, "window_samples": int(spec.size), "hop_samples": int(spec.hop),
+                         "sample_rate": rate, "split": split, "segments": len(chosen), "internal_admissible": internal,
+                         "context_only": len(chosen) - internal, "internal_frames": int(sum(frames))})
     return rows
 
 

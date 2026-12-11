@@ -68,6 +68,8 @@ from itertools import combinations
 import numpy as np
 from scipy.stats import binomtest, spearmanr
 
+from .reslabels import COMPONENT_NAME, resolution_ms
+
 Z_PEAK = 4.0
 BINS_PER_OCTAVE = 48
 OCTAVES = 3.0
@@ -80,7 +82,7 @@ def component_matrix(eventset, mode: str, resolution: str, rows: np.ndarray, suf
                      ) -> tuple[np.ndarray, np.ndarray]:
     """(segments x components) values of ``suffix`` (default the frequencies) and their standard errors
     (``suffix_se``; NaN where absent), every ``crank`` -- the columns are aligned with the frequency matrix."""
-    pattern = re.compile(rf"^{mode}:{resolution}:crank(\d+):f$")
+    pattern = re.compile(rf"^{re.escape(mode)}:{re.escape(resolution)}:crank(\d+):f$")   # DSR-22: "." is literal
     ranks = sorted(int(m.group(1)) for name in eventset.names for m in [pattern.match(name)] if m)
     F = np.full((len(rows), len(ranks)), np.nan)
     S = np.full((len(rows), len(ranks)), np.nan)
@@ -212,13 +214,15 @@ def harmonic_analysis(eventset, rows: np.ndarray, design, mask: np.ndarray, *, m
     rows in ``mask`` (see the module docstring). ``modes`` / ``resolutions`` default to every one the event
     set carries (D10: no mode or resolution is left out of the harmonic and non-harmonic co-evolution)."""
     rng = np.random.default_rng(seed)
+    # DSR-22 (L13): every resolution label, integer (res16) or decimal (res8.5, res7.98186), one common parser
+    components = [m for name in eventset.names for m in [COMPONENT_NAME.match(name)]
+                  if m and m["prop"] == "f" and "~" not in m["sel"]]
     if modes is None:
-        modes = sorted({m.group(1) for name in eventset.names for m in [re.match(r"^(\w+):res\d+:crank\d+:f$", name)] if m})
+        modes = sorted({m["mode"] for m in components if re.fullmatch(r"\w+", m["mode"])})
     sub_tables = getattr(eventset, "subintervals", None) or {}
     global_rows = np.asarray(rows)[np.asarray(mask, dtype=bool)]
     if resolutions is None:
-        resolutions = sorted({m.group(1) for name in eventset.names for m in [re.match(r"^\w+:(res\d+):crank\d+:f$", name)] if m},
-                             key=lambda r: int(r[3:]))
+        resolutions = sorted({m["res"] for m in components if re.fullmatch(r"\w+", m["mode"])}, key=resolution_ms)
     unit, label, position = design.unit[mask], design.label[mask], design.position[mask]
     out = {}
     periodic_states: dict = {}

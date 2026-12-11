@@ -63,6 +63,7 @@ from .cancellation import (CONFIRMED_STATUSES, SplitIdentityError, check_disjoin
 from .contrasts import analyze_contrasts, paths, verify_cover
 from .coverage import CoverageRule, coverage_tables, population_coverage, selection_summary
 from .harmonics import SUBINTERVAL_FIELDS, harmonic_analysis
+from .reslabels import COMPONENT_NAME, resolution_windows
 from .phase_audit import compensation, phase_profiles, phase_rank, phase_sensitivity, recording_sensitive_properties
 from .uncertainty import inventory, perturbation_sensitivity
 from .resolution_study import analytic_limits, coverage_by_duration, empirical_coverage
@@ -2732,6 +2733,17 @@ HELD_OUT_INDEPENDENCE = ("COMPROMISED: these held-out units were seen in the D1 
                          "units / VALIDATION is planned, see docs/ARHITECTURA-INVARIANTI.md)")
 
 
+def _resolution_windows(eventset: EventSet) -> dict | None:
+    """DSR-22 (L13): the exact window ``(samples, sample_rate)`` behind every resolution label of the event set,
+    from its recorded configuration and the sample rates of its rows (``None`` without a recorded configuration:
+    the consumers then read the duration from the label)."""
+    stats = eventset.stats or {}
+    rates = {int(item["sample_rate"]) for item in eventset.meta if item.get("sample_rate")}
+    if not stats.get("config") or not rates:
+        return None
+    return resolution_windows(MeasureConfig.from_dict(stats["config"]), rates)
+
+
 def _columns(eventset: EventSet, names: list[str], rows: np.ndarray) -> dict:
     # D9: the effective analysis window travels with the columns (error correlations between inputs)
     out = Columns(window=(eventset.stats or {}).get("window"))
@@ -2971,7 +2983,7 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
                                   if synthetic_audits else {"analytic": None, "empirical": None})
     report["resolution_study"]["coverage_by_duration"] = coverage_by_duration(
         eventset, rows, in_disc, hop_s=float(eventset.stats.get("hop_s") or 0.001),
-        window=entry_window(eventset.stats or {}))
+        window=entry_window(eventset.stats or {}), windows=_resolution_windows(eventset))
     phase("resolution_study", start)
     # 3. decomposition on discovery: point estimates for every eligible feature
     start = time.time()
@@ -3217,7 +3229,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     # every resolution of every mode of the event set (D6: not only internal:res64; D10: every mode, isolated
     # included, the same set as the harmonic analysis)
     for name in eventset.names:
-        if re.match(r"^\w+:res\d+:crank\d+~\d+:lr$", name):
+        m = COMPONENT_NAME.match(name)       # DSR-22 (L13): decimal labels (res8.5) included
+        if m and re.fullmatch(r"\w+", m["mode"]) and m["prop"] == "lr" and m["sel"].count("~") == 1:
             lr, s_lr = eventset.column(name)
             item = {"lr": np.where((s_lr[rows] == PRESENT) & in_disc, lr[rows], np.nan)}
             for suffix in ("fco", "lr_s", "lr_s_se", "fcof", "fopp", "rsr", "rsr_se"):
