@@ -2,36 +2,46 @@
 
 ## Lotul curent
 
-**L10 · ST-19 (MEDIUM), ST-22 (MEDIUM) · PREGĂTIT, neautorizat.** L09 și L08b (N-5, autorizat separat înaintea L10) sunt încheiate (secțiunile „Loturi încheiate / L09” și „/ L08b”). Implementarea și testele L10 așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată. N-5 nu mai este deschisă: a fost remediată în L08b (`678a367`), în afara celor 56 de loturi.
+**L11 · EN-05 (MEDIUM), INT-03 (MEDIUM) · PREGĂTIT, neautorizat.** L10 este încheiat (secțiunea „Loturi încheiate / L10”). Implementarea și testele L11 așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
 
 * **Repere.**
   * Lucru în `giigii91/piper`, ramura `ccr-f01b93b3-6fni21`, directorul `phonolab-v2/`.
-  * Baza este codul de după L08b (commitul `678a367`; L09: `6ec8858`). Auditul citează liniile de la `e10e192`:
-    * ST-19: `corpus_links.py:485–505,525–535,647–685`;
-    * ST-22: `corpus_links.py:91–102,121–129`.
-  * `phonolab/corpus_links.py` nu a fost modificat de L01–L09 și nici de L08b (ultimul commit care îl atinge este `cb8220b`, anterior reviziei auditate), deci liniile citate sunt și cele actuale.
-* **ST-19, reverificat static (CONFIRMATĂ static).**
-  * `_time_unit` (`corpus_links.py:647–686`): cu `time_unit = "samples"` declarat, întoarce `scale = None` (linia 655). Nu există nicio rată de eșantionare pe rând.
-  * `recover_corpus_links` completează `segment_times` numai dacă `unit_scale.get("scale")` este nenul (liniile 501–506). Cu eșantioane declarate, nu există timpi. Verificarea audio caută atunci în întreaga înregistrare (`best_alignment(recording, samples)`, liniile 525–534), nu la poziția declarată.
-    * Două segmente identice, la secunda 1 și la secunda 2, pot fi atribuite amândouă primei apariții, deși indexul declarat indică secunda 2.
-  * În modul automat, `votes.most_common(1)` (liniile 677–680) alege prima unitate la voturi egale. De exemplu, dacă toate pozițiile sunt 0, „s” și „ms” sunt confirmate la fel, iar rezultatul este `verified_by_audio` pentru „s”, fără ambiguitate.
-  * Unitatea „samples” din autodetecție (`sample_units_without_rate`) nu are nici ea o rată.
-* **ST-22, reverificat static (CONFIRMATĂ static).**
-  * `parse_textgrid` (`corpus_links.py:91–129`) aplică `re.sub(r"\[\s*\d*\s*\]", " ", text)` (linia 94) pe întregul text, înainte de tokenizare, inclusiv în interiorul șirurilor între ghilimele.
-  * O etichetă `"a[1]"` devine `"a "`, apoi `a` după `strip()` (linia 124). O etichetă `"[]"` devine goală. Un nume de tier ca `"phones[2]"` devine `phones`.
-* **De confirmat prin rulare la începutul lotului:** ambele constatări, pe codul de după L08b, cu date sintetice. Constatările de mai sus sunt numai statice.
-* **Cerințe afectate:** aria proprie a etapei B (instrumentele de legare a corpusului; nicio cerință R1–R34 citată de audit). AUDIT_REMEDIERI.md §1, punctul „Import și metadate”, cere:
-  * interpretarea eșantioanelor la rata fiecărei surse;
-  * marcarea ambiguității unității;
-  * recunoașterea delimitatorilor TextGrid numai în afara șirurilor.
-* **Funcții de urmărit** (`phonolab/corpus_links.py`): `parse_textgrid`, `_TOKEN`, `_time_unit`, `recover_corpus_links` (`segment_times`, verificarea audio a poziției declarate) și opțiunea CLI `--time-unit`.
-* **Criteriile de acceptare** (AUDIT_TESTE_PAS_10.md, rândurile ST-19 și ST-22), pe stimuli sintetici:
-  * **ST-19.** Înregistrări cu rate diferite și segmente repetate la timpi cunoscuți, exprimați în eșantioane. Unitatea „eșantioane” folosește rata înregistrării respective. Fără dovadă discriminantă, modul automat rămâne ambiguu: o egalitate între explicații temporale incompatibile produce o stare ambiguă.
-  * **ST-22.** Un fișier în formatul lung cu etichetele `a[1]` și `[]` și cu nume de tier care conțin cifre. Eticheta și numele tier-ului sunt restituite exact, inclusiv conținutul dintre paranteze pătrate și cifrele interne.
-* **Control general:** TextGrid-urile fără paranteze în etichete (formatul lung, scurt și UTF-16 din testele existente) dau aceleași tier-uri și intervale. Timpii declarați în secunde sau milisecunde dau aceleași legături ca înainte.
-* **Regresie de rulat:** `test_stage_b` și `test_stage_b_fixes` (testele TextGrid și ale metadatelor corpusului), plus L01–L09, L08b (`tests/test_remediere_l08b.py`) și cazurile din `tests/test_probleme_deschise.py` (N-5 trece normal, fără xfail).
-* **Experiment sau mediu:** NU NECESITĂ (stimuli sintetici).
-* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L09 și L08b, regresia, actualizarea registrului, commit și push.
+  * Baza este codul de după L10 (commitul `f0c0a86`). Auditul citează liniile de la `e10e192`:
+    * EN-05: `benchcorpus.py:42–48,133–137`;
+    * INT-03: `end_to_end.py:504–505,517–543,1530–1539`, `docs/rezultate-2.1/etapa-2/classic_worst_pair.py:28–49`, `docs/ETAPA-2.md:74–106`.
+  * Fișierele `phonolab/benchcorpus.py` și `phonolab/end_to_end.py` nu au fost modificate de L01–L10 și nici de L08b. Ultimele commituri care le ating, `a3498fb` și `c31c099`, sunt anterioare reviziei auditate. Liniile citate sunt deci și cele actuale (verificat: `__post_init__` la 42, `train_count` / `val_count` la 133–134, atribuirea partiției la 137, `WORST_PAIR_DEFAULT` la 504, `DEFAULT_JOINT_OBJECTIVE` la 517).
+* **EN-05, reverificat static (CONFIRMATĂ static).**
+  * `CorpusSpec.__post_init__` (`benchcorpus.py:42–48`) cere cel puțin trei vorbitori, dar nu verifică `split_fractions`: nici semnul, nici suma, nici numărul de valori.
+  * `generate` (liniile 133–137) calculează `train_count = max(1, round(n·0,6))` și `val_count = max(1, round(n·0,2))`. TEST primește restul de ranguri.
+  * Pentru trei vorbitori și fracțiile implicite: TRAIN = 2, VAL = 1, TEST = 0. **Partiția TEST este goală**, deși configurația este acceptată explicit.
+  * Pentru patru vorbitori: TRAIN = round(2,4) = 2, VAL = 1, TEST = 1.
+  * `tests/test_integrity.py` (liniile 63, 77, 79) folosește trei vorbitori. Corpusurile acelea nu au TEST, iar o remediere va schimba împărțirea lor. Testele trebuie verificate la regresie.
+* **INT-03, reverificat static (CONFIRMATĂ static).**
+  * `WORST_PAIR_DEFAULT = 0.0` (`end_to_end.py:504`) are comentariul „measured: 0.1 lowered TEST accuracy (docs/ETAPA-2.md)”.
+  * `docs/rezultate-2.1/etapa-2/classic_worst_pair.py` exportă scorurile VAL **și TEST** pentru fiecare pondere încercată.
+  * `docs/ETAPA-2.md` §3.3 justifică valoarea implicită prin tabelele TEST.
+  * Selecția valorii implicite a folosit deci TEST-ul istoric al benchmarkului sintetic, iar proveniența ei nu este marcată.
+  * Auditul precizează: nu este demonstrat accesul la TEST din fluxul `stage-d`.
+* **De confirmat prin rulare la începutul lotului:** ambele constatări, pe codul de după L10, cu date sintetice. Constatările de mai sus sunt numai statice.
+* **Cerințe afectate:**
+  * EN-05: un benchmark cu trei partiții disjuncte utilizabile.
+  * INT-03: protocolul de independență, R15 și R31, și validitatea documentării.
+  * AUDIT_REMEDIERI.md §1, punctul „Seturi sintetice și independență”, cere:
+    * cel puțin o unitate pentru fiecare partiție cerută;
+    * verificarea fracțiilor;
+    * marcarea provenienței valorilor implicite alese după comparații pe TEST istoric;
+    * un set nou, fixat separat de selecție, pentru o evaluare independentă ulterioară.
+* **Funcții de urmărit:**
+  * `phonolab/benchcorpus.py`: `CorpusSpec.__post_init__`, `generate`; utilizatorii `jointbench.py` și `tests/test_integrity.py`;
+  * `phonolab/end_to_end.py`: `WORST_PAIR_DEFAULT`, `DEFAULT_JOINT_OBJECTIVE`;
+  * `docs/rezultate-2.1/etapa-2/classic_worst_pair.py`, `docs/ETAPA-2.md` §3.3.
+* **Criteriile de acceptare** (AUDIT_TESTE_PAS_10.md, rândurile EN-05 și INT-03), pe stimuli sintetici:
+  * **EN-05.** Cu 3, 4 și 5 vorbitori și cu fracții extreme, pentru configurațiile acceptate cele trei partiții sunt nevide și disjuncte după vorbitor. Configurațiile imposibile dau eroare înainte de materializare.
+  * **INT-03.** În fluxul de alegere a ponderilor, modificarea sau indisponibilitatea setului final nu schimbă selecția și nu împiedică finalizarea ei. Proveniența valorii implicite (alese pe TEST istoric) este marcată, iar comparația independentă viitoare folosește un set sintetic separat, înghețat.
+* **Control general:** configurațiile în care toate partițiile sunt deja nevide (de exemplu 4 sau 5 vorbitori cu fracțiile implicite) păstrează aceeași împărțire. Valorile implicite ale obiectivului nu se schimbă numeric; se schimbă numai marcarea provenienței.
+* **Regresie de rulat:** `test_integrity` (corpusuri cu trei vorbitori), `test_research_audit`, suitele benchmarkului comun, plus L01–L10, L08b și cazurile din `tests/test_probleme_deschise.py`.
+* **Experiment sau mediu:** NU NECESITĂ (stimuli sintetici). Nu se rulează nimic pe VALIDATION sau TEST reale.
+* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L10 și L08b, regresia, actualizarea registrului, commit și push.
 
 ## Loturi încheiate
 
@@ -1267,6 +1277,115 @@ Rezultatele negative sunt incluse.
 
 * **Experiment sau hardware:** NU NECESITĂ.
 
+### L10 · ST-19 (MEDIUM), ST-22 (MEDIUM) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC
+
+* **Autorizare:** utilizatorul, 2026-12-11. Pornește de la registrul `9c87a86` și de la codul `678a367`.
+* **Commitul codului:** `f0c0a86`. Registrul a fost actualizat în commitul următor.
+* **Constatările, confirmate prin rulare** pe `678a367`, Python 3.10.20, cu date sintetice (aceleași corpusuri ca testele L10):
+  * **ST-19.** Unitatea `samples` era declarată, dar scara temporală se pierdea: `_time_unit` dădea `scale = None`, iar timpii nu erau calculați.
+    * Corpusul de test: două înregistrări, una la 16 kHz și una la 44,1 kHz. În fiecare, același fragment de 0,1 s apare la 1 s și la 2 s, iar `segments_info` declară a doua apariție (32 000–33 600 și 88 200–92 610 de eșantioane).
+    * Rezultatul exportat: `1.wav` este „verificat” la **1,000 s**, adică prima apariție, deși poziția declarată este 2 s. `2.wav` iese la 2,000 s numai întâmplător, prin reeșantionare.
+    * `corpus-links.csv` nu avea niciun interval.
+    * Pentru rândul care numește o înregistrare inexistentă (`rec_lipsa`) nu apărea niciun motiv.
+    * În modul automat, cu coloanele `start_sample` / `end_sample`, rezultatul era `sample_units_without_rate`.
+    * La egalitate (început 0, sfârșit 20, segment de 20 ms), raportul spunea `unit: s`, `verified_by_audio`, deși 20 s este imposibil. Unitatea era aleasă după ordinea candidaților.
+    * Cu rânduri contradictorii, raportul spunea `ms`, verificat pe 3 din 3 rânduri. Se verifica numai începutul, iar al treilea rând dădea 2 s pentru un segment de 0,125 s.
+  * **ST-22.** `re.sub(r"\[\s*\d*\s*\]", " ", …)` se aplica pe tot textul, inclusiv în interiorul ghilimelelor.
+    * Fișierul de test are `[1]` ca indice structural și eticheta `"a[1]"`, iar `a` și `a[1]` apar pe intervale diferite.
+    * Pe codul vechi:
+      * `a[1]` devine `a`, `[]` devine gol, iar `e [ 2 ]` devine `e`;
+      * numele de tier `words[1]` și `phones[2]` devin `words ` și `phones `;
+      * același rezultat în formatul lung și în cel scurt.
+    * Până la export:
+      * cu audio, `2.wav`, etichetat `a[1]`, primește `textgrid_label = a` și nota `label_differs_from_textgrid`;
+      * fără audio, catalogul TextGrid contopește `a` și `a[1]` (aceeași cheie, `("a", 100 ms)`), deci niciun segment nu este legat (`recording_by_evidence` gol).
+
+#### Remedierea
+
+* **ST-19** (`phonolab/corpus_links.py`, `phonolab/speakers.py`):
+  * **Rata fiecărei surse.** `samples` nu mai are o scară globală (`per_source_rate`). Fiecare rând este citit la rata propriei înregistrări-sursă.
+    * Rata este citită din fișier: antetul WAV sau raportul decodorului, prin `_ClipCache.native_rate` (nou).
+    * Funcția este `_rate_of` (nouă). Ratele folosite apar în `time_unit.source_rates`.
+  * **Rată nedeterminabilă.** Rândul rămâne fără timp; nicio rată nu este presupusă.
+    * Motivul este păstrat în `time_unit.rate_unknown`: `recording_not_found`, `recording_unreadable: …` sau `invalid_rate`.
+    * Rândul primește `time_unknown_reason`: `sample_rate_unknown:<motiv>` sau `sample_rate_unknown:no_recording_named`.
+    * Numărătoarea este în `time_unit.segments_without_time`.
+  * **Modul automat (`_time_unit`).** Candidații sunt `s`, `ms` și `samples` (cu rata sursei).
+    * O unitate explică un rând eșantionat numai dacă audio este găsit la începutul declarat și durata declarată se potrivește cu segmentul. Ambele condiții folosesc aceeași toleranță ca înainte, `tolerance_seconds` (0,05 s); nu s-a adăugat niciun prag nou. Verificarea duratei este nouă: înainte se verifica numai începutul.
+    * La egalitate, rezultatul este `ambiguous`, cu `tied_units`.
+    * Dacă unitatea majoritară lasă rânduri explicate numai de alta, rezultatul este `conflicting`, cu `rows_not_explained_by_majority`.
+    * Ambele stări rămân fără timpi și apar pe rând ca `time_unit_ambiguous` / `time_unit_conflicting`.
+    * Voturile sunt raportate (`votes`).
+    * Fallback-ul după numele coloanelor dă acum `samples` cu rata sursei (`how: column_name`).
+  * **Export.** `corpus-links.csv` are coloanele noi:
+    * `declared_start_seconds` și `declared_end_seconds`;
+    * `time_basis`: `s`, `ms` sau `samples@<rată>`;
+    * `time_unknown_reason`;
+    * `position_basis`: `declared_time`, `whole_recording_search`, `audio_search_all_recordings` sau `textgrid_interval`.
+* **ST-22** (`phonolab/corpus_links.py`: `_TOKEN`, `parse_textgrid`):
+  * Un șir între ghilimele este consumat întreg înaintea oricărei alte alternative. Un indice `[n]` este recunoscut și sărit numai în afara șirurilor. `re.sub` pe tot textul a fost eliminat.
+  * Eliminarea spațiilor de la capetele etichetei (`strip()`) este păstrată, ca înainte.
+* `docs/REMEDIERE-B.md`: paragraful „După L10”.
+* `tests/test_remediere_l10.py`: 13 teste sintetice, nou.
+
+#### Rezultatul pe codul corectat
+
+Python 3.10.20, aceleași corpusuri, rulate pe ambele versiuni ale codului.
+
+| Caz | `678a367` (vechi) | `f0c0a86` (corectat) |
+|---|---|---|
+| `1.wav`: 1 600 de eșantioane la 16 kHz (32 000–33 600) | `offset_seconds` 1,000 (prima apariție); fără interval | interval **2,000–2,100 s**, `time_basis` `samples@16000`, `position_basis` `declared_time`, `offset_seconds` 2,000, verificat |
+| `2.wav`: 4 410 eșantioane la 44,1 kHz (88 200–92 610) | 2,000 (întâmplător); fără interval | interval **2,000–2,100 s**, `samples@44100`, `declared_time`, 2,000, verificat |
+| `3.wav` → `rec_lipsa` (rata nu poate fi determinată) | nimic | fără interval; `time_unknown_reason` `sample_rate_unknown:recording_not_found`; `rate_unknown` `{rec_lipsa: recording_not_found}` |
+| auto, `start_sample` / `end_sample` | `sample_units_without_rate` | `samples`, `verified_by_audio`, voturi `{samples: 2}`, `source_rates` `{rec16: 16000, rec44: 44100}`; aceleași intervale |
+| auto, egalitate (început 0, sfârșit 20, segment de 20 ms) | `s`, `verified_by_audio` | `ambiguous`, `tied_units` `[ms, samples]`, fără timp; poziția din căutarea în toată înregistrarea, marcată ca atare |
+| auto, rânduri contradictorii (2 numai ms, 1 numai eșantioane) | `ms`, verificat 3/3 | `conflicting`, majoritatea `ms`, `rows_not_explained_by_majority` `[3.wav]`, fără timpi |
+| TextGrid, format lung și scurt | `a`, `a`, gol, `e`; tier-uri `words ` / `phones ` | `a`, `a[1]`, `[]`, `e [ 2 ]`; tier-uri `words[1]` / `phones[2]` |
+| export, cu audio | `2.wav` `textgrid_label` `a`, `label_differs_from_textgrid` 1 | `2.wav` `textgrid_label` **`a[1]`**, 0 diferențe |
+| export, numai TextGrid | 0 segmente legate (`a` și `a[1]` contopite) | 2 segmente legate prin `textgrid_interval`, la 0,1 s și 0,3 s, cu `a` și `a[1]` |
+
+* **Secundele și milisecundele își păstrează rezultatele.**
+  * Controalele: `s` și `ms`, declarate și în modul automat, pe aceleași două rate.
+  * Comparația este mecanică, coloană cu coloană: toate coloanele exportate de codul vechi (`recording`, `segment_evidence`, `offset_seconds`, `recording_verified_by_audio`, `textgrid_label`, `notes`) sunt **identice** pe codul vechi și pe cel nou.
+  * `time_unit` are aceeași unitate, același `how` și aceeași scară; s-au adăugat numai chei noi.
+  * Intervalele exportate sunt 2,0–2,1 s, iar pentru `3.wav` 0,5–0,6 s (fără rată necesară).
+  * Testul existent cu milisecunde verificate prin audio (`test_stage_b_fixes`) trece neschimbat.
+* **Cazurile ambigue și contradictorii** au aceleași offseturi pe ambele versiuni (căutare în toată înregistrarea). Diferă numai declarația unității: înainte era o unitate „verificată”, acum este o stare fără timpi.
+
+#### Verificare
+
+* **Statică:**
+  * `py_compile` trece pe Python 3.13.18 și pe 3.10.20;
+  * `pyflakes` nu raportează nimic pentru fișierele modificate;
+  * modulele sunt importate din arborele curent (verificat).
+* **Înainte de corecție:** pe `678a367`, Python 3.10.20, **13 eșuate din 13** teste L10.
+  * Testele ST-19 și ST-22 eșuează pe defect.
+  * Cele 4 controale `s` / `ms` eșuează numai pe coloanele noi de export (`declared_start_seconds` lipsește). Unitatea, scara și `how` pe care le verifică sunt aceleași, iar valorile comparabile sunt identice (mai sus).
+* **După corecție:**
+  * **13/13 L10** pe Python 3.13.18 și pe 3.10.20.
+  * **Testele L01–L10, L08b și N-5: 146 trecute, 0 xfail, pe 3.13.18 (105 s) și 3.10.20 (124 s).**
+* **Regresie:** cod nou și bază `678a367`, ambele pe Python 3.10.20, pe suitele `test_dataset`, `test_integrity`, `test_stage_b`, `test_stage_b_fixes`, `test_research_audit`.
+  * Pe ambele: **72 trecute, 1 sărit**, aceeași mulțime de eșecuri (vidă).
+  * `test_stage_b` și `test_stage_b_fixes` (43, inclusiv parsarea TextGrid lung / scurt / UTF-16 și milisecundele verificate prin audio) trec neschimbate.
+
+#### Limite rămase
+
+Rezultatele negative sunt incluse.
+
+* **Rata este rata fișierului-sursă, așa cum este citit.**
+  * Dacă un pipeline a scris eșantioanele la altă rată decât cea a fișierului păstrat (de exemplu a tăiat la 44,1 kHz și a salvat apoi la 16 kHz), timpii vor fi greșiți.
+  * În modul automat, verificarea audio a duratei semnalează aceasta (rândul nu este explicat).
+  * Cu `--time-unit samples` declarat explicit, nu există o verificare suplimentară.
+* **Toleranța verificării duratei este aceeași `tolerance_seconds` (0,05 s) ca pentru poziție.**
+  * Pentru segmente mai scurte de aproximativ 0,05 s, două unități pot explica același rând (exemplul de 20 ms).
+  * Rezultatul este atunci `ambiguous`, nu o alegere; corpusurile cu foneme scurte și începuturi mici pot rămâne fără timpi în modul automat.
+  * Remedierea este declararea unității (`--time-unit`).
+* **Verificarea duratei în modul automat poate schimba un rezultat vechi.** Pe un corpus real ale cărui coloane „sfârșit” nu sunt sfârșituri (de exemplu durate), unitatea nu mai este „verificată prin audio”: se ajunge la fallback-ul după nume sau la o stare fără timpi. Nu s-a rulat nimic pe date reale.
+* **Eliminarea spațiilor de la capetele etichetei TextGrid este păstrată.** O etichetă `" a"` devine `a`. Conținutul dintre paranteze pătrate și cifrele interne sunt păstrate.
+* **Un indice malformat în afara ghilimelelor** (de exemplu `[x]`) nu este recunoscut ca indice; comportamentul este același ca înainte.
+
+* **Experiment sau hardware:** NU NECESITĂ.
+
 ## Constatări suplimentare urmărite (N-1…N-5, în afara celor 156)
 
 Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L31, N-3 în L54. N-4 a apărut în L02 și a fost remediată acolo, pentru că bloca direct controlul pozitiv DSR-33. N-5 a fost înregistrată pe 2026-12-10, la cererea utilizatorului (clarificarea L08), ca problemă deschisă cu un caz de regresie; lotul ei nu era stabilit. Pe 2026-12-11 utilizatorul a autorizat lotul separat L08b, înaintea L10 și în afara celor 56; N-5 a fost remediată acolo (`678a367`).
@@ -1394,8 +1513,8 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | L08 | 1.5 | ST-06, ST-17, ST-26 | — | Verificarea suprapunerii: sume prefixate, corpusuri nevide, suprapuneri locale, limita detecției | ÎNCHIS (`9319552`, `ce894f2`) |
 | L08b | 1.5 | N-5 (în afara celor 156; nu intră în cele 56) | L08 | Concluzia trasă dintr-o potrivire: copia PCM exactă (dovadă) separată de candidatul acustic neconfirmat, în corpus și la utilizarea anterioară | ÎNCHIS (`678a367`) |
 | L09 | 1.6 | ST-18, ST-24 | — | Importul negativelor: nume injective, manifest verificat, publicare atomică; licența exactă | ÎNCHIS (`6ec8858`) |
-| L10 | 1.6 | ST-19, ST-22 | — | Metadate: rata fiecărei surse, ambiguitatea unității, delimitatori TextGrid | PREGĂTIT (curent) |
-| L11 | 1.7 | EN-05, INT-03 | — | Seturi sintetice cu toate partițiile; proveniența valorilor implicite alese pe TEST istoric | PLANIFICAT |
+| L10 | 1.6 | ST-19, ST-22 | — | Metadate: rata fiecărei surse, ambiguitatea unității, delimitatori TextGrid | ÎNCHIS (`f0c0a86`) |
+| L11 | 1.7 | EN-05, INT-03 | — | Seturi sintetice cu toate partițiile; proveniența valorilor implicite alese pe TEST istoric | PREGĂTIT (curent) |
 | L12 | 2.1 | AC-04, DSR-28, DSR-31 | §1 (L01–L11) | Validarea finitudinii și domeniului parametrilor; buget zero; moduri repetate | PLANIFICAT |
 | L13 | 2.2 | DSR-22, AC-18, AC-14 | §1 (L01–L11) | Rezoluția ca (eșantioane, rată, identificator); parser comun; >64 de stări; admisibilitate pe hop și rată | PLANIFICAT |
 | L14 | 2.2 | EN-02 | L13 | Codare injectivă a selectorilor numerici ai terminalelor | PLANIFICAT |
@@ -1465,10 +1584,10 @@ Ordinea urmează loturile. **Fișiere** sunt căile citate în constatare (AUDIT
 | 13 | ST-26 | MEDIUM | Raportarea suprapunerii de conținut compară întreaga aliniere | L08 | — | R15, R31 | `phonolab/audio_fingerprint.py`, `phonolab/dataset_audit.py` | CONFIRMATĂ (rulare pe `b1e0e35`: fragmentul comun de 0,3 s inserat în două înregistrări de 2 s nu este găsit, 0 perechi) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`9319552`, `ce894f2`; regiuni locale cu poziții în ambele înregistrări, control pe pereche; limitele în registru) | TRECUT 26/26 L08 pe 3.13 și 3.10.20 (înainte: 18 eșuate, 8 trecute = controalele și cazurile deja corecte); reverificat după închidere (clarificarea L08): testele L08 trec în continuare, iar N-5 (candidat acustic neconfirmat → NOT_INDEPENDENT) a fost remediată în L08b (`678a367`): aserțiunile de stare din 3 teste L08 adaptate (UNVERIFIED cu `unconfirmed_acoustic_candidates`), localizarea, pozițiile și BER neschimbate; L08 26/26 pe ambele | NU NECESITĂ |
 | 14 | ST-18 | HIGH | Coliziuni de nume și reluare inconsistentă la importul negativelor | L09 | — | R14 | `phonolab/negatives.py` | CONFIRMATĂ (rulare pe `b5a2e8d`: `a b`/`a_b` și `A`/`a` dau un singur fișier pentru două rânduri, un conținut pierdut; reluarea după întreruperea dintre TXT și CSV refuzată; WAV lipsă nerescris, WAV modificat nedetectat) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`6ec8858`; nume cu sufix sha256 la coliziune, inspecție cu sha256, generație cu pregătire și COMMIT, recuperare idempotentă, manifest v3, `verify_negatives`) | TRECUT 18/18 L09 pe 3.13 și 3.10.20 (înainte, pe `b5a2e8d`: 16 eșuate, 2 trecute = controalele); L01–L09 122 trecute + N-5 xfailed pe ambele | NU NECESITĂ |
 | 15 | ST-24 | MEDIUM | Identificatorul licenței este dedus dintr-un substring | L09 | — | R14 | `phonolab/negatives.py` | CONFIRMATĂ (rulare pe `b5a2e8d`: regula `CC-BY-NC` importă NC-ND, NC-SA și o familie inexistentă, toate etichetate „CC-BY-NC”; regulile cu versiune refuzate; licența lipsă raportată ca `license_not_accepted:unknown`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`6ec8858`; URL CC analizat complet: familie exactă, versiune, jurisdicție; `missing_license` și `unknown_license` separate) | TRECUT 18/18 L09 pe 3.13 și 3.10.20 (înainte, pe `b5a2e8d`: 16 eșuate, 2 trecute = controalele); L01–L09 122 trecute + N-5 xfailed pe ambele | NU NECESITĂ |
-| 16 | ST-19 | MEDIUM | Scalele temporale în eșantioane se pierd chiar când sunt declarate | L10 | — | aria proprie (B / instrumente; fără cerință R1–34 citată) | `phonolab/corpus_links.py` | CONFIRMATĂ static (L09 → L10: `_time_unit` dă `scale = None` pentru eșantioane, fără rată pe sursă; fără timpi, verificarea audio caută în întreaga înregistrare; egalitatea de voturi alege prima unitate) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 17 | ST-22 | MEDIUM | Legăturile TextGrid pot altera etichete care conțin paranteze pătrate | L10 | — | aria proprie (B / instrumente; fără cerință R1–34 citată) | `phonolab/corpus_links.py` | CONFIRMATĂ static (L09 → L10: `re.sub(r"\[\s*\d*\s*\]", …)` aplicat și în interiorul șirurilor; `a[1]` → `a`, `[]` → gol) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 18 | EN-05 | MEDIUM | Corpusul sintetic admis poate avea partiția TEST goală | L11 | — | aria proprie a motorului livrat anterior (fără cerință R1–34 citată) | `phonolab/benchcorpus.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 19 | INT-03 | MEDIUM | Alegerea unor valori implicite reutilizează scorurile TEST ale benchmarkului istoric | L11 | — | R15, R31 | `phonolab/end_to_end.py`, `docs/rezultate-2.1/etapa-2/classic_worst_pair.py`, `docs/ETAPA-2.md` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 16 | ST-19 | MEDIUM | Scalele temporale în eșantioane se pierd chiar când sunt declarate | L10 | — | aria proprie (B / instrumente; fără cerință R1–34 citată) | `phonolab/corpus_links.py` | CONFIRMATĂ (rulare pe `678a367`: eșantioane declarate fără scară, fragmentul repetat verificat la 1 s în loc de 2 s declarat, niciun interval exportat, niciun motiv pentru sursa fără rată; automat: `sample_units_without_rate`; egalitatea ms / samples raportată `s` verificat; rânduri contradictorii raportate `ms` verificat 3/3) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`f0c0a86`; rata fiecărei surse din fișier, motivul ratei nedeterminabile, durata verificată în modul automat, `ambiguous` / `conflicting` fără timpi, intervalul și baza poziției în `corpus-links.csv`) | TRECUT 13/13 L10 pe 3.13 și 3.10.20 (înainte, pe `678a367`: 13 eșuate; cele 4 controale s / ms numai pe coloanele noi de export, valorile comparabile identice); L01–L10, L08b și N-5: 146 trecute, 0 xfail, pe 3.13.18 (105 s) și 3.10.20 (124 s) | NU NECESITĂ |
+| 17 | ST-22 | MEDIUM | Legăturile TextGrid pot altera etichete care conțin paranteze pătrate | L10 | — | aria proprie (B / instrumente; fără cerință R1–34 citată) | `phonolab/corpus_links.py` | CONFIRMATĂ (rulare pe `678a367`: `a[1]` → `a`, `[]` → gol, `e [ 2 ]` → `e`, tier `phones[2]` → `phones `, în formatul lung și scurt; la export `a[1]` apare `a` cu `label_differs_from_textgrid`, iar dovada TextGrid contopește `a` și `a[1]`: 0 segmente legate) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`f0c0a86`; indicii `[n]` recunoscuți numai în afara șirurilor, prin tokenizator) | TRECUT 13/13 L10 pe 3.13 și 3.10.20 (înainte, pe `678a367`: 13 eșuate; cele 4 controale s / ms numai pe coloanele noi de export, valorile comparabile identice); L01–L10, L08b și N-5: 146 trecute, 0 xfail, pe 3.13.18 (105 s) și 3.10.20 (124 s) | NU NECESITĂ |
+| 18 | EN-05 | MEDIUM | Corpusul sintetic admis poate avea partiția TEST goală | L11 | — | aria proprie a motorului livrat anterior (fără cerință R1–34 citată) | `phonolab/benchcorpus.py` | CONFIRMATĂ static (L10 → L11: `generate` dă TRAIN 2, VAL 1, TEST 0 pentru 3 vorbitori și fracțiile implicite; `__post_init__` acceptă 3 vorbitori și nu verifică fracțiile) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 19 | INT-03 | MEDIUM | Alegerea unor valori implicite reutilizează scorurile TEST ale benchmarkului istoric | L11 | — | R15, R31 | `phonolab/end_to_end.py`, `docs/rezultate-2.1/etapa-2/classic_worst_pair.py`, `docs/ETAPA-2.md` | CONFIRMATĂ static (L10 → L11: `WORST_PAIR_DEFAULT = 0.0` justificat prin TEST, `end_to_end.py:504`; `classic_worst_pair.py` exportă scorurile TEST pentru fiecare pondere; ETAPA-2 §3.3 fără marcarea provenienței) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 20 | AC-04 | HIGH | Configurația admite NaN care dezactivează filtrarea de fiabilitate | L12 | §1 (L01–L11) | R11 | `phonolab/measurement.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 21 | DSR-28 | HIGH | Repetarea unui mod CLI deplasează clusterele între etichete | L12 | §1 (L01–L11) | R7, R13, R16, R27, R31 | `phonolab/cli.py`, `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 22 | DSR-31 | MEDIUM | Buget negativ interpretat prin indexare Python și plan fără progres | L12 | §1 (L01–L11) | R16, R33; PAS 8.9 | `phonolab/cli.py`, `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
@@ -1635,6 +1754,7 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 * Toate cele 156 de ID-uri au rând de oracol în AUDIT_TESTE_PAS_10.md (160 de rânduri: 156 plus cele 4 manifestări).
 * Toate ID-urile din AUDIT_REMEDIERI.md sunt acoperite. DSR-33 apare acolo în 1.1 și în 1.3 și a fost atribuit lui L02 (1.1). AC-33, ST-07, ST-15 și AR-04 sunt manifestările consolidate de mai sus.
 * Verificarea a fost făcută mecanic, cu aserțiuni care opresc generarea la orice abatere: număr, unicitate, acoperire de loturi și prezență în planul de teste.
+* **Reverificat după L10** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56.
 * **Reverificat după L08b** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b din plan nu este numărat printre cele 56; N-5 nu este în tabel.
 * **Reverificat după L09** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. N-5 nu este în tabel.
 * **Reverificat după L08** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui.
@@ -1671,4 +1791,6 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 | 2026-12-10 | L09 | ST-18 și ST-24 implementate: nume cu sufix sha256 la coliziune; inspecția corpusului existent (nume împărțite, duplicate, WAV lipsă, sha256 diferit) și rescriere din sursă; publicare pe generație cu pregătire, `COMMIT.json`, recuperare idempotentă și carantină; manifest v3 cu sha256; `verify_negatives`; licența CC exactă (familie, versiune, jurisdicție), `missing_license` și `unknown_license` | `6ec8858` | Înainte (`b5a2e8d`, 3.10.20): 16 eșuate / 2 trecute (controalele). După: 18/18 pe 3.13 și 3.10.20; L01–L09 122 trecute + 1 xfailed (N-5) pe ambele. Regresia (5 suite, 3.10.20): 72 trecute / 1 sărit, identic pe cod nou și bază. |
 | 2026-12-10 | L10 | L10 pregătit: ST-19 și ST-22 reverificate static, criterii de acceptare | `cad5c2c` | Neautorizat. Nimic implementat. |
 | 2026-12-11 | L08b / N-5 | N-5 implementată (autorizare separată, înaintea L10): copia PCM exactă (dovadă) separată de candidatul acustic neconfirmat; `content` găsește numai regiuni confirmate prin PCM; comparat = căutare completă și concludentă; motivele `incomplete_search`, `inconclusive_search`, `unconfirmed_acoustic_candidates`; `audio_across_splits` pe partițiile declarate; concluzie în cuvinte cu metode și populație; Markdown fără „același conținut audio” | `678a367` | Cazul minim: utilizarea anterioară NOT_INDEPENDENT → UNVERIFIED (conținut NOT_INDEPENDENT → UNVERIFIED; PCM, sursă, persoane INDEPENDENT), aceeași pereche ca un candidat; în corpus UNVERIFIED. Înainte (`cad5c2c`, 3.10.20): 16 eșuate / 45 trecute din testele noi și adaptate. După: L01–L09 + L08b + N-5 133 trecute, 0 xfail, pe 3.13 și 3.10.20. Regresia (5 suite, 3.10.20): 72 / 1 sărit, identic cu baza. Stres: aceleași 663 de perechi și 21 de înregistrări (detecția neschimbată); verdictele UNVERIFIED; comparate 99 → 80. Pragurile neschimbate. |
-| 2026-12-11 | L08b | Registru: L08b închis (în afara celor 56), N-5 ÎNCHISĂ, verdictul vechi și cel nou pe pereche, metodă și corpus; L10 rămâne pregătit | (acest commit) | Neautorizat L10. Etapele C și D rămân neaprobate. |
+| 2026-12-11 | L08b | Registru: L08b închis (în afara celor 56), N-5 ÎNCHISĂ, verdictul vechi și cel nou pe pereche, metodă și corpus; L10 rămâne pregătit | `9c87a86` | Neautorizat L10. Etapele C și D rămân neaprobate. |
+| 2026-12-11 | L10 | ST-19 și ST-22 implementate: eșantioanele citite la rata fiecărei surse (din fișier), motivul ratei nedeterminabile păstrat, modul automat cu poziție și durată verificate, `ambiguous` / `conflicting` fără timpi; intervalul declarat, baza timpului și a poziției în `corpus-links.csv`; indicii TextGrid recunoscuți numai în afara ghilimelelor | `f0c0a86` | Înainte (`678a367`, 3.10.20): 13/13 eșuate; fragmentul repetat verificat la 1 s în loc de 2 s, fără intervale, `a[1]` → `a`. După: 13/13 pe 3.13 și 3.10.20; 1 600 la 16 kHz și 4 410 la 44,1 kHz → 2,0–2,1 s amândouă; L01–L10, L08b și N-5: 146 trecute, 0 xfail, pe 3.13.18 (105 s) și 3.10.20 (124 s). Secundele și milisecundele: coloanele vechi identice. Regresia (5 suite, 3.10.20): 72 / 1 sărit, identic cu baza. |
+| 2026-12-11 | L11 | L11 pregătit: EN-05 și INT-03 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
