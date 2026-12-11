@@ -21,7 +21,8 @@ For one phonetic interval in one mode (``internal`` / ``isolated`` / ``context``
   apart) of the same continuously measured piece and only beyond the measurement uncertainty, span, phase
   coherence (circular mean of the
   phase advance left after removing the measured frequency: time-shift invariant), order crossings with
-  the other components, and the dominance of the component in its band;
+  the other components, and the dominance of the component in its band (``Lb``, :func:`band_dominance`:
+  the component's power over its own band's energy, both averaged over the same frames with equal weights);
 * **trajectories** -- every clean point of every component (frame, time, frequency, level, phase at the
   window centre, SNR), so every later relation can be computed from the measured trajectories; the complex
   STFT itself is not stored -- it is regenerated exactly from the PCM and the configuration (the cache key
@@ -94,8 +95,10 @@ from .trajectory import (DYNAMIC_FEATURES, PAIR_DYNAMIC_FEATURES, TRAJECTORY_REV
                          bartlett, chi2_limit, component_dynamics, derivatives, pair_dynamics, pair_noise_correlation,
                          pair_series, relation_trajectory, stride_points)
 
+#: D9-L18 (TS-07): the band dominance ``Lb`` of every component is measured on the component's own frames
+#: (:func:`band_dominance`); events of an earlier revision are never reused under this one (other keys)
 #: D9 (PAS 9): events of measurement revision C8 (format bound kept under noise) -- new keys, a new producer record
-EVENTS_REVISION = "D9"
+EVENTS_REVISION = "D9-L18"
 #: revision of the features derived from the stored events (:func:`segment_features`): part of the identity of
 #: an event set (analysis checkpoint), not of the measurement cache (no STFT is recomputed when it changes)
 #: (S9: censoring flags ``ton_lim`` / ``toff_lim`` for the event chains, complete-level group order with a
@@ -296,14 +299,78 @@ def _band_index(frequency: float) -> int:
     return -1
 
 
+def _band_masks(resolution) -> dict[int, np.ndarray]:
+    """Bins of every third-octave band that the resolution can separate (at least two main lobes wide and
+    below Nyquist), by band index; the bands left out are UNMEASURABLE at this resolution."""
+    lobe = LOBE_HALF_WIDTH[resolution.spec.window] * resolution.bin_hz
+    masks = {}
+    for j, (low, high) in enumerate(zip(BAND_EDGES[:-1], BAND_EDGES[1:])):
+        if high - low < 2 * lobe or high > resolution.sample_rate / 2:
+            continue                                   # narrower than the main lobe: not separable
+        masks[j] = (resolution.frequencies >= low) & (resolution.frequencies < high)
+    return masks
+
+
+def band_frame_energies(resolution, frames: np.ndarray) -> dict:
+    """Per frame of ``frames`` and per separable band: the band's energy (mean-square units, the units of a
+    sinusoid's ``A^2/2``, :func:`phonolab.surfaces.energy_spectrum`) and the band's share of the frame's
+    artifact floor (the same per-bin floor share as :func:`_bands`). Columns of bands that cannot be separated
+    at this resolution are NaN."""
+    frames = np.asarray(frames)
+    per_frame = energy_spectrum(resolution, frames)
+    bins = max(len(resolution.frequencies), 1)
+    floor_bin = floor_energy(resolution, frames) / bins
+    energy = np.full((len(frames), len(BAND_EDGES) - 1), np.nan)
+    floor = np.full_like(energy, np.nan)
+    for j, band in _band_masks(resolution).items():
+        energy[:, j] = per_frame[:, band].sum(axis=1)
+        floor[:, j] = floor_bin * float(band.sum())
+    return {"frames": frames, "energy": energy, "floor": floor}
+
+
+def band_dominance(points: np.ndarray, amplitudes: np.ndarray, band: int, bands: dict,
+                   alive: np.ndarray) -> tuple[float, int]:
+    """TS-07 (L18): band dominance ``Lb`` of a component, in dB, and the number of frames it uses.
+
+    ``Lb = 10 log10( sum_{t in S} A_t^2 / 2  /  sum_{t in S} E_band(t) )`` where ``S`` is the common support:
+    the frames in which the component has a valid local point (``points``, one per frame, with peak amplitude
+    ``A_t``) and the interval is eligible (``alive``: energy above the artifact floor); ``E_band(t)`` is the
+    energy of the component's own band (the third octave of its median frequency) in frame ``t``. Both powers
+    are averaged over the same frames with the same (equal) weights, so the value is the share of the band's
+    energy, on the component's own frames, that the component's power explains: about 0 dB for a component
+    alone in its band whatever fraction of the interval it occupies, ``10 log10(P_k / sum P)`` for resolved
+    components of known powers sharing the band. It is not limited to 0 dB: energy of the component leaking
+    out of the band or an amplitude estimate above the band energy give a positive value, which is kept.
+
+    NaN (UNMEASURABLE) when the band cannot be separated at this resolution, when fewer than
+    :data:`MIN_COMPONENT_POINTS` frames are common to the component and the eligible frames, or when the band's
+    energy on that support does not exceed its artifact floor."""
+    if band < 0 or not np.isfinite(bands["energy"][:, band]).any():
+        return math.nan, 0
+    frames = bands["frames"]
+    position = np.searchsorted(frames, points)
+    position = np.minimum(position, len(frames) - 1)
+    common = (frames[position] == points) & np.asarray(alive, dtype=bool)[position]
+    count = int(common.sum())
+    if count < MIN_COMPONENT_POINTS:
+        return math.nan, count
+    band_energy = float(np.mean(bands["energy"][position[common], band]))
+    band_floor = float(np.mean(bands["floor"][position[common], band]))
+    if not band_energy > band_floor:
+        return math.nan, count
+    power = float(np.mean(np.asarray(amplitudes, dtype=float)[common] ** 2 / 2))
+    return 10 * math.log10(max(power, 1e-300) / band_energy), count
+
+
 # ----------------------------------------------------------------------------------------- components
 
 def _components(tracks, frames, checked, start_s, frame_times, *, lobe_hz: float, step: int, window_s: float,
-                duration_s: float, band_abs_db: np.ndarray) -> tuple[np.ndarray, np.ndarray, int, int]:
+                duration_s: float, bands: dict, alive: np.ndarray) -> tuple[np.ndarray, np.ndarray, int, int]:
     """Component table (sorted by median frequency), trajectories, the count of points that are not valid
     local measurements (``unclean``) and the count of valid local points of the components that the longer
     resolutions do not confirm as one individual component (``unconfirmed``: UNRESOLVED / AMBIGUOUS, or
-    not checked)."""
+    not checked). ``bands`` / ``alive``: :func:`band_frame_energies` of ``frames`` and their eligibility, for
+    the band dominance (:func:`band_dominance`)."""
     selected = np.zeros(int(frames.max()) + 1, dtype=bool)
     verified = np.zeros_like(selected)
     selected[frames] = True
@@ -359,9 +426,8 @@ def _components(tracks, frames, checked, start_s, frame_times, *, lobe_hz: float
         coherence = float(abs(np.mean(np.exp(1j * residuals)))) if len(residuals) >= 3 else math.nan
         median_f = float(np.median(f))
         band = _band_index(median_f)
-        dominance = math.nan
-        if band >= 0 and np.isfinite(band_abs_db[band]):
-            dominance = float(10 * math.log10(max(float(np.median(amp)) ** 2 / 2, 1e-300)) - band_abs_db[band])
+        # TS-07 (L18): the component's power and its band's energy on the same frames, with the same weights
+        dominance, _ = band_dominance(fr, amp, band, bands, alive)
         rows.append([median_f, se_f, float(np.median(level)), se_l, fs, fs_se, fc, fc_se, ls, ls_se, lc, lc_se,
                      float(times.min()), float(times.max()), float(times[np.argmax(amp)]), float(n),
                      float(max(len(r) for r in runs)), *_thirds(times, f), *_thirds(times, level),
@@ -453,13 +519,9 @@ def _bands(resolution, frames, alive) -> tuple[np.ndarray, np.ndarray, np.ndarra
     frame_total = per_frame.sum(axis=1)
     step = max(1, int(round(resolution.spec.size / resolution.spec.hop)))
     independent = max(1, len(_independent(np.asarray(frames)[alive], step)))
-    lobe = LOBE_HALF_WIDTH[resolution.spec.window] * resolution.bin_hz
     # per-bin share of the mean (over the alive frames) of the frames' artifact floors
     floor = float(np.mean(floor_energy(resolution, np.asarray(frames)[alive]))) / max(len(resolution.frequencies), 1)
-    for j, (low, high) in enumerate(zip(BAND_EDGES[:-1], BAND_EDGES[1:])):
-        if high - low < 2 * lobe or high > resolution.sample_rate / 2:
-            continue                                   # narrower than the main lobe: not separable
-        band = (resolution.frequencies >= low) & (resolution.frequencies < high)
+    for j, band in _band_masks(resolution).items():
         e = float(energy[band].sum())
         if e > floor * band.sum() and total > 0:
             values[j], states[j] = 10 * math.log10(e / total), PRESENT
@@ -510,11 +572,12 @@ def segment_events(analysis, description, start_s: float, end_s: float, mode: st
         checked = unresolved_coverage(analysis, index, frames)
         result = description["resolutions"][index]
         frame_times = frame_centres(resolution)
-        bands, band_states, band_abs, band_se = _bands(resolution, frames, alive)
+        bands, band_states, _, band_se = _bands(resolution, frames, alive)
         step = max(1, int(round(resolution.spec.size / resolution.spec.hop)))
         components, trajectories, unclean, unconfirmed = _components(
             result["tracks"], frames, checked, start_s, frame_times, lobe_hz=entry["lobe_hz"], step=step,
-            window_s=entry["window_s"], duration_s=end_s - start_s, band_abs_db=band_abs)
+            window_s=entry["window_s"], duration_s=end_s - start_s, bands=band_frame_energies(resolution, frames),
+            alive=alive)
         clusters = _clusters(peaks[index], frames, entry["lobe_hz"])
         chosen = np.isin(peaks[index].frame, frames)
         flagged = int(np.sum(np.asarray(peaks[index].flags)[chosen] != 0))
@@ -2121,7 +2184,7 @@ class EventCache:
         self.connection.close()
 
 
-__all__ = ["EVENTS_REVISION", "FEATURES_REVISION", "FEATURE_PRODUCERS", "features_producer", "MIN_COMPONENT_POINTS", "KAPPA_F", "KAPPA_L", "BAND_EDGES", "COMPONENT_FIELDS",
+__all__ = ["band_dominance", "band_frame_energies", "EVENTS_REVISION", "FEATURES_REVISION", "FEATURE_PRODUCERS", "features_producer", "MIN_COMPONENT_POINTS", "KAPPA_F", "KAPPA_L", "BAND_EDGES", "COMPONENT_FIELDS",
            "TRAJECTORY_FIELDS", "CLUSTER_FIELDS", "COMPONENT_FEATURES", "PAIR_FEATURES", "CROSS_FEATURES", "SELECTORS",
            "COMPONENT_GROUP_FEATURES", "GROUP_FEATURES", "EVENT_PRODUCERS", "events_producer", "entry_window", "GROUP_EVENTS", "GROUP_STATES", "ORDERS", "entry_dynamics",
            "group_relations", "group_series", "group_candidates", "relation_trajectories", "GroupLedger",

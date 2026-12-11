@@ -104,8 +104,9 @@ UNDETERMINED_JUSTIFICATION = (
      "(non-central law), not identifiable from one realisation"),
     (r"^component:(gd|gd_on|gd_off|gd_sd)$", "group delay = derivative of the phase over frequency: its error "
      "needs the noise cross-covariance of neighbouring bins, which is not stored"),
-    (r"^component:Lb$", "band dominance: a level difference against the band's other components, whose "
-     "membership is a discrete selection"),
+    (r"^component:Lb$", "band dominance (TS-07): the component's power over its band's energy on the component's "
+     "own frames; the support (frames with a valid point) and the band (third octave of the median frequency) are "
+     "discrete selections, so no delta-method SE is defined"),
     (r"^(pair|group):.*(co|cor|cof|opp|gfco|gLco|gcm)$", "correlations of two short autocorrelated series: the "
      "sampling law of the sample correlation is that of the *trajectory* variability (Bartlett n_B stored as "
      "evidence), not a measurement error of the value"),
