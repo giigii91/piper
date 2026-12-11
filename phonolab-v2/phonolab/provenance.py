@@ -23,15 +23,25 @@ record counts the entries of its own revision (:func:`revision_counts`), so a ca
 records the first revision B exactly as an empty cache would. Entries written before L15 have no stored revision
 (*unattributed*): they make a new record COMPATIBLE_ASSUMED only when their origin is not verified (:func:`_origin`).
 Records written before L15 keep their recorded status and say how they were counted.
+
+DSR-25 (L17): the *content* of a saved archive (an event set, a stage C table) is bound to its identities by
+:func:`content_digest` -- SHA-256 over every stored array (name, dtype, shape, bytes), written next to them at
+save time. :func:`check_content` recomputes it on load: a value, a column assignment, a row index, a state or a
+metadata row changed after saving is refused before the archive is used. The digest lives in the same archive:
+it detects accidental mixing and edits, not a deliberate forgery (whoever rewrites the arrays can rewrite it).
+An archive written before L17 has none: NOT_RECORDED (its content cannot be shown to be the produced one).
 """
 
 from __future__ import annotations
 
 import ast
 import hashlib
+import json
 import re
 from pathlib import Path
-from typing import Sequence
+from typing import Mapping, Sequence
+
+import numpy as np
 
 ROOT = Path(__file__).resolve().parent
 
@@ -237,6 +247,60 @@ def check_producer(connection, revision: str, code: str, entries: int, unattribu
                     "(compatibility by revision, not verified); entries of other revisions do not count"}
 
 
+#: DSR-25 (L17): key of the stored content digest in an NPZ archive and the scheme that computes it
+CONTENT_DIGEST_KEY = "content_digest"
+CONTENT_SCHEME_KEY = "content_scheme"
+CONTENT_SCHEME = "npz-arrays-sha256-v1"
+
+
+class ContentMismatch(ValueError):
+    """The arrays of an archive are not the ones its stored content digest was computed from."""
+
+
+def content_digest(arrays: Mapping[str, np.ndarray]) -> str:
+    """DSR-25 (L17): SHA-256 of every array of an archive except the digest itself -- name, dtype (with its byte
+    order), shape and bytes, in name order. A changed value, column index, row index, state, name or metadata row
+    changes it."""
+    h = hashlib.sha256(CONTENT_SCHEME.encode())
+    for name in sorted(arrays):
+        if name in (CONTENT_DIGEST_KEY, CONTENT_SCHEME_KEY):
+            continue
+        array = np.ascontiguousarray(np.asarray(arrays[name]))
+        if array.dtype.hasobject:
+            raise TypeError(f"{name}: object arrays have no stable content digest")
+        h.update(json.dumps([name, array.dtype.str, list(array.shape)]).encode() + b"\0")
+        h.update(array.tobytes() + b"\0")
+    return h.hexdigest()
+
+
+def with_content_digest(arrays: dict) -> dict:
+    """The arrays to save, with their content digest and its scheme."""
+    return {**arrays, CONTENT_DIGEST_KEY: np.asarray(content_digest(arrays)),
+            CONTENT_SCHEME_KEY: np.asarray(CONTENT_SCHEME)}
+
+
+def check_content(arrays: Mapping[str, np.ndarray], source: str = "archive") -> dict:
+    """DSR-25 (L17): ``{"status": "VERIFIED"}`` when the stored digest is the one recomputed from the loaded
+    arrays; ``NOT_RECORDED`` for an archive written before L17 (no digest); raises :class:`ContentMismatch` when
+    the digest differs, is malformed or comes from an unknown scheme."""
+    if CONTENT_DIGEST_KEY not in arrays:
+        return {"status": "NOT_RECORDED", "reason": f"{source}: no content digest (written before L17)"}
+    stored = str(arrays[CONTENT_DIGEST_KEY])
+    scheme = str(arrays[CONTENT_SCHEME_KEY]) if CONTENT_SCHEME_KEY in arrays else None
+    if scheme != CONTENT_SCHEME:
+        raise ContentMismatch(f"{source}: CONTENT_SCHEME_UNKNOWN ({scheme!r}, expected {CONTENT_SCHEME!r})")
+    if not valid_fingerprint(stored):
+        raise ContentMismatch(f"{source}: CONTENT_DIGEST_INVALID_STORED ({stored[:16]!r})")
+    current = content_digest(arrays)
+    if current != stored:
+        raise ContentMismatch(f"{source}: CONTENT_DIGEST_MISMATCH -- the stored arrays (names, rows, columns, values, "
+                              f"states, metadata) are not the ones saved (stored {stored[:12]}..., recomputed "
+                              f"{current[:12]}...)")
+    return {"status": "VERIFIED", "digest": stored, "scheme": scheme}
+
+
 __all__ = ["ProducerChanged", "FINGERPRINT_STATUSES", "valid_fingerprint", "compare_fingerprint", "module_closure",
            "reached", "producer_fingerprint", "check_producer", "tag_revisions", "revision_counts",
-           "COUNTING_REVISION", "COUNTING_BEFORE_L15", "PRODUCER_RECORD_FIELDS"]
+           "COUNTING_REVISION", "COUNTING_BEFORE_L15", "PRODUCER_RECORD_FIELDS", "CONTENT_DIGEST_KEY",
+           "CONTENT_SCHEME_KEY", "CONTENT_SCHEME", "ContentMismatch", "content_digest", "with_content_digest",
+           "check_content"]

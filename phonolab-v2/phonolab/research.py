@@ -1025,6 +1025,44 @@ def _training_identity(manifest, examples):
     })
 
 
+def inherit_compatibility(directory):
+    """EN-10 (L17): may the results of the journal in ``directory`` be imported as results of the current code?
+
+    The criterion of RESUME (:meth:`phonolab.state.Journal.initialize`): the same package version *and* the same
+    optimization algorithm revision. A journal with another revision, or written before the revision was recorded
+    (unknown), holds scores and coefficients of another algorithm: they are not imported as current results (the
+    same structures are re-evaluated with ``resume --from-results``). Returns both identities and the status
+    COMPATIBLE, REVISION_DIFFERS, REVISION_UNKNOWN or VERSION_DIFFERS."""
+    path = Path(directory) / "research.sqlite3"
+    with Journal(path) as old:
+        source = {"journal": str(path.resolve()), "version": old.get("version"),
+                  "algorithm_revision": old.get("algorithm_revision")}
+    current = {"version": __version__, "algorithm_revision": ALGORITHM_REVISION}
+    if source["version"] != current["version"]:
+        status = "VERSION_DIFFERS"
+    elif source["algorithm_revision"] is None:
+        status = "REVISION_UNKNOWN"
+    elif source["algorithm_revision"] != current["algorithm_revision"]:
+        status = "REVISION_DIFFERS"
+    else:
+        status = "COMPATIBLE"
+    return {"status": status, "source": source, "destination": current}
+
+
+def _check_inherit(directory):
+    """EN-10 (L17): refuse an import whose identity differs, before the destination journal is written."""
+    check = inherit_compatibility(directory)
+    if check["status"] != "COMPATIBLE":
+        source, current = check["source"], check["destination"]
+        raise ValueError(
+            f"Rezultatele din {source['journal']} nu sunt importate ({check['status']}): jurnal sursă versiunea "
+            f"{source['version']}, revizia {source['algorithm_revision'] or 'necunoscută (anterioară înregistrării)'}; "
+            f"codul curent versiunea {current['version']}, revizia {current['algorithm_revision']}. Scorurile și "
+            "coeficienții altei revizii nu sunt rezultate ale codului curent: porniți cercetarea cu --from-results "
+            "<director vechi> pentru reevaluarea acelorași structuri.")
+    return check
+
+
 def _inherit(journal, directory, config, identity, space):
     path = Path(directory) / "research.sqlite3"
     if path.resolve() == journal.path.resolve():
@@ -1035,6 +1073,8 @@ def _inherit(journal, directory, config, identity, space):
         return
     if journal.summary()["totals"]["trials"]:
         raise ValueError("Rezultatele preluate trebuie importate înaintea experimentelor noi.")
+    # EN-10 (L17): the RESUME criterion (version and algorithm revision), checked again before any write
+    compatibility = _check_inherit(directory)
     domain_fields = {"sizes", "windows", "flows", "properties", "channels", "lags", "histories",
                      "frequencies", "include_vectors", "full_spectra_only", "bin_stride", "operators", "constants",
                      "parameters", "max_components", "depth", "max_nodes", "mode"}
@@ -1087,6 +1127,8 @@ def _inherit(journal, directory, config, identity, space):
                 INSERT INTO trials(signature,finite_index,mode,status,score,record) VALUES(?,?,?,?,?,?)
             """, converted())
             journal._set("inherited_from", str(path.resolve()))
+            # EN-10 (L17): the import history keeps both identities (source journal and importing code)
+            journal._set("inherited_identity", {**compatibility, "imported_trials": imported})
             journal._set("counts", {"batches": 0, "inherited_trials": imported,
                                     "inherited_ambiguous_trials": sum(skipped.values())})
             if ambiguous:
@@ -1200,6 +1242,10 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
     re-evaluates selected formulas of an older journal in a new one.
     """
     directory = Path(directory)
+    if inherit:
+        # EN-10 (L17): an import of another algorithm revision is refused before the destination journal is opened
+        # (a new one is then not created, an existing one is not written)
+        _check_inherit(inherit)
     with Journal(directory / "research.sqlite3", create=not resume) as journal:
         if resume:
             config = ResearchConfig.from_saved(journal.get("config"))
@@ -1435,8 +1481,48 @@ def _overlap(development, independent):
     return sorted(collect(development) & collect(independent))
 
 
+def fixed_model_identity(candidate):
+    """EN-34 (L17): identity of the numeric rule fixed for the independent evaluation -- the digest of the serialized
+    model (expression, sources, every classifier coefficient, the decision thresholds and margin after calibration)
+    and of the decision calibration record the thresholds come from. The AST signature alone does not change when
+    a refit or a recalibration changes a coefficient or a threshold."""
+    return {"model_digest": digest(candidate["model"]),
+            "decision_rule_digest": digest({"decision_calibration": candidate.get("decision_calibration"),
+                                            "vocabulary": candidate.get("vocabulary")})}
+
+
+def _check_fixed_model(journal, lock, candidate):
+    """EN-34 (L17): with a lock, the selected model must be the one fixed -- checked before the independent set is
+    read (no file of it is opened when the model differs). A lock written before L17 has no model identity: the
+    model of the independent result recorded under that lock (same signature) is the one the set was evaluated
+    with; without it the lock is refused (the fixed rule cannot be demonstrated). Returns the identity to lock."""
+    current = fixed_model_identity(candidate)
+    if "model_digest" in lock:
+        fixed, origin = {k: lock.get(k) for k in current}, "holdout_lock"
+    else:
+        recorded = journal.get("independent") or {}
+        if recorded.get("signature") != lock["signature"] or not recorded.get("model_digest"):
+            raise ValueError("Blocarea setului independent (anterioară L17) nu conține identitatea modelului fixat, "
+                             "iar jurnalul nu are un rezultat independent pentru această formulă: modelul evaluat "
+                             "nu poate fi demonstrat. Setul independent nu este citit (LOCK_WITHOUT_MODEL_IDENTITY).")
+        fixed = {"model_digest": recorded["model_digest"], "decision_rule_digest": None}
+        origin = "independent_result_before_L17"
+    changed = [k for k in current if fixed.get(k) is not None and fixed[k] != current[k]]
+    if changed or fixed.get("model_digest") is None:
+        raise ValueError(f"Modelul formulei {lock['signature'][:12]} diferă de cel fixat pentru setul independent "
+                         f"({', '.join(changed) or 'model_digest'}; fixat: {origin}): coeficienții sau pragurile s-au "
+                         "schimbat după fixare. Setul independent nu este citit (FIXED_MODEL_CHANGED).")
+    return current, origin
+
+
 def independent_test(directory, *, roots=(), external=False, signature=None, device="cpu",
                      max_memory=None, gpu_count=None, workers=1):
+    """Evaluate the fixed formula on TEST (or on an external corpus) in Float64.
+
+    EN-34 (L17): the first evaluation fixes the formula, the manifest of the independent set *and* the numeric rule
+    (:func:`fixed_model_identity`: coefficients, thresholds, calibration); a later evaluation under that lock with
+    another model -- same AST, other coefficients or thresholds -- is refused before any file of the independent
+    set is read."""
     directory = Path(directory)
     with Journal(directory / "research.sqlite3") as journal:
         lock = journal.get("holdout_lock")
@@ -1446,6 +1532,8 @@ def independent_test(directory, *, roots=(), external=False, signature=None, dev
             signature = lock["signature"]
         config = ResearchConfig.from_saved(journal.get("config"))
         candidate, model = _selected(journal, signature)
+        identity, identity_origin = (fixed_model_identity(candidate), None) if not lock else \
+            _check_fixed_model(journal, lock, candidate)
         dataset = load_dataset(roots or journal.get("input_roots"), **config.dataset_options())
         if external:
             real_records = list(dataset.records)
@@ -1464,14 +1552,20 @@ def independent_test(directory, *, roots=(), external=False, signature=None, dev
         overlap = _overlap(development, manifest)
         if overlap:
             raise ValueError(f"Contaminare cu datele de dezvoltare: {overlap[:5]}")
-        expected = {"signature": candidate["signature"], "dataset": digest(manifest), "external": external}
-        if lock is not None and lock != expected:
+        expected = {"signature": candidate["signature"], "dataset": digest(manifest), "external": external, **identity}
+        base = ("signature", "dataset", "external")
+        if lock is not None and {k: lock.get(k) for k in base} != {k: expected[k] for k in base}:
             raise ValueError("Setul independent a fost fixat deja. Identitatea manifestului diferă.")
         with journal.conn:
             journal.conn.execute("BEGIN IMMEDIATE")
-            if journal.get("holdout_lock", expected) != expected:
+            stored = journal.get("holdout_lock", expected)
+            if {k: stored.get(k) for k in base} != {k: expected[k] for k in base} or any(
+                    stored.get(k) not in (None, expected[k]) for k in identity):
                 raise ValueError("Alt proces a fixat altă formulă sau alt set independent.")
-            journal._set("holdout_lock", expected)
+            # EN-34 (L17): a lock written before L17 is completed with the identity of the model it evaluated
+            origin = ({"model_identity_origin": identity_origin} if identity_origin not in (None, "holdout_lock")
+                      else {k: stored[k] for k in ("model_identity_origin",) if k in stored})
+            journal._set("holdout_lock", {**expected, **origin})
         precise = replace(model, precision="float64")
         precise_config = replace(config, precision="float64")
         experiment = Experiment(precise_config, device=device, max_memory=max_memory, gpu_count=gpu_count, workers=workers)

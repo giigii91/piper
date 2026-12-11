@@ -947,6 +947,9 @@ def main(argv=None):
                                           progress=lambda done, total: print(f"{done}/{total}", file=sys.stderr))
                 args.events.parent.mkdir(parents=True, exist_ok=True)
                 eventset.save(args.events)
+                # DSR-25 (L17): the analysis reads the archive just written, through the same content check as a
+                # reused one -- a fresh and a reused event table give the same provenance (content VERIFIED)
+                eventset = EventSet.load(args.events)
                 dataset_check = {"status": "COLLECTED_FROM_DATASET", "digest": (eventset.stats or {}).get("dataset_digest")}
             independence = args.held_out_independence or HELD_OUT_INDEPENDENCE
             if not (independence.startswith("COMPROMISED:") or (independence.startswith("INDEPENDENT:")

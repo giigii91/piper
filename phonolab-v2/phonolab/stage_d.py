@@ -79,11 +79,12 @@ from .grammar import stability as numeric_stability
 from .grammar import inventory as grammar_inventory
 from .measurement import MEASUREMENT_REVISION, MeasureConfig, analyze as analyze_signal
 from .profiles import ProfileStore, recurrent_frequencies
-from .provenance import PRODUCER_RECORD_FIELDS, compare_fingerprint, module_closure, valid_fingerprint
+from .provenance import (PRODUCER_RECORD_FIELDS, ContentMismatch, check_content, compare_fingerprint, module_closure,
+                         valid_fingerprint, with_content_digest)
 from .rare import (RARE_MIN_UNITS, RARE_REVISION, TIERS, LabelUnits, contrast, label_presence, rare_labels,
                    replication, units_with_presence,
                    select_candidates)
-from .surfaces import ABSENT, MODES, PRESENT, UNMEASURABLE
+from .surfaces import ABSENT, EXCLUDED, MODES, PRESENT, UNMEASURABLE
 
 #: D10 (PAS 8): checkpoint material with the event-set provenance, phase input digests, history ledger
 STAGE_D_REVISION = "D10"
@@ -132,6 +133,48 @@ def check_eventset_structure(eventset: "EventSet") -> None:
         if len(entries) != rows:
             raise StageDError(f"event set clusters {tuple(key)!r} hold {len(entries)} entries for {rows} rows "
                               "(DSR-28: a repeated mode shifts clusters between segments; collect the events again)")
+
+
+class EventSetIntegrityError(StageDError):
+    """DSR-25 (L17): the arrays of a saved event set are not the ones produced (content digest) or do not form a
+    valid event set (shapes, indices, duplicates, states)."""
+
+
+#: DSR-25 (L17): the stored states of an event set (UNMEASURABLE entries are normally not stored)
+EVENT_STATES = (ABSENT, PRESENT, UNMEASURABLE, EXCLUDED)
+
+
+def check_eventset_arrays(names, rows, cols, values, states, meta, subintervals=None, *, source="event set") -> None:
+    """DSR-25 (L17): the stored entries of an event set refer to its own rows and columns, once each.
+
+    ``names`` unique; ``rows`` / ``cols`` / ``values`` / ``states`` one-dimensional and of one length; every row
+    index a metadata row, every column index a name; one entry per (row, column); states of :data:`EVENT_STATES`;
+    the metadata a list of objects; subinterval tables of existing rows. Applied to every loaded archive, also to
+    one written before L17 (which has no content digest)."""
+    problems = []
+    if len(set(names)) != len(names):
+        problems.append("repeated feature names")
+    arrays = {"rows": rows, "cols": cols, "values": values, "states": states}
+    if any(np.ndim(a) != 1 for a in arrays.values()) or len({len(a) for a in arrays.values()}) != 1:
+        problems.append("rows / cols / values / states are not one-dimensional arrays of one length: "
+                        + ", ".join(f"{k} {np.shape(a)}" for k, a in arrays.items()))
+    elif len(rows):
+        if not isinstance(meta, list) or any(not isinstance(item, dict) for item in meta):
+            problems.append("metadata is not a list of objects")
+        if int(np.min(rows)) < 0 or int(np.max(rows)) >= len(meta):
+            problems.append(f"row index outside 0..{len(meta) - 1}")
+        if int(np.min(cols)) < 0 or int(np.max(cols)) >= len(names):
+            problems.append(f"column index outside 0..{len(names) - 1}")
+        pairs = np.asarray(rows, dtype=np.int64) * max(len(names), 1) + np.asarray(cols, dtype=np.int64)
+        if len(np.unique(pairs)) != len(pairs):
+            problems.append("more than one entry for a (row, column)")
+        if not np.isin(states, EVENT_STATES).all():
+            problems.append(f"states outside {EVENT_STATES}")
+    for key, tables in (subintervals or {}).items():
+        if any(not 0 <= int(r) < len(meta) for r in tables):
+            problems.append(f"subinterval table {tuple(key)!r} of a row that does not exist")
+    if problems:
+        raise EventSetIntegrityError(f"{source}: EVENTSET_STRUCTURE_INVALID -- " + "; ".join(problems))
 
 
 def is_evidence(name: str) -> bool:
@@ -204,6 +247,8 @@ class EventSet:
         self.clusters = clusters or {}
         self.stats = stats or {}
         self.subintervals = subintervals or {}
+        #: DSR-25 (L17): content check of the archive it was loaded from (None: built in memory)
+        self.integrity = None
         self._index = None
         self._position = {name: j for j, name in enumerate(self.names)}
         self._certain = None
@@ -291,31 +336,45 @@ class EventSet:
             arrays[f"s{i}_count"] = np.asarray([len(tables[r]) for r in order], dtype=np.int64)
             arrays[f"s{i}_data"] = (np.concatenate([np.asarray(tables[r], dtype=float) for r in order])
                                     if order else np.zeros((0, len(SUBINTERVAL_FIELDS))))
-        np.savez_compressed(path, names=np.asarray(self.names), rows=self.rows, cols=self.cols, values=self.values,
-                            states=self.states, meta=np.asarray(json.dumps(self.meta, ensure_ascii=False)),
-                            cluster_keys=np.asarray(json.dumps(keys)), stats=np.asarray(json.dumps(self.stats)),
-                            subinterval_keys=np.asarray(json.dumps(sub_keys)), **arrays)
+        # DSR-25 (L17): every array is bound to the others by the content digest written with them
+        np.savez_compressed(path, **with_content_digest(dict(
+            names=np.asarray(self.names), rows=self.rows, cols=self.cols, values=self.values, states=self.states,
+            meta=np.asarray(json.dumps(self.meta, ensure_ascii=False)), cluster_keys=np.asarray(json.dumps(keys)),
+            stats=np.asarray(json.dumps(self.stats)), subinterval_keys=np.asarray(json.dumps(sub_keys)), **arrays)))
 
     @classmethod
     def load(cls, path: str | Path) -> "EventSet":
-        with np.load(path, allow_pickle=False) as data:
-            clusters = {}
-            for i, key in enumerate(json.loads(str(data["cluster_keys"]))):
-                counts = data[f"c{i}_count"]
-                parts = np.split(data[f"c{i}_data"], np.cumsum(counts)[:-1]) if len(counts) else []
-                clusters[tuple(key)] = [{"clusters": part, "lobe_hz": float(lobe), "alive": bool(alive)}
-                                        for part, lobe, alive in zip(parts, data[f"c{i}_lobe"], data[f"c{i}_alive"])]
-            if "rows" not in data.files:
-                raise StageDError(f"{path} is a dense D1 event set: collect the D2 events again")
-            subintervals = {}
-            # S11: absent in older event sets -> the periodicity reports SUBINTERVAL_TABLES_MISSING (no fallback)
-            if "subinterval_keys" in data.files:
-                for i, key in enumerate(json.loads(str(data["subinterval_keys"]))):
-                    counts = data[f"s{i}_count"]
-                    parts = np.split(data[f"s{i}_data"], np.cumsum(counts)[:-1]) if len(counts) else []
-                    subintervals[tuple(key)] = {int(r): part for r, part in zip(data[f"s{i}_rows"], parts)}
-            loaded = cls([str(n) for n in data["names"]], data["rows"], data["cols"], data["values"], data["states"],
-                         json.loads(str(data["meta"])), clusters, json.loads(str(data["stats"])), subintervals)
+        """DSR-25 (L17): the content digest is recomputed from the loaded arrays before anything is built from them
+        (a mismatch raises :class:`EventSetIntegrityError`), the arrays are checked for shapes, indices, duplicates
+        and states (:func:`check_eventset_arrays`); ``integrity`` records the result -- NOT_RECORDED for an
+        archive written before L17, which :func:`eventset_provenance` then never reports VERIFIED."""
+        with np.load(path, allow_pickle=False) as stored:
+            data = {key: stored[key] for key in stored.files}
+        try:
+            integrity = check_content(data, str(path))
+        except ContentMismatch as exc:
+            raise EventSetIntegrityError(f"{exc} -- the event set is refused (collect it again: --recollect)") from None
+        clusters = {}
+        for i, key in enumerate(json.loads(str(data["cluster_keys"]))):
+            counts = data[f"c{i}_count"]
+            parts = np.split(data[f"c{i}_data"], np.cumsum(counts)[:-1]) if len(counts) else []
+            clusters[tuple(key)] = [{"clusters": part, "lobe_hz": float(lobe), "alive": bool(alive)}
+                                    for part, lobe, alive in zip(parts, data[f"c{i}_lobe"], data[f"c{i}_alive"])]
+        if "rows" not in data:
+            raise StageDError(f"{path} is a dense D1 event set: collect the D2 events again")
+        subintervals = {}
+        # S11: absent in older event sets -> the periodicity reports SUBINTERVAL_TABLES_MISSING (no fallback)
+        if "subinterval_keys" in data:
+            for i, key in enumerate(json.loads(str(data["subinterval_keys"]))):
+                counts = data[f"s{i}_count"]
+                parts = np.split(data[f"s{i}_data"], np.cumsum(counts)[:-1]) if len(counts) else []
+                subintervals[tuple(key)] = {int(r): part for r, part in zip(data[f"s{i}_rows"], parts)}
+        names, meta = [str(n) for n in data["names"]], json.loads(str(data["meta"]))
+        check_eventset_arrays(names, data["rows"], data["cols"], data["values"], data["states"], meta,
+                              subintervals, source=str(path))
+        loaded = cls(names, data["rows"], data["cols"], data["values"], data["states"], meta, clusters,
+                     json.loads(str(data["stats"])), subintervals)
+        loaded.integrity = integrity
         # DSR-28 (L12): one cluster entry per row and key (an event set collected with a repeated mode is refused)
         check_eventset_structure(loaded)
         return loaded
@@ -650,7 +709,14 @@ def eventset_provenance(eventset: "EventSet") -> dict:
     identity, the mode and the row's interval. Status VERIFIED or the first reason with its counts:
     PROVENANCE_MISSING (event set written before D10), MISSING_KEYS, REVISION_CHANGED, PRODUCER_CHANGED,
     FEATURES_PRODUCER_NOT_RECORDED, FEATURES_PRODUCER_CHANGED, FEATURES_PRODUCER_INVALID_STORED, CONFIG_MISMATCH,
-    MODE_MISSING, UNKNOWN_SOURCE, SOURCE_MISMATCH, KEY_MISMATCH, POPULATION_INCONSISTENT, DATASET_DIGEST_MISMATCH.
+    MODE_MISSING, UNKNOWN_SOURCE, SOURCE_MISMATCH, KEY_MISMATCH, POPULATION_INCONSISTENT, DATASET_DIGEST_MISMATCH,
+    CONTENT_DIGEST_NOT_RECORDED.
+
+    DSR-25 (L17): the checks above bind the *metadata* to the audio and the code; the stored values, columns, rows
+    and states are bound to them by the content digest that :meth:`EventSet.load` verifies (an archive whose arrays
+    differ from the saved ones is refused there, before this function runs). An archive written before L17 has no
+    content digest (``integrity`` NOT_RECORDED): CONTENT_DIGEST_NOT_RECORDED, never VERIFIED -- the values cannot be
+    shown to be the ones produced; ``content`` reports the check (IN_MEMORY for an event set never saved).
 
     DSR-20 (L16): the derived properties (the rows) have their own producer (:func:`phonolab.events.features_producer`),
     compared exactly like the producer of the events: ``raw_producer`` and ``features_producer`` report both statuses
@@ -664,11 +730,17 @@ def eventset_provenance(eventset: "EventSet") -> dict:
     event set and must be of the analysed partitions (``POPULATION_INCONSISTENT``); it is part of the dataset
     digest."""
     stats = eventset.stats or {}
+    integrity = getattr(eventset, "integrity", None)
     out = {"status": "VERIFIED", "rows_checked": 0, "missing_keys": 0, "mode_missing": 0, "unknown_source": 0,
-           "source_mismatch": 0, "key_mismatch": 0}
+           "source_mismatch": 0, "key_mismatch": 0,
+           "content": "IN_MEMORY" if integrity is None else integrity["status"]}
     if "config" not in stats and "source_identities" not in stats:
         return {**out, "status": "PROVENANCE_MISSING",
                 "reason": "no configuration / source identities stored (event set written before D10)"}
+    if integrity is not None and integrity["status"] != "VERIFIED":
+        return {**out, "status": "CONTENT_DIGEST_NOT_RECORDED",
+                "reason": "no content digest stored (event set written before L17): its values, columns, rows and "
+                          "states cannot be shown to be the ones produced"}
     absent = [k for k in EVENT_STATS_KEYS if k not in stats]
     if absent:
         return {**out, "status": "MISSING_KEYS", "stats_keys_missing": absent}
@@ -3566,4 +3638,5 @@ __all__ = ["eventset_provenance", "property_acoustics", "selection_history", "HI
            "STAGE_D_REVISION", "MIN_COVERAGE", "StageDError", "is_evidence", "EventSet", "collect_events", "design_for",
            "decompose_features", "unit_profiles", "recurrent_summary", "label_deviations", "mode_comparison",
            "cancellation", "analyze", "write_report", "EventBuilder", "presence_exclusivity", "family_of",
-           "HELD_OUT_INDEPENDENCE", "population_registry", "population_summary", "unit_of"]
+           "HELD_OUT_INDEPENDENCE", "population_registry", "population_summary", "unit_of", "EventSetIntegrityError",
+           "check_eventset_arrays", "EVENT_STATES"]

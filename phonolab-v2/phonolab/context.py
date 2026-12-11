@@ -60,6 +60,37 @@ class ContextError(ValueError):
     pass
 
 
+class ContextIntegrityError(ContextError):
+    """DSR-25 (L17): the arrays of a saved stage C table are not the ones produced (content digest) or do not form
+    a valid table (shapes, names, states)."""
+
+
+#: DSR-25 (L17): the states a stage C table stores
+TABLE_STATES = (ABSENT, PRESENT, UNMEASURABLE, EXCLUDED)
+
+
+def check_table_arrays(names, values, states, meta, support_names, support, *, source="stage C table") -> None:
+    """DSR-25 (L17): a stage C table is a (rows x names) matrix of values and states with one metadata object per
+    row; names and support names unique; states of :data:`TABLE_STATES`. Applied to every loaded table, also to
+    one written before L17 (which has no content digest)."""
+    problems = []
+    rows = len(meta) if isinstance(meta, list) else -1
+    if rows < 0 or any(not isinstance(item, dict) for item in meta):
+        problems.append("metadata is not a list of objects")
+    if len(set(names)) != len(names):
+        problems.append("repeated descriptor names")
+    if np.shape(values) != (rows, len(names)) or np.shape(states) != (rows, len(names)):
+        problems.append(f"values {np.shape(values)} / states {np.shape(states)} are not ({rows}, {len(names)})")
+    elif np.size(states) and not np.isin(states, TABLE_STATES).all():
+        problems.append(f"states outside {TABLE_STATES}")
+    if len(set(support_names)) != len(support_names):
+        problems.append("repeated support names")
+    if support is not None and np.shape(support) != (rows, len(support_names)):
+        problems.append(f"support {np.shape(support)} is not ({rows}, {len(support_names)})")
+    if problems:
+        raise ContextIntegrityError(f"{source}: TABLE_STRUCTURE_INVALID -- " + "; ".join(problems))
+
+
 class ContextLeakError(ContextError):
     """A source recording (or a speaker unit) would be in more than one partition."""
 
@@ -757,6 +788,8 @@ class ContextTable:
     #: D5: where the values come from -- revisions, full configuration, modes and the PCM identity of every
     #: source; :func:`verify_provenance` recomputes every row's measurement key from it
     provenance: dict = field(default_factory=dict)
+    #: DSR-25 (L17): content check of the archive it was loaded from (None: built in memory)
+    integrity: dict | None = field(default=None, compare=False)
 
     def column(self, name: str) -> tuple[np.ndarray, np.ndarray]:
         index = self.names.index(name)
@@ -771,20 +804,37 @@ class ContextTable:
                            and (include_excluded or not item.get("excluded_reason"))], dtype=np.int64)
 
     def save(self, path: str | Path) -> None:
+        from .provenance import with_content_digest
+
         support = self.support if self.support is not None else np.zeros((len(self.meta), 0))
-        np.savez_compressed(path, names=np.asarray(self.names), values=self.values, states=self.states,
-                            meta=np.asarray(json.dumps(self.meta, ensure_ascii=False)),
-                            support_names=np.asarray(self.support_names, dtype=str), support=support,
-                            provenance=np.asarray(json.dumps(self.provenance, ensure_ascii=False, sort_keys=True)))
+        # DSR-25 (L17): the values and states are bound to the names, the rows and the provenance by the digest
+        np.savez_compressed(path, **with_content_digest(dict(
+            names=np.asarray(self.names), values=self.values, states=self.states,
+            meta=np.asarray(json.dumps(self.meta, ensure_ascii=False)),
+            support_names=np.asarray(self.support_names, dtype=str), support=support,
+            provenance=np.asarray(json.dumps(self.provenance, ensure_ascii=False, sort_keys=True)))))
 
     @classmethod
     def load(cls, path: str | Path) -> "ContextTable":
-        with np.load(path, allow_pickle=False) as data:
-            support_names = [str(name) for name in data["support_names"]] if "support_names" in data else []
-            support = data["support"] if "support" in data else None
-            provenance = json.loads(str(data["provenance"])) if "provenance" in data else {}
-            return cls([str(name) for name in data["names"]], data["values"], data["states"],
-                       json.loads(str(data["meta"])), support_names, support, provenance=provenance)
+        """DSR-25 (L17): the content digest is recomputed from the loaded arrays (a mismatch raises
+        :class:`ContextIntegrityError` before the table is built), the shapes, names and states are checked
+        (:func:`check_table_arrays`); ``integrity`` records the result -- NOT_RECORDED for a table written before
+        L17, which :func:`verify_provenance` then never reports VERIFIED."""
+        from .provenance import ContentMismatch, check_content
+
+        with np.load(path, allow_pickle=False) as stored:
+            data = {key: stored[key] for key in stored.files}
+        try:
+            integrity = check_content(data, str(path))
+        except ContentMismatch as exc:
+            raise ContextIntegrityError(f"{exc} -- the stage C table is refused (measure it again)") from None
+        support_names = [str(name) for name in data["support_names"]] if "support_names" in data else []
+        support = data["support"] if "support" in data else None
+        provenance = json.loads(str(data["provenance"])) if "provenance" in data else {}
+        names, meta = [str(name) for name in data["names"]], json.loads(str(data["meta"]))
+        check_table_arrays(names, data["values"], data["states"], meta, support_names, support, source=str(path))
+        return cls(names, data["values"], data["states"], meta, support_names, support, provenance=provenance,
+                   integrity=integrity)
 
 
 def measure_context(corpus: ContextCorpus, cache: str | Path, *, config: MeasureConfig | None = None,
@@ -909,12 +959,22 @@ def verify_provenance(table: "ContextTable", segments: Mapping[str, Mapping] | N
     (:data:`IDENTITY_KEYS`), of every measured row (:data:`ROW_KEYS`, a key for every measured mode) and, against
     the event set, every :data:`PROVENANCE_ROW_FIELDS` field on both sides (a field missing on one side is a
     mismatch, never skipped); the row's source PCM hash must be the identity's; the fingerprint of the producing
-    code, when recorded, must be the current one."""
+    code, when recorded, must be the current one.
+
+    DSR-25 (L17): the values and states are bound to these rows by the content digest verified on load
+    (:meth:`ContextTable.load` refuses an archive whose arrays changed); a table written before L17 has none:
+    CONTENT_DIGEST_NOT_RECORDED, never VERIFIED; ``content`` reports the check (IN_MEMORY: never saved)."""
+    integrity = getattr(table, "integrity", None)
     out = {"status": "VERIFIED", "rows_checked": 0, "key_mismatch": 0, "segment_mismatch": 0, "unknown_source": 0,
-           "missing_keys": 0, "mode_missing": 0, "unmatched_segment": 0}
+           "missing_keys": 0, "mode_missing": 0, "unmatched_segment": 0,
+           "content": "IN_MEMORY" if integrity is None else integrity["status"]}
     prov = table.provenance or {}
     if not prov:
         return {**out, "status": "PROVENANCE_MISSING"}
+    if integrity is not None and integrity["status"] != "VERIFIED":
+        return {**out, "status": "CONTENT_DIGEST_NOT_RECORDED",
+                "reason": "no content digest stored (table written before L17): its values and states cannot be "
+                          "shown to be the ones produced"}
     # D10: every required key of the provenance must exist (no default replaces a missing configuration)
     absent = [k for k in PROVENANCE_KEYS if k not in prov]
     if absent:
@@ -1495,4 +1555,5 @@ def explore_parameters(corpus: ContextCorpus, cache: str | Path, configs: Mappin
 __all__ = ["ContextCorpus", "ContextError", "ContextLeakError", "ContextTable", "DISCOVERY_SPLITS", "FeatureView",
            "FORBIDDEN_INPUTS", "METADATA_FIELDS", "jsonable", "MeasureCache", "Segment", "admissibility", "check_inputs",
            "compare_modes", "context_dependence", "explore_parameters", "interval_descriptors", "load_context",
-           "measure_context", "measurement_key", "neighbour_effect", "pcm_identity"]
+           "measure_context", "measurement_key", "neighbour_effect", "pcm_identity", "ContextIntegrityError",
+           "check_table_arrays", "TABLE_STATES"]
