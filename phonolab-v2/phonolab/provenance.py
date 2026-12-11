@@ -17,6 +17,12 @@ comparison is exact (:func:`compare_fingerprint`) -- an empty, truncated or malf
 prefix that matches everything. Verified provenance and assumed compatibility are kept apart: the entries a
 cache held when its producer was first recorded were written by code nobody recorded -- their status stays
 COMPATIBLE_ASSUMED (reported, never VERIFIED); a cache recorded empty is VERIFIED from then on.
+
+DSR-09 (L15): "empty" means empty *of the revision*. Every entry stores its revision (:func:`tag_revisions`), the
+record counts the entries of its own revision (:func:`revision_counts`), so a cache that holds only revision A
+records the first revision B exactly as an empty cache would. Entries written before L15 have no stored revision
+(*unattributed*): they make a new record COMPATIBLE_ASSUMED only when their origin is not verified (:func:`_origin`).
+Records written before L15 keep their recorded status and say how they were counted.
 """
 
 from __future__ import annotations
@@ -126,46 +132,111 @@ def producer_fingerprint(roots: Sequence[tuple[str, str]], local: Sequence[str],
     return h.hexdigest()
 
 
-def check_producer(connection, revision: str, code: str, entries: int) -> dict:
+#: DSR-09 (L15): how ``entries_at_record`` of a producer record was counted. Records written before L15 (column
+#: NULL) counted every entry of the cache, of every revision -- kept as recorded, never reinterpreted
+COUNTING_REVISION = "entries of the revision"
+COUNTING_BEFORE_L15 = "every entry of the cache, all revisions (before L15)"
+#: DSR-09 (L15): fields of a producer record copied into an event set / a stage C table -- the record only (stable:
+#: the current counts grow with every write and would change the digest of an unchanged table on RESUME)
+PRODUCER_RECORD_FIELDS = ("revision", "status", "cache_origin", "entries_at_record", "counting")
+
+
+def tag_revisions(connection, table: str) -> None:
+    """DSR-09 (L15): a ``revision`` column on the entry table of a cache. Entries written before L15 keep it NULL
+    (their revision is not stored: *unattributed*); every entry written since carries its revision."""
+    columns = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+    if "revision" not in columns:
+        with connection:
+            connection.execute(f"ALTER TABLE {table} ADD COLUMN revision TEXT")
+
+
+def revision_counts(connection, table: str, revision: str) -> tuple[int, int]:
+    """Entries of ``revision`` and unattributed entries (written before L15, revision unknown) of a cache."""
+    own = connection.execute(f"SELECT COUNT(*) FROM {table} WHERE revision = ?", (revision,)).fetchone()[0]
+    unattributed = connection.execute(f"SELECT COUNT(*) FROM {table} WHERE revision IS NULL").fetchone()[0]
+    return int(own), int(unattributed)
+
+
+def _origin(connection, unattributed: int) -> str:
+    """DSR-09 (L15): were the unattributed entries (written before L15) written by recorded producers?
+
+    VERIFIED when the cache held no entry at its first producer record: from then on every writer (PAS 8 and
+    later) recorded and checked the producer of its revision before writing, so an unattributed entry belongs to
+    a revision that has a record -- never to a revision recorded for the first time now. Before L15 the record
+    counted every entry of the cache, so a producer_v2 record VERIFIED with 0 entries proves an empty cache at
+    that moment. Otherwise (entries older than any record, PAS 8 records whose count was not kept, a cache with
+    entries and no record at all): COMPATIBLE_ASSUMED -- an unattributed entry may be of any revision. Decided
+    once and stored (``cache_origin``)."""
+    connection.execute("CREATE TABLE IF NOT EXISTS cache_origin (status TEXT NOT NULL)")
+    row = connection.execute("SELECT status FROM cache_origin").fetchone()
+    if row is not None:
+        return row[0]
+    recorded = connection.execute("SELECT COUNT(*) FROM producer").fetchone()[0]
+    if not recorded:
+        status = "VERIFIED" if not unattributed else "COMPATIBLE_ASSUMED"
+    else:
+        empty = connection.execute("SELECT COUNT(*) FROM producer_v2 WHERE recorded_status = 'VERIFIED' "
+                                   "AND entries_at_record = 0").fetchone()[0]
+        status = "VERIFIED" if empty else "COMPATIBLE_ASSUMED"
+    with connection:
+        connection.execute("INSERT INTO cache_origin VALUES (?)", (status,))
+    return status
+
+
+def check_producer(connection, revision: str, code: str, entries: int, unattributed: int = 0) -> dict:
     """Guard of a measurement cache (module docstring). ``connection``: the cache's SQLite connection;
     ``revision``: the revision that is part of every key; ``code``: :func:`producer_fingerprint` (64 hex);
-    ``entries``: stored entries. Raises :class:`ProducerChanged` on a changed or malformed stored fingerprint.
+    ``entries``: stored entries **of this revision**; ``unattributed`` (DSR-09, L15): stored entries whose revision
+    is not stored (written before L15). Raises :class:`ProducerChanged` on a changed or malformed stored
+    fingerprint.
 
     Returns ``status`` VERIFIED (recorded while the cache held no entry of the revision: every entry was
-    written by this code) or COMPATIBLE_ASSUMED (the cache already held entries when the producer was first
-    recorded -- PAS 8 records included, whose entry count was not kept: their compatibility rests on the
-    revision only), the full ``code`` and the counts."""
+    written by this code) or COMPATIBLE_ASSUMED (the cache already held entries of the revision when the producer
+    was first recorded, or unattributed entries of unverified origin (:func:`_origin`) -- PAS 8 records included,
+    whose entry count was not kept: their compatibility rests on the revision only), the full ``code`` and the
+    counts. DSR-09: entries of *other* revisions have other keys and never change the status of this one; a record
+    written before L15 (whose count included every revision) keeps its recorded status (``counting`` says how it
+    was counted)."""
     if not valid_fingerprint(code):
         raise ValueError(f"invalid producer fingerprint {code!r}")
     connection.execute("CREATE TABLE IF NOT EXISTS producer (revision TEXT PRIMARY KEY, code TEXT)")
     connection.execute("CREATE TABLE IF NOT EXISTS producer_v2 (revision TEXT PRIMARY KEY, code TEXT, "
                        "recorded_status TEXT, entries_at_record INTEGER)")
-    row = connection.execute("SELECT code, recorded_status, entries_at_record FROM producer_v2 WHERE revision = ?",
-                             (revision,)).fetchone()
+    if "counting" not in {row[1] for row in connection.execute("PRAGMA table_info(producer_v2)")}:
+        with connection:
+            connection.execute("ALTER TABLE producer_v2 ADD COLUMN counting TEXT")
+    origin = _origin(connection, int(unattributed))
+    row = connection.execute("SELECT code, recorded_status, entries_at_record, counting FROM producer_v2 "
+                             "WHERE revision = ?", (revision,)).fetchone()
     if row is None:
         legacy = connection.execute("SELECT code FROM producer WHERE revision = ?", (revision,)).fetchone()
         if legacy is not None:
             # PAS 8 record: the entries already present then were not counted -- assumed, never verified
-            row = (legacy[0], "COMPATIBLE_ASSUMED", None)
+            row = (legacy[0], "COMPATIBLE_ASSUMED", None, "not counted (PAS 8 record)")
         else:
-            row = (code, "VERIFIED" if not entries else "COMPATIBLE_ASSUMED", int(entries))
+            verified = not entries and (not unattributed or origin == "VERIFIED")
+            row = (code, "VERIFIED" if verified else "COMPATIBLE_ASSUMED", int(entries), COUNTING_REVISION)
             with connection:
                 connection.execute("INSERT INTO producer VALUES (?, ?)", (revision, code))
         status = compare_fingerprint(row[0], code)
         if status == "VERIFIED":
             with connection:
-                connection.execute("INSERT OR IGNORE INTO producer_v2 VALUES (?, ?, ?, ?)", (revision, *row))
+                connection.execute("INSERT OR IGNORE INTO producer_v2 VALUES (?, ?, ?, ?, ?)", (revision, *row))
     else:
         status = compare_fingerprint(row[0], code)
+        row = (*row[:3], row[3] or COUNTING_BEFORE_L15)
     if status != "VERIFIED":
         raise ProducerChanged(f"the code producing the cached revision {revision} does not match its record "
                               f"({status}: {str(row[0])[:16]!r} -> {code[:16]}): its entries are not demonstrably "
                               "compatible -- change the revision (new keys) or use another cache")
     return {"status": row[1], "revision": revision, "code": code, "entries": int(entries),
-            "entries_at_record": row[2],
-            "rule": "VERIFIED: every entry written by this code; COMPATIBLE_ASSUMED: entries older than the record "
-                    "(compatibility by revision, not verified)"}
+            "unattributed_entries": int(unattributed), "cache_origin": origin,
+            "entries_at_record": row[2], "counting": row[3],
+            "rule": "VERIFIED: every entry of the revision written by this code; COMPATIBLE_ASSUMED: entries of the "
+                    "revision older than the record, or entries without a stored revision of unverified origin "
+                    "(compatibility by revision, not verified); entries of other revisions do not count"}
 
 
 __all__ = ["ProducerChanged", "FINGERPRINT_STATUSES", "valid_fingerprint", "compare_fingerprint", "module_closure",
-           "reached", "producer_fingerprint", "check_producer"]
+           "reached", "producer_fingerprint", "check_producer", "tag_revisions", "revision_counts",
+           "COUNTING_REVISION", "COUNTING_BEFORE_L15", "PRODUCER_RECORD_FIELDS"]

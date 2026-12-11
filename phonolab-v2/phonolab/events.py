@@ -2067,12 +2067,19 @@ class EventCache:
         self.path = path
         self.connection = sqlite3.connect(path)
         self.connection.execute("CREATE TABLE IF NOT EXISTS events (key TEXT PRIMARY KEY, mode TEXT, blob BLOB)")
+        # DSR-09 (L15): every entry stores its revision (NULL for entries written before L15)
+        from .provenance import tag_revisions
+
+        tag_revisions(self.connection, "events")
         self.producer: dict | None = None
 
     def verify_producer(self) -> dict:
-        from .provenance import check_producer
+        """D10 guard of the current :data:`EVENTS_REVISION`; DSR-09 (L15): counted on the entries of that revision
+        only (entries of other revisions have other keys), unattributed entries (before L15) apart."""
+        from .provenance import check_producer, revision_counts
 
-        self.producer = check_producer(self.connection, EVENTS_REVISION, events_producer(), self.count())
+        own, unattributed = revision_counts(self.connection, "events", EVENTS_REVISION)
+        self.producer = check_producer(self.connection, EVENTS_REVISION, events_producer(), own, unattributed)
         return self.producer
 
     def get(self, key: str) -> dict | None:
@@ -2081,7 +2088,8 @@ class EventCache:
 
     def put(self, key: str, events: dict) -> None:
         with self.connection:
-            self.connection.execute("INSERT OR REPLACE INTO events VALUES (?, ?, ?)", (key, events["mode"], _pack(events)))
+            self.connection.execute("INSERT OR REPLACE INTO events (key, mode, blob, revision) VALUES (?, ?, ?, ?)",
+                                    (key, events["mode"], _pack(events), EVENTS_REVISION))
 
     def count(self) -> int:
         return int(self.connection.execute("SELECT COUNT(*) FROM events").fetchone()[0])

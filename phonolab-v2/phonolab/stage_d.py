@@ -79,7 +79,7 @@ from .grammar import stability as numeric_stability
 from .grammar import inventory as grammar_inventory
 from .measurement import MEASUREMENT_REVISION, MeasureConfig, analyze as analyze_signal
 from .profiles import ProfileStore, recurrent_frequencies
-from .provenance import compare_fingerprint, module_closure, valid_fingerprint
+from .provenance import PRODUCER_RECORD_FIELDS, compare_fingerprint, module_closure, valid_fingerprint
 from .rare import (RARE_MIN_UNITS, RARE_REVISION, TIERS, LabelUnits, contrast, label_presence, rare_labels,
                    replication, units_with_presence,
                    select_candidates)
@@ -617,7 +617,9 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
     # the modes, the PCM identity of every source and the group budget the features were derived with -- so that
     # every stored event key can be recomputed (:func:`eventset_provenance`)
     stats.update({"config": config.to_dict(), "config_key": config.key(), "measurement_revision": MEASUREMENT_REVISION,
-                  "producer": producer["code"], "producer_check": producer["status"], "modes": list(modes),
+                  "producer": producer["code"], "producer_check": producer["status"],
+                  # DSR-09 (L15): counts and origin of the producer record of the effective revision
+                  "producer_record": {k: producer.get(k) for k in PRODUCER_RECORD_FIELDS}, "modes": list(modes),
                   "splits": sorted(set(splits)), "group_budget": group_budget, "group_target": group_target,
                   "group_operation": group_plan["mode"], "max_sources": max_sources,
                   "source_identities": identities, "population": population,
@@ -2384,6 +2386,49 @@ def eventset_digest(eventset: "EventSet") -> str:
     return h.hexdigest()
 
 
+#: DSR-06 (L15): every field of the measurement configuration (``MeasureConfig``) must be equal for a stage C
+#: table to be combined with the event set: the window, the hop and the resolutions set the time-frequency
+#: sampling, the thresholds and the fit settings set the meaning of every descriptor
+def context_compatibility(eventset: "EventSet", table: "ContextTable") -> dict:
+    """Is the stage C table measured with the event set's configuration (DSR-06)? ``COMPATIBLE`` when every
+    ``MeasureConfig`` field is equal (both normalized through :class:`MeasureConfig`), ``CONFIG_INCOMPATIBLE`` with
+    every differing field and its two values, ``CONFIG_UNKNOWN`` when a side does not store its configuration (an
+    event set built in memory, a table written before D5): compatibility is then not demonstrated, and the
+    descriptors are not combined. Same source, segment and nominal resolution are not enough: another window or
+    hop is another measurement of the same interval."""
+    events_config = (eventset.stats or {}).get("config")
+    table_config = (getattr(table, "provenance", None) or {}).get("config")
+    out = {"compared": "every MeasureConfig field (window, hop_s, resolutions_s, alignment, precision, thresholds, "
+                       "fit settings)", "differences": {}}
+    missing = [side for side, value in (("event set", events_config), ("stage C table", table_config)) if not value]
+    if missing:
+        return {**out, "status": "CONFIG_UNKNOWN",
+                "reason": f"no measurement configuration stored by the {' and the '.join(missing)}: compatibility "
+                          "with the event set is not demonstrated"}
+    events, measured = MeasureConfig.from_dict(events_config), MeasureConfig.from_dict(table_config)
+    left, right = events.to_dict(), measured.to_dict()
+    differences = {k: {"events": left.get(k), "stage_c": right.get(k)} for k in sorted(set(left) | set(right))
+                   if left.get(k) != right.get(k)}
+    out.update(differences=differences, events_config_key=events.key(), stage_c_config_key=measured.key())
+    if differences:
+        return {**out, "status": "CONFIG_INCOMPATIBLE",
+                "reason": "the stage C table was measured with another " + ", ".join(differences)
+                          + ": its descriptors describe another measurement of the same intervals"}
+    return {**out, "status": "COMPATIBLE", "reason": "same measurement configuration"}
+
+
+def context_acceptance(status: str, mode: str) -> dict:
+    """DSR-09 (L15): the one acceptance rule of cached results, for the event set and for the stage C table.
+    VERIFIED is accepted; COMPATIBLE_ASSUMED only with ``require_or_assumed`` (CLI ``--accept-assumed-cache``), and
+    it keeps its label; any other status (a demonstrated incompatibility: changed producer, revision, key, source,
+    segment...) is refused whatever the option. ``report`` (unit tests: event sets built in memory are not refused)
+    applies the ``require`` rule to the stage C table."""
+    accepted = ("VERIFIED", "COMPATIBLE_ASSUMED") if mode == "require_or_assumed" else ("VERIFIED",)
+    return {"accepted": status in accepted, "status": status, "rule": mode if mode != "report" else "require",
+            "accept_assumed_cache": mode == "require_or_assumed",
+            "label": status if status in accepted else None}
+
+
 def context_digest(table: "ContextTable | None") -> str | None:
     """Identity of the aggregated (stage C) table: names, values, states, the metadata of every segment and the
     provenance of the table (revisions, configuration, source PCM identities)."""
@@ -2780,6 +2825,7 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     event set built in memory by a unit test has none)."""
     if provenance not in ("report", "require", "require_or_assumed"):
         raise StageDError(f"provenance must be 'report', 'require' or 'require_or_assumed', not {provenance!r}")
+    provenance_mode = provenance                     # ``provenance`` is reused below for the stage C table
     events_provenance = eventset_provenance(eventset)
     accepted = ("VERIFIED", "COMPATIBLE_ASSUMED") if provenance == "require_or_assumed" else ("VERIFIED",)
     if provenance != "report" and events_provenance["status"] not in accepted:
@@ -2966,9 +3012,24 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     phase("phase_sensitivity", start)
     # requirements 11 / 26: uncertainty status of every family and the calibration of the propagated SE
     # against independent noise realisations (synthetic signals through the whole chain)
+    provenance = compatibility = None
+    if context_table is not None:
+        from .context import verify_provenance
+
+        provenance = verify_provenance(context_table, {str(item.get("segment_id")): item for item in eventset.meta})
+        # DSR-09 (L15): the stage C table follows the acceptance rule of the event set (VERIFIED, plus
+        # COMPATIBLE_ASSUMED with --accept-assumed-cache); an accepted COMPATIBLE_ASSUMED keeps its label
+        provenance["acceptance"] = context_acceptance(provenance["status"], provenance_mode)
+        report["aggregated_provenance"] = provenance
+        # DSR-06 (L15): the table must be measured with the event set's configuration (window, hop, resolutions...)
+        compatibility = context_compatibility(eventset, context_table)
+        report["aggregated_compatibility"] = compatibility
+    # DSR-06 / DSR-09 (L15): a stage C table that is not accepted or not compatible contributes no name anywhere
+    context_usable = (context_table is not None and provenance["acceptance"]["accepted"]
+                      and compatibility["status"] == "COMPATIBLE")
     start = time.time()
     report["uncertainty_inventory"] = inventory(
-        eventset.names, aggregated_names=[n for n in (context_table.names if context_table is not None else [])
+        eventset.names, aggregated_names=[n for n in (context_table.names if context_usable else [])
                                           if not is_evidence(n)])
     if synthetic_audits:
         report["perturbation_sensitivity"] = cached("perturbation_sensitivity", perturbation_sensitivity,
@@ -3035,23 +3096,21 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     phase("decompose_events_held_out", start)
     # 6. aggregated descriptors (ContextTable, same TRAIN segments): discovery, then held-out of the same names
     agg_columns: dict = {}
-    provenance = None
-    if context_table is not None:
-        from .context import verify_provenance
-
-        provenance = verify_provenance(context_table, {str(item.get("segment_id")): item for item in eventset.meta})
-        report["aggregated_provenance"] = provenance
     if context_table is not None:
         start = time.time()
         # DSR-29: the join on the segment id must be injective (a repeated id is AMBIGUOUS, never "the last row")
         take, alignment = align_context_rows(context_table, design.segment_id)
         if alignment["status"] == "AMBIGUOUS_SEGMENT_ID":
-            report["aggregated"] = {**alignment, "provenance": provenance}
-        elif provenance["status"] != "VERIFIED":
+            report["aggregated"] = {**alignment, "provenance": provenance, "compatibility": compatibility}
+        elif not provenance["acceptance"]["accepted"]:
             # D5: values of another stage C revision / configuration / audio are never reused
             report["aggregated"] = {"status": "PROVENANCE_" + provenance["status"]
                                     if not provenance["status"].startswith("PROVENANCE") else provenance["status"],
-                                    "provenance": provenance}
+                                    "provenance": provenance, "compatibility": compatibility}
+        elif compatibility["status"] != "COMPATIBLE":
+            # DSR-06 (L15): descriptors of another window / hop / setting are another measurement -- never combined
+            report["aggregated"] = {"status": compatibility["status"], "reason": compatibility["reason"],
+                                    "compatibility": compatibility, "provenance": provenance}
         elif take is None:
             report["aggregated"] = alignment
         else:
@@ -3063,14 +3122,16 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
             agg_results = cached("aggregated", lambda: decompose_features(
                 agg_columns, design, agg_names, unit_mode=unit_mode, bootstrap=bootstrap, test_bootstrap=test_bootstrap,
                 min_units=min_units, workers=workers, seed=seed, mask=in_disc),
-                inputs={"names": agg_names, "provenance": provenance})
+                inputs={"names": agg_names, "provenance": provenance, "compatibility": compatibility})
             # held-out re-estimation of the aggregated descriptors classified LABEL on discovery (NATIVE path)
             agg_native = sorted(n for n in agg_names if agg_results[n].get("class") == "LABEL")
             agg_held = cached("aggregated_held", lambda: decompose_features(
                 agg_columns, design, agg_native, unit_mode=unit_mode, bootstrap=bootstrap, test_bootstrap=test_bootstrap,
                 min_units=min_units, workers=workers, seed=seed + 1, mask=in_held),
                 inputs={"names": agg_native}, depends=("aggregated",))
-            report["aggregated"] = {"summary": family_summary(agg_results), "features": agg_results,
+            report["aggregated"] = {"provenance_status": provenance["status"], "acceptance": provenance["acceptance"],
+                                    "compatibility": compatibility["status"],
+                                    "summary": family_summary(agg_results), "features": agg_results,
                                     "evidence_only": [n for n in context_table.names if is_evidence(n)],
                                     "held_out": {"independence": held_out_independence, "features": agg_held,
                                                  "selected_on_discovery": len(agg_native),

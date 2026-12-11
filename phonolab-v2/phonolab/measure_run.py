@@ -15,6 +15,13 @@ Storage: ``<results>/measurements.sqlite``
 RESUME refuses a different configuration or version, and a record whose PCM hash changed: the results
 would no longer be regenerable from the stored key. Use a new results directory instead.
 
+AC-37 (L15): the version and the revision are nominal -- two implementations can carry the same ones. The base
+also stores the fingerprints of the code that produced the raw measurements (:func:`raw_producer`) and of the code
+that regenerates the derived per-point fits on load (:func:`derived_producer`). RESUME refuses another producer, and
+a base without the record (written before L15), instead of mixing records of two implementations; opening a base
+never writes a producer into it. :func:`load_measurement` reports both statuses, and refuses derivatives regenerated
+by another code than the recorded one unless the caller accepts it explicitly (the result is then labelled).
+
 The measurements depend only on the audio and the configuration, but every row also stores the record's
 metadata (labels, partition, speaker and speaker unit, source recording, phonetic interval, condition,
 provenance) with a hash. On RESUME a record whose audio is unchanged but whose metadata changed keeps its
@@ -47,6 +54,42 @@ DATABASE = "measurements.sqlite"
 
 class MeasureResumeError(ValueError):
     pass
+
+
+class MeasureProducerError(MeasureResumeError):
+    """AC-37 (L15): stored measurements and the current code are not demonstrably the same implementation."""
+
+
+#: AC-37 (L15): entry points of the code that produces the stored (raw) measurements: the analysis and the
+#: description modules entirely (``measurement``, ``tracking`` and their imports), and here the compaction
+RAW_PRODUCERS = (("measure_run", "compact"), ("measure_run", "pack"), ("measure_run", "summary_of"))
+#: ... and of the code that regenerates the derived per-point fits on load (``tracking`` entirely: the fits)
+DERIVED_PRODUCERS = (("measure_run", "unpack"), ("measure_run", "regenerate"))
+
+
+def raw_producer() -> str:
+    """Fingerprint (:func:`phonolab.provenance.producer_fingerprint`) of the code producing the raw measurements."""
+    from .provenance import producer_fingerprint
+
+    return producer_fingerprint(RAW_PRODUCERS, ("measure_run",), ("measurement", "tracking"))
+
+
+def derived_producer() -> str:
+    """Fingerprint of the code regenerating the derived values of a stored measurement on load."""
+    from .provenance import producer_fingerprint
+
+    return producer_fingerprint(DERIVED_PRODUCERS, ("measure_run",), ("tracking",))
+
+
+PRODUCER_KEYS = {"raw_producer": raw_producer, "derived_producer": derived_producer}
+
+
+def producer_status(stored: dict) -> dict:
+    """AC-37: every producer of a base (``meta`` rows) against the current code: VERIFIED, CHANGED,
+    INVALID_STORED or NOT_RECORDED (base written before L15) -- :func:`phonolab.provenance.compare_fingerprint`."""
+    from .provenance import compare_fingerprint
+
+    return {key: compare_fingerprint(stored.get(key), current()) for key, current in PRODUCER_KEYS.items()}
 
 
 def _encode(value, arrays: list):
@@ -203,7 +246,9 @@ def _metadata_hash(metadata: dict) -> str:
     return hashlib.sha256(json.dumps(metadata, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
-def _check_meta(connection: sqlite3.Connection, config: MeasureConfig) -> None:
+def _check_meta(connection: sqlite3.Connection, config: MeasureConfig) -> dict:
+    """The stored configuration, version, revision and (AC-37) producers must be the current ones; a new base
+    records them. Nothing is written into an existing base (a refused RESUME leaves it as it was)."""
     expected = {"config_key": config.key(), "config": json.dumps(config.to_dict(), sort_keys=True),
                 "version": __version__, "measurement_revision": MEASUREMENT_REVISION}
     stored = dict(connection.execute("SELECT key, value FROM meta").fetchall())
@@ -212,9 +257,20 @@ def _check_meta(connection: sqlite3.Connection, config: MeasureConfig) -> None:
         if different:
             raise MeasureResumeError("RESUME refused, the stored measurements were made with a different "
                                      f"{', '.join(different)}; measure into a new results directory instead")
-    else:
-        connection.executemany("INSERT INTO meta (key, value) VALUES (?, ?)", expected.items())
-        connection.commit()
+        # AC-37: the same nominal version may be another implementation -- the producers must be the recorded ones
+        status = producer_status(stored)
+        wrong = {key: value for key, value in status.items() if value != "VERIFIED"}
+        if wrong:
+            raise MeasureProducerError(
+                "RESUME refused, the stored measurements are not demonstrably produced by the current code ("
+                + ", ".join(f"{key} {value}" for key, value in wrong.items())
+                + "; NOT_RECORDED: base written before L15): new records would be mixed with records of another "
+                  "implementation of the same version; measure into a new results directory instead")
+        return status
+    connection.executemany("INSERT INTO meta (key, value) VALUES (?, ?)",
+                           [*expected.items(), *((key, current()) for key, current in PRODUCER_KEYS.items())])
+    connection.commit()
+    return {key: "VERIFIED" for key in PRODUCER_KEYS}
 
 
 def summary_of(described: dict, seconds: float) -> dict:
@@ -250,7 +306,7 @@ def measure_dataset(roots, results: str | Path, *, config: MeasureConfig | None 
     metadata_updates: dict[str, list[str]] = {}
     removed, reused = [], []
     try:
-        _check_meta(connection, config)
+        producers = _check_meta(connection, config)
         done = {row[0]: {"pcm_hash": row[1], "metadata": json.loads(row[2]) if row[2] else None, "hash": row[3]}
                 for row in connection.execute("SELECT id, pcm_hash, metadata, metadata_hash FROM records")}
         changed = [record.id for record in records if record.id in done and done[record.id]["pcm_hash"] != record.pcm_hash]
@@ -340,6 +396,8 @@ def measure_dataset(roots, results: str | Path, *, config: MeasureConfig | None 
         "engine_stats": dict(engine.stats), "causal": config.alignment == "causal",
         "config": config.to_dict(), "config_key": config.key(), "version": __version__,
         "measurement_revision": MEASUREMENT_REVISION, "database": str(results / DATABASE),
+        # AC-37: every stored record was produced by the recorded (and current) code
+        "producers": {"status": producers, **{key: current() for key, current in PRODUCER_KEYS.items()}},
         "matrices_on_disk": False,
         # PAS 9: the per-frame format is the grid of the decoded samples (never the confirmed original
         # format); the Widrow condition is observed, never proven, and removes no bound
@@ -378,17 +436,41 @@ def stored_metadata(results: str | Path) -> dict[str, dict]:
         connection.close()
 
 
-def load_measurement(results: str | Path, record_id: str, *, derived: bool = True) -> dict:
-    """The stored measurements of one record; ``derived`` regenerates the per-point fits."""
+def load_measurement(results: str | Path, record_id: str, *, derived: bool = True,
+                     accept_other_derivation: bool = False) -> dict:
+    """The stored measurements of one record; ``derived`` regenerates the per-point fits.
+
+    AC-37 (L15): ``provenance`` gives the status of both producers against the current code. The raw values are
+    the stored ones whatever the status (reported). Derivatives regenerated by a code other than the recorded one
+    (CHANGED, INVALID_STORED, or NOT_RECORDED for a base written before L15) are refused
+    (:class:`MeasureProducerError`) -- they would be combined silently with the stored measurements -- unless
+    ``accept_other_derivation``; the result is then labelled ``DERIVED_BY_OTHER_PRODUCER``. Reading writes nothing."""
     connection = sqlite3.connect(Path(results) / DATABASE)
     try:
         row = connection.execute("SELECT payload, sample_rate FROM records WHERE id = ?", (record_id,)).fetchone()
+        meta = dict(connection.execute("SELECT key, value FROM meta").fetchall())
     finally:
         connection.close()
     if row is None:
         raise KeyError(record_id)
+    status = producer_status(meta)
+    provenance = {"raw_producer": status["raw_producer"], "derived_producer": status["derived_producer"],
+                  "recorded": {key: meta.get(key) for key in PRODUCER_KEYS}, "derived": bool(derived)}
     stored = unpack(row[0])
-    return regenerate(stored, stored_config(results), int(row[1])) if derived else stored
+    if derived:
+        if status["derived_producer"] != "VERIFIED":
+            if not accept_other_derivation:
+                raise MeasureProducerError(
+                    f"the derived values of {record_id} would be regenerated by another code than the recorded one "
+                    f"(derived_producer {status['derived_producer']}): read with derived=False, or accept it "
+                    "explicitly (accept_other_derivation=True, labelled DERIVED_BY_OTHER_PRODUCER)")
+            provenance["status"] = "DERIVED_BY_OTHER_PRODUCER"
+        stored = regenerate(stored, MeasureConfig.from_dict(json.loads(meta["config"])), int(row[1]))
+    provenance.setdefault("status", "VERIFIED" if all(value == "VERIFIED" for value in status.values())
+                          else "RAW_PRODUCER_" + status["raw_producer"] if status["raw_producer"] != "VERIFIED"
+                          else "RAW_VERIFIED_DERIVED_PRODUCER_" + status["derived_producer"])
+    stored["provenance"] = provenance
+    return stored
 
 
 def stored_config(results: str | Path) -> MeasureConfig:

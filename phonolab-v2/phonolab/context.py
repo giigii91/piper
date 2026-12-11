@@ -39,6 +39,7 @@ from scipy.stats import f as f_distribution
 
 from .dataset import load_dataset, read_audio
 from .measurement import MEASUREMENT_REVISION, MeasureConfig, analyze, interior_anchors
+from .provenance import PRODUCER_RECORD_FIELDS
 from .surfaces import (ABSENT, EXCLUDED, MODES, PRESENT, SURFACES_REVISION, UNMEASURABLE, IntervalMeasures,
                        interval_descriptors, measure_interval)
 
@@ -694,13 +695,23 @@ class MeasureCache:
             "CREATE TABLE IF NOT EXISTS layouts (layout TEXT PRIMARY KEY, names TEXT, support_names TEXT);"
             "CREATE TABLE IF NOT EXISTS measures (key TEXT PRIMARY KEY, layout TEXT, mode TEXT, identity TEXT,"
             " vals BLOB, states BLOB, support BLOB);")
+        # DSR-09 (L15): every entry stores its revision (NULL for entries written before L15)
+        from .provenance import tag_revisions
+
+        tag_revisions(self.connection, "measures")
         self.producer: dict | None = None
 
-    def verify_producer(self) -> dict:
-        from .provenance import check_producer
+    @staticmethod
+    def revision() -> str:
+        return f"{MEASUREMENT_REVISION}|{SURFACES_REVISION}|{CONTEXT_REVISION}"
 
-        revision = f"{MEASUREMENT_REVISION}|{SURFACES_REVISION}|{CONTEXT_REVISION}"
-        self.producer = check_producer(self.connection, revision, measure_producer(), self.count())
+    def verify_producer(self) -> dict:
+        """D10 guard of the current revisions; DSR-09 (L15): counted on the entries of these revisions only,
+        unattributed entries (before L15) apart."""
+        from .provenance import check_producer, revision_counts
+
+        own, unattributed = revision_counts(self.connection, "measures", self.revision())
+        self.producer = check_producer(self.connection, self.revision(), measure_producer(), own, unattributed)
         return self.producer
 
     def close(self) -> None:
@@ -720,11 +731,12 @@ class MeasureCache:
         layout = hashlib.sha256((names + support_names).encode()).hexdigest()
         with self.connection:
             self.connection.execute("INSERT OR IGNORE INTO layouts VALUES (?, ?, ?)", (layout, names, support_names))
-            self.connection.execute("INSERT OR REPLACE INTO measures VALUES (?, ?, ?, ?, ?, ?, ?)",
+            self.connection.execute("INSERT OR REPLACE INTO measures (key, layout, mode, identity, vals, states, "
+                                    "support, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                                     (key, layout, mode, json.dumps(dict(identity), sort_keys=True),
                                      np.asarray(measured.values, dtype=np.float64).tobytes(),
                                      np.asarray(measured.states, dtype=np.int8).tobytes(),
-                                     np.asarray(measured.support, dtype=np.float64).tobytes()))
+                                     np.asarray(measured.support, dtype=np.float64).tobytes(), self.revision()))
 
     def count(self) -> int:
         return int(self.connection.execute("SELECT COUNT(*) FROM measures").fetchone()[0])
@@ -870,6 +882,8 @@ def measure_context(corpus: ContextCorpus, cache: str | Path, *, config: Measure
     provenance = {"measurement": MEASUREMENT_REVISION, "surfaces": SURFACES_REVISION, "context": CONTEXT_REVISION,
                   "config": config.to_dict(), "modes": list(modes), "producer": producer.get("code"),
                   "producer_check": producer.get("status"),
+                  # DSR-09 (L15): counts and origin of the producer record of the effective revision
+                  "producer_record": {k: producer.get(k) for k in PRODUCER_RECORD_FIELDS},
                   "sources": {name: identities[name] for name in names_sorted if name in identities}}
     return ContextTable(all_names or [], np.asarray(values), np.asarray(states, dtype=np.int8), meta,
                         support_names or [], np.asarray(support), dict(stats), provenance=provenance)
