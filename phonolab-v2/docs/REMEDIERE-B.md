@@ -113,6 +113,11 @@ Patru probleme semnalate la aprobarea condiționată a etapei B. Versiunea răm�
   - *înregistrare → clip:* numele înregistrării, `state_json` sau un fragment audio de până la 4 s, cu candidații filtrați după cuvintele din TextGrid.
 - Contradicțiile devin conflicte, iar segmentul nu este legat. Etichetele care diferă de TextGrid primesc nota `label_differs_from_textgrid`.
 - Rezultatul este scris în `corpus-links.csv` și într-o secțiune a raportului.
+- **După L10 (ST-19, ST-22):**
+  - *eșantioane:* `--time-unit samples` (sau unitatea recunoscută automat) citește fiecare rând la rata propriei înregistrări-sursă (antetul WAV sau decodorul): 1 600 de eșantioane la 16 kHz și 4 410 la 44,1 kHz sunt amândouă 0,1 s. Ratele folosite sunt în `time_unit.source_rates`; o sursă fără rată determinabilă (de exemplu înregistrarea lipsește) rămâne fără timp, cu motivul în `time_unit.rate_unknown` și în coloana `time_unknown_reason`;
+  - *modul automat:* o unitate (s, ms sau eșantioane) explică un rând numai dacă audio este găsit la începutul declarat și durata declarată se potrivește cu segmentul (ambele în toleranța `tolerance_seconds`). Egalitatea între unități dă `ambiguous`, iar o unitate majoritară care lasă rânduri explicate numai de alta dă `conflicting`; în ambele cazuri nu se folosesc timpi;
+  - `corpus-links.csv` are coloanele `declared_start_seconds`, `declared_end_seconds`, `time_basis` (`s`, `ms`, `samples@<rată>`), `time_unknown_reason` și `position_basis` (`declared_time`, `whole_recording_search`, `audio_search_all_recordings`, `textgrid_interval`);
+  - *TextGrid:* indicii structurali (`item [1]:`, `intervals [3]:`) sunt recunoscuți numai în afara șirurilor între ghilimele; etichetele `a[1]`, `[]` și numele de tier `phones[2]` rămân întregi și distincte de `a`.
 
 **Teste:** parsare TextGrid; corpus construit cu `speakerN`, `state.json` și `segments_info.csv` cu `;` și milisecunde; corpus fără `state.json` (cu fallback audio); contradicții și etichete suspecte.
 

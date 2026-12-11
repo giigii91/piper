@@ -85,20 +85,24 @@ def _decode_text(raw: bytes) -> str:
         return raw.decode("latin-1")
 
 
-_TOKEN = re.compile(r'"((?:[^"]|"")*)"|(?<![\w.])([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)(?![\w.])|(<exists>|<absent>)')
+#: L10 (ST-22): a quoted string is consumed whole before anything else, so a bracketed index (``item [1]:``,
+#: ``intervals [3]:``) is recognised only outside the strings; ``"a[1]"`` or a tier named ``"phones[2]"`` stay intact.
+_TOKEN = re.compile(r'"((?:[^"]|"")*)"|(\[\s*\d*\s*\])|(?<![\w.])([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)(?![\w.])'
+                    r'|(<exists>|<absent>)')
 
 
 def parse_textgrid(path: str | Path) -> TextGrid:
     """Praat TextGrid in the long or the short text format (UTF-8, UTF-16 or Latin-1)."""
     text = _decode_text(Path(path).read_bytes())
-    text = re.sub(r"\[\s*\d*\s*\]", " ", text)  # "item [1]:" / "intervals [3]:" indices are not values
     tokens: list[str | float] = []
     for match in _TOKEN.finditer(text):
         if match.group(1) is not None:
             tokens.append(match.group(1).replace('""', '"'))
         elif match.group(2) is not None:
-            tokens.append(float(match.group(2)))
-        elif match.group(3) == "<absent>":
+            continue                                  # a structural index outside the strings, not a value
+        elif match.group(3) is not None:
+            tokens.append(float(match.group(3)))
+        elif match.group(4) == "<absent>":
             return TextGrid(0.0, 0.0, [])
     position = 0
 
@@ -482,9 +486,15 @@ def recover_corpus_links(corpus: str | Path, dataset_root: Path, txt_rows: Seque
             segment = segment_of(row.get(cols.get("file", ""), "")) if "file" in cols else None
             if segment:
                 rows_by_segment[segment].append(row)
+        source_rates, rate_unknown = {}, {}
+
+        def rate_of(stem):
+            return _rate_of(stem, recording_files, recording_cache, source_rates, rate_unknown)
+
         unit_scale = _time_unit(time_unit, cols, rows_by_segment, recording_files, recording_cache, dataset_root,
-                                min_correlation, tolerance_seconds, audio_rate)
+                                min_correlation, tolerance_seconds, audio_rate, rate_of)
         report["segments_info_schema"]["time_unit"] = unit_scale
+        without_time = Counter()
         for segment, rows in rows_by_segment.items():
             if len(rows) > 1:
                 notes["segments_info_several_rows_for_segment"].append(segment)
@@ -498,14 +508,34 @@ def recover_corpus_links(corpus: str | Path, dataset_root: Path, txt_rows: Seque
                     links[segment]["clips"]["segments_info"] = reference
             if "label" in cols and row.get(cols["label"]) and row[cols["label"]] != by_file[segment].get("phoneme", ""):
                 links[segment]["notes"].append("label_differs_from_segments_info")
-            if unit_scale.get("scale") and "start" in cols and "end" in cols:
-                try:
-                    segment_times[segment] = (float(row[cols["start"]]) * unit_scale["scale"],
-                                              float(row[cols["end"]]) * unit_scale["scale"])
-                except ValueError:
-                    pass
+            if "start" in cols and "end" in cols:
+                # L10 (ST-19): seconds per unit for this row; samples at the rate of the row's own source recording
+                scale, basis, reason = unit_scale.get("scale"), unit_scale.get("unit"), None
+                if unit_scale.get("unit") == "samples":
+                    stem = _stem(row.get(cols["recording"], "")) if "recording" in cols else ""
+                    source_rate = rate_of(stem) if stem else None
+                    if source_rate:
+                        scale, basis = 1.0 / source_rate, f"samples@{source_rate}"
+                    else:
+                        reason = ("sample_rate_unknown:" + rate_unknown[stem] if stem
+                                  else "sample_rate_unknown:no_recording_named")
+                elif not scale:
+                    reason = f"time_unit_{unit_scale.get('how')}"
+                if reason is None:
+                    try:
+                        segment_times[segment] = (float(row[cols["start"]]) * scale, float(row[cols["end"]]) * scale)
+                        detail[segment].update(declared_start_seconds=segment_times[segment][0],
+                                               declared_end_seconds=segment_times[segment][1], time_basis=basis)
+                    except ValueError:
+                        reason = "time_not_numeric"
+                if reason:
+                    detail[segment]["time_unknown_reason"] = reason
+                    without_time[reason] += 1
             if "speaker" in cols and row.get(cols["speaker"]) and row[cols["speaker"]] != by_file[segment].get("speaker"):
                 links[segment]["notes"].append("speaker_value_differs_from_segments_info")
+        if unit_scale.get("unit") == "samples" or source_rates or rate_unknown:
+            unit_scale.update(source_rates=dict(sorted(source_rates.items())), rate_unknown=dict(sorted(rate_unknown.items())))
+        unit_scale["segments_without_time"] = dict(without_time)
 
     # audio verification of the stated recording/time, and search among all recordings otherwise
     segment_audio = {}
@@ -530,9 +560,12 @@ def recover_corpus_links(corpus: str | Path, dataset_root: Path, txt_rows: Seque
                 high = min(len(recording), int((start + tolerance_seconds) * audio_rate) + len(samples))
                 score, offset = best_alignment(recording[low:high], samples)
                 offset += low
+                basis = "declared_time"
             else:
                 score, offset = best_alignment(recording, samples)
-            detail[segment].update(recording_correlation=score, offset_seconds=offset / audio_rate if offset >= 0 else None)
+                basis = "whole_recording_search"
+            detail[segment].update(recording_correlation=score, offset_seconds=offset / audio_rate if offset >= 0 else None,
+                                   position_basis=basis)
             if score >= min_correlation:
                 detail[segment]["recording_verified_by_audio"] = True
                 continue
@@ -550,7 +583,7 @@ def recover_corpus_links(corpus: str | Path, dataset_root: Path, txt_rows: Seque
         if scores and scores[0][0] >= min_correlation and (len(scores) == 1 or scores[1][0] <= scores[0][0] - margin):
             segment_recording[segment]["segment_audio"] = scores[0][2]
             detail[segment].update(recording_correlation=scores[0][0], offset_seconds=scores[0][1] / audio_rate,
-                                   recording_verified_by_audio=True)
+                                   recording_verified_by_audio=True, position_basis="audio_search_all_recordings")
         elif scores and scores[0][0] >= min_correlation:
             links[segment]["notes"].append("segment_audio_ambiguous_among_recordings")
 
@@ -570,7 +603,8 @@ def recover_corpus_links(corpus: str | Path, dataset_root: Path, txt_rows: Seque
             if len(catalogue.get(key, [])) == 1:
                 stem, start, _ = catalogue[key][0]
                 segment_recording[segment]["textgrid_interval"] = stem
-                detail[segment].setdefault("offset_seconds", start)
+                if "offset_seconds" not in detail[segment]:
+                    detail[segment].update(offset_seconds=start, position_basis="textgrid_interval")
 
     # state.json direct associations of the segment or of its speaker value
     speaker_clips = {}
@@ -644,42 +678,89 @@ def recover_corpus_links(corpus: str | Path, dataset_root: Path, txt_rows: Seque
     return report, dict(links)
 
 
+#: Seconds per unit for the units that need no source rate; "samples" is read at the rate of each source recording.
+_UNIT_SCALES = {"s": 1.0, "ms": 1e-3}
+_UNITS = ("s", "ms", "samples")
+
+
+def _rate_of(stem: str, recording_files, cache, rates: dict, unknown: dict) -> int | None:
+    """L10 (ST-19): the sample rate of one source recording, read from its own audio, or None with the reason kept
+    in ``unknown`` (no rate is assumed)."""
+    if stem in rates:
+        return rates[stem]
+    if stem in unknown:
+        return None
+    if stem not in recording_files:
+        unknown[stem] = "recording_not_found"
+        return None
+    try:
+        rates[stem] = int(cache.native_rate(stem))
+    except (OSError, ValueError) as error:
+        unknown[stem] = f"recording_unreadable: {error}"
+        return None
+    if rates[stem] < 1:
+        unknown[stem] = f"invalid_rate: {rates.pop(stem)}"
+        return None
+    return rates[stem]
+
+
 def _time_unit(requested, cols, rows_by_segment, recording_files, cache, dataset_root, min_correlation, tolerance,
-               rate) -> dict:
-    """Seconds per unit of the start/end columns: declared, verified by audio on a sample, or from the names."""
+               rate, rate_of) -> dict:
+    """Unit of the start/end columns: declared, verified by audio on a sample, or from the names.
+
+    L10 (ST-19): ``samples`` has no global scale; each row is read at the rate of its own source recording
+    (``per_source_rate``). In the automatic mode a unit explains a sampled row when the audio is found at the declared
+    start (within ``tolerance``) and the declared duration matches the segment (within ``tolerance``). A tie between
+    units is ``ambiguous`` and a majority unit that leaves rows explained only by another unit is ``conflicting``:
+    neither gives times, and neither is resolved by the order of the candidates."""
     from .speakers import _mono, _resample, best_alignment
 
     if "start" not in cols or "end" not in cols:
-        return {"scale": None, "how": "no_time_columns"}
+        return {"scale": None, "unit": None, "how": "no_time_columns"}
     if requested != "auto":
-        return {"scale": None if requested == "samples" else {"s": 1.0, "ms": 1e-3}[requested], "how": "declared",
-                "unit": requested}
-    candidates = {"s": 1.0, "ms": 1e-3}
-    votes = Counter()
+        return {"scale": _UNIT_SCALES.get(requested), "how": "declared", "unit": requested,
+                "per_source_rate": requested == "samples"}
+    explained: dict[str, set] = {unit: set() for unit in _UNITS}
     sample = [(segment, rows[0]) for segment, rows in sorted(rows_by_segment.items())
               if len(rows) == 1 and _stem(rows[0].get(cols.get("recording", ""), "")) in recording_files][:40]
     for segment, row in sample:
         try:
             audio = read_audio(dataset_root / "wav" / segment)
-            start = float(row[cols["start"]])
+            start, end = float(row[cols["start"]]), float(row[cols["end"]])
         except (OSError, ValueError, KeyError):
             continue
+        duration = audio.frames / audio.sample_rate
         samples = _mono(audio.samples)
         if audio.sample_rate != rate:
             samples = _resample(samples, audio.sample_rate, rate)
-        recording = cache.get(_stem(row[cols["recording"]]), rate)
-        for unit, scale in candidates.items():
+        stem = _stem(row[cols["recording"]])
+        recording = cache.get(stem, rate)
+        source_rate = rate_of(stem)
+        for unit in _UNITS:
+            scale = _UNIT_SCALES.get(unit) or (1.0 / source_rate if source_rate else None)
+            if scale is None or abs((end - start) * scale - duration) > tolerance:
+                continue
             position = start * scale
             low = max(0, int((position - tolerance) * rate))
             high = min(len(recording), int((position + tolerance) * rate) + len(samples))
             if high - low >= len(samples) and best_alignment(recording[low:high], samples)[0] >= min_correlation:
-                votes[unit] += 1
+                explained[unit].add(segment)
+    votes = {unit: len(found) for unit, found in explained.items() if found}
     if votes:
-        unit, count = votes.most_common(1)[0]
-        return {"scale": candidates[unit], "how": "verified_by_audio", "unit": unit, "verified_rows": count,
-                "sampled_rows": len(sample)}
+        best = max(votes.values())
+        tied = sorted(unit for unit, count in votes.items() if count == best)
+        common = {"votes": votes, "sampled_rows": len(sample)}
+        if len(tied) > 1:
+            return {"scale": None, "unit": None, "how": "ambiguous", "tied_units": tied, **common}
+        unit = tied[0]
+        others = sorted(set().union(*explained.values()) - explained[unit])
+        if others:
+            return {"scale": None, "unit": None, "how": "conflicting", "majority_unit": unit,
+                    "rows_not_explained_by_majority": others[:20], **common}
+        return {"scale": _UNIT_SCALES.get(unit), "how": "verified_by_audio", "unit": unit, "verified_rows": best,
+                "per_source_rate": unit == "samples", **common}
     name = (cols["start"] + cols["end"]).casefold()
     if any(hint in name for hint in _SAMPLE_HINTS):
-        return {"scale": None, "how": "sample_units_without_rate", "unit": "samples"}
+        return {"scale": None, "how": "column_name", "unit": "samples", "per_source_rate": True}
     unit = "ms" if any(hint in name for hint in _MS_HINTS) else "s"
-    return {"scale": candidates[unit], "how": "column_name" if unit == "ms" else "assumed_seconds_unverified", "unit": unit}
+    return {"scale": _UNIT_SCALES[unit], "how": "column_name" if unit == "ms" else "assumed_seconds_unverified", "unit": unit}

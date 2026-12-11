@@ -260,6 +260,13 @@ class _ClipCache:
     def __init__(self, files: Mapping[str, Path], decoder: str, budget: int = 1 << 30):
         self.files, self.decoder, self.budget, self.used = files, decoder, budget, 0
         self.cache: dict[tuple[str, int], np.ndarray] = {}
+        self.rates: dict[str, int] = {}
+
+    def native_rate(self, stem: str) -> int:
+        """L10 (ST-19): the sample rate of the file itself, as decoded (WAV header or the decoder's report)."""
+        if stem not in self.rates:
+            self.rates[stem] = int(decode_clip(self.files[stem], self.decoder)[1])
+        return self.rates[stem]
 
     def get(self, stem: str, rate: int) -> np.ndarray:
         key = (stem, rate)
@@ -267,6 +274,7 @@ class _ClipCache:
             self.cache[key] = self.cache.pop(key)  # most recently used last
             return self.cache[key]
         samples, native = decode_clip(self.files[stem], self.decoder)
+        self.rates[stem] = int(native)
         value = _resample(samples, native, rate)
         while self.cache and self.used + value.nbytes > self.budget:
             self.used -= self.cache.pop(next(iter(self.cache))).nbytes
@@ -415,6 +423,7 @@ def link_speakers(dataset: str | Path, tables: Sequence[str | Path], *, clips: s
     _write_csv(out / "transcript.proposed.csv", *proposed)
     if corpus is not None:
         fields = ["file", "recording", "segment_evidence", "clip_evidence", "recording_correlation", "offset_seconds",
+                  "position_basis", "declared_start_seconds", "declared_end_seconds", "time_basis", "time_unknown_reason",
                   "recording_verified_by_audio", "textgrid_label", "boundary_start_delta", "boundary_end_delta", "notes"]
         rows = [{"file": name, "recording": item.get("recording", ""),
                  "segment_evidence": ";".join(f"{key}={value}" for key, value in item.get("segment_evidence", {}).items()),
