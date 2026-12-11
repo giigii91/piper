@@ -2,54 +2,32 @@
 
 ## Lotul curent
 
-**L13 · DSR-22 (HIGH, include AC-33), AC-18 (HIGH), AC-14 (MEDIUM) · PREGĂTIT, neautorizat.** L12 este încheiat (secțiunea „Loturi încheiate / L12”). Implementarea și testele L13 așteaptă o autorizare separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
+**L14 · EN-02 (MEDIUM) · PREGĂTIT, neautorizat.** L13 este încheiat (secțiunea „Loturi încheiate / L13”). Implementarea și testele L14 așteaptă o autorizare separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
 
 * **Repere.**
   * Se lucrează în `giigii91/piper`, pe ramura `ccr-f01b93b3-6fni21`, în directorul `phonolab-v2/`.
-  * Baza este codul de după L12 (commitul `9ea08cd`).
-  * Auditul citează liniile de la `e10e192`:
-    * DSR-22: `events.py:491`, `stage_d.py:2804–2820` (linia 2808);
-    * AC-33: `events.py:491,1632`, `resolution_study.py:44,213–225`, `uncertainty.py:48,155–170,257–271`;
-    * AC-18: `crossres.py:95–106`, `tracking.py:97–103,1096–1099`;
-    * AC-14: `context.py:358–369`, `measurement.py:1027–1036`.
-  * L01–L12 nu au modificat `crossres.py`, `tracking.py`, `events.py`, `resolution_study.py`, `uncertainty.py` și `causal.py`.
-  * Au fost modificate `context.py` (L02, L03, L07, L12), `measurement.py` (L12) și `stage_d.py` (L01–L05, L07, L12). Liniile actuale ale acestor fișiere sunt date mai jos.
-* **DSR-22 / AC-33, reverificat static: CONFIRMATĂ static.**
-  * `events.py:491` produce eticheta rezoluției `f"{spec.size * 1000 / sample_rate:g}"` în milisecunde. 136 de eșantioane la 16 kHz dau `8.5`; 176 de eșantioane la 44,1 kHz dau `3.99093`.
-  * Consumatorii acceptă însă numai milisecunde întregi:
-    * `stage_d.py:3220`: `re.match(r"^\w+:res\d+:crank\d+~\d+:lr$", name)`. Perechea `lr` a unei rezoluții fracționare nu ajunge în `pair_features` (coevoluția armonică).
-    * `resolution_study.py:44`: `_RES = ...res(?P<ms>\d+)...`. Studiul acoperirii omite rezoluția.
-    * `uncertainty.py:48`: `_CRANK = ...res\d+...`. Studiul perturbației nu aplică masca pentru schimbarea numărului de componente.
-  * Nu există un parser comun al numelui de trăsătură care să păstreze tokenul rezoluției.
-* **AC-18, reverificat static: CONFIRMATĂ static.**
-  * `crossres.py:90,98–102`: `BITS = 4`, iar `pack` face `word |= int(status) << (BITS * position)`, fără limită de poziții.
-  * Cuvântul ajunge în `track.cross` (`causal.py:451` și calea offline din `tracking.py`). `Track.arrays` îl convertește la `np.int64` (`tracking.py:102`).
-  * `MeasureConfig` nu limitează numărul de rezoluții. Cu 16 rezoluții mai lungi, un status ≥ 8 pe ultima poziție depășește 2⁶³−1. Cu 17, orice status ≠ 0 pe ultima poziție depășește 2⁶⁴.
-  * Rămâne de confirmat prin rulare dacă eroarea apare la conversie sau dacă statusul se trunchiază în tăcere.
-* **AC-14, reverificat static: CONFIRMATĂ static.**
-  * `context.py:602–613`, `admissibility`: specificațiile se iau de la rata primului segment (`segments[0].sample_rate`). Un segment e considerat admisibil intern dacă `length >= spec.size + 1`, fără să se verifice existența unei ancore pe grila hop.
-  * `interior_anchors` (`measurement.py:1080`) nu este folosit. Pentru N=64, hop=8, aliniere centrată și 65 de eșantioane, nu există nicio ancoră internă, dar raportul o numără.
-  * Un lot mixt 16/48 kHz folosește dimensiunile de fereastră ale primei rate.
-* **De confirmat prin rulare la începutul lotului:** toate trei, pe codul de după L12, cu date sintetice. Constatările de mai sus sunt numai statice.
-* **Cerințe afectate:**
-  * DSR-22 / AC-33: R3, R8, R11, R19, R26, R27, R29; PAS 3.8, PAS 5.7, PAS 7.5;
-  * AC-18 și AC-14: R8.
-* **Ce cere AUDIT_REMEDIERI.md §1:**
-  * rezoluția reprezentată prin dimensiunea în eșantioane, rată și identificatorul exact;
-  * același parser în analiza armonică, în acoperire și în calibrare;
-  * mai mult de 64 de stări codificate configurabil;
-  * admisibilitatea derivată din ancorele interne, din hop și din rata fiecărei surse.
-
-  Codarea injectivă a selectorilor numerici (EN-02) este lotul L14.
+  * Baza este codul de după L13 (commitul `00aaa2e`).
+  * Auditul citează liniile de la `e10e192`: `features.py:99–103` (`FeatureSpec.name`) și `config.py:180–187` (`ResearchConfig.domain_inputs`).
+  * `features.py`, `config.py`, `research.py` și `experiments.py` sunt identice cu cele de la `e10e192` (L01–L13 nu le-au modificat). Liniile exacte: `features.py:101` (numele) și `config.py:170–197` (`domain_inputs`, cu atribuirile la 179, 188 și 197).
+* **EN-02, reverificat static: CONFIRMATĂ static.**
+  * `features.py:101`: coordonata unui terminal selectat în Hz este `f"hz{self.hz:g}"`, cu șase cifre semnificative. 1000,4999 Hz și 1000,5001 Hz dau amândouă `hz1000.5`.
+  * `features.py:300`: binul ales este `argmin |frecvențe − hz|`. Cu un pas spectral de 1 Hz (de exemplu, 16000 de eșantioane la 16 kHz), cei doi selectori aleg binurile 1000 și 1001, deci terminale fizic distincte.
+  * `config.py:179,188,197`: `domain_inputs` stochează terminalele în `sources[source.name] = source`. Al doilea selector îl înlocuiește pe primul înaintea enumerării, iar jurnalul identifică terminalul numai prin nume.
+  * Consumatorii lui `domain_inputs` sunt `research.py:1152` și `experiments.py:86`.
+* **De confirmat prin rulare la începutul lotului:** pe codul de după L13, cu date sintetice. Constatarea de mai sus este numai statică.
+* **Cerințe afectate:** aria proprie a motorului livrat anterior. Auditul nu citează nicio cerință R1–34; trimite la domeniul fizic și la căutarea exhaustivă a motorului AST.
+* **Ce cere AUDIT_REMEDIERI.md §1:** codare injectivă pentru selectorii numerici ai terminalelor.
+* **Remedierea cerută de AUDIT_COMPLET.md:** codare float injectivă și o versiune a identității în jurnale.
 * **Criteriile de acceptare** (AUDIT_TESTE_PAS_10.md), pe stimuli sintetici:
-  * **DSR-22.** Două etichete de rezoluție, una întreagă și una fracționară, fiecare cu o relație `lr` și `fco`. Ambele rezoluții apar în analiza perechilor și a armonicității, cu LR și coevoluția asociate corect.
-  * **AC-33.** Ferestre de 136 și de 128 de eșantioane la 16 kHz, apoi ferestre la 44,1 kHz, cu realizări în care numărul componentelor variază. Numele și valorile ferestrelor fracționare apar în ambele verificări. Fiecare componentă este asociată rezoluției reale, inclusiv la 44,1 kHz.
-  * **AC-18.** 17 și 18 rezoluții, cu ultimul status 1 sau 9, offline și streaming. Niciun status nu trunchiază sau suprascrie vecinul. Secvența tuturor rezoluțiilor se reconstruiește bit cu bit după export și import.
-  * **AC-14.** Segmente imediat sub și imediat deasupra primei ancore, plus un lot mixt 16/48 kHz. Numărul ancorelor eligibile provine din eșantioanele și rata fiecărui segment. Pentru N=64, hop=8 și 65 de eșantioane fără ancoră, raportul indică zero.
-* **Control general:** configurațiile cu rezoluții de milisecunde întregi și cu cel mult 15 rezoluții mai lungi dau aceleași rezultate și aceleași nume de trăsături. Schimbarea reprezentării se versionează. Un cache sau un tabel vechi este refuzat explicit sau citit compatibil; nu se reinterpretează în tăcere.
-* **Regresie de rulat:** suitele C (`crossres`, `tracking`, `causal`, `context`), D (`events`, `stage_d`, `resolution_study`, `uncertainty`), L01–L12, L08b și `tests/test_probleme_deschise.py`. Cele 24 de eșecuri ale testelor etapei C rămân cu diagnosticul deschis.
+  * selectorii de 1000,4999 Hz și 1000,5001 Hz, cu pas spectral de 1 Hz, păstrează identități și binuri distincte;
+  * rezultatul nu depinde de ordinea selectorilor (ambele ordini);
+  * rezultatul nu depinde de istoricul jurnalului (reluare).
+* **Control general:**
+  * Selectorii distincți după `:g` (de exemplu 1000 și 1500 Hz) și selectorii pe bin (`b{n}`) trebuie să păstreze numele de acum.
+  * Un jurnal sau o stare scrisă cu identitatea veche este refuzat explicit sau citit compatibil; nu se reinterpretează în tăcere.
+* **Regresie de rulat:** testele motorului de cercetare care folosesc `domain_inputs` și `FeatureSpec` (`research`, `experiments`, `features`, `config`, starea și reluarea), plus L01–L13, L08b și `tests/test_probleme_deschise.py`.
 * **Experiment sau mediu:** NU NECESITĂ (stimuli sintetici). Nu se rulează nimic pe VALIDATION sau TEST reale.
-* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L12 și L08b, regresia, actualizarea registrului, commitul și push-ul.
+* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L13 și L08b, regresia, actualizarea registrului, commitul și push-ul.
 
 ## Loturi încheiate
 
@@ -1678,6 +1656,158 @@ Rezultatele negative sunt incluse.
   * Explorarea poate fi tot 0 sau 1 (limite incluse).
 * **Experiment sau hardware:** NU NECESITĂ.
 
+### L13 · DSR-22 (HIGH; manifestarea AC-33), AC-18 (HIGH), AC-14 (MEDIUM) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC
+
+* **Autorizare:** utilizatorul, 2026-12-11. Punct de plecare: registrul `3a0dfdc` și codul `9ea08cd`.
+* **Commitul codului:** `00aaa2e`. Registrul este actualizat în commitul următor.
+* **Constatările, confirmate prin rulare** pe `9ea08cd` (Python 3.10.20, numai date sintetice). Fiecare problemă a fost reprodusă separat, prin consumatorii în care apare.
+  * **DSR-22 / AC-33 — rezoluții fracționare.** Perechea de control: `resolutions_s = (0,008, 0,0085)`.
+    * La 16 kHz: ferestre de 128 și 136 de eșantioane, hop de 16, etichete `res8` și `res8.5`.
+    * La 44,1 kHz: ferestre de 352 și 374 de eșantioane, hop de 44, etichete `res7.98186` și `res8.48073`.
+
+    Tabelul de evenimente (`collect_events`) avea coloanele ambelor rezoluții la ambele rate. Pierderea apărea la citire: parserele consumatorilor acceptau numai `res\d+`.
+    * **Corpusul.** 6 vorbitori × 8 segmente de 0,06 s, cu trei armonice. F0 este 1000 Hz (a), 1200 Hz (e), 1100 Hz (s) și 1300 Hz (m), înmulțit cu (1 + 0,01 · vorbitor). Valorile F0 de 220–330 Hz nu sunt rezolvate de ferestre de 8 ms, deci nu dau perechi armonice la nicio etichetă. La fiecare rată, tabelul are pentru fiecare rezoluție 3 coloane `f` și 3 coloane `lr` de pereche.
+    * **Rezultatul pe `9ea08cd`**, în fiecare consumator:
+
+      | Consumator (proprietatea urmărită) | 16 kHz `res8` | 16 kHz `res8.5` | 44,1 kHz `res7.98186` | 44,1 kHz `res8.48073` |
+      |---|---|---|---|---|
+      | analiza armonică a perechilor (`harmonics[mod:rez]`, `segments_with_3_components`) | 48 | **lipsă** | **lipsă** | **lipsă** |
+      | coevoluția perechilor (`co_evolution`, n = aproape întreg / departe de întreg) | 96 / 48 | **lipsă** | **lipsă** | **lipsă** |
+      | coevoluția periodicității între rezoluții | **nicio pereche** | | **nicio pereche** | |
+      | acoperirea după durată (`coverage_by_duration`, componente; `window_ms`) | 144; 8 | **lipsă** | **lipsă** (raport gol) | **lipsă** |
+      | perturbațiile (mască de stabilitate) | da | **nu** | **nu** | **nu** |
+
+    * **Perturbațiile** (`perturbation_sensitivity`, 12 realizări pe semnal, semnale vibrato / steady / glide). Fără mască, rezoluția nu intra în evaluarea stabilității, deși numărul ei de componente varia între realizări. De exemplu, la 16 kHz, `res8.5`, semnalul steady avea între 3 și 8 componente pe realizare. Seturile instabile raportate: la 16 kHz numai `steady/isolated:res8`, la 44,1 kHz niciunul — instabilitatea rezoluțiilor necitite nu putea fi raportată.
+    * **Auditul fazei:** un nume `isolated:res8.5:…` nu era recunoscut; `int("8.5")` ar fi eșuat oricum.
+  * **AC-18 — stări multirezoluție.**
+    * Fiecare stare ocupă 4 biți. Un cuvânt `int64` cuprinde exact 15 poziții complete.
+    * Cu 16 poziții, o stare ≥ 8 pe poziția cea mai înaltă depășește 2^63. Cu 17 sau mai multe poziții, orice stare nenulă pe poziția cea mai înaltă depășește.
+    * **Funcțiile pure.** `pack` / `unpack` în sine erau exacte, fiind întregi Python. Conversia la `np.int64`:
+      * dădea `OverflowError` la 16 poziții cu starea 9 sus și la 17–18 poziții;
+      * prin `np.asarray([0, w])` cu w ≥ 2^63, coloana devenea `float64`, iar conversia la `int64` dădea −2^63. Starea de sus era decodată greșit.
+    * **Descrieri reale**, pe un semnal sintetic cu 16, 17 și 18 rezoluții:
+
+      | Rezoluții | Aliniere | Rezultat pe `9ea08cd` |
+      |---|---|---|
+      | 16 | centrată și cauzală | exact (inclusiv starea 9 de 34 de ori sus, cauzal) |
+      | 17 | centrată | exact (stările de sus ≤ 7 pe acest semnal) |
+      | 17 | cauzală | **corupere în tăcere:** stările de sus calculate {1: 211, 9: 34, 7: 24, 2: 6, 3: 1, 4: 1}; după stocare 9 → 8; **253 din 277 de vectori de stări diferă**, iar stările de jos sunt rotunjite prin `float64`. Singurul semn: două avertismente „invalid value encountered in cast” |
+      | 18 | centrată, cauzală, flux | `OverflowError` |
+
+    * Fluxul limitat (`StreamAnalyzer`) la 17 rezoluții a scris coloane de tipuri diferite: `int64` în 25 de bucăți, `float64` într-una și `uint64` în alta.
+    * `measure_dataset` cu 18 rezoluții cauzale: `OverflowError`.
+  * **AC-14 — admisibilitate pe grila temporală.**
+    * **Fereastra internă validă** a fost stabilită independent, prin enumerarea ancorelor în eșantioane. Analiza internă (`analyze_interior`) folosește grila `j · hop` pe axa proprie a intervalului; fereastra centrată și eșantionul de decalaj trebuie să fie în interval.
+    * **Abatere de la cerere, explicată.** Grila este cea a intervalului, nu a sursei. Poziția segmentului în sursă nu poate schimba deci admisibilitatea internă, iar două segmente de aceeași durată au aceleași ancore. Aceasta este invarianța cerută în C2 (analiza internă nu depinde de context). Perechea „aceeași durată, decalaj diferit” nu poate discrimina.
+    * **Ce am testat în locul ei:**
+      * invarianța la poziție: aceleași lungimi la decalajele 1600 și 1603 dau aceleași ancore;
+      * perechea discriminantă după lungime, imediat sub și imediat peste prima ancoră: N = 64, hop = 8 (16 kHz, `hop_s = 0,0005`); 71 de eșantioane nu au nicio ancoră, 72 au ancora 40.
+    * **Rezultatul pe `9ea08cd`:**
+      * 5 segmente de 65, 71, 71, 72 și 72 de eșantioane au fost raportate toate admisibile (regula `lungime ≥ N + 1`). Enumerarea și `analyze_interior` dau 2 (numai cele de 72).
+      * Lot mixt 16 kHz (72 de eșantioane) + 48 kHz (N = 192, hop = 24, 200 de eșantioane, fără ancoră): ordinea 16 / 48 a raportat 2 admisibile, ordinea 48 / 16 a raportat 1 — segmentul greșit. Adevărul este 1 la 16 kHz și 0 la 48 kHz. Toate segmentele erau evaluate cu ferestrele ratei primului segment.
+* **Implementare.**
+  * **`phonolab/reslabels.py` (nou), sursa unică a etichetei de rezoluție:**
+    * `resolution_label(size, rate)`: aceeași formă `:g` ca înainte, deci etichetele întregi (`res8`, `res16`…) și numele coloanelor existente nu se schimbă;
+    * `RES_VALUE` / `RES_TOKEN` și `COMPONENT_NAME`: parserul comun pentru `mod:resX:crankK[~L…]:prop`, cu întregi și zecimale;
+    * `resolution_ms(token)`: valoarea numerică a etichetei (întreg pentru eticheta întreagă), folosită pentru ordonare;
+    * `resolution_windows(config, rates)`: fereastra exactă `eșantioane / rată`, eșantioanele, rata și hop-ul fiecărei etichete. Două durate exacte diferite care ar primi aceeași etichetă rotunjită sunt refuzate (`ValueError`), nu contopite.
+  * **Etichetarea:** `events.segment_events` și `surfaces._label` folosesc `resolution_label`. `segment_events` refuză două rezoluții ale aceleiași analize cu aceeași etichetă.
+  * **Consumatorii DSR-22 / AC-33:**
+    * **perechile armonice:** filtrul perechilor din `stage_d` și `harmonics.harmonic_analysis` / `component_matrix` folosesc `COMPONENT_NAME` (mod și rezoluție cu `re.escape`); rezoluțiile sunt ordonate numeric;
+    * **acoperirea după durată:** `resolution_study.coverage_by_duration` citește orice etichetă și primește din `stage_d` registrul ferestrelor exacte (din configurația înregistrată a tabelului de evenimente și din ratele segmentelor). Raportul are acum `window_s` exact și lista `windows` (eșantioane, rată, hop); `window_ms` rămâne întreg pentru etichetele întregi;
+    * **perturbațiile:** `uncertainty._CRANK` folosește `RES_TOKEN`;
+    * **auditul fazei:** `phase_audit` (consumator suplimentar, găsit la căutarea parserelor) citește etichetele zecimale, iar fereastra cea mai lungă este calculată din aceeași etichetă.
+  * **AC-18:**
+    * `crossres.pack` refuză o stare în afara [0, 15], care ar suprascrie poziția vecină;
+    * `crossres.to_words(packed, positions)`: până la 15 rezoluții mai lungi (16 în total), un cuvânt `int64` pe punct, exact ca înainte; peste, un rând de `words_needed` cuvinte de 60 de biți. Orice cuvânt stocat este în [0, 2^60), deci nicio conversie nu poate depăși, întoarce sau rotunji. Refuză un cuvânt negativ și o stare dincolo de pozițiile declarate;
+    * `crossres.from_words`: citește atât coloanele vechi de un cuvânt, cât și rândurile noi. Refuză o coloană `float`, valorile negative și cuvintele peste 60 de biți;
+    * folosite în `Track.arrays` (offline, cu `Track.cross_positions`), în ieșirile cauzale (`_emit_points`, rezumatul istoricului, `_track_dict`) și, prin acestea, în fluxul limitat și în `measure_run`;
+    * `measure_run.regenerate` refuză (`MeasureResumeError`) o coloană veche de un cuvânt pentru mai mult de 15 rezoluții mai lungi: putea conține stări întoarse sau rotunjite. Se măsoară din nou într-un director nou. Documentat în `docs/REMEDIERE-C.md`.
+  * **AC-14:** `context.admissibility` grupează segmentele după (rată, split). Pentru fiecare poziție de rezoluție folosește fereastra și hop-ul ratei proprii și numără ancorele cu aceeași funcție ca analiza internă (`measurement.interior_anchors`). Un rând pe (rezoluție, rată, split), cu `resolution`, `resolution_s`, `window_samples`, `hop_samples`, `sample_rate` și `internal_frames`. Rândurile sunt ordonate, deci raportul nu depinde de ordinea segmentelor. Documentat în `docs/REMEDIERE-C.md`.
+  * Documentația DSR-22 este în `docs/ETAPA-D.md`.
+  * Pragurile și valorile implicite nu se schimbă.
+* `tests/test_remediere_l13.py`: 11 funcții de test, 24 de cazuri cu parametrizări, nou.
+  * **DSR-22:**
+    * etichete, parser și ferestre exacte; o coliziune de etichete găsită prin căutare exhaustivă este refuzată;
+    * pentru fiecare dintre cei trei consumatori, la 16 kHz și la 44,1 kHz, cu rezultatul așteptat calculat independent de cod (vezi mai jos);
+    * auditul fazei pe etichete zecimale.
+  * **AC-18:**
+    * 15, 16 și 17 poziții × starea de sus SINGLE (1), OWN_LINE (8) sau UNAVAILABLE (9), cu stări distincte la început și la sfârșit. Fiecare stare este verificată după împachetare, despachetare, stocare (`to_words`) și salvare / reîncărcare NPZ; sunt verificate și refuzurile;
+    * descrieri reale cu 16, 17 și 18 rezoluții, centrat și cauzal, `describe_causal` și fluxul limitat comparat cu descrierea completă;
+    * UNAVAILABLE pe poziția cea mai înaltă, după stocare;
+    * `measure_dataset` cu 18 rezoluții cauzale: salvare, `load_measurement`, compactare, împachetare, despachetare și regenerare. Plus compatibilitatea cu 16 rezoluții (coloană 1-D, ca înainte) și refuzul coloanei vechi de un cuvânt peste 15 poziții.
+  * **AC-14:**
+    * grila de ancore decide admisibilitatea (65 / 71 / 71 / 72 / 72 de eșantioane, decalajele 1600 și 1603). Ancorele așteptate `[]`, `[]`, `[]`, `[40]`, `[40]` sunt enumerate independent și comparate cu cadrele pe care le pornește efectiv `analyze_interior`;
+    * două rate (16 kHz: 72 și 71; 48 kHz cu N = 192, hop = 24: 200 și 241). Ancorele așteptate: `[[40], []]` și `[[], [120, 144]]`. Raportul este același în toate ordinile, iar `internal_frames` este comparat cu ferestrele admise efectiv pentru fiecare sursă.
+
+#### Rezultatul pe codul corectat
+
+Python 3.10.20, aceleași scripturi.
+
+* **DSR-22 / AC-33**, același corpus și aceeași rulare `stage_d.analyze`:
+
+  | Consumator (proprietatea urmărită) | 16 kHz `res8` | 16 kHz `res8.5` | 44,1 kHz `res7.98186` | 44,1 kHz `res8.48073` |
+  |---|---|---|---|---|
+  | analiza armonică a perechilor (`segments_with_3_components`; `harmonic_segments`) | 48; 24 | 48; 6 | 48; 20 | 48; 10 |
+  | coevoluția perechilor (n = aproape întreg / departe de întreg) | 96 / 48 | 96 / 48 | 96 / 48 | 96 / 48 |
+  | coevoluția periodicității între rezoluții | `res8~res8.5` | | `res7.98186~res8.48073` | |
+  | acoperirea după durată (componente; `window_ms`; `window_s`) | 144; 8; 0,008 | 144; 8,5; 0,0085 | 144; 7,98186; 352/44100 | 144; 8,48073; 374/44100 |
+  | perturbațiile (mască de stabilitate) | da | da | da | da |
+
+  * **Valorile pentru `res8` la 16 kHz sunt neschimbate** (48; 96 / 48; 144; 8). Compatibilitatea cu etichetele întregi este păstrată: `window_ms` rămâne întreg.
+  * **Proprietatea urmărită până în raportul final**, cu asocierea la fereastra corectă (în teste, calculată independent de cod):
+    * **perechi:** coloanele `lr` ale fiecărei rezoluții, filtrate cu masca D, trebuie să fie exact perechile primite de analiza armonică pentru acea rezoluție; `co_evolution` trebuie să fie egal cu `harmonics.co_evolution` aplicat numai acelor perechi; `segments_with_3_components` este numărat direct din coloanele `f`;
+    * **acoperire:** componentele fiecărei rezoluții sunt numărate din coloanele `ton` / `toff`. Limita pantei trebuie să fie `minimum_span(1, eșantioane / rată, …)` pentru fereastra proprie. `window_s` și lista `windows` (352 sau 374 de eșantioane, 44100 Hz, hop 44) sunt verificate în `summary.json` scris de `write_report`;
+    * **perturbații:** setul de rânduri păstrate și seturile instabile sunt recalculate independent din coloanele `f` ale fiecărei rezoluții.
+  * **Perturbațiile — rezultat negativ, raportat:** odată citite, rezoluțiile noi apar ca instabile. Seturi instabile la 16 kHz: `glide/res8.5`, `steady/res8`, `steady/res8.5`. La 44,1 kHz: `glide/res8.48073`, `steady/res7.98186`, `steady/res8.48073`, `vibrato/res7.98186`. Codul vechi le ascundea. Pragurile nu au fost schimbate.
+  * **Auditul fazei** citește etichetele zecimale.
+* **AC-18.** Pe aceleași semnale: 0 vectori de stări diferiți după stocare pentru 16, 17 și 18 rezoluții, centrat și cauzal. Starea 9 apare sus de 34 de ori în rularea cauzală și se păstrează. `describe_causal` nu diferă nicăieri, iar fluxul limitat este identic cu `describe_causal`.
+
+  | Rezoluții | Aliniere | Puncte | Diferite după stocare | Forma coloanei |
+  |---|---|---|---|---|
+  | 16 | centrată | 275 | 0 | (246,) |
+  | 16 | cauzală | 277 | 0 | (246,) |
+  | 17 | centrată | 275 | 0 | (246, 2) |
+  | 17 | cauzală | 277 | 0 | (246, 2) |
+  | 18 | centrată | 275 | 0 | (246, 2) |
+  | 18 | cauzală | 277 | 0 | (246, 2) |
+
+* **AC-14.** 2 segmente admisibile din 5, la fel ca enumerarea. Lotul 16 / 48 kHz dă în ambele ordini 1 admisibil cu 1 cadru intern la 16 kHz și 0 la 48 kHz.
+* **Statică:**
+  * `py_compile` trece pe Python 3.13 și pe 3.10.20 pentru fișierele modificate și pentru testele L13;
+  * `pyflakes` nu raportează nimic pentru fișierele modificate și pentru testele L13;
+  * modulele se importă din arborele curent (`phonolab-v2/`), verificat cu pluginul de origine la fiecare rulare.
+* **Înainte de corecție** (testele L13 pe `9ea08cd`, Python 3.10.20):
+  * Copia rulată are importuri opționale pentru numele noi (`COMPONENT_NAME`, `to_words`, `from_words`). Lipsa lor face să eșueze testul respectiv, nu toată colecția, iar aserțiunile sunt ordonate astfel încât eșecul să fie comportamental.
+  * Rezultat: **23 eșuate, 1 trecut (cu 16 rezoluții, deci 15 poziții, codul vechi era exact); toate eșecurile sunt comportamentale: parser comun absent, perechi `[]` pentru `res8.5` și la 44,1 kHz, chei de acoperire lipsă, mască `None` în perturbații, etichete zecimale necitite în auditul fazei, stare > 15 nerefuzată, `OverflowError` (16 poziții cu starea 8 sau 9 sus, 17 poziții, 18 rezoluții, `measure_dataset`), vectori cauzali diferiți la 17 rezoluții (UNAVAILABLE sus citit (0, …, 0, 8) de 34 de ori), admisibilitate 5 în loc de 2 și dependentă de ordine**.
+* **După corecție:**
+  * **24/24 L13** pe Python 3.13 și pe 3.10.20.
+  * **211/211 pe Python 3.13.18 și pe 3.10.20 (cele 187 anterioare — L01–L12, L08b și N-5 — plus 24 L13), cu modulele importate din `phonolab-v2/`**
+* **Regresie:** cod nou față de baza `9ea08cd`, cu aceleași fișiere de test.
+  * suitele C (`test_stage_c*`, 7 fișiere): 45 eșuate, 124 trecute, 1 omis, atât pe codul nou, cât și pe `9ea08cd`, cu aceleași eșecuri și aceleași mesaje ca după L12 (diagnosticul etapei C rămâne deschis); suitele D (`test_stage_d*`, rulate cu `--continue-on-collection-errors`): 13 eșuate, 57 trecute și 2 erori de colectare (`test_stage_d2`, `test_stage_d4`: `ImportError` `triplet_relations`, pe ambii arbori), identice pe ambii arbori și cu L12; regresia B / cercetare / integritate / set de date: 66/66 pe ambii arbori. Niciun test nu trece sau nu eșuează diferit față de bază
+
+#### Limite rămase
+
+Rezultatele negative sunt incluse.
+
+* **DSR-22.**
+  * `coverage_by_duration` primește în continuare `hop_s` din configurație (de exemplu 0,001 s). Pentru limita pantei GLS nu folosește hop-ul real în eșantioane: 44 de eșantioane la 44,1 kHz înseamnă 0,9977 ms. Fereastra este exactă, hop-ul nu. Neschimbat, în afara lotului.
+  * Etichetele rămân rotunjite la șase cifre semnificative. Durata exactă vine din registrul ferestrelor. O coliziune este refuzată, nu rezolvată.
+  * Fără registrul ferestrelor (un tabel de evenimente fără configurație sau rată în metadate), durata este citită din etichetă, ca înainte.
+* **AC-18.**
+  * Pe codul vechi, cazul cu 16 poziții și starea 1 sus eșua numai la reprezentare: coloana avea `ndim` 1 în loc de 2, fără pierderea vreunei stări, deoarece 1 · 2^60 încape în `int64`.
+  * Cu 15 poziții, codul vechi stoca exact toate stările 0–15. Cele trei cazuri cu 15 poziții eșuau pe codul vechi numai prin refuzul lipsă al unei stări > 15 (`DID NOT RAISE`): o asemenea stare ar fi suprascris poziția vecină. Pe descrierile reale nu am întâlnit stări > 9.
+  * O coloană `cross` veche de un cuvânt pentru mai mult de 15 rezoluții mai lungi este refuzată la regenerare, nu reparată. Măsurătorile cu cel mult 16 rezoluții se citesc ca înainte.
+  * **Versionare (criteriul general al lotului): rezolvată prin formă, nu printr-o revizie nouă.**
+    * Nu am schimbat `MEASUREMENT_REVISION` și nu am adăugat o constantă de revizie. Până la 15 rezoluții mai lungi, reprezentarea stocată este identică bit cu bit cu cea de dinainte, deci se citește compatibil. O revizie nouă ar fi refuzat și aceste rezultate valide.
+    * Peste 15 poziții, formatul nou se recunoaște după formă (un rând de cuvinte pe punct). Coloana veche de un cuvânt este refuzată explicit, nu reinterpretată.
+    * Fazele checkpointurilor etapei D care depind de modulele modificate sunt invalidate automat: amprenta codului (`code_fingerprint`) acoperă sursele modulelor fiecărei faze, tranzitiv.
+    * Dacă se dorește totuși o revizie explicită a formatului în metadate, aceasta este o decizie separată.
+* **AC-14.**
+  * Criteriul „același segment, decalat față de grilă” nu poate fi construit în arhitectura actuală (grila intervalului, invarianța C2). Am testat invarianța și perechea după lungime, cu motivul consemnat mai sus.
+  * Modul `context` (cu context) nu este afectat: acolo segmentul este măsurat din sursă și nu are nevoie de o fereastră internă.
+* **Experiment sau hardware:** NU NECESITĂ.
+
 ## Constatări suplimentare urmărite (N-1…N-5, în afara celor 156)
 
 Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L31, N-3 în L54. N-4 a apărut în L02 și a fost remediată acolo, pentru că bloca direct controlul pozitiv DSR-33. N-5 a fost înregistrată pe 2026-12-10, la cererea utilizatorului (clarificarea L08), ca problemă deschisă cu un caz de regresie; lotul ei nu era stabilit. Pe 2026-12-11 utilizatorul a autorizat lotul separat L08b, înaintea L10 și în afara celor 56; N-5 a fost remediată acolo (`678a367`).
@@ -1808,8 +1938,8 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | L10 | 1.6 | ST-19, ST-22 | — | Metadate: rata fiecărei surse, ambiguitatea unității, delimitatori TextGrid | ÎNCHIS (`f0c0a86`) |
 | L11 | 1.7 | EN-05, INT-03 | — | Seturi sintetice cu toate partițiile; proveniența valorilor implicite alese pe TEST istoric | ÎNCHIS (`30a3611`) |
 | L12 | 2.1 | AC-04, DSR-28, DSR-31 | §1 (L01–L11) | Validarea finitudinii și domeniului parametrilor; buget zero; moduri repetate | ÎNCHIS (`9ea08cd`) |
-| L13 | 2.2 | DSR-22, AC-18, AC-14 | §1 (L01–L11) | Rezoluția ca (eșantioane, rată, identificator); parser comun; >64 de stări; admisibilitate pe hop și rată | PREGĂTIT (curent) |
-| L14 | 2.2 | EN-02 | L13 | Codare injectivă a selectorilor numerici ai terminalelor | PLANIFICAT |
+| L13 | 2.2 | DSR-22, AC-18, AC-14 | §1 (L01–L11) | Rezoluția ca (eșantioane, rată, identificator); parser comun; >64 de stări; admisibilitate pe hop și rată | ÎNCHIS (`00aaa2e`) |
+| L14 | 2.2 | EN-02 | L13 | Codare injectivă a selectorilor numerici ai terminalelor | PREGĂTIT (curent) |
 | L15 | 2.3 | DSR-06, AC-37, DSR-09 | §1 (L01–L11) | Identități distincte PCM / configurație / producători; proveniență per intrare și revizie | PLANIFICAT |
 | L16 | 2.3 | AC-35, AC-36, DSR-20 | L15 | Diagnostic multirezoluție serializat; RESUME parțial; NPZ cu derivate de alt cod | PLANIFICAT |
 | L17 | 2.4 | DSR-25, EN-10, EN-34 | L15, L16 | Legarea rând / coloană / valori / stări la încărcarea NPZ; revizie la import; digestul coeficienților | PLANIFICAT |
@@ -1883,9 +2013,9 @@ Ordinea urmează loturile. **Fișiere** sunt căile citate în constatare (AUDIT
 | 20 | AC-04 | HIGH | Configurația admite NaN care dezactivează filtrarea de fiabilitate | L12 | §1 (L01–L11) | R11 | `phonolab/measurement.py` | CONFIRMATĂ (rulare pe `30a3611`, semnal sintetic 1000 Hz + 3000/3020 Hz + debut 5000 Hz: `if_tolerance_bins=NaN` acceptat, 213 → 0 puncte IF incompatibile marcate; `nonstationary_fraction=NaN` acceptat, marcajul dispare și 3 puncte în plus trec filtrul; `snr_db=±∞`, `hop_s=NaN`, `max_gap_frames=−1` etc. acceptate; CLI `measure` cu NaN în JSON a scris `measurements.sqlite`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`9ea08cd`; `FIELD_DOMAINS`: finitudine și domeniu pentru fiecare câmp numeric, verificate înaintea regulii „numai înăsprire”, la construcție — API, `from_dict`, `--config`, RESUME; praguri și valori implicite neschimbate) | TRECUT 20/20 L12 pe 3.13 și 3.10.20 (înainte, pe `30a3611`: 13 eșuate, 7 trecute; trec numai controalele care nu depind de corecție (limitele valide, configurația normală, două moduri distincte, CLI cu un singur mod, bugetul 0 cu continuare și bugetul 1 prin `analyze`, CLI 0 → 3); `cancellation(budget=0)` și `relation_schedule(block=0)` eșuează prin oprirea urmăririi după 200 de pași cu aceeași stare (33, respectiv 20 de relații rămase, bloc 0), nu prin blocare); L01–L12, L08b și N-5: 187/187 pe Python 3.13.18 (164 s) și pe 3.10.20 (207 s): cele 167 anterioare plus 20 L12 | NU NECESITĂ |
 | 21 | DSR-28 | HIGH | Repetarea unui mod CLI deplasează clusterele între etichete | L12 | §1 (L01–L11) | R7, R13, R16, R27, R31 | `phonolab/cli.py`, `phonolab/stage_d.py` | CONFIRMATĂ (rulare pe `30a3611`: `--mode isolated --mode isolated` → 46 de rânduri ca înainte, dar 92 de intrări de clustere și 45/46 de rânduri cu clusterele altui segment, 10/46 cu cluster la frecvența etichetei; `recurrent.json` și `eventset_digest` diferite; API identic) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`9ea08cd`; refuz explicit, nu deduplicare: `context.check_modes` în `collect_events`, `measure_context` și CLI `stage-d` / `context`, înainte de orice citire sau cache; `check_eventset_structure` refuză la încărcare și în `analyze` un tabel cu mai multe intrări de clustere decât rânduri) | TRECUT 20/20 L12 pe 3.13 și 3.10.20 (înainte, pe `30a3611`: 13 eșuate, 7 trecute; trec numai controalele care nu depind de corecție (limitele valide, configurația normală, două moduri distincte, CLI cu un singur mod, bugetul 0 cu continuare și bugetul 1 prin `analyze`, CLI 0 → 3); `cancellation(budget=0)` și `relation_schedule(block=0)` eșuează prin oprirea urmăririi după 200 de pași cu aceeași stare (33, respectiv 20 de relații rămase, bloc 0), nu prin blocare); L01–L12, L08b și N-5: 187/187 pe Python 3.13.18 (164 s) și pe 3.10.20 (207 s): cele 167 anterioare plus 20 L12 | NU NECESITĂ |
 | 22 | DSR-31 | MEDIUM | Buget negativ interpretat prin indexare Python și plan fără progres | L12 | §1 (L01–L11) | R16, R33; PAS 8.9 | `phonolab/cli.py`, `phonolab/stage_d.py` | CONFIRMATĂ (rulare pe `30a3611`: −1 → `ranked[:-1]` (125/126), registru scris cu cererea −1, parserul acceptă −1, NaN și 1,5; blocajul `cancellation(budget=0)` fără bloc CONFIRMAT cu pași limitați: 50 de iterații cu aceeași stare — țintă 0, bloc 0, cursor 0, frontieră 33 — fără progres) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`9ea08cd`; `check_count` / `check_fraction` în `analyze`, `cancellation`, `RelationLedger.plan`, `relation_schedule`, `collect_events` și parser, înainte de evaluări și scrieri; bugetul 0 = zero evaluări în familie, bloc implicit 6000 pentru bugetul 0, sursa raportată) | TRECUT 20/20 L12 pe 3.13 și 3.10.20 (înainte, pe `30a3611`: 13 eșuate, 7 trecute; trec numai controalele care nu depind de corecție (limitele valide, configurația normală, două moduri distincte, CLI cu un singur mod, bugetul 0 cu continuare și bugetul 1 prin `analyze`, CLI 0 → 3); `cancellation(budget=0)` și `relation_schedule(block=0)` eșuează prin oprirea urmăririi după 200 de pași cu aceeași stare (33, respectiv 20 de relații rămase, bloc 0), nu prin blocare); L01–L12, L08b și N-5: 187/187 pe Python 3.13.18 (164 s) și pe 3.10.20 (207 s): cele 167 anterioare plus 20 L12 | NU NECESITĂ |
-| 23 | DSR-22 | HIGH | Rezoluțiile fracționare dispar din analiza armonică, acoperire și calibrarea incertitudinii (include AC-33) | L13 | §1 (L01–L11) | R3, R8, R11, R19, R26, R27, R29; PAS 3.8, PAS 5.7, PAS 7.5 | `phonolab/events.py`, `phonolab/stage_d.py`, `phonolab/resolution_study.py`, `phonolab/uncertainty.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 24 | AC-18 | HIGH | Configurații cu multe rezoluții depășesc tipul int64 | L13 | §1 (L01–L11) | R8 | `phonolab/crossres.py`, `phonolab/tracking.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 25 | AC-14 | MEDIUM | Raportul de admisibilitate ignoră hop-ul și frecvențele de eșantionare mixte | L13 | §1 (L01–L11) | R8 | `phonolab/context.py`, `phonolab/measurement.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 23 | DSR-22 | HIGH | Rezoluțiile fracționare dispar din analiza armonică, acoperire și calibrarea incertitudinii (include AC-33) | L13 | §1 (L01–L11) | R3, R8, R11, R19, R26, R27, R29; PAS 3.8, PAS 5.7, PAS 7.5 | `phonolab/events.py`, `phonolab/stage_d.py`, `phonolab/resolution_study.py`, `phonolab/uncertainty.py` | CONFIRMATĂ, inclusiv manifestarea AC-33 (rulare pe `9ea08cd`, ferestre de 128/136 de eșantioane la 16 kHz și 352/374 la 44,1 kHz): perechile armonice — `res8.5` absent din analiza armonică și din coevoluție, la 44,1 kHz ambele rezoluții absente; acoperirea după durată — `res8.5` absent, la 44,1 kHz raport gol; perturbațiile — fără mască de stabilitate pentru `res8.5` și pentru ambele rezoluții la 44,1 kHz, deci fără seturi instabile raportate pentru ele; auditul fazei — etichetele zecimale necitite | IMPLEMENTATĂ, VERIFICATĂ STATIC (`00aaa2e`; `phonolab/reslabels.py`: etichetă `:g` neschimbată pentru milisecunde întregi, parser comun `COMPONENT_NAME` / `RES_TOKEN` în `stage_d`, `harmonics`, `resolution_study`, `uncertainty`, `phase_audit`; fereastra exactă `eșantioane / rată` pentru acoperire din configurația înregistrată, cu refuzul etichetelor care s-ar suprapune) | Rezultat pe consumator, după (16 kHz și 44,1 kHz, ambele rezoluții): perechile armonice — prezente, `segments_with_3_components` 48 și coevoluția 96 / 48 la fiecare rezoluție, plus coevoluția periodicității între rezoluții; acoperirea după durată — 144 de componente la fiecare rezoluție, cu `window_s` exact (de exemplu 374/44100) și ferestrele în `summary.json`; perturbațiile — mască pentru fiecare rezoluție, iar rezoluțiile noi apar instabile (rezultat negativ raportat: 3 seturi la 16 kHz, 4 la 44,1 kHz); valorile `res8` neschimbate. TRECUT 24/24 L13 pe 3.13 și 3.10.20 (înainte, pe `9ea08cd`: 23 eșuate, 1 trecut (cu 16 rezoluții, deci 15 poziții, codul vechi era exact); toate eșecurile sunt comportamentale: parser comun absent, perechi `[]` pentru `res8.5` și la 44,1 kHz, chei de acoperire lipsă, mască `None` în perturbații, etichete zecimale necitite în auditul fazei, stare > 15 nerefuzată, `OverflowError` (16 poziții cu starea 8 sau 9 sus, 17 poziții, 18 rezoluții, `measure_dataset`), vectori cauzali diferiți la 17 rezoluții (UNAVAILABLE sus citit (0, …, 0, 8) de 34 de ori), admisibilitate 5 în loc de 2 și dependentă de ordine); L01–L13, L08b și N-5: 211/211 pe Python 3.13.18 și pe 3.10.20 (cele 187 anterioare — L01–L12, L08b și N-5 — plus 24 L13), cu modulele importate din `phonolab-v2/` | NU NECESITĂ |
+| 24 | AC-18 | HIGH | Configurații cu multe rezoluții depășesc tipul int64 | L13 | §1 (L01–L11) | R8 | `phonolab/crossres.py`, `phonolab/tracking.py` | CONFIRMATĂ (rulare pe `9ea08cd`: cu 18 rezoluții `OverflowError` offline, cauzal și în flux; cu 17 rezoluții, cauzal: 253 din 277 de vectori de stări greșiți după stocare, fără eroare — UNAVAILABLE (9) de pe poziția cea mai înaltă citit 8, stările de jos rotunjite prin `float64`; sub limită, 16 rezoluții: exact) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`00aaa2e`; `crossres.to_words` / `from_words`: un cuvânt `int64` pe punct până la 15 rezoluții mai lungi, ca înainte, apoi rânduri de cuvinte de 60 de biți; folosit în `Track.arrays`, ieșirile cauzale și de flux, `measure_run`; stare > 15, coloană `float` și coloana veche de un cuvânt peste 15 poziții refuzate explicit) | TRECUT 24/24 L13 pe 3.13 și 3.10.20 (înainte, pe `9ea08cd`: 23 eșuate, 1 trecut (cu 16 rezoluții, deci 15 poziții, codul vechi era exact); toate eșecurile sunt comportamentale: parser comun absent, perechi `[]` pentru `res8.5` și la 44,1 kHz, chei de acoperire lipsă, mască `None` în perturbații, etichete zecimale necitite în auditul fazei, stare > 15 nerefuzată, `OverflowError` (16 poziții cu starea 8 sau 9 sus, 17 poziții, 18 rezoluții, `measure_dataset`), vectori cauzali diferiți la 17 rezoluții (UNAVAILABLE sus citit (0, …, 0, 8) de 34 de ori), admisibilitate 5 în loc de 2 și dependentă de ordine); L01–L13, L08b și N-5: 211/211 pe Python 3.13.18 și pe 3.10.20 (cele 187 anterioare — L01–L12, L08b și N-5 — plus 24 L13), cu modulele importate din `phonolab-v2/` | NU NECESITĂ |
+| 25 | AC-14 | MEDIUM | Raportul de admisibilitate ignoră hop-ul și frecvențele de eșantionare mixte | L13 | §1 (L01–L11) | R8 | `phonolab/context.py`, `phonolab/measurement.py` | CONFIRMATĂ (rulare pe `9ea08cd`: N=64, hop=8 la 16 kHz — segmente de 65, 71, 71, 72, 72 de eșantioane raportate 5/5 admisibile, enumerarea independentă și `analyze_interior` dau 2; lot 16/48 kHz — 2 admisibile într-o ordine, 1 (segmentul greșit) în ordinea inversă, adevărul fiind 1 pe fiecare rată, respectiv 0 și 1) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`00aaa2e`; `context.admissibility` numără ancorele interne (`interior_anchors`) ale fiecărui segment cu fereastra și hop-ul ratei proprii; un rând pe (rezoluție, rată, split) cu `window_samples`, `hop_samples`, `sample_rate`, `internal_frames`; independent de ordine) | TRECUT 24/24 L13 pe 3.13 și 3.10.20 (înainte, pe `9ea08cd`: 23 eșuate, 1 trecut (cu 16 rezoluții, deci 15 poziții, codul vechi era exact); toate eșecurile sunt comportamentale: parser comun absent, perechi `[]` pentru `res8.5` și la 44,1 kHz, chei de acoperire lipsă, mască `None` în perturbații, etichete zecimale necitite în auditul fazei, stare > 15 nerefuzată, `OverflowError` (16 poziții cu starea 8 sau 9 sus, 17 poziții, 18 rezoluții, `measure_dataset`), vectori cauzali diferiți la 17 rezoluții (UNAVAILABLE sus citit (0, …, 0, 8) de 34 de ori), admisibilitate 5 în loc de 2 și dependentă de ordine); L01–L13, L08b și N-5: 211/211 pe Python 3.13.18 și pe 3.10.20 (cele 187 anterioare — L01–L12, L08b și N-5 — plus 24 L13), cu modulele importate din `phonolab-v2/` | NU NECESITĂ |
 | 26 | EN-02 | MEDIUM | Doi selectori fizici distincți suprascriu același terminal | L14 | L13 | aria proprie a motorului livrat anterior (fără cerință R1–34 citată) | `phonolab/features.py`, `phonolab/config.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 27 | DSR-06 | HIGH | Configurații C și D verificate separat (ipoteza 6) | L15 | §1 (L01–L11) | R6, R8, R16, R31; PAS 6.7, PAS 8.2, PAS 8.4, PAS 8.10, PAS 9.9, PAS 9.11 | `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 28 | AC-37 | HIGH | Baza de măsurători C poate combina producători diferiți cu aceeași versiune nominală | L15 | §1 (L01–L11) | R16, R17 | `phonolab/measure_run.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
@@ -2046,6 +2176,7 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 * Toate cele 156 de ID-uri au rând de oracol în AUDIT_TESTE_PAS_10.md (160 de rânduri: 156 plus cele 4 manifestări).
 * Toate ID-urile din AUDIT_REMEDIERI.md sunt acoperite. DSR-33 apare acolo în 1.1 și în 1.3 și a fost atribuit lui L02 (1.1). AC-33, ST-07, ST-15 și AR-04 sunt manifestările consolidate de mai sus.
 * Verificarea a fost făcută mecanic, cu aserțiuni care opresc generarea la orice abatere: număr, unicitate, acoperire de loturi și prezență în planul de teste.
+* **Reverificat după L13** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56. AC-33 rămâne manifestare a DSR-22 (tabelul manifestărilor), nu ID canonic.
 * **Reverificat după L12** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56.
 * **Reverificat după L11** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56.
 * **Reverificat după L10** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56.
@@ -2091,4 +2222,6 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 | 2026-12-11 | L11 | EN-05 și INT-03 implementate: trei fracții finite și pozitive cerute; fiecare partiție cu cel puțin un vorbitor, regula istorică păstrată când TEST era deja nevid; `phonolab/selection.py` cu proveniența valorilor implicite alese pe TEST istoric, selecția ponderii numai pe TRAIN și VAL și setul final înghețat (neevaluat); proveniența marcată în cod și în ETAPA-2 | `30a3611` | Înainte (`f0c0a86`, 3.10.20): 3 vorbitori → 2 / 1 / 0; bucla istorică oprită de TEST inaccesibil. După: 3 vorbitori → 1 / 1 / 1; 4, 5 și 18 vorbitori identici octet cu octet; corpusurile `test_integrity`: numai coloana `split` schimbată (PCM, etichete identice), `insufficient_independent_groups` dispare; selecția se termină fără TEST și nu se schimbă când se înlocuiește numai TEST. L11 21/21; L01–L11, L08b și N-5: 167 trecute, 0 xfail, pe 3.13.18 (114 s) și 3.10.20 (132 s). Regresia (7 suite, 3.10.20): 89 / 1 sărit / 1 eșuat (PyTorch absent), identic cu baza. Valorile implicite neschimbate. |
 | 2026-12-11 | L12 | L12 pregătit: AC-04, DSR-28 și DSR-31 reverificate static, criterii de acceptare | `ad8cc9d` | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
 | 2026-12-11 | L12 | AC-04, DSR-28 și DSR-31 implementate: domeniul și finitudinea fiecărui câmp numeric `MeasureConfig` verificate înaintea regulii de înăsprire; mod repetat refuzat explicit înainte de colectare (API, CLI) și tabel de evenimente dublat refuzat la încărcare; bugete întregi ≥ 0 și fracții din [0, 1] verificate înainte de evaluări și scrieri, bugetul 0 cu bloc pozitiv | `9ea08cd` | Înainte (`30a3611`, 3.10.20): NaN dezactiva marcajul IF (213 → 0); modul repetat dădea 45/46 de rânduri cu clusterele altui segment la același număr de rânduri; `cancellation(budget=0)` repeta aceeași stare (50 de pași urmăriți). După: refuzuri timpurii fără scrieri; 0 evaluări pentru bugetul 0 și continuare care avansează. L12 20/20 (pe bază: 13 eșuate, 7 trecute; trec numai controalele care nu depind de corecție (limitele valide, configurația normală, două moduri distincte, CLI cu un singur mod, bugetul 0 cu continuare și bugetul 1 prin `analyze`, CLI 0 → 3); `cancellation(budget=0)` și `relation_schedule(block=0)` eșuează prin oprirea urmăririi după 200 de pași cu aceeași stare (33, respectiv 20 de relații rămase, bloc 0), nu prin blocare); L01–L12, L08b și N-5: 187/187 pe Python 3.13.18 (164 s) și pe 3.10.20 (207 s): cele 167 anterioare plus 20 L12. Regresie: C 45 eșuate / 124 trecute / 1 sărit, D 13 eșuate / 57 trecute / 2 erori de colectare, B și audit 66/66 — aceleași mulțimi de eșecuri pe cod nou și bază. |
-| 2026-12-11 | L13 | L13 pregătit: DSR-22 (cu AC-33), AC-18 și AC-14 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
+| 2026-12-11 | L13 | L13 pregătit: DSR-22 (cu AC-33), AC-18 și AC-14 reverificate static, criterii de acceptare | `3a0dfdc` | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
+| 2026-12-11 | L13 | DSR-22 (cu AC-33), AC-18 și AC-14 implementate: parser comun al rezoluției și fereastra exactă în cei trei consumatori (perechi armonice, acoperire după durată, perturbații) și în auditul fazei; stările multirezoluție stocate exact pentru orice număr de rezoluții; admisibilitatea internă din ancorele fiecărui segment la rata proprie | `00aaa2e` | Înainte (`9ea08cd`, 3.10.20): `res8.5` și ambele ferestre de 44,1 kHz lipseau din armonice și din acoperire, fără mască în perturbații; 253/277 de vectori de stări greșiți în tăcere (cauzal, 17 rezoluții), `OverflowError` la 18; admisibilitate 5/5 față de 2 și dependentă de ordine în lotul 16/48 kHz. După: toate păstrate și asociate ferestrei lor; 0 vectori diferiți; 2 admisibile, aceeași valoare în ambele ordini. L13 24/24 (pe bază: 23 eșuate, 1 trecut (cu 16 rezoluții, deci 15 poziții, codul vechi era exact); toate eșecurile sunt comportamentale: parser comun absent, perechi `[]` pentru `res8.5` și la 44,1 kHz, chei de acoperire lipsă, mască `None` în perturbații, etichete zecimale necitite în auditul fazei, stare > 15 nerefuzată, `OverflowError` (16 poziții cu starea 8 sau 9 sus, 17 poziții, 18 rezoluții, `measure_dataset`), vectori cauzali diferiți la 17 rezoluții (UNAVAILABLE sus citit (0, …, 0, 8) de 34 de ori), admisibilitate 5 în loc de 2 și dependentă de ordine); L01–L13, L08b și N-5: 211/211 pe Python 3.13.18 și pe 3.10.20 (cele 187 anterioare — L01–L12, L08b și N-5 — plus 24 L13), cu modulele importate din `phonolab-v2/`. Regresie: C 45/124/1 și D 13/57 + 2 erori de colectare, identice cu baza și cu L12; R 66/66. |
+| 2026-12-11 | L14 | L14 pregătit: EN-02 reverificat static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
