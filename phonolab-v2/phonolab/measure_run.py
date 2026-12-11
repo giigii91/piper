@@ -30,6 +30,20 @@ an already measured one reuses that computation. Rows of records that no longer 
 the report lists audio shared between partitions and source units spread over several partitions:
 measurements are never read with a stale partition. A causal configuration is described causally
 (:func:`phonolab.tracking.describe` follows ``config.alignment``) and regenerated with causal fits.
+
+AC-36 (L16): the audio of *every* stored row that is still in the dataset is checked before anything is written --
+the selected records and the rows outside the selection (``splits`` / ``limit``) alike. A row whose PCM changed
+never receives the metadata of the new audio: RESUME is refused (nothing written), or, when the caller asks for it
+(``invalidate_changed``, CLI ``--invalidate-changed``), the row is archived (``invalidated_records``: its stored
+identity and metadata, never the new ones) and removed before any metadata update or reuse; a selected record is then
+measured again from its current audio, one outside the selection stays absent until a run selects it.
+
+AC-35 (L16): the payload has a schema version (:data:`PAYLOAD_SCHEMA`) and keeps the multiresolution diagnostics of
+:func:`phonolab.tracking.describe` / :func:`phonolab.causal.assemble` (``ambiguous_points``, ``cross_resolution`` --
+the statuses of every resolution -- and ``causal``) next to the per-point ``cross`` / ``cross_flags`` columns.
+:func:`load_measurement` returns them with ``diagnostics``: STORED (checked against the point columns), or, for a
+payload written before L16, RECOMPUTED_FROM_POINT_COLUMNS (the same functions on the stored columns, cross-checked
+against the stored totals) or NOT_RECOVERABLE (``None``, never a default value).
 """
 
 from __future__ import annotations
@@ -63,8 +77,9 @@ class MeasureProducerError(MeasureResumeError):
 #: AC-37 (L15): entry points of the code that produces the stored (raw) measurements: the analysis and the
 #: description modules entirely (``measurement``, ``tracking`` and their imports), and here the compaction
 RAW_PRODUCERS = (("measure_run", "compact"), ("measure_run", "pack"), ("measure_run", "summary_of"))
-#: ... and of the code that regenerates the derived per-point fits on load (``tracking`` entirely: the fits)
-DERIVED_PRODUCERS = (("measure_run", "unpack"), ("measure_run", "regenerate"))
+#: ... and of the code that regenerates the derived per-point fits on load (``tracking`` entirely: the fits) and
+#: (AC-35, L16) checks or recomputes the multiresolution diagnostics from the stored point columns
+DERIVED_PRODUCERS = (("measure_run", "unpack"), ("measure_run", "regenerate"), ("measure_run", "stored_diagnostics"))
 
 
 def raw_producer() -> str:
@@ -130,11 +145,25 @@ _NARROW = {"frame": np.int32, "flags": np.uint8, "cross_flags": np.uint8, "snr_d
 _INTEGER = ("frame", "flags", "cross", "cross_flags")
 
 
+#: AC-35 (L16): layout version of a stored payload. 2: the multiresolution diagnostics are stored; a payload without
+#: ``payload_schema`` was written before L16 (only ``unresolved_points`` and the point columns)
+PAYLOAD_SCHEMA = 2
+#: AC-35: the global multiresolution diagnostics of a description (statuses of every point are in its columns)
+DIAGNOSTIC_KEYS = ("unresolved_points", "ambiguous_points", "cross_resolution", "causal")
+
+
 def compact(described: dict) -> dict:
     """Measured values only. Per resolution, the points of all tracks form one columnar table (track ``i``
     owns rows ``offsets[i]:offsets[i+1]``); integer, flag and SNR columns are narrowed, frequency, time,
-    amplitude and phase stay Float64. Scalar descriptors are kept; per-point fits are regenerated on load."""
-    output = {"unresolved_points": described["unresolved_points"], "resolutions": []}
+    amplitude and phase stay Float64. Scalar descriptors are kept; per-point fits are regenerated on load.
+
+    AC-35 (L16): the multiresolution diagnostics (:data:`DIAGNOSTIC_KEYS`) are stored as described, with the
+    schema version; ``causal`` is the description's own label (a centred description has none: False)."""
+    output = {"payload_schema": PAYLOAD_SCHEMA, "unresolved_points": described["unresolved_points"],
+              "ambiguous_points": described["ambiguous_points"],
+              "cross_resolution": [{"size": item["size"], "points_by_status": dict(item["points_by_status"])}
+                                   for item in described["cross_resolution"]],
+              "causal": bool(described.get("causal", False)), "resolutions": []}
     for result in described["resolutions"]:
         tracks, columns, lengths = [], {}, []
         for track in result["tracks"]:
@@ -186,6 +215,70 @@ def regenerate(stored: dict, config: MeasureConfig, sample_rate: int) -> dict:
             track["phase_deviation"], _ = phase_deviation(arrays, config, fits["half_width"], bin_hz,
                                                           result["hop"] / sample_rate)
     return stored
+
+
+def point_diagnostics(resolutions: list) -> dict | None:
+    """AC-35 (L16): the multiresolution diagnostics of a stored payload recomputed from its point columns, with the
+    functions of :func:`phonolab.tracking.cross_resolution_evidence`: per resolution except the longest, the tally
+    of the decisive status (:func:`phonolab.crossres.combined` of the statuses packed in ``cross``) of every point,
+    and the totals of the ``cross_flags`` (UNRESOLVED; any other flag: ambiguous). ``None`` when a resolution with
+    points lacks one of the columns (nothing can be recomputed)."""
+    count = len(resolutions)
+    tallies, unresolved, ambiguous = [], 0, 0
+    for index, result in enumerate(resolutions[:-1]):
+        points = result.get("points") or {}
+        offsets = np.asarray(result.get("offsets", np.zeros(1, np.int64)))
+        size = int(offsets[-1]) if len(offsets) else 0
+        tally = {name: 0 for name in crossres.STATUS_NAMES}
+        if size:
+            if "cross" not in points or "cross_flags" not in points:
+                return None
+            positions = count - index - 1
+            for word in crossres.from_words(points["cross"]):
+                tally[crossres.STATUS_NAMES[crossres.combined(crossres.unpack(word, positions))]] += 1
+            flags = np.asarray(points["cross_flags"]).astype(np.int64)
+            unresolved += int(np.sum(flags == crossres.UNRESOLVED))
+            ambiguous += int(np.sum((flags != 0) & (flags != crossres.UNRESOLVED)))
+        tallies.append({"size": result["size"], "points_by_status": tally})
+    return {"unresolved_points": unresolved, "ambiguous_points": ambiguous, "cross_resolution": tallies}
+
+
+def stored_diagnostics(stored: dict, config: MeasureConfig, summary: dict | None = None) -> dict:
+    """AC-35 (L16): the multiresolution diagnostics of a stored payload (still columnar: before :func:`regenerate`)
+    with an explicit status. Schema :data:`PAYLOAD_SCHEMA`: STORED, checked against the point columns
+    (STORED_INCONSISTENT otherwise, values kept as stored). Before L16 (no ``payload_schema``): the statuses of every
+    point are stored (``cross``, ``cross_flags``), so ``ambiguous_points`` and ``cross_resolution`` are recomputed
+    from them and ``causal`` is the stored configuration's alignment (``describe`` follows it) --
+    RECOMPUTED_FROM_POINT_COLUMNS when the recomputed totals equal the stored ones (``unresolved_points`` of the
+    payload, both totals of the row's summary); otherwise NOT_RECOVERABLE and the three values are ``None``.
+    An unknown schema is refused. Fills ``stored`` and returns the status record."""
+    schema = stored.get("payload_schema")
+    recomputed = point_diagnostics(stored["resolutions"])
+    causal = config.alignment == "causal"
+    if schema == PAYLOAD_SCHEMA:
+        checks = {key: recomputed is not None and stored.get(key) == recomputed[key]
+                  for key in ("unresolved_points", "ambiguous_points", "cross_resolution")}
+        checks["causal"] = stored.get("causal") is causal
+        return {"status": "STORED" if all(checks.values()) else "STORED_INCONSISTENT", "schema": schema,
+                "checks": checks}
+    if schema is not None:
+        raise MeasureResumeError(f"payload schema {schema!r} is unknown to this code (known: {PAYLOAD_SCHEMA} and the "
+                                 "layout before L16)")
+    checks = {"unresolved_points": recomputed is not None and stored.get("unresolved_points") == recomputed["unresolved_points"]}
+    for key in ("unresolved_points", "ambiguous_points"):
+        if summary is not None and key in summary:
+            checks[f"summary_{key}"] = recomputed is not None and summary[key] == recomputed[key]
+    recovered = recomputed is not None and all(checks.values())
+    stored.update(ambiguous_points=recomputed["ambiguous_points"] if recovered else None,
+                  cross_resolution=recomputed["cross_resolution"] if recovered else None,
+                  causal=causal if recovered else None)
+    return {"status": "RECOMPUTED_FROM_POINT_COLUMNS" if recovered else "NOT_RECOVERABLE", "schema": None,
+            "written": "before L16 (payload without the multiresolution diagnostics)", "checks": checks,
+            "sources": {"unresolved_points": "stored",
+                        "ambiguous_points": "recomputed from the stored cross_flags of every point",
+                        "cross_resolution": "recomputed from the stored cross statuses of every point",
+                        "causal": "the stored configuration (alignment)"} if recovered else {},
+            "not_recoverable": [] if recovered else ["ambiguous_points", "cross_resolution", "causal"]}
 
 
 def pack(described: dict) -> bytes:
@@ -291,8 +384,11 @@ def summary_of(described: dict, seconds: float) -> dict:
 
 def measure_dataset(roots, results: str | Path, *, config: MeasureConfig | None = None, device: str = "cpu",
                     splits=None, limit: int | None = None, seed: int = 0, workers: int = 1,
-                    progress=None) -> dict:
-    """Measure every record (or ``splits`` / the first ``limit``) and store the results; resumable."""
+                    progress=None, invalidate_changed: bool = False) -> dict:
+    """Measure every record (or ``splits`` / the first ``limit``) and store the results; resumable.
+
+    AC-36 (L16): a stored row whose audio changed -- selected or not -- refuses the RESUME before anything is
+    written, unless ``invalidate_changed``: the row is then archived and removed first (module docstring)."""
     config = config or MeasureConfig()
     results = Path(results)
     results.mkdir(parents=True, exist_ok=True)
@@ -309,10 +405,31 @@ def measure_dataset(roots, results: str | Path, *, config: MeasureConfig | None 
         producers = _check_meta(connection, config)
         done = {row[0]: {"pcm_hash": row[1], "metadata": json.loads(row[2]) if row[2] else None, "hash": row[3]}
                 for row in connection.execute("SELECT id, pcm_hash, metadata, metadata_hash FROM records")}
-        changed = [record.id for record in records if record.id in done and done[record.id]["pcm_hash"] != record.pcm_hash]
+        # AC-36 (L16): every stored row still in the dataset, selected or not, before any write (a row outside the
+        # selection would otherwise get the metadata of its new audio over the measurements of the old one)
+        selected = {record.id for record in records}
+        changed = sorted(record_id for record_id, row in done.items()
+                         if record_id in every and row["pcm_hash"] != every[record_id].pcm_hash)
+        if changed and not invalidate_changed:
+            outside = sum(1 for record_id in changed if record_id not in selected)
+            raise MeasureResumeError(
+                f"RESUME refused, the audio of {len(changed)} measured record(s) changed (e.g. {changed[0]}; {outside} "
+                "outside this selection): their stored measurements belong to other audio and would receive its "
+                "metadata; measure into a new results directory instead, or invalidate them explicitly "
+                "(invalidate_changed=True / --invalidate-changed: archived, removed, measured again when selected)")
+        invalidated = []
         if changed:
-            raise MeasureResumeError(f"RESUME refused, the audio of {len(changed)} measured record(s) changed "
-                                     f"(e.g. {changed[0]}); measure into a new results directory instead")
+            connection.execute("CREATE TABLE IF NOT EXISTS invalidated_records (id TEXT NOT NULL, pcm_hash TEXT, "
+                               "config_key TEXT, split TEXT, label TEXT, metadata TEXT, metadata_hash TEXT, "
+                               "reason TEXT NOT NULL)")
+            for record_id in changed:
+                # the stored identity and metadata only -- never the new audio's
+                connection.execute("INSERT INTO invalidated_records SELECT id, pcm_hash, config_key, split, label, "
+                                   "metadata, metadata_hash, 'PCM_CHANGED' FROM records WHERE id = ?", (record_id,))
+                connection.execute("DELETE FROM records WHERE id = ?", (record_id,))
+                invalidated.append({"id": record_id, "stored_pcm_hash": done[record_id]["pcm_hash"],
+                                    "current_pcm_hash": every[record_id].pcm_hash, "selected": record_id in selected})
+                del done[record_id]
         # rows of records that are no longer part of the dataset: never read again with a stale partition
         for record_id in sorted(set(done) - set(every)):
             connection.execute("DELETE FROM records WHERE id = ?", (record_id,))
@@ -385,6 +502,9 @@ def measure_dataset(roots, results: str | Path, *, config: MeasureConfig | None 
         "metadata_updated_fields": dict(sorted(Counter(field for fields in metadata_updates.values() for field in fields).items())),
         "metadata_updated_examples": dict(list(metadata_updates.items())[:20]),
         "removed_records_no_longer_in_dataset": len(removed), "removed_examples": removed[:20],
+        # AC-36 (L16): rows whose audio changed, archived and removed before any update (invalidate_changed)
+        "invalidated_changed_audio": len(invalidated), "invalidated_examples": invalidated[:20],
+        "invalidated_not_measured_again": sorted(item["id"] for item in invalidated if not item["selected"])[:20],
         "partition_integrity": integrity,
         "stored_records": total[0], "stored_audio_seconds": total[1], "stored_compute_seconds": total[2],
         "stored_payload_bytes": total[3],
@@ -444,10 +564,15 @@ def load_measurement(results: str | Path, record_id: str, *, derived: bool = Tru
     the stored ones whatever the status (reported). Derivatives regenerated by a code other than the recorded one
     (CHANGED, INVALID_STORED, or NOT_RECORDED for a base written before L15) are refused
     (:class:`MeasureProducerError`) -- they would be combined silently with the stored measurements -- unless
-    ``accept_other_derivation``; the result is then labelled ``DERIVED_BY_OTHER_PRODUCER``. Reading writes nothing."""
+    ``accept_other_derivation``; the result is then labelled ``DERIVED_BY_OTHER_PRODUCER``. Reading writes nothing.
+
+    AC-35 (L16): ``diagnostics`` (:func:`stored_diagnostics`) says whether the multiresolution diagnostics
+    (``ambiguous_points``, ``cross_resolution``, ``causal``) are the stored ones or recomputed from the point columns
+    of a payload written before L16 (or not recoverable: ``None``)."""
     connection = sqlite3.connect(Path(results) / DATABASE)
     try:
-        row = connection.execute("SELECT payload, sample_rate FROM records WHERE id = ?", (record_id,)).fetchone()
+        row = connection.execute("SELECT payload, sample_rate, summary FROM records WHERE id = ?",
+                                 (record_id,)).fetchone()
         meta = dict(connection.execute("SELECT key, value FROM meta").fetchall())
     finally:
         connection.close()
@@ -457,6 +582,8 @@ def load_measurement(results: str | Path, record_id: str, *, derived: bool = Tru
     provenance = {"raw_producer": status["raw_producer"], "derived_producer": status["derived_producer"],
                   "recorded": {key: meta.get(key) for key in PRODUCER_KEYS}, "derived": bool(derived)}
     stored = unpack(row[0])
+    config = MeasureConfig.from_dict(json.loads(meta["config"]))
+    diagnostics = stored_diagnostics(stored, config, json.loads(row[2]) if row[2] else None)
     if derived:
         if status["derived_producer"] != "VERIFIED":
             if not accept_other_derivation:
@@ -465,11 +592,12 @@ def load_measurement(results: str | Path, record_id: str, *, derived: bool = Tru
                     f"(derived_producer {status['derived_producer']}): read with derived=False, or accept it "
                     "explicitly (accept_other_derivation=True, labelled DERIVED_BY_OTHER_PRODUCER)")
             provenance["status"] = "DERIVED_BY_OTHER_PRODUCER"
-        stored = regenerate(stored, MeasureConfig.from_dict(json.loads(meta["config"])), int(row[1]))
+        stored = regenerate(stored, config, int(row[1]))
     provenance.setdefault("status", "VERIFIED" if all(value == "VERIFIED" for value in status.values())
                           else "RAW_PRODUCER_" + status["raw_producer"] if status["raw_producer"] != "VERIFIED"
                           else "RAW_VERIFIED_DERIVED_PRODUCER_" + status["derived_producer"])
     stored["provenance"] = provenance
+    stored["diagnostics"] = diagnostics
     return stored
 
 

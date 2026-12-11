@@ -1965,7 +1965,10 @@ class GroupLedger:
     examined group (segment key, resolution, member components), and per segment, resolution and selector the
     inclusive cursor of :func:`group_candidates` (the number of groups of its budget-independent order
     already examined and stored). A later run starts at least at the cursor and continues the same order;
-    nothing examined is recomputed or dropped. Keyed by :data:`FEATURES_REVISION` (the code that computed it).
+    nothing examined is recomputed or dropped. Keyed by :data:`FEATURES_REVISION` (the code that computed it) and,
+    DSR-20 (L16), by the fingerprint of that code (:func:`features_producer`): groups examined by another
+    implementation of the same revision are never reused (they are examined again; rows keyed by the revision only,
+    written before L16, are not read).
 
     D11 (PAS 9): one group target per collection (:meth:`plan` / :meth:`begin` / :meth:`finish`): the same
     budget after an interrupted collection resumes at the pending target -- every segment of one event set is
@@ -1974,6 +1977,9 @@ class GroupLedger:
 
     def __init__(self, path: str | Path):
         self.connection = sqlite3.connect(str(path))
+        # DSR-20 (L16): the revision and the fingerprint of the deriving code
+        self.producer = features_producer()
+        self.revision = f"{FEATURES_REVISION}|{self.producer}"
         self.connection.execute("CREATE TABLE IF NOT EXISTS operations (revision TEXT, key TEXT, value TEXT, "
                                 "PRIMARY KEY (revision, key))")
         self.connection.execute("CREATE TABLE IF NOT EXISTS groups (revision TEXT, key TEXT, scope TEXT, members TEXT, "
@@ -1983,13 +1989,13 @@ class GroupLedger:
 
     def _op(self, key: str):
         row = self.connection.execute("SELECT value FROM operations WHERE revision = ? AND key = ?",
-                                      (FEATURES_REVISION, key)).fetchone()
+                                      (self.revision, key)).fetchone()
         return None if row is None else json.loads(row[0])
 
     def _set_op(self, **values) -> None:
         with self.connection:
             self.connection.executemany("INSERT OR REPLACE INTO operations VALUES (?, ?, ?)",
-                                        [(FEATURES_REVISION, k, json.dumps(v)) for k, v in values.items()])
+                                        [(self.revision, k, json.dumps(v)) for k, v in values.items()])
 
     def plan(self, budget: int | None) -> dict:
         """Group target of one collection (pure): RESUME_INTERRUPTED (a pending collection: its target),
@@ -2013,7 +2019,7 @@ class GroupLedger:
 
     def cursor(self, key: str, scope: str) -> int:
         row = self.connection.execute("SELECT cursor FROM cursors WHERE revision = ? AND key = ? AND scope = ?",
-                                      (FEATURES_REVISION, key, scope)).fetchone()
+                                      (self.revision, key, scope)).fetchone()
         return int(row[0]) if row else 0
 
     def set_cursor(self, key: str, scope: str, value: int) -> None:
@@ -2021,26 +2027,43 @@ class GroupLedger:
         value = max(int(value), self.cursor(key, scope))
         with self.connection:
             self.connection.execute("INSERT OR REPLACE INTO cursors VALUES (?, ?, ?, ?)",
-                                    (FEATURES_REVISION, key, scope, value))
+                                    (self.revision, key, scope, value))
 
     def get(self, key: str, scope: str, members: tuple) -> dict | None:
         row = self.connection.execute("SELECT item FROM groups WHERE revision = ? AND key = ? AND scope = ? AND members = ?",
-                                      (FEATURES_REVISION, key, scope, ",".join(map(str, members)))).fetchone()
+                                      (self.revision, key, scope, ",".join(map(str, members)))).fetchone()
         return None if row is None else {k: float(v) for k, v in json.loads(row[0]).items()}
 
     def put(self, key: str, scope: str, members: tuple, item: dict) -> None:
         clean = {k: float(v) for k, v in item.items() if math.isfinite(v)}
         with self.connection:
             self.connection.execute("INSERT OR REPLACE INTO groups VALUES (?, ?, ?, ?, ?)",
-                                    (FEATURES_REVISION, key, scope, ",".join(map(str, members)), json.dumps(clean)))
+                                    (self.revision, key, scope, ",".join(map(str, members)), json.dumps(clean)))
 
     def close(self) -> None:
         self.connection.close()
 
 
 #: D10 (requirement 16): entry points of the code that produces the stored events (the features derived from
-#: them are recomputed at every collection and keyed by :data:`FEATURES_REVISION`, never stored here)
+#: them are recomputed at every collection and keyed by :data:`FEATURES_REVISION`, never stored here; DSR-20: their
+#: own producer is :data:`FEATURE_PRODUCERS`, recorded in the event set)
 EVENT_PRODUCERS = (("events", "measure_events"), ("events", "segment_events"))
+
+
+#: DSR-20 (L16): entry points of the code that derives the event-set properties from the stored events
+#: (:func:`segment_features`, with the group relations kept by :class:`GroupLedger`). Recorded apart from
+#: :data:`EVENT_PRODUCERS`: a change of the derivation alone (same raw producer, same revisions) must not certify
+#: the derived columns of an event set computed by the previous code
+FEATURE_PRODUCERS = (("events", "segment_features"), ("events", "GroupLedger"))
+
+
+def features_producer() -> str:
+    """DSR-20 (L16): fingerprint (:func:`phonolab.provenance.producer_fingerprint`) of the code deriving the event-set
+    properties: the definitions of this module and of :mod:`phonolab.trajectory` reached from
+    :data:`FEATURE_PRODUCERS`, and the measurement modules entirely (as for :func:`events_producer`)."""
+    from .provenance import producer_fingerprint
+
+    return producer_fingerprint(FEATURE_PRODUCERS, ("events", "trajectory"), ("measurement", "tracking", "surfaces"))
 
 
 def events_producer() -> str:
@@ -2098,7 +2121,7 @@ class EventCache:
         self.connection.close()
 
 
-__all__ = ["EVENTS_REVISION", "FEATURES_REVISION", "MIN_COMPONENT_POINTS", "KAPPA_F", "KAPPA_L", "BAND_EDGES", "COMPONENT_FIELDS",
+__all__ = ["EVENTS_REVISION", "FEATURES_REVISION", "FEATURE_PRODUCERS", "features_producer", "MIN_COMPONENT_POINTS", "KAPPA_F", "KAPPA_L", "BAND_EDGES", "COMPONENT_FIELDS",
            "TRAJECTORY_FIELDS", "CLUSTER_FIELDS", "COMPONENT_FEATURES", "PAIR_FEATURES", "CROSS_FEATURES", "SELECTORS",
            "COMPONENT_GROUP_FEATURES", "GROUP_FEATURES", "EVENT_PRODUCERS", "events_producer", "entry_window", "GROUP_EVENTS", "GROUP_STATES", "ORDERS", "entry_dynamics",
            "group_relations", "group_series", "group_candidates", "relation_trajectories", "GroupLedger",

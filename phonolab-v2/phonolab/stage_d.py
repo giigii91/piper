@@ -72,7 +72,7 @@ from .context import (ContextCorpus, ContextError, ContextTable, _mono, check_mo
 from .dataset import ACCOUNT_STATES, SPEAKER_IDENTITY_RULE, read_audio
 from .decompose import EFFECT_SIZE, UNIT_LABEL, Design, classify, decompose
 from .events import (EVENTS_REVISION, FEATURES_REVISION, EventCache, GroupLedger, entry_window, events_key,
-                     events_producer, measure_events, parse_feature, segment_features)
+                     events_producer, features_producer, measure_events, parse_feature, segment_features)
 from .grammar import (COEFFICIENT_OPS, NOT_GENERATED, ChainSpace, Columns, _se_column, column_states,
                       evaluate_fitted, generate, lazy_families, se_name)
 from .grammar import stability as numeric_stability
@@ -618,6 +618,9 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
     # every stored event key can be recomputed (:func:`eventset_provenance`)
     stats.update({"config": config.to_dict(), "config_key": config.key(), "measurement_revision": MEASUREMENT_REVISION,
                   "producer": producer["code"], "producer_check": producer["status"],
+                  # DSR-20 (L16): the code that derived the properties (rows of this event set), apart from the
+                  # code of the stored events -- the group ledger was read and written under the same fingerprint
+                  "features_producer": group_ledger.producer,
                   # DSR-09 (L15): counts and origin of the producer record of the effective revision
                   "producer_record": {k: producer.get(k) for k in PRODUCER_RECORD_FIELDS}, "modes": list(modes),
                   "splits": sorted(set(splits)), "group_budget": group_budget, "group_target": group_target,
@@ -646,8 +649,14 @@ def eventset_provenance(eventset: "EventSet") -> dict:
     must be the key recomputed (:func:`phonolab.events.events_key`) from the configuration, the source PCM
     identity, the mode and the row's interval. Status VERIFIED or the first reason with its counts:
     PROVENANCE_MISSING (event set written before D10), MISSING_KEYS, REVISION_CHANGED, PRODUCER_CHANGED,
-    CONFIG_MISMATCH, MODE_MISSING, UNKNOWN_SOURCE, SOURCE_MISMATCH, KEY_MISMATCH, POPULATION_INCONSISTENT,
-    DATASET_DIGEST_MISMATCH.
+    FEATURES_PRODUCER_NOT_RECORDED, FEATURES_PRODUCER_CHANGED, FEATURES_PRODUCER_INVALID_STORED, CONFIG_MISMATCH,
+    MODE_MISSING, UNKNOWN_SOURCE, SOURCE_MISMATCH, KEY_MISMATCH, POPULATION_INCONSISTENT, DATASET_DIGEST_MISMATCH.
+
+    DSR-20 (L16): the derived properties (the rows) have their own producer (:func:`phonolab.events.features_producer`),
+    compared exactly like the producer of the events: ``raw_producer`` and ``features_producer`` report both statuses
+    separately (a change of the derivation alone leaves the raw events VERIFIED -- they stay reusable from the event
+    cache -- and the event set is not VERIFIED). An event set written before L16 has no record of it:
+    FEATURES_PRODUCER_NOT_RECORDED, never VERIFIED (its derivation cannot be demonstrated).
 
     DSR-26: the population registry (``stats["population"]``, :func:`population_registry`) is a required key --
     an event set collected before it (``MISSING_KEYS``, ``stats_keys_missing: ["population"]``) does not say which
@@ -670,9 +679,18 @@ def eventset_provenance(eventset: "EventSet") -> dict:
         return {**out, "status": "REVISION_CHANGED", "revisions": changed}
     # D11: the full fingerprint, compared exactly (an empty / truncated value is never a match)
     producer = compare_fingerprint(stats["producer"], events_producer())
+    # DSR-20 (L16): the producer of the derived properties, reported apart from the producer of the raw events
+    derived = compare_fingerprint(stats.get("features_producer"), features_producer())
+    out.update(raw_producer=producer, features_producer=derived)
     if producer != "VERIFIED":
         return {**out, "status": "PRODUCER_CHANGED" if producer == "CHANGED" else "PRODUCER_" + producer,
                 "producer": producer}
+    if derived != "VERIFIED":
+        return {**out, "status": "FEATURES_PRODUCER_" + derived,
+                "reason": "the derived properties of the rows were computed by another code than the current one"
+                          if derived == "CHANGED" else
+                          "no fingerprint of the code that derived the properties (event set written before L16)"
+                          if derived == "NOT_RECORDED" else "malformed stored fingerprint of the deriving code"}
     if stats.get("producer_check") != "VERIFIED":
         # the cached events predate the producer record: their compatibility is assumed, not verified
         out["status_if_rows_verified"] = "COMPATIBLE_ASSUMED"

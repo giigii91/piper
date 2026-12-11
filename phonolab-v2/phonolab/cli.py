@@ -358,6 +358,10 @@ def parser():
     measure.add_argument("--limit", type=_positive, help="numai primele N înregistrări (în ordinea deterministă)")
     measure.add_argument("--seed", type=int, default=0)
     measure.add_argument("--workers", type=_positive, default=1)
+    measure.add_argument("--invalidate-changed", action="store_true",
+                         help="AC-36: rândurile stocate al căror PCM s-a schimbat (selectate sau nu) sunt arhivate și "
+                              "eliminate înainte de orice actualizare, apoi remăsurate când sunt selectate; fără opțiune, "
+                              "RESUME este refuzat")
 
     measure_audit = commands.add_parser("measure-audit", help="etapa C: eroarea numerică a fiecărui descriptor pe semnale cunoscute")
     measure_audit.add_argument("--output", type=Path, required=True)
@@ -828,9 +832,11 @@ def main(argv=None):
             config = MeasureConfig.from_dict(args.config)
             report = measure_dataset(args.dataset, args.results, config=config, device=args.device, splits=args.split,
                                      limit=args.limit, seed=args.seed, workers=args.workers,
-                                     progress=lambda done, total, record: print(f"{done}/{total} {record}", file=sys.stderr))
+                                     progress=lambda done, total, record: print(f"{done}/{total} {record}", file=sys.stderr),
+                                     invalidate_changed=args.invalidate_changed)
             _print({key: report[key] for key in ("records_selected", "measured_now", "resumed_skipped", "stored_records",
-                                                 "stored_payload_bytes", "this_run", "backend", "config_key")})
+                                                 "invalidated_changed_audio", "stored_payload_bytes", "this_run",
+                                                 "backend", "config_key")})
         elif args.command == "measure-audit":
             from .measure_audit import write_audit
             from .measurement import MeasureConfig
