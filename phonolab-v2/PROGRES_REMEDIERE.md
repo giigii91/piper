@@ -2,45 +2,54 @@
 
 ## Lotul curent
 
-**L12 · AC-04 (HIGH), DSR-28 (HIGH), DSR-31 (MEDIUM) · PREGĂTIT, neautorizat.** L11 este încheiat (secțiunea „Loturi încheiate / L11”). Implementarea și testele L12 așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
+**L13 · DSR-22 (HIGH, include AC-33), AC-18 (HIGH), AC-14 (MEDIUM) · PREGĂTIT, neautorizat.** L12 este încheiat (secțiunea „Loturi încheiate / L12”). Implementarea și testele L13 așteaptă o autorizare separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
 
 * **Repere.**
-  * Lucru în `giigii91/piper`, ramura `ccr-f01b93b3-6fni21`, directorul `phonolab-v2/`.
-  * Baza este codul de după L11 (commitul `30a3611`). Auditul citează liniile de la `e10e192`:
-    * AC-04: `measurement.py:405–424, 436–441, 789–806`;
-    * DSR-28: `cli.py:408,875,911–914`, `stage_d.py:383–389,413–429,807–817`;
-    * DSR-31: `cli.py:419–435,448–453`, `stage_d.py:1037–1063,1504–1525,2574–2580,2593–2598`.
-  * `phonolab/measurement.py` nu a fost modificat de L01–L11; liniile citate sunt cele actuale (`__post_init__` la 405–424, comparația la 417).
-  * `phonolab/cli.py` și `phonolab/stage_d.py` au fost modificate de L01–L09 (de exemplu L02, L04, L05, L07). Liniile actuale diferă de cele citate și sunt date mai jos.
-* **AC-04, reverificat static (CONFIRMATĂ static).**
-  * `MeasureConfig.__post_init__` (`measurement.py:415–419`) refuză un prag de fiabilitate relaxat prin `(valoare − implicit) · direcție < 0`.
-  * Pentru NaN expresia este falsă, deci `if_tolerance_bins = NaN` și `nonstationary_fraction = NaN` sunt acceptate.
-  * La 791–793, `np.abs(...) > NaN · bin_hz` este fals pentru orice dezacord. Rezultatul este `inconsistent = False`, iar filtrul de fiabilitate nu mai acționează.
-  * Nu există o verificare generală a finitudinii pentru câmpurile numerice. Infinitul pozitiv pe un prag cu direcția +1 (de exemplu `snr_db`) trece de asemenea comparația.
-* **DSR-28, reverificat static (CONFIRMATĂ static).**
-  * `cli.py:411`: `--mode` are `action="append"`.
-  * `cli.py:886`: `modes = tuple(args.mode or (...))` nu elimină duplicatele.
-  * `stage_d.py:548–562` parcurge `for mode in modes` pentru fiecare segment și face `clusters[(mode, label)].append(...)` (linia 556). Un mod repetat adaugă aceeași intrare de două ori pe segment, în timp ce `meta` primește un singur rând (linia 562).
-  * Consumatorul `recurrent_summary` (`stage_d.py:1080`) indexează clusterele după poziția rândului. Este de confirmat prin rulare că deplasarea atribuie clusterele altei etichete.
-* **DSR-31, reverificat static (CONFIRMATĂ static).**
-  * `cli.py:422` și `cli.py:432`: `--bootstrap-budget` este `int`, fără verificarea semnului; `--exploration` este `float`, fără verificarea finitudinii sau a domeniului [0, 1].
-  * `stage_d.py:2905`: `deep = ranked[:bootstrap_budget]`. Pentru −1 se analizează toate proprietățile, mai puțin ultima.
-  * `stage_d.py:1963`: `block = schedule_block or budget`. Pentru bugetul 0 fără bloc explicit, blocul este 0.
-  * `relation_schedule` (`stage_d.py:1309–1321`): cu `block = 0`, `size = min(0, …) = 0` la fiecare iterație a buclei `while remaining`. Este de confirmat prin rulare că bucla nu avansează.
-* **De confirmat prin rulare la începutul lotului:** toate trei, pe codul de după L11, cu date sintetice. Constatările de mai sus sunt numai statice.
-* **Cerințe afectate:** R11 (AC-04); R7, R13, R16, R27 și R31 (DSR-28); R16, R33 și PAS 8.9 (DSR-31). AUDIT_REMEDIERI.md §1 cere:
-  * validarea finitudinii și a domeniului pragurilor, bugetelor, fracțiilor și limitelor la intrarea în API și CLI;
-  * bugetul zero ca zero muncă pentru familia respectivă, cu bloc de planificare pozitiv;
-  * refuzul sau normalizarea modurilor repetate înainte de construirea tabelelor;
-  * câte un set de clustere pe rând și mod.
+  * Se lucrează în `giigii91/piper`, pe ramura `ccr-f01b93b3-6fni21`, în directorul `phonolab-v2/`.
+  * Baza este codul de după L12 (commitul `9ea08cd`).
+  * Auditul citează liniile de la `e10e192`:
+    * DSR-22: `events.py:491`, `stage_d.py:2804–2820` (linia 2808);
+    * AC-33: `events.py:491,1632`, `resolution_study.py:44,213–225`, `uncertainty.py:48,155–170,257–271`;
+    * AC-18: `crossres.py:95–106`, `tracking.py:97–103,1096–1099`;
+    * AC-14: `context.py:358–369`, `measurement.py:1027–1036`.
+  * L01–L12 nu au modificat `crossres.py`, `tracking.py`, `events.py`, `resolution_study.py`, `uncertainty.py` și `causal.py`.
+  * Au fost modificate `context.py` (L02, L03, L07, L12), `measurement.py` (L12) și `stage_d.py` (L01–L05, L07, L12). Liniile actuale ale acestor fișiere sunt date mai jos.
+* **DSR-22 / AC-33, reverificat static: CONFIRMATĂ static.**
+  * `events.py:491` produce eticheta rezoluției `f"{spec.size * 1000 / sample_rate:g}"` în milisecunde. 136 de eșantioane la 16 kHz dau `8.5`; 176 de eșantioane la 44,1 kHz dau `3.99093`.
+  * Consumatorii acceptă însă numai milisecunde întregi:
+    * `stage_d.py:3220`: `re.match(r"^\w+:res\d+:crank\d+~\d+:lr$", name)`. Perechea `lr` a unei rezoluții fracționare nu ajunge în `pair_features` (coevoluția armonică).
+    * `resolution_study.py:44`: `_RES = ...res(?P<ms>\d+)...`. Studiul acoperirii omite rezoluția.
+    * `uncertainty.py:48`: `_CRANK = ...res\d+...`. Studiul perturbației nu aplică masca pentru schimbarea numărului de componente.
+  * Nu există un parser comun al numelui de trăsătură care să păstreze tokenul rezoluției.
+* **AC-18, reverificat static: CONFIRMATĂ static.**
+  * `crossres.py:90,98–102`: `BITS = 4`, iar `pack` face `word |= int(status) << (BITS * position)`, fără limită de poziții.
+  * Cuvântul ajunge în `track.cross` (`causal.py:451` și calea offline din `tracking.py`). `Track.arrays` îl convertește la `np.int64` (`tracking.py:102`).
+  * `MeasureConfig` nu limitează numărul de rezoluții. Cu 16 rezoluții mai lungi, un status ≥ 8 pe ultima poziție depășește 2⁶³−1. Cu 17, orice status ≠ 0 pe ultima poziție depășește 2⁶⁴.
+  * Rămâne de confirmat prin rulare dacă eroarea apare la conversie sau dacă statusul se trunchiază în tăcere.
+* **AC-14, reverificat static: CONFIRMATĂ static.**
+  * `context.py:602–613`, `admissibility`: specificațiile se iau de la rata primului segment (`segments[0].sample_rate`). Un segment e considerat admisibil intern dacă `length >= spec.size + 1`, fără să se verifice existența unei ancore pe grila hop.
+  * `interior_anchors` (`measurement.py:1080`) nu este folosit. Pentru N=64, hop=8, aliniere centrată și 65 de eșantioane, nu există nicio ancoră internă, dar raportul o numără.
+  * Un lot mixt 16/48 kHz folosește dimensiunile de fereastră ale primei rate.
+* **De confirmat prin rulare la începutul lotului:** toate trei, pe codul de după L12, cu date sintetice. Constatările de mai sus sunt numai statice.
+* **Cerințe afectate:**
+  * DSR-22 / AC-33: R3, R8, R11, R19, R26, R27, R29; PAS 3.8, PAS 5.7, PAS 7.5;
+  * AC-18 și AC-14: R8.
+* **Ce cere AUDIT_REMEDIERI.md §1:**
+  * rezoluția reprezentată prin dimensiunea în eșantioane, rată și identificatorul exact;
+  * același parser în analiza armonică, în acoperire și în calibrare;
+  * mai mult de 64 de stări codificate configurabil;
+  * admisibilitatea derivată din ancorele interne, din hop și din rata fiecărei surse.
+
+  Codarea injectivă a selectorilor numerici (EN-02) este lotul L14.
 * **Criteriile de acceptare** (AUDIT_TESTE_PAS_10.md), pe stimuli sintetici:
-  * **AC-04.** CLI sau config JSON cu NaN, infinit și parametri în afara domeniului. Configurația este refuzată înainte de construirea ferestrelor. În controlul cu parametri finiți, două estimări IF incompatibile sunt marcate ca atare.
-  * **DSR-28.** Două etichete cu frecvențe disjuncte și un mod repetat, prin CLI și prin API. Repetarea este respinsă la intrare sau normalizată fără să afecteze asocierea segment–etichetă. Traseele CLI și API trebuie să dea același rezultat.
-  * **DSR-31.** Valorile −1, 0, 1, NaN și o fracție peste 1, prin API și prin CLI. Valorile invalide produc un refuz timpuriu, fără nicio scriere. Zero consumă zero, unu consumă cel mult unu, iar o planificare validă avansează.
-* **Control general:** configurațiile valide de până acum dau aceleași rezultate. Pragurile nu se relaxează și nu se adaugă praguri noi.
-* **Regresie de rulat:** suitele C (`MeasureConfig`), D (`stage_d`, CLI), L01–L11, L08b și `tests/test_probleme_deschise.py`. Cele 24 de eșecuri ale testelor etapei C rămân cu diagnosticul deschis.
+  * **DSR-22.** Două etichete de rezoluție, una întreagă și una fracționară, fiecare cu o relație `lr` și `fco`. Ambele rezoluții apar în analiza perechilor și a armonicității, cu LR și coevoluția asociate corect.
+  * **AC-33.** Ferestre de 136 și de 128 de eșantioane la 16 kHz, apoi ferestre la 44,1 kHz, cu realizări în care numărul componentelor variază. Numele și valorile ferestrelor fracționare apar în ambele verificări. Fiecare componentă este asociată rezoluției reale, inclusiv la 44,1 kHz.
+  * **AC-18.** 17 și 18 rezoluții, cu ultimul status 1 sau 9, offline și streaming. Niciun status nu trunchiază sau suprascrie vecinul. Secvența tuturor rezoluțiilor se reconstruiește bit cu bit după export și import.
+  * **AC-14.** Segmente imediat sub și imediat deasupra primei ancore, plus un lot mixt 16/48 kHz. Numărul ancorelor eligibile provine din eșantioanele și rata fiecărui segment. Pentru N=64, hop=8 și 65 de eșantioane fără ancoră, raportul indică zero.
+* **Control general:** configurațiile cu rezoluții de milisecunde întregi și cu cel mult 15 rezoluții mai lungi dau aceleași rezultate și aceleași nume de trăsături. Schimbarea reprezentării se versionează. Un cache sau un tabel vechi este refuzat explicit sau citit compatibil; nu se reinterpretează în tăcere.
+* **Regresie de rulat:** suitele C (`crossres`, `tracking`, `causal`, `context`), D (`events`, `stage_d`, `resolution_study`, `uncertainty`), L01–L12, L08b și `tests/test_probleme_deschise.py`. Cele 24 de eșecuri ale testelor etapei C rămân cu diagnosticul deschis.
 * **Experiment sau mediu:** NU NECESITĂ (stimuli sintetici). Nu se rulează nimic pe VALIDATION sau TEST reale.
-* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L11 și L08b, regresia, actualizarea registrului, commit și push.
+* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L12 și L08b, regresia, actualizarea registrului, commitul și push-ul.
 
 ## Loturi încheiate
 
@@ -1514,6 +1523,161 @@ Rezultatele negative sunt incluse.
 
 * **Experiment sau hardware:** NU NECESITĂ.
 
+### L12 · AC-04 (HIGH), DSR-28 (HIGH), DSR-31 (MEDIUM) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC
+
+* **Autorizare:** utilizatorul, 2026-12-11. Punct de plecare: registrul `ad8cc9d` și codul `30a3611`.
+* **Commitul codului:** `9ea08cd`. Registrul este actualizat în commitul următor.
+* **Constatările, confirmate prin rulare** pe `30a3611` (Python 3.10.20, date sintetice). Fiecare problemă a fost reprodusă separat, prin interfețele prin care poate apărea.
+  * **AC-04.** Semnal sintetic de 0,5 s la 16 kHz, fereastră de 32 ms, hop de 4 ms. Componente:
+    * un ton de 1000 Hz, stabil și deci fiabil;
+    * o pereche de 3000 + 3020 Hz în același lob, ale cărei două estimări IF nu concordă;
+    * un debut de 5000 Hz la 0,25 s.
+
+    Puncte, pe configurație:
+
+    | Configurație | vârfuri | păstrate de filtru | 1000 Hz păstrate | IF incompatibile (> 0,05 bin) | … marcate `if_inconsistent` | … păstrate | marcate `nonstationary` |
+    |---|---|---|---|---|---|---|---|
+    | normală | 542 | 181 | 117 | 213 | 213 | 0 | 209 |
+    | `if_tolerance_bins = NaN` | 542 | 181 | 117 | 213 | **0** | 0 | 209 |
+    | `nonstationary_fraction = NaN` | 542 | **184** | 117 | 213 | 213 | 0 | **0** |
+
+    * **`if_tolerance_bins = NaN`:** marcajul IF dispare complet (0 din 213). Pe acest semnal punctele incompatibile rămân totuși excluse din filtru prin alți indicatori (`outside_lobe`, `nonstationary`), deci numărul celor păstrate nu se schimbă. Marcajul pierdut este însă real. Orice consumator al indicatorului `IF_INCONSISTENT` nu mai vede dezacordul.
+    * **`nonstationary_fraction = NaN`:** marcajul de nestaționaritate dispare, iar 3 puncte în plus trec filtrul.
+    * **Alte valori acceptate fără refuz:**
+      * `snr_db = NaN` și `snr_db = +∞`: 0 vârfuri;
+      * `min_chirp_spread = NaN`: valorile numărate sunt aceleași;
+      * `if_tolerance_bins` = −∞ sau −1, tratate ca „înăsprire”;
+      * `hop_s = NaN` și `resolutions_s = (NaN,)`: măsurarea cade ulterior cu „cannot convert float NaN to integer”;
+      * `gate_bins = NaN`, `max_gap_frames = −1`, `region_floor_quantile = 2`, `transient_flux_db = ∞`.
+
+      Numai `interference_alpha = NaN` era refuzat.
+    * **Calea JSON:** `{"if_tolerance_bins": NaN, "snr_db": Infinity}` a fost acceptat de `from_dict`.
+    * **CLI:** `measure --config '{"if_tolerance_bins": NaN, …}'` a măsurat o înregistrare și a scris `measurements.sqlite` cu `"if_tolerance_bins": NaN` în metadatele de reluare.
+  * **DSR-28.** Corpus sintetic: 46 de segmente TRAIN, 6 vorbitori, etichetele a/e/s/m/o la frecvențe distincte. Am rulat `stage-d` cu profiluri și am verificat clusterele fiecărui rând față de evenimentele propriului segment, din cache.
+    * Cu `--mode isolated` o singură dată: 46 de rânduri, 46 de intrări de clustere, 0 rânduri cu clusterele altui segment, 46/46 cu cluster la frecvența propriei etichete.
+    * Cu `--mode isolated --mode isolated`: tot **46 de rânduri** (numărul total nu detectează deplasarea), dar 92 de intrări, iar **45/46 de rânduri poartă clusterele altui segment**. De exemplu:
+      * rândul 1 (eticheta e) are clusterele rândului 0 (a);
+      * rândul 2 (s) le are pe ale rândului 1 (e).
+
+      Numai 10/46 de rânduri au cluster la frecvența propriei etichete. `stats["modes"] = ['isolated', 'isolated']`.
+    * `recurrent.json` diferă între cele două rulări (de exemplu `rec0.wav`: [500, 700, 800] față de [375, 700]), la fel și `eventset_digest`.
+    * API-ul `collect_events(modes=('isolated', 'isolated'))` dă același rezultat: 45/46 greșite.
+  * **DSR-31.** Rulat prin `analyze`, parserul CLI și API-ul public `cancellation`.
+    * **−1.**
+      * `bootstrap_budget = −1` a dat 125 din 126 de proprietăți cu bootstrap (`ranked[:-1]`).
+      * `relation_budget = −1` cu checkpoint: 0 relații evaluate, dar 13 fișiere scrise. Registrul relațiilor a rămas cu `last = {"cursor": 0, "mode": "AT_CURSOR", "request": [-1, 0, ""], "target": 0}`.
+      * `chain_budget = −1` și `held_out_features = −1` au fost acceptate.
+      * Parserul a acceptat −1 la `--bootstrap-budget`, `--relation-budget`, `--chain-budget` și `--held-out-features`. A acceptat și `--exploration nan` și `1.5`.
+      * `exploration = NaN` cădea abia după faza de bootstrap. Valorile 1,5 și −0,1 au fost acceptate în tăcere.
+    * **0 și 1 prin `analyze`.** Funcționau deja, deoarece `analyze` trimite un bloc de planificare de 6000:
+      * toate bugetele 0 au dat 0 proprietăți cu bootstrap, 0 relații și operații `AT_CURSOR`;
+      * continuarea cu `relation_budget = 5` a evaluat 5 relații (`NEW_BUDGET`);
+      * bugetul 1 a consumat 1.
+    * **Blocajul presupus: CONFIRMAT, cu pași limitați.** Am apelat API-ul public `cancellation(budget = 0)` fără `schedule_block`, pe intrările reale ale unui apel `analyze` și cu `ledger = None`. Am urmărit cu `sys.settrace` bucla `while remaining:` din `relation_schedule`, oprită după 50 de iterații.
+      * Ținta (buget + avans) a fost 0, blocul 0, cursorul (relații ordonate) 0 la fiecare pas, frontiera (relații rămase) 33 la fiecare pas.
+      * Starea (rămase, ordonate, bloc, conținutul frontierei) a fost **identică la toți cei 50 de pași**, deci fără progres. Fără limitarea pașilor, apelul nu se termină.
+
+#### Remedierea
+
+* **AC-04** (`phonolab/measurement.py`):
+  * `FIELD_DOMAINS` dă domeniul fiecărui câmp numeric. `MeasureConfig.__post_init__` îl verifică **înaintea** regulii „numai înăsprire”, deci o comparație cu NaN nu mai poate trece de ea.
+  * Toate valorile trebuie să fie finite. Domeniile:
+    * `hop_s`, `gate_bins` și fiecare rezoluție: > 0;
+    * `if_tolerance_bins`, `nonstationary_fraction`, `min_chirp_spread`, `max_occlusion_s`, `merge_lobes`, `fit_windows`, `min_region_lobes`: ≥ 0;
+    * `floor_quantile`, `interference_alpha`: în (0, 1);
+    * `region_floor_quantile`: în [0, 1];
+    * `max_gap_frames`: întreg ≥ 0; `fit_half_width`: întreg ≥ 1;
+    * `snr_db`, `region_snr_db`, `transient_flux_db`: finite.
+
+    Un bool sau un text nu este acceptat ca număr. Valorile NumPy finite sunt acceptate.
+  * Refuzul are loc la construcție, deci acoperă API-ul, `from_dict`, `--config` JSON din `measure`, `context`, `context-explore` și `stage-d`, plus reluarea. Are loc înainte de orice măsurare și scriere.
+  * Pragurile și valorile implicite nu se schimbă. Regula „numai înăsprire” rămâne neschimbată.
+* **DSR-28: refuz explicit, nu deduplicare.**
+  * `context.check_modes` refuză un mod repetat, o listă goală, un mod necunoscut și un text în locul listei. Păstrează ordinea cerută.
+  * Este apelat de `collect_events` (`StageDError`) și de `measure_context` (`ContextError`), înainte de deschiderea oricărui cache.
+  * În CLI (`stage-d`, `context`), verificarea se face imediat după parsare, înainte de citirea corpusului (cod de ieșire 2).
+  * `check_eventset_structure` cere exact o intrare de clustere pe rând și cheie, plus moduri înregistrate fără repetiții. Se aplică la `EventSet.load` și în `analyze`, astfel că un `events.npz` scris de codul vechi cu un mod repetat este refuzat și trebuie recolectat.
+  * De ce refuz: deduplicarea ar fi dat un rezultat identic cererii fără repetiții. Refuzul face însă vizibilă o cerere greșită și nu schimbă în tăcere identitatea cererii (`modes` intră în proveniența tabelului de evenimente).
+  * Documentat în `docs/ETAPA-D.md`.
+* **DSR-31.**
+  * `check_count` cere un întreg ≥ minim (nu bool, nu NaN, nu float). `check_fraction` cere un real finit din [0, 1].
+  * Verificările se fac:
+    * la începutul `analyze`, pentru toate bugetele, `relation_advance` și `exploration`, înainte de deschiderea checkpointului;
+    * în `cancellation`, pentru bugete, avansuri, `exploration`, `family_floor` și un `schedule_block` explicit ≥ 1;
+    * în `RelationLedger.plan`, înainte ca `begin` să scrie starea „pending”;
+    * în `relation_schedule`, pentru bloc ≥ 1 și fracții, plus o verificare defensivă că fiecare bloc consumă cel puțin o relație;
+    * în `collect_events`, pentru `group_budget`.
+  * **Blocul implicit:** bugetul, când acesta este ≥ 1, ca înainte. Pentru bugetul 0 se folosește `ANALYSIS_DEFAULTS["relation_budget"]` (6000), același bloc pe care îl dă `analyze`. Sursa blocului este raportată în `summary.schedule_block_source`.
+  * **CLI:** bugetele, `--continue-search`, `--held-out-features` și `--group-budget` au tipul `_non_negative`. `--exploration` are tipul nou `_fraction`.
+  * Documentat în `docs/ETAPA-D.md`.
+* `tests/test_remediere_l12.py`: 20 de teste sintetice, nou.
+
+#### Rezultatul pe codul corectat
+
+Python 3.10.20, aceleași scripturi.
+
+* **AC-04.**
+  * Toate configurațiile neadmise de mai sus sunt refuzate la construire, cu mesajul câmpului. Exemplu: `invalid measurement configuration: if_tolerance_bins=nan must be finite`; pentru JSON sunt listate ambele câmpuri.
+  * Configurația normală dă aceleași cifre ca înainte (542 / 181 / 117 / 213 / 213 / 0 / 209).
+  * Limita `if_tolerance_bins = 0` este acceptată: toate cele 213 puncte incompatibile sunt marcate, iar 0 puncte trec filtrul (cea mai strictă toleranță marchează orice diferență).
+  * CLI `measure` cu NaN, +∞ sau `max_gap_frames = −1` se oprește cu codul 2, fără `measurements.sqlite`.
+* **DSR-28.**
+  * CLI-ul cu modul repetat se oprește cu codul 2 („mode(s) requested more than once: isolated”), fără `events.npz`, cache sau checkpoint.
+  * API-ul ridică `StageDError` înainte de deschiderea cache-ului.
+  * Cu un singur mod: 46 de rânduri, 46 de intrări, 0 rânduri cu clusterele altui segment, 46/46 cu cluster la frecvența etichetei.
+  * Cu două moduri distincte (`internal`, `isolated`) într-o cerere: aceleași valori pentru fiecare mod, inclusiv după salvarea și reîncărcarea tabelului.
+* **DSR-31.**
+  * **−1** este refuzat:
+    * pentru fiecare dintre cele 9 bugete din `analyze`, cu 0 fișiere în checkpoint (directorul nici nu este creat) și fără apel la `cancellation`, `Checkpoint` sau `RelationLedger`;
+    * în `RelationLedger.plan`, cu starea registrului neschimbată;
+    * în `cancellation` și în `collect_events(group_budget = −1)`, fără cache;
+    * de parser, pentru toate cele 10 opțiuni de buget.
+  * **NaN, ±∞, 1,5 și −0,1** pentru `exploration` sunt refuzate de parser și de API, înainte de orice scriere.
+  * **0** este acceptat:
+    * toate bugetele 0 dau 0 bootstrap și 0 relații (`AT_CURSOR`);
+    * continuarea cu 5 relații pe același checkpoint dă exact 5 relații (`NEW_BUDGET`);
+    * prin CLI, bugetul 0 și apoi 3 pe același checkpoint dau (`AT_CURSOR`, țintă 0, 0 evaluate), apoi (`NEW_BUDGET`, țintă 3, 3 evaluate).
+  * **Zero pe familie:** cu relații 0 și lanțuri 3, singura familie evaluată este `event succession` (3). Cu relații 0 și familii leneșe 4, se evaluează 4 relații, toate din familii leneșe. Nicio familie din gramatica eager nu este evaluată în niciunul dintre cazuri.
+  * **1:** consumă exact 1 (bootstrap 1 din 126, 1 relație).
+  * **`cancellation(budget = 0)` fără bloc se termină.** Urmărirea limitată dă 2 pași cu stări diferite (frontieră 33, apoi 0), blocul 6000 (sursa `default_relation_budget (budget 0)`), ținta 0, cursorul 0 și 0 relații evaluate.
+  * Cu `relation_schedule`, fiecare bloc de 1, 3, 20 sau 100 de relații, cu explorare 0 sau 1, ordonează fiecare relație exact o dată, iar fiecare pas schimbă starea.
+
+#### Verificare
+
+* **Statică:**
+  * `py_compile` trece pe Python 3.13.18 și pe 3.10.20 pentru fișierele modificate și pentru testele L12;
+  * `pyflakes` nu raportează nimic pentru `measurement.py`, `context.py`, `stage_d.py`, `cli.py` și pentru testele L12;
+  * modulele se importă din arborele curent: `phonolab/*.py` din `phonolab-v2/`, verificat cu pluginul de origine la fiecare rulare.
+* **Înainte de corecție** (testele L12 pe `30a3611`, Python 3.10.20):
+  * Copia rulată importă opțional numele noi (`FIELD_DOMAINS`, `check_modes`). Lipsa lor face testul respectiv să eșueze, nu toată colecția.
+  * Rezultat: **13 eșuate, 7 trecute; trec numai controalele care nu depind de corecție (limitele valide, configurația normală, două moduri distincte, CLI cu un singur mod, bugetul 0 cu continuare și bugetul 1 prin `analyze`, CLI 0 → 3); `cancellation(budget=0)` și `relation_schedule(block=0)` eșuează prin oprirea urmăririi după 200 de pași cu aceeași stare (33, respectiv 20 de relații rămase, bloc 0), nu prin blocare**.
+* **După corecție:**
+  * **20/20 L12** pe Python 3.13.18 și pe 3.10.20.
+  * **187/187 pe Python 3.13.18 (164 s) și pe 3.10.20 (207 s): cele 167 anterioare plus 20 L12**
+* **Regresie:** cod nou față de baza `30a3611`, cu aceleași fișiere de test.
+  * Python 3.13.18, aceleași fișiere de test, modulele importate din arborele rulat (verificat):
+    * **Configurație și CLI, etapa C** (`test_stage_c`, `test_stage_c2`, `test_stage_c3`, `test_stage_c5`, `test_stage_c5b`, `test_stage_c_context`, `test_stage_c_fixes`; include `test_measure_cli` și testele RESUME ale măsurătorilor): pe ambele, **45 eșuate, 124 trecute, 1 sărit**. Mulțimea eșecurilor este identică, iar liniile de eroare normalizate (94) sunt identice. Diagnosticul acestor eșecuri rămâne deschis; L12 nu le schimbă. Printre ele, `test_parameter_roles_cover_every_field_and_reliability_only_tightens` cade pe ambele arbori la `MeasureConfig(**relaxed)` cu `TypeError: unexpected keyword argument 'interference_tolerance'`, înainte de orice verificare a pragurilor; regula de înăsprire este acoperită de testele L12.
+    * **Etapa D, CLI și registrul RESUME** (`test_stage_d`, `test_stage_d2`, `test_stage_d3`, `test_stage_d4`, `test_stage_d5`, rulate cu `--continue-on-collection-errors`): pe ambele, **13 eșuate, 57 trecute, 2 erori de colectare**. Mulțimea eșecurilor este identică, iar liniile de eroare diferă numai prin calea arborelui. `test_stage_d2` și `test_stage_d4` nu se pot colecta pe niciunul dintre arbori (`ImportError`: `extend_chains`, `triplet_relations`). Diagnosticul eșecurilor rămâne deschis.
+    * **`test_stage_b`, `test_research_audit`, `test_integrity`, `test_dataset`:** **66/66** pe ambele.
+
+#### Limite rămase
+
+Rezultatele negative sunt incluse.
+
+* **AC-04.**
+  * Pe semnalul demonstrativ, `if_tolerance_bins = NaN` nu schimba numărul punctelor păstrate, deoarece alți indicatori le excludeau oricum. Efectul cuantificat al defectului este pierderea marcajului IF (213 → 0) și 3 puncte în plus la `nonstationary_fraction = NaN`, nu o eroare de clasificare măsurată.
+  * Domeniile sunt cele care rezultă din folosirea fiecărui câmp. Nu am adăugat praguri noi și nu am schimbat valorile implicite.
+  * Pragurile cu direcția +1 (`snr_db`, `min_chirp_spread`, `interference_alpha`) au ca limită inferioară valoarea auditată, prin regula „numai înăsprire”.
+  * `MeasureConfig` nu are încă o limită superioară pentru `if_tolerance_bins` sau `nonstationary_fraction`. Valorile finite foarte mari sunt refuzate de regula de înăsprire, nu de domeniu.
+  * **RESUME:** un director de rezultate sau un tabel de context salvat cu o configurație neadmisă (de exemplu NaN) nu mai poate fi continuat sau reîncărcat. Se măsoară din nou. Documentat în `docs/REMEDIERE-C.md`.
+* **DSR-28.**
+  * Un tabel `--events` scris de codul vechi cu un mod repetat trebuie recolectat. Nu este reparat automat.
+  * Duplicarea coloanelor de descriptori din `measure_context` (etapa C) este prevenită de același refuz.
+* **DSR-31.**
+  * Parametrii de inferență care nu sunt bugete (`--bootstrap`, `--top`, `--min-units`, `--harmonic-rounds`) nu au fost revizuiți aici. Au deja tipul `_positive`, cu excepția `--bootstrap` (int), care nu este un buget al căutării.
+  * Explorarea poate fi tot 0 sau 1 (limite incluse).
+* **Experiment sau hardware:** NU NECESITĂ.
+
 ## Constatări suplimentare urmărite (N-1…N-5, în afara celor 156)
 
 Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L31, N-3 în L54. N-4 a apărut în L02 și a fost remediată acolo, pentru că bloca direct controlul pozitiv DSR-33. N-5 a fost înregistrată pe 2026-12-10, la cererea utilizatorului (clarificarea L08), ca problemă deschisă cu un caz de regresie; lotul ei nu era stabilit. Pe 2026-12-11 utilizatorul a autorizat lotul separat L08b, înaintea L10 și în afara celor 56; N-5 a fost remediată acolo (`678a367`).
@@ -1643,8 +1807,8 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | L09 | 1.6 | ST-18, ST-24 | — | Importul negativelor: nume injective, manifest verificat, publicare atomică; licența exactă | ÎNCHIS (`6ec8858`) |
 | L10 | 1.6 | ST-19, ST-22 | — | Metadate: rata fiecărei surse, ambiguitatea unității, delimitatori TextGrid | ÎNCHIS (`f0c0a86`) |
 | L11 | 1.7 | EN-05, INT-03 | — | Seturi sintetice cu toate partițiile; proveniența valorilor implicite alese pe TEST istoric | ÎNCHIS (`30a3611`) |
-| L12 | 2.1 | AC-04, DSR-28, DSR-31 | §1 (L01–L11) | Validarea finitudinii și domeniului parametrilor; buget zero; moduri repetate | PREGĂTIT (curent) |
-| L13 | 2.2 | DSR-22, AC-18, AC-14 | §1 (L01–L11) | Rezoluția ca (eșantioane, rată, identificator); parser comun; >64 de stări; admisibilitate pe hop și rată | PLANIFICAT |
+| L12 | 2.1 | AC-04, DSR-28, DSR-31 | §1 (L01–L11) | Validarea finitudinii și domeniului parametrilor; buget zero; moduri repetate | ÎNCHIS (`9ea08cd`) |
+| L13 | 2.2 | DSR-22, AC-18, AC-14 | §1 (L01–L11) | Rezoluția ca (eșantioane, rată, identificator); parser comun; >64 de stări; admisibilitate pe hop și rată | PREGĂTIT (curent) |
 | L14 | 2.2 | EN-02 | L13 | Codare injectivă a selectorilor numerici ai terminalelor | PLANIFICAT |
 | L15 | 2.3 | DSR-06, AC-37, DSR-09 | §1 (L01–L11) | Identități distincte PCM / configurație / producători; proveniență per intrare și revizie | PLANIFICAT |
 | L16 | 2.3 | AC-35, AC-36, DSR-20 | L15 | Diagnostic multirezoluție serializat; RESUME parțial; NPZ cu derivate de alt cod | PLANIFICAT |
@@ -1716,9 +1880,9 @@ Ordinea urmează loturile. **Fișiere** sunt căile citate în constatare (AUDIT
 | 17 | ST-22 | MEDIUM | Legăturile TextGrid pot altera etichete care conțin paranteze pătrate | L10 | — | aria proprie (B / instrumente; fără cerință R1–34 citată) | `phonolab/corpus_links.py` | CONFIRMATĂ (rulare pe `678a367`: `a[1]` → `a`, `[]` → gol, `e [ 2 ]` → `e`, tier `phones[2]` → `phones `, în formatul lung și scurt; la export `a[1]` apare `a` cu `label_differs_from_textgrid`, iar dovada TextGrid contopește `a` și `a[1]`: 0 segmente legate) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`f0c0a86`; indicii `[n]` recunoscuți numai în afara șirurilor, prin tokenizator) | TRECUT 13/13 L10 pe 3.13 și 3.10.20 (înainte, pe `678a367`: 13 eșuate; cele 4 controale s / ms numai pe coloanele noi de export, valorile comparabile identice); L01–L10, L08b și N-5: 146 trecute, 0 xfail, pe 3.13.18 (105 s) și 3.10.20 (124 s) | NU NECESITĂ |
 | 18 | EN-05 | MEDIUM | Corpusul sintetic admis poate avea partiția TEST goală | L11 | — | aria proprie a motorului livrat anterior (fără cerință R1–34 citată) | `phonolab/benchcorpus.py` | CONFIRMATĂ (rulare pe `f0c0a86`: 3 vorbitori → 2 / 1 / 0; (0,2; 0,6; 0,2) → 1 / 2 / 0; 10 vorbitori cu (0,9; 0,05; 0,05) → 9 / 1 / 0; fracții cu zero, negative sau două valori acceptate; corpusurile din `test_integrity` fără TEST și cu `insufficient_independent_groups`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`30a3611`; trei fracții finite și pozitive cerute la construire; `split_counts`: regula istorică păstrată când TEST este nevid, altfel un vorbitor pe partiție și restul după cel mai mare rest, exact; PCM și etichete independente de împărțire) | TRECUT 21/21 L11 pe 3.13 și 3.10.20 (înainte, pe `f0c0a86`: necolectabile, `phonolab.selection` lipsește; generatorul vechi dă TEST 0 pentru cele trei configurații cu 3 vorbitori); L01–L11, L08b și N-5: 167 trecute, 0 xfail, pe 3.13.18 (114 s) și 3.10.20 (132 s) | NU NECESITĂ |
 | 19 | INT-03 | MEDIUM | Alegerea unor valori implicite reutilizează scorurile TEST ale benchmarkului istoric | L11 | — | R15, R31 | `phonolab/end_to_end.py`, `docs/rezultate-2.1/etapa-2/classic_worst_pair.py`, `docs/ETAPA-2.md` | CONFIRMATĂ (rulare pe `f0c0a86`: bucla istorică `classic_worst_pair.py` se oprește la prima pondere când TEST este inaccesibil — citiri `train`, `val`, `test`; nu exista un flux de alegere fără setul final; `WORST_PAIR_DEFAULT` și `WORST_PAIR_WEIGHT` păstrate la 0 după tabelele TEST din ETAPA-2 §3.3, fără proveniență) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`30a3611`; `phonolab/selection.py`: `DEFAULT_PROVENANCE`, `select_worst_pair_weight` numai pe TRAIN și VAL, `FROZEN_FINAL_SET` neevaluat; proveniența marcată în `end_to_end.py`, `optimize.py`, `jointbench.py`, `classic_worst_pair.py` și ETAPA-2 §2.3 / §3.3; rezultatele istorice neschimbate; valorile implicite neschimbate) | TRECUT 21/21 L11 pe 3.13 și 3.10.20 (înainte, pe `f0c0a86`: necolectabile, `phonolab.selection` lipsește; generatorul vechi dă TEST 0 pentru cele trei configurații cu 3 vorbitori); L01–L11, L08b și N-5: 167 trecute, 0 xfail, pe 3.13.18 (114 s) și 3.10.20 (132 s) | NU NECESITĂ |
-| 20 | AC-04 | HIGH | Configurația admite NaN care dezactivează filtrarea de fiabilitate | L12 | §1 (L01–L11) | R11 | `phonolab/measurement.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 21 | DSR-28 | HIGH | Repetarea unui mod CLI deplasează clusterele între etichete | L12 | §1 (L01–L11) | R7, R13, R16, R27, R31 | `phonolab/cli.py`, `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 22 | DSR-31 | MEDIUM | Buget negativ interpretat prin indexare Python și plan fără progres | L12 | §1 (L01–L11) | R16, R33; PAS 8.9 | `phonolab/cli.py`, `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 20 | AC-04 | HIGH | Configurația admite NaN care dezactivează filtrarea de fiabilitate | L12 | §1 (L01–L11) | R11 | `phonolab/measurement.py` | CONFIRMATĂ (rulare pe `30a3611`, semnal sintetic 1000 Hz + 3000/3020 Hz + debut 5000 Hz: `if_tolerance_bins=NaN` acceptat, 213 → 0 puncte IF incompatibile marcate; `nonstationary_fraction=NaN` acceptat, marcajul dispare și 3 puncte în plus trec filtrul; `snr_db=±∞`, `hop_s=NaN`, `max_gap_frames=−1` etc. acceptate; CLI `measure` cu NaN în JSON a scris `measurements.sqlite`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`9ea08cd`; `FIELD_DOMAINS`: finitudine și domeniu pentru fiecare câmp numeric, verificate înaintea regulii „numai înăsprire”, la construcție — API, `from_dict`, `--config`, RESUME; praguri și valori implicite neschimbate) | TRECUT 20/20 L12 pe 3.13 și 3.10.20 (înainte, pe `30a3611`: 13 eșuate, 7 trecute; trec numai controalele care nu depind de corecție (limitele valide, configurația normală, două moduri distincte, CLI cu un singur mod, bugetul 0 cu continuare și bugetul 1 prin `analyze`, CLI 0 → 3); `cancellation(budget=0)` și `relation_schedule(block=0)` eșuează prin oprirea urmăririi după 200 de pași cu aceeași stare (33, respectiv 20 de relații rămase, bloc 0), nu prin blocare); L01–L12, L08b și N-5: 187/187 pe Python 3.13.18 (164 s) și pe 3.10.20 (207 s): cele 167 anterioare plus 20 L12 | NU NECESITĂ |
+| 21 | DSR-28 | HIGH | Repetarea unui mod CLI deplasează clusterele între etichete | L12 | §1 (L01–L11) | R7, R13, R16, R27, R31 | `phonolab/cli.py`, `phonolab/stage_d.py` | CONFIRMATĂ (rulare pe `30a3611`: `--mode isolated --mode isolated` → 46 de rânduri ca înainte, dar 92 de intrări de clustere și 45/46 de rânduri cu clusterele altui segment, 10/46 cu cluster la frecvența etichetei; `recurrent.json` și `eventset_digest` diferite; API identic) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`9ea08cd`; refuz explicit, nu deduplicare: `context.check_modes` în `collect_events`, `measure_context` și CLI `stage-d` / `context`, înainte de orice citire sau cache; `check_eventset_structure` refuză la încărcare și în `analyze` un tabel cu mai multe intrări de clustere decât rânduri) | TRECUT 20/20 L12 pe 3.13 și 3.10.20 (înainte, pe `30a3611`: 13 eșuate, 7 trecute; trec numai controalele care nu depind de corecție (limitele valide, configurația normală, două moduri distincte, CLI cu un singur mod, bugetul 0 cu continuare și bugetul 1 prin `analyze`, CLI 0 → 3); `cancellation(budget=0)` și `relation_schedule(block=0)` eșuează prin oprirea urmăririi după 200 de pași cu aceeași stare (33, respectiv 20 de relații rămase, bloc 0), nu prin blocare); L01–L12, L08b și N-5: 187/187 pe Python 3.13.18 (164 s) și pe 3.10.20 (207 s): cele 167 anterioare plus 20 L12 | NU NECESITĂ |
+| 22 | DSR-31 | MEDIUM | Buget negativ interpretat prin indexare Python și plan fără progres | L12 | §1 (L01–L11) | R16, R33; PAS 8.9 | `phonolab/cli.py`, `phonolab/stage_d.py` | CONFIRMATĂ (rulare pe `30a3611`: −1 → `ranked[:-1]` (125/126), registru scris cu cererea −1, parserul acceptă −1, NaN și 1,5; blocajul `cancellation(budget=0)` fără bloc CONFIRMAT cu pași limitați: 50 de iterații cu aceeași stare — țintă 0, bloc 0, cursor 0, frontieră 33 — fără progres) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`9ea08cd`; `check_count` / `check_fraction` în `analyze`, `cancellation`, `RelationLedger.plan`, `relation_schedule`, `collect_events` și parser, înainte de evaluări și scrieri; bugetul 0 = zero evaluări în familie, bloc implicit 6000 pentru bugetul 0, sursa raportată) | TRECUT 20/20 L12 pe 3.13 și 3.10.20 (înainte, pe `30a3611`: 13 eșuate, 7 trecute; trec numai controalele care nu depind de corecție (limitele valide, configurația normală, două moduri distincte, CLI cu un singur mod, bugetul 0 cu continuare și bugetul 1 prin `analyze`, CLI 0 → 3); `cancellation(budget=0)` și `relation_schedule(block=0)` eșuează prin oprirea urmăririi după 200 de pași cu aceeași stare (33, respectiv 20 de relații rămase, bloc 0), nu prin blocare); L01–L12, L08b și N-5: 187/187 pe Python 3.13.18 (164 s) și pe 3.10.20 (207 s): cele 167 anterioare plus 20 L12 | NU NECESITĂ |
 | 23 | DSR-22 | HIGH | Rezoluțiile fracționare dispar din analiza armonică, acoperire și calibrarea incertitudinii (include AC-33) | L13 | §1 (L01–L11) | R3, R8, R11, R19, R26, R27, R29; PAS 3.8, PAS 5.7, PAS 7.5 | `phonolab/events.py`, `phonolab/stage_d.py`, `phonolab/resolution_study.py`, `phonolab/uncertainty.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 24 | AC-18 | HIGH | Configurații cu multe rezoluții depășesc tipul int64 | L13 | §1 (L01–L11) | R8 | `phonolab/crossres.py`, `phonolab/tracking.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 25 | AC-14 | MEDIUM | Raportul de admisibilitate ignoră hop-ul și frecvențele de eșantionare mixte | L13 | §1 (L01–L11) | R8 | `phonolab/context.py`, `phonolab/measurement.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
@@ -1882,6 +2046,7 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 * Toate cele 156 de ID-uri au rând de oracol în AUDIT_TESTE_PAS_10.md (160 de rânduri: 156 plus cele 4 manifestări).
 * Toate ID-urile din AUDIT_REMEDIERI.md sunt acoperite. DSR-33 apare acolo în 1.1 și în 1.3 și a fost atribuit lui L02 (1.1). AC-33, ST-07, ST-15 și AR-04 sunt manifestările consolidate de mai sus.
 * Verificarea a fost făcută mecanic, cu aserțiuni care opresc generarea la orice abatere: număr, unicitate, acoperire de loturi și prezență în planul de teste.
+* **Reverificat după L12** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56.
 * **Reverificat după L11** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56.
 * **Reverificat după L10** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56.
 * **Reverificat după L08b** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b din plan nu este numărat printre cele 56; N-5 nu este în tabel.
@@ -1924,4 +2089,6 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 | 2026-12-11 | L10 | ST-19 și ST-22 implementate: eșantioanele citite la rata fiecărei surse (din fișier), motivul ratei nedeterminabile păstrat, modul automat cu poziție și durată verificate, `ambiguous` / `conflicting` fără timpi; intervalul declarat, baza timpului și a poziției în `corpus-links.csv`; indicii TextGrid recunoscuți numai în afara ghilimelelor | `f0c0a86` | Înainte (`678a367`, 3.10.20): 13/13 eșuate; fragmentul repetat verificat la 1 s în loc de 2 s, fără intervale, `a[1]` → `a`. După: 13/13 pe 3.13 și 3.10.20; 1 600 la 16 kHz și 4 410 la 44,1 kHz → 2,0–2,1 s amândouă; L01–L10, L08b și N-5: 146 trecute, 0 xfail, pe 3.13.18 (105 s) și 3.10.20 (124 s). Secundele și milisecundele: coloanele vechi identice. Regresia (5 suite, 3.10.20): 72 / 1 sărit, identic cu baza. |
 | 2026-12-11 | L11 | L11 pregătit: EN-05 și INT-03 reverificate static, criterii de acceptare | `2492f51` | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
 | 2026-12-11 | L11 | EN-05 și INT-03 implementate: trei fracții finite și pozitive cerute; fiecare partiție cu cel puțin un vorbitor, regula istorică păstrată când TEST era deja nevid; `phonolab/selection.py` cu proveniența valorilor implicite alese pe TEST istoric, selecția ponderii numai pe TRAIN și VAL și setul final înghețat (neevaluat); proveniența marcată în cod și în ETAPA-2 | `30a3611` | Înainte (`f0c0a86`, 3.10.20): 3 vorbitori → 2 / 1 / 0; bucla istorică oprită de TEST inaccesibil. După: 3 vorbitori → 1 / 1 / 1; 4, 5 și 18 vorbitori identici octet cu octet; corpusurile `test_integrity`: numai coloana `split` schimbată (PCM, etichete identice), `insufficient_independent_groups` dispare; selecția se termină fără TEST și nu se schimbă când se înlocuiește numai TEST. L11 21/21; L01–L11, L08b și N-5: 167 trecute, 0 xfail, pe 3.13.18 (114 s) și 3.10.20 (132 s). Regresia (7 suite, 3.10.20): 89 / 1 sărit / 1 eșuat (PyTorch absent), identic cu baza. Valorile implicite neschimbate. |
-| 2026-12-11 | L12 | L12 pregătit: AC-04, DSR-28 și DSR-31 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
+| 2026-12-11 | L12 | L12 pregătit: AC-04, DSR-28 și DSR-31 reverificate static, criterii de acceptare | `ad8cc9d` | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
+| 2026-12-11 | L12 | AC-04, DSR-28 și DSR-31 implementate: domeniul și finitudinea fiecărui câmp numeric `MeasureConfig` verificate înaintea regulii de înăsprire; mod repetat refuzat explicit înainte de colectare (API, CLI) și tabel de evenimente dublat refuzat la încărcare; bugete întregi ≥ 0 și fracții din [0, 1] verificate înainte de evaluări și scrieri, bugetul 0 cu bloc pozitiv | `9ea08cd` | Înainte (`30a3611`, 3.10.20): NaN dezactiva marcajul IF (213 → 0); modul repetat dădea 45/46 de rânduri cu clusterele altui segment la același număr de rânduri; `cancellation(budget=0)` repeta aceeași stare (50 de pași urmăriți). După: refuzuri timpurii fără scrieri; 0 evaluări pentru bugetul 0 și continuare care avansează. L12 20/20 (pe bază: 13 eșuate, 7 trecute; trec numai controalele care nu depind de corecție (limitele valide, configurația normală, două moduri distincte, CLI cu un singur mod, bugetul 0 cu continuare și bugetul 1 prin `analyze`, CLI 0 → 3); `cancellation(budget=0)` și `relation_schedule(block=0)` eșuează prin oprirea urmăririi după 200 de pași cu aceeași stare (33, respectiv 20 de relații rămase, bloc 0), nu prin blocare); L01–L12, L08b și N-5: 187/187 pe Python 3.13.18 (164 s) și pe 3.10.20 (207 s): cele 167 anterioare plus 20 L12. Regresie: C 45 eșuate / 124 trecute / 1 sărit, D 13 eșuate / 57 trecute / 2 erori de colectare, B și audit 66/66 — aceleași mulțimi de eșecuri pe cod nou și bază. |
+| 2026-12-11 | L13 | L13 pregătit: DSR-22 (cu AC-33), AC-18 și AC-14 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
