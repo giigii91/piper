@@ -2,46 +2,45 @@
 
 ## Lotul curent
 
-**L11 · EN-05 (MEDIUM), INT-03 (MEDIUM) · PREGĂTIT, neautorizat.** L10 este încheiat (secțiunea „Loturi încheiate / L10”). Implementarea și testele L11 așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
+**L12 · AC-04 (HIGH), DSR-28 (HIGH), DSR-31 (MEDIUM) · PREGĂTIT, neautorizat.** L11 este încheiat (secțiunea „Loturi încheiate / L11”). Implementarea și testele L12 așteaptă autorizarea separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
 
 * **Repere.**
   * Lucru în `giigii91/piper`, ramura `ccr-f01b93b3-6fni21`, directorul `phonolab-v2/`.
-  * Baza este codul de după L10 (commitul `f0c0a86`). Auditul citează liniile de la `e10e192`:
-    * EN-05: `benchcorpus.py:42–48,133–137`;
-    * INT-03: `end_to_end.py:504–505,517–543,1530–1539`, `docs/rezultate-2.1/etapa-2/classic_worst_pair.py:28–49`, `docs/ETAPA-2.md:74–106`.
-  * Fișierele `phonolab/benchcorpus.py` și `phonolab/end_to_end.py` nu au fost modificate de L01–L10 și nici de L08b. Ultimele commituri care le ating, `a3498fb` și `c31c099`, sunt anterioare reviziei auditate. Liniile citate sunt deci și cele actuale (verificat: `__post_init__` la 42, `train_count` / `val_count` la 133–134, atribuirea partiției la 137, `WORST_PAIR_DEFAULT` la 504, `DEFAULT_JOINT_OBJECTIVE` la 517).
-* **EN-05, reverificat static (CONFIRMATĂ static).**
-  * `CorpusSpec.__post_init__` (`benchcorpus.py:42–48`) cere cel puțin trei vorbitori, dar nu verifică `split_fractions`: nici semnul, nici suma, nici numărul de valori.
-  * `generate` (liniile 133–137) calculează `train_count = max(1, round(n·0,6))` și `val_count = max(1, round(n·0,2))`. TEST primește restul de ranguri.
-  * Pentru trei vorbitori și fracțiile implicite: TRAIN = 2, VAL = 1, TEST = 0. **Partiția TEST este goală**, deși configurația este acceptată explicit.
-  * Pentru patru vorbitori: TRAIN = round(2,4) = 2, VAL = 1, TEST = 1.
-  * `tests/test_integrity.py` (liniile 63, 77, 79) folosește trei vorbitori. Corpusurile acelea nu au TEST, iar o remediere va schimba împărțirea lor. Testele trebuie verificate la regresie.
-* **INT-03, reverificat static (CONFIRMATĂ static).**
-  * `WORST_PAIR_DEFAULT = 0.0` (`end_to_end.py:504`) are comentariul „measured: 0.1 lowered TEST accuracy (docs/ETAPA-2.md)”.
-  * `docs/rezultate-2.1/etapa-2/classic_worst_pair.py` exportă scorurile VAL **și TEST** pentru fiecare pondere încercată.
-  * `docs/ETAPA-2.md` §3.3 justifică valoarea implicită prin tabelele TEST.
-  * Selecția valorii implicite a folosit deci TEST-ul istoric al benchmarkului sintetic, iar proveniența ei nu este marcată.
-  * Auditul precizează: nu este demonstrat accesul la TEST din fluxul `stage-d`.
-* **De confirmat prin rulare la începutul lotului:** ambele constatări, pe codul de după L10, cu date sintetice. Constatările de mai sus sunt numai statice.
-* **Cerințe afectate:**
-  * EN-05: un benchmark cu trei partiții disjuncte utilizabile.
-  * INT-03: protocolul de independență, R15 și R31, și validitatea documentării.
-  * AUDIT_REMEDIERI.md §1, punctul „Seturi sintetice și independență”, cere:
-    * cel puțin o unitate pentru fiecare partiție cerută;
-    * verificarea fracțiilor;
-    * marcarea provenienței valorilor implicite alese după comparații pe TEST istoric;
-    * un set nou, fixat separat de selecție, pentru o evaluare independentă ulterioară.
-* **Funcții de urmărit:**
-  * `phonolab/benchcorpus.py`: `CorpusSpec.__post_init__`, `generate`; utilizatorii `jointbench.py` și `tests/test_integrity.py`;
-  * `phonolab/end_to_end.py`: `WORST_PAIR_DEFAULT`, `DEFAULT_JOINT_OBJECTIVE`;
-  * `docs/rezultate-2.1/etapa-2/classic_worst_pair.py`, `docs/ETAPA-2.md` §3.3.
-* **Criteriile de acceptare** (AUDIT_TESTE_PAS_10.md, rândurile EN-05 și INT-03), pe stimuli sintetici:
-  * **EN-05.** Cu 3, 4 și 5 vorbitori și cu fracții extreme, pentru configurațiile acceptate cele trei partiții sunt nevide și disjuncte după vorbitor. Configurațiile imposibile dau eroare înainte de materializare.
-  * **INT-03.** În fluxul de alegere a ponderilor, modificarea sau indisponibilitatea setului final nu schimbă selecția și nu împiedică finalizarea ei. Proveniența valorii implicite (alese pe TEST istoric) este marcată, iar comparația independentă viitoare folosește un set sintetic separat, înghețat.
-* **Control general:** configurațiile în care toate partițiile sunt deja nevide (de exemplu 4 sau 5 vorbitori cu fracțiile implicite) păstrează aceeași împărțire. Valorile implicite ale obiectivului nu se schimbă numeric; se schimbă numai marcarea provenienței.
-* **Regresie de rulat:** `test_integrity` (corpusuri cu trei vorbitori), `test_research_audit`, suitele benchmarkului comun, plus L01–L10, L08b și cazurile din `tests/test_probleme_deschise.py`.
+  * Baza este codul de după L11 (commitul `30a3611`). Auditul citează liniile de la `e10e192`:
+    * AC-04: `measurement.py:405–424, 436–441, 789–806`;
+    * DSR-28: `cli.py:408,875,911–914`, `stage_d.py:383–389,413–429,807–817`;
+    * DSR-31: `cli.py:419–435,448–453`, `stage_d.py:1037–1063,1504–1525,2574–2580,2593–2598`.
+  * `phonolab/measurement.py` nu a fost modificat de L01–L11; liniile citate sunt cele actuale (`__post_init__` la 405–424, comparația la 417).
+  * `phonolab/cli.py` și `phonolab/stage_d.py` au fost modificate de L01–L09 (de exemplu L02, L04, L05, L07). Liniile actuale diferă de cele citate și sunt date mai jos.
+* **AC-04, reverificat static (CONFIRMATĂ static).**
+  * `MeasureConfig.__post_init__` (`measurement.py:415–419`) refuză un prag de fiabilitate relaxat prin `(valoare − implicit) · direcție < 0`.
+  * Pentru NaN expresia este falsă, deci `if_tolerance_bins = NaN` și `nonstationary_fraction = NaN` sunt acceptate.
+  * La 791–793, `np.abs(...) > NaN · bin_hz` este fals pentru orice dezacord. Rezultatul este `inconsistent = False`, iar filtrul de fiabilitate nu mai acționează.
+  * Nu există o verificare generală a finitudinii pentru câmpurile numerice. Infinitul pozitiv pe un prag cu direcția +1 (de exemplu `snr_db`) trece de asemenea comparația.
+* **DSR-28, reverificat static (CONFIRMATĂ static).**
+  * `cli.py:411`: `--mode` are `action="append"`.
+  * `cli.py:886`: `modes = tuple(args.mode or (...))` nu elimină duplicatele.
+  * `stage_d.py:548–562` parcurge `for mode in modes` pentru fiecare segment și face `clusters[(mode, label)].append(...)` (linia 556). Un mod repetat adaugă aceeași intrare de două ori pe segment, în timp ce `meta` primește un singur rând (linia 562).
+  * Consumatorul `recurrent_summary` (`stage_d.py:1080`) indexează clusterele după poziția rândului. Este de confirmat prin rulare că deplasarea atribuie clusterele altei etichete.
+* **DSR-31, reverificat static (CONFIRMATĂ static).**
+  * `cli.py:422` și `cli.py:432`: `--bootstrap-budget` este `int`, fără verificarea semnului; `--exploration` este `float`, fără verificarea finitudinii sau a domeniului [0, 1].
+  * `stage_d.py:2905`: `deep = ranked[:bootstrap_budget]`. Pentru −1 se analizează toate proprietățile, mai puțin ultima.
+  * `stage_d.py:1963`: `block = schedule_block or budget`. Pentru bugetul 0 fără bloc explicit, blocul este 0.
+  * `relation_schedule` (`stage_d.py:1309–1321`): cu `block = 0`, `size = min(0, …) = 0` la fiecare iterație a buclei `while remaining`. Este de confirmat prin rulare că bucla nu avansează.
+* **De confirmat prin rulare la începutul lotului:** toate trei, pe codul de după L11, cu date sintetice. Constatările de mai sus sunt numai statice.
+* **Cerințe afectate:** R11 (AC-04); R7, R13, R16, R27 și R31 (DSR-28); R16, R33 și PAS 8.9 (DSR-31). AUDIT_REMEDIERI.md §1 cere:
+  * validarea finitudinii și a domeniului pragurilor, bugetelor, fracțiilor și limitelor la intrarea în API și CLI;
+  * bugetul zero ca zero muncă pentru familia respectivă, cu bloc de planificare pozitiv;
+  * refuzul sau normalizarea modurilor repetate înainte de construirea tabelelor;
+  * câte un set de clustere pe rând și mod.
+* **Criteriile de acceptare** (AUDIT_TESTE_PAS_10.md), pe stimuli sintetici:
+  * **AC-04.** CLI sau config JSON cu NaN, infinit și parametri în afara domeniului. Configurația este refuzată înainte de construirea ferestrelor. În controlul cu parametri finiți, două estimări IF incompatibile sunt marcate ca atare.
+  * **DSR-28.** Două etichete cu frecvențe disjuncte și un mod repetat, prin CLI și prin API. Repetarea este respinsă la intrare sau normalizată fără să afecteze asocierea segment–etichetă. Traseele CLI și API trebuie să dea același rezultat.
+  * **DSR-31.** Valorile −1, 0, 1, NaN și o fracție peste 1, prin API și prin CLI. Valorile invalide produc un refuz timpuriu, fără nicio scriere. Zero consumă zero, unu consumă cel mult unu, iar o planificare validă avansează.
+* **Control general:** configurațiile valide de până acum dau aceleași rezultate. Pragurile nu se relaxează și nu se adaugă praguri noi.
+* **Regresie de rulat:** suitele C (`MeasureConfig`), D (`stage_d`, CLI), L01–L11, L08b și `tests/test_probleme_deschise.py`. Cele 24 de eșecuri ale testelor etapei C rămân cu diagnosticul deschis.
 * **Experiment sau mediu:** NU NECESITĂ (stimuli sintetici). Nu se rulează nimic pe VALIDATION sau TEST reale.
-* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L10 și L08b, regresia, actualizarea registrului, commit și push.
+* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L11 și L08b, regresia, actualizarea registrului, commit și push.
 
 ## Loturi încheiate
 
@@ -1386,6 +1385,135 @@ Rezultatele negative sunt incluse.
 
 * **Experiment sau hardware:** NU NECESITĂ.
 
+### L11 · EN-05 (MEDIUM), INT-03 (MEDIUM) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC
+
+* **Autorizare:** utilizatorul, 2026-12-11. Pornește de la registrul `2492f51` și de la codul `f0c0a86`.
+* **Commitul codului:** `30a3611`. Registrul a fost actualizat în commitul următor.
+* **Constatările, confirmate prin rulare** pe `f0c0a86`, Python 3.10.20, cu date sintetice:
+  * **EN-05.** Vorbitori pe partiție (TRAIN / VAL / TEST) dați de `generate`:
+
+    | Configurație | `f0c0a86` |
+    |---|---|
+    | 3 vorbitori, fracțiile implicite (0,6; 0,2; 0,2) | 2 / 1 / **0** |
+    | 3 vorbitori, (0,2; 0,6; 0,2) | 1 / 2 / **0** |
+    | 3 vorbitori, (1; 1; 1) | 3 / 0 / **0** |
+    | 10 vorbitori, (0,9; 0,05; 0,05) | 9 / 1 / **0** |
+    | 3 vorbitori, (0,5; 0,5; 0), acceptat | 2 / 1 / **0** |
+    | 6 vorbitori, (0,7; 0,4; −0,1), acceptat | 4 / 2 / **0** |
+    | 6 vorbitori, (0,6; 0,2), două valori, acceptat | 4 / 1 / 1 |
+    | 4, 5 și 18 vorbitori, implicit | 2/1/1, 3/1/1, 11/4/3 |
+    | 2 vorbitori | refuzat (`ValueError`) |
+
+    Niciun vorbitor nu apare în două partiții, în niciun caz. Cele trei corpusuri din `tests/test_integrity.py` (3 vorbitori) nu aveau TEST: ɑ/ʃ/ŋ cu suprapuneri, 15 înregistrări, TRAIN 10 / VAL 5; x/y, TRAIN 4 / VAL 2; x/y/日, TRAIN 6 / VAL 3. Încărcătorul raporta `insufficient_independent_groups` pentru toate trei.
+  * **INT-03.**
+    * **Unde a influențat TEST alegerea.**
+      * `end_to_end.py:504`: `WORST_PAIR_DEFAULT = 0.0`, cu comentariul „measured: 0.1 lowered TEST accuracy”. Valoarea intră în `DEFAULT_JOINT_OBJECTIVE` (`decision_worst_pair`, `representation_worst_pair`).
+      * `optimize.py:394`: `WORST_PAIR_WEIGHT = 0.0`, decizia clasică (`DEFAULT_OBJECTIVE["worst_pair"]`). Comentariul trimite la aceeași secțiune.
+      * `docs/rezultate-2.1/etapa-2/classic_worst_pair.py` notează scorurile VAL și TEST pentru fiecare pondere și afișează numai TEST.
+      * `docs/ETAPA-2.md` §3.3 are un tabel cu VAL și TEST pentru optimizarea comună și un tabel numai cu TEST pentru decizia clasică. Concluzia a dezactivat ambii termeni implicit (§2.3), fără marcarea provenienței.
+      * Totul a fost introdus în versiunea 2.2.0 (commitul `8cd021d`).
+      * `config.py:155` (pondere 0 pentru jurnalele dinainte de 2.2.0) este compatibilitate, nu selecție.
+    * **Pe codul vechi nu exista un flux de alegere a ponderii fără setul final.** Bucla istorică (`classic_worst_pair.py`) a fost rulată pe un corpus artificial (3 clase, 6 vorbitori), cu partiția TEST făcută inaccesibilă. Ea se oprește la prima pondere (0), după citirile `train`, `val`, `test`. `phonolab.selection` nu exista.
+
+#### Remedierea
+
+* **EN-05** (`phonolab/benchcorpus.py`):
+  * `split_fractions` trebuie să conțină exact trei valori reale, finite și strict pozitive, pentru TRAIN, VAL și TEST. Altfel `CorpusSpec` ridică `ValueError` la construire, înainte de orice generare sau scriere. Minimul de 3 vorbitori este păstrat.
+  * Funcția nouă `split_counts(n, fracții)`:
+    * dacă regula istorică lasă TEST nevid, o păstrează neschimbată: TRAIN = max(1, round(n·f₀)), VAL = max(1, round(n·f₁)), TEST = restul;
+    * altfel, fiecare partiție primește un vorbitor, iar restul de n − 3 se împart după cel mai mare rest al fracțiilor normalizate, cu aritmetică rațională exactă (`Fraction`) și egalitățile rezolvate în ordinea partițiilor. Nu se folosește niciun epsilon și nu se cere ca suma fracțiilor să fie 1.
+  * `generate` folosește `split_counts`. Permutarea vorbitorilor și restul secvenței aleatoare sunt neschimbate, deci PCM-ul, etichetele, vorbitorii și condițiile nu depind de împărțire.
+  * `docs/REMEDIERE-2.1.md`: paragraful „După L11 (EN-05)”.
+* **INT-03:**
+  * `phonolab/selection.py` (nou):
+    * `DEFAULT_PROVENANCE`: pentru fiecare dintre cele două valori implicite, cu valoarea, parametrii, benchmarkul și dovezile arhivate. Alegerea a fost o decizie umană după citirea tabelelor VAL și TEST; `historical_test_used = True`, `independent_evidence = False`. Conține și ce ar alege o regulă numai pe VAL, recalculat din aceleași fișiere.
+    * `select_on_development`: maximul exact al metricii de dezvoltare; la egalitate exactă, candidatul cel mai mic. Metrica lipsă sau nefinită este refuzată.
+    * `select_worst_pair_weight`: ponderea deciziei clasice, antrenată pe `development["train"]` (`fit_model`) și scorată pe `development["val"]`. Nu citește nicio altă cheie; rezultatul conține `splits_read = ["train", "val"]`.
+    * `FROZEN_FINAL_SET`: setul sintetic rezervat pentru o comparație independentă viitoare. Are același generator și aceleași setări ca benchmarkul, seed-urile 1000–1002 (disjuncte de seed-urile 0–2 ale selecției istorice) și `used = False`. Nu a fost evaluat nimic pe el.
+    * `corpus_digest`: amprenta SHA-256 a corpusului generat.
+  * Proveniența este marcată în cod la `end_to_end.WORST_PAIR_DEFAULT`, la `optimize.WORST_PAIR_WEIGHT`, în docstring-ul `jointbench` și în docstring-ul `classic_worst_pair.py`.
+  * Proveniența este marcată în documentația benchmarkului, `docs/ETAPA-2.md`: în §2.3 și într-o notă la finalul §3.3, cu tabelul VAL recalculat din arhivă.
+  * **Rezultatele istorice rămân neschimbate și atribuite condițiilor în care au fost obținute:** tabelele din §3.3, fișierele JSON din `worst-pair/` și scriptul (numai docstring-ul a fost completat).
+  * **Valorile implicite nu se schimbă numeric.**
+* `tests/test_remediere_l11.py`: 21 de teste sintetice (10 funcții, dintre care trei parametrizate), nou.
+
+#### Rezultatul pe codul corectat
+
+* **EN-05.** Python 3.10.20, aceleași configurații ca mai sus:
+
+  | Configurație | `f0c0a86` | `30a3611` |
+  |---|---|---|
+  | 3 vorbitori, implicit | 2 / 1 / 0 | **1 / 1 / 1** |
+  | 3 vorbitori, (0,2; 0,6; 0,2) | 1 / 2 / 0 | **1 / 1 / 1** |
+  | 10 vorbitori, (0,9; 0,05; 0,05) | 9 / 1 / 0 | **7 / 2 / 1** (resturi 0,3 / 0,35 / 0,35; egalitatea la VAL) |
+  | (0,5; 0,5; 0), (0,7; 0,4; −0,1), (0,6; 0,2), (0,6; NaN; 0,2), (0,6; ∞; 0,2) | acceptate | refuzate înainte de generare |
+  | 2 vorbitori | refuzat | refuzat (același mesaj) |
+  | 4, 5 și 18 vorbitori, implicit | 2/1/1, 3/1/1, 11/4/3 | **identic** |
+
+  Niciun vorbitor nu apare în două partiții. Verificarea s-a făcut pe rândurile generate și după scriere și încărcare (`write_dataset` + `load_dataset`).
+* **Efectele intenționate ale noii partiționări, separate de regresii.** Am comparat mecanic corpusurile scrise de `write_dataset` pe codul vechi și pe cel nou, fișier cu fișier:
+
+  | Corpus | WAV identice | `transcript.csv` | coloanele `transcript.txt` fără `split` | rânduri cu `split` schimbat |
+  |---|---|---|---|---|
+  | `test_integrity` ɑ/ʃ/ŋ (3 vorbitori) | da (15) | identic | identice | 10 din 15 |
+  | `test_integrity` x/y | da (6) | identic | identice | 4 din 6 |
+  | `test_integrity` x/y/日 | da (9) | identic | identice | 6 din 9 |
+  | 4 vorbitori | da (96) | identic | identice | 0 |
+  | 5 vorbitori | da (120) | identic | identice | 0 |
+  | 18 vorbitori, benchmarkul cu 5 condiții | da (900) | identic | identice | 0 (fișiere identice octet cu octet) |
+
+  * **Efect intenționat:** numai coloana `split` a corpusurilor de 3 vorbitori. Fiecare are acum un vorbitor pe partiție (ɑ/ʃ/ŋ: 5 / 5 / 5 înregistrări; x/y: 2 / 2 / 2; x/y/日: 3 / 3 / 3). `insufficient_independent_groups` dispare la încărcare. Ordinea vorbitorilor este aceeași permutare: primul rang rămâne în TRAIN, al doilea trece în VAL, al treilea în TEST.
+  * **Regresii:** niciuna găsită. PCM-ul, etichetele, suprapunerile, vorbitorii și condițiile sunt identice; corpusurile valide înainte sunt identice octet cu octet.
+  * **Testele din `test_integrity`** (`test_overlapping_phonemes_are_two_labels_not_a_combined_class`, `test_new_class_extends_the_vocabulary_without_code_changes`) nu depind de partiție. Ele verifică etichetele și suprapunerile și trec neschimbate. Verificările lor sunt repetate în L11, pe aceleași specificații, împreună cu cele de independență: un vorbitor pe partiție, niciunul în două partiții, fără `insufficient_independent_groups`. `test_integrity.py` nu a fost modificat.
+  * Comanda `synth` din CLI folosește alt generator (`dataset.make_synthetic_dataset`, partiție după indice modulo 5), valid cu 3 vorbitori; nu a fost atins.
+* **INT-03.** Python 3.10.20, corpus artificial (`jointbench.build`: 4 clase, 6 vorbitori, o luare; 576 / 144 / 144 de rânduri), formula F3, ponderile 0; 0,1; 0,3; 1; 10 iterații:
+  * Cu setul final inaccesibil (acces la `test` → `PermissionError`), selecția se termină. Citirile sunt `train` și `val`. Acuratețile VAL sunt 0,4219 / 0,4531 / 0,4453 / 0,4531. Ponderea aleasă este 0,1 (egalitate exactă cu 1, rezolvată spre candidatul mai mic). Fără cheia `test`, rezultatul este identic.
+  * Dacă se înlocuiește numai setul final (TEST din corpusul cu seed 7, alt conținut), ponderea aleasă rămâne 0,1 și toate scorurile de dezvoltare sunt identice.
+  * Corpusul artificial a fost ales cu scoruri VAL diferite între ponderi. Pe 3 clase cu F1, toate erau 1,0 și verificarea ar fi fost trivială.
+  * Consistența provenienței este verificată în test:
+    * valorile din `DEFAULT_PROVENANCE` sunt egale cu constantele din cod și cu `DEFAULT_JOINT_OBJECTIVE` / `DEFAULT_OBJECTIVE`;
+    * fișierele de dovezi există;
+    * acuratețile VAL istorice coincid cu cele recalculate din `wp_summary.json` și `classic_wp.json` (abatere ≤ 5·10⁻⁵);
+    * seed-urile setului înghețat sunt disjuncte de cele ale selecției.
+* **Răspuns separat: dovada nu cere schimbarea valorii implicite.**
+  * Testele dovedesc o proprietate a *procedurii*: alegerea nu citește setul final și nu depinde de el. Ele nu spun nimic despre valoarea optimă pe benchmarkul istoric. Corpusul artificial are alt număr de clase, altă formulă și alt buget.
+  * Pentru `WORST_PAIR_DEFAULT` (optimizarea comună), VAL-ul istoric, recalculat din aceleași rulări, clasează tot 0, 0 pe primul loc: 0,613, față de 0,596 / 0,595 / 0,575 / 0,557. O regulă numai pe VAL dă aceeași valoare.
+  * Pentru `WORST_PAIR_WEIGHT` (decizia clasică), maximul exact pe VAL ar fi 0,3 (0,4085, față de 0,4078 și 0,4071). Diferențele sunt de cel mult 0,0014, fără nicio estimare de incertitudine, iar valoarea 0 se sprijină pe „niciun efect măsurabil”. Schimbarea ei pe baza acestei diferențe ar fi o optimizare fără suport. Valoarea rămâne 0, cu proveniența marcată.
+  * O comparație independentă se poate face numai pe `FROZEN_FINAL_SET` și **nu a fost rulată**.
+
+#### Verificare
+
+* **Statică:**
+  * `py_compile` trece pe Python 3.13.18 și pe 3.10.20 pentru fișierele modificate și noi, inclusiv `classic_worst_pair.py`;
+  * `pyflakes` nu raportează nimic pentru `selection.py`, `benchcorpus.py` și testele L11;
+  * modulele sunt importate din arborele curent (verificat: `phonolab/__init__.py`, `phonolab/selection.py` și `phonolab/benchcorpus.py` din `phonolab-v2/`).
+* **Înainte de corecție:** pe `f0c0a86`, testele L11 nu pot fi colectate, din cauza `ImportError`: `phonolab.selection` lipsește. Verificate separat pe generatorul vechi, cele trei configurații cu 3 vorbitori ale testului EN-05 dau TEST 0 (2/1/0, 1/2/0, 3/0/0).
+* **După corecție:**
+  * **21/21 L11** pe Python 3.13.18 și pe 3.10.20.
+  * **167 trecute, 0 xfail, pe 3.13.18 (114 s) și 3.10.20 (132 s)**
+* **Regresie:** cod nou și bază `f0c0a86`.
+  * **Python 3.10.20:** suitele `test_dataset`, `test_integrity`, `test_stage_b`, `test_stage_b_fixes`, `test_research_audit`, `test_optimize` (decizia clasică, `worst_pair`) și `test_pipeline` (generatorul benchmarkului).
+    * Pe ambele: **89 trecute, 1 sărit, 1 eșuat**, aceeași mulțime de eșecuri.
+    * Eșecul este `test_pipeline::test_joint_research_fits_formulas_of_one_terminal_set_together`. Mediul 3.10 nu are PyTorch, iar cercetarea comună se oprește cu „joint spectral training requires the optional PyTorch dependency”. Eșecul ține de mediu, nu de L11, și apare identic pe bază.
+  * **Python 3.13.18 (cu PyTorch):** `test_end_to_end` și `test_gradient_audit`: **33 trecute, 1 sărit** pe ambele; `test_pipeline` și `test_optimize`: **18 trecute** pe ambele, inclusiv testul de cercetare comună care pe 3.10 eșuează din lipsa PyTorch. Aceleași rezultate pe cod nou și bază.
+
+#### Limite rămase
+
+Rezultatele negative sunt incluse.
+
+* **Fracțiile sunt folosite diferit în cele două ramuri.**
+  * Ramura istorică (TEST nevid) ignoră a treia fracție, ca înainte, ca să păstreze corpusurile identice.
+  * Ramura de rezervă folosește toate trei fracțiile, normalizate.
+  * Așadar două configurații cu aceleași proporții pot da împărțiri diferite dacă una cade pe o ramură și cealaltă pe cealaltă. De exemplu, cu 5 vorbitori, (2; 1; 1) cade pe ramura de rezervă și dă 2 / 2 / 1, iar (0,5; 0,25; 0,25) rămâne pe ramura istorică și dă 2 / 1 / 2. Comportamentul este documentat în docstring și în REMEDIERE-2.1.
+* **Fracții foarte dezechilibrate cu puțini vorbitori:** fiecare partiție primește totuși un vorbitor. Pentru 3 vorbitori, cererea „trei partiții nevide” este singura satisfiabilă.
+* **Corpusurile de 3 vorbitori din `test_integrity` au acum TRAIN cu un singur vorbitor** (înainte 2). Testele acelea nu antrenează nimic, deci nu sunt afectate. Un utilizator extern care antrena pe astfel de corpusuri ar vedea mai puține date TRAIN; nu există niciun astfel de utilizator în depozit.
+* **INT-03:**
+  * Nu a fost rulată nicio comparație independentă pe setul înghețat, iar valorile implicite nu sunt validate independent. Ele sunt doar marcate.
+  * `select_worst_pair_weight` acoperă decizia clasică. Pentru optimizarea comună (`fit_joint`, PyTorch) fluxul de selecție poate folosi `select_on_development` cu o funcție de evaluare pe VAL, dar o funcție dedicată nu a fost adăugată.
+  * Ieșirea `jointbench.run` nu conține câmpul de proveniență; acesta este în cod și în documentație.
+
+* **Experiment sau hardware:** NU NECESITĂ.
+
 ## Constatări suplimentare urmărite (N-1…N-5, în afara celor 156)
 
 Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L31, N-3 în L54. N-4 a apărut în L02 și a fost remediată acolo, pentru că bloca direct controlul pozitiv DSR-33. N-5 a fost înregistrată pe 2026-12-10, la cererea utilizatorului (clarificarea L08), ca problemă deschisă cu un caz de regresie; lotul ei nu era stabilit. Pe 2026-12-11 utilizatorul a autorizat lotul separat L08b, înaintea L10 și în afara celor 56; N-5 a fost remediată acolo (`678a367`).
@@ -1514,8 +1642,8 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | L08b | 1.5 | N-5 (în afara celor 156; nu intră în cele 56) | L08 | Concluzia trasă dintr-o potrivire: copia PCM exactă (dovadă) separată de candidatul acustic neconfirmat, în corpus și la utilizarea anterioară | ÎNCHIS (`678a367`) |
 | L09 | 1.6 | ST-18, ST-24 | — | Importul negativelor: nume injective, manifest verificat, publicare atomică; licența exactă | ÎNCHIS (`6ec8858`) |
 | L10 | 1.6 | ST-19, ST-22 | — | Metadate: rata fiecărei surse, ambiguitatea unității, delimitatori TextGrid | ÎNCHIS (`f0c0a86`) |
-| L11 | 1.7 | EN-05, INT-03 | — | Seturi sintetice cu toate partițiile; proveniența valorilor implicite alese pe TEST istoric | PREGĂTIT (curent) |
-| L12 | 2.1 | AC-04, DSR-28, DSR-31 | §1 (L01–L11) | Validarea finitudinii și domeniului parametrilor; buget zero; moduri repetate | PLANIFICAT |
+| L11 | 1.7 | EN-05, INT-03 | — | Seturi sintetice cu toate partițiile; proveniența valorilor implicite alese pe TEST istoric | ÎNCHIS (`30a3611`) |
+| L12 | 2.1 | AC-04, DSR-28, DSR-31 | §1 (L01–L11) | Validarea finitudinii și domeniului parametrilor; buget zero; moduri repetate | PREGĂTIT (curent) |
 | L13 | 2.2 | DSR-22, AC-18, AC-14 | §1 (L01–L11) | Rezoluția ca (eșantioane, rată, identificator); parser comun; >64 de stări; admisibilitate pe hop și rată | PLANIFICAT |
 | L14 | 2.2 | EN-02 | L13 | Codare injectivă a selectorilor numerici ai terminalelor | PLANIFICAT |
 | L15 | 2.3 | DSR-06, AC-37, DSR-09 | §1 (L01–L11) | Identități distincte PCM / configurație / producători; proveniență per intrare și revizie | PLANIFICAT |
@@ -1586,8 +1714,8 @@ Ordinea urmează loturile. **Fișiere** sunt căile citate în constatare (AUDIT
 | 15 | ST-24 | MEDIUM | Identificatorul licenței este dedus dintr-un substring | L09 | — | R14 | `phonolab/negatives.py` | CONFIRMATĂ (rulare pe `b5a2e8d`: regula `CC-BY-NC` importă NC-ND, NC-SA și o familie inexistentă, toate etichetate „CC-BY-NC”; regulile cu versiune refuzate; licența lipsă raportată ca `license_not_accepted:unknown`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`6ec8858`; URL CC analizat complet: familie exactă, versiune, jurisdicție; `missing_license` și `unknown_license` separate) | TRECUT 18/18 L09 pe 3.13 și 3.10.20 (înainte, pe `b5a2e8d`: 16 eșuate, 2 trecute = controalele); L01–L09 122 trecute + N-5 xfailed pe ambele | NU NECESITĂ |
 | 16 | ST-19 | MEDIUM | Scalele temporale în eșantioane se pierd chiar când sunt declarate | L10 | — | aria proprie (B / instrumente; fără cerință R1–34 citată) | `phonolab/corpus_links.py` | CONFIRMATĂ (rulare pe `678a367`: eșantioane declarate fără scară, fragmentul repetat verificat la 1 s în loc de 2 s declarat, niciun interval exportat, niciun motiv pentru sursa fără rată; automat: `sample_units_without_rate`; egalitatea ms / samples raportată `s` verificat; rânduri contradictorii raportate `ms` verificat 3/3) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`f0c0a86`; rata fiecărei surse din fișier, motivul ratei nedeterminabile, durata verificată în modul automat, `ambiguous` / `conflicting` fără timpi, intervalul și baza poziției în `corpus-links.csv`) | TRECUT 13/13 L10 pe 3.13 și 3.10.20 (înainte, pe `678a367`: 13 eșuate; cele 4 controale s / ms numai pe coloanele noi de export, valorile comparabile identice); L01–L10, L08b și N-5: 146 trecute, 0 xfail, pe 3.13.18 (105 s) și 3.10.20 (124 s) | NU NECESITĂ |
 | 17 | ST-22 | MEDIUM | Legăturile TextGrid pot altera etichete care conțin paranteze pătrate | L10 | — | aria proprie (B / instrumente; fără cerință R1–34 citată) | `phonolab/corpus_links.py` | CONFIRMATĂ (rulare pe `678a367`: `a[1]` → `a`, `[]` → gol, `e [ 2 ]` → `e`, tier `phones[2]` → `phones `, în formatul lung și scurt; la export `a[1]` apare `a` cu `label_differs_from_textgrid`, iar dovada TextGrid contopește `a` și `a[1]`: 0 segmente legate) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`f0c0a86`; indicii `[n]` recunoscuți numai în afara șirurilor, prin tokenizator) | TRECUT 13/13 L10 pe 3.13 și 3.10.20 (înainte, pe `678a367`: 13 eșuate; cele 4 controale s / ms numai pe coloanele noi de export, valorile comparabile identice); L01–L10, L08b și N-5: 146 trecute, 0 xfail, pe 3.13.18 (105 s) și 3.10.20 (124 s) | NU NECESITĂ |
-| 18 | EN-05 | MEDIUM | Corpusul sintetic admis poate avea partiția TEST goală | L11 | — | aria proprie a motorului livrat anterior (fără cerință R1–34 citată) | `phonolab/benchcorpus.py` | CONFIRMATĂ static (L10 → L11: `generate` dă TRAIN 2, VAL 1, TEST 0 pentru 3 vorbitori și fracțiile implicite; `__post_init__` acceptă 3 vorbitori și nu verifică fracțiile) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 19 | INT-03 | MEDIUM | Alegerea unor valori implicite reutilizează scorurile TEST ale benchmarkului istoric | L11 | — | R15, R31 | `phonolab/end_to_end.py`, `docs/rezultate-2.1/etapa-2/classic_worst_pair.py`, `docs/ETAPA-2.md` | CONFIRMATĂ static (L10 → L11: `WORST_PAIR_DEFAULT = 0.0` justificat prin TEST, `end_to_end.py:504`; `classic_worst_pair.py` exportă scorurile TEST pentru fiecare pondere; ETAPA-2 §3.3 fără marcarea provenienței) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 18 | EN-05 | MEDIUM | Corpusul sintetic admis poate avea partiția TEST goală | L11 | — | aria proprie a motorului livrat anterior (fără cerință R1–34 citată) | `phonolab/benchcorpus.py` | CONFIRMATĂ (rulare pe `f0c0a86`: 3 vorbitori → 2 / 1 / 0; (0,2; 0,6; 0,2) → 1 / 2 / 0; 10 vorbitori cu (0,9; 0,05; 0,05) → 9 / 1 / 0; fracții cu zero, negative sau două valori acceptate; corpusurile din `test_integrity` fără TEST și cu `insufficient_independent_groups`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`30a3611`; trei fracții finite și pozitive cerute la construire; `split_counts`: regula istorică păstrată când TEST este nevid, altfel un vorbitor pe partiție și restul după cel mai mare rest, exact; PCM și etichete independente de împărțire) | TRECUT 21/21 L11 pe 3.13 și 3.10.20 (înainte, pe `f0c0a86`: necolectabile, `phonolab.selection` lipsește; generatorul vechi dă TEST 0 pentru cele trei configurații cu 3 vorbitori); L01–L11, L08b și N-5: 167 trecute, 0 xfail, pe 3.13.18 (114 s) și 3.10.20 (132 s) | NU NECESITĂ |
+| 19 | INT-03 | MEDIUM | Alegerea unor valori implicite reutilizează scorurile TEST ale benchmarkului istoric | L11 | — | R15, R31 | `phonolab/end_to_end.py`, `docs/rezultate-2.1/etapa-2/classic_worst_pair.py`, `docs/ETAPA-2.md` | CONFIRMATĂ (rulare pe `f0c0a86`: bucla istorică `classic_worst_pair.py` se oprește la prima pondere când TEST este inaccesibil — citiri `train`, `val`, `test`; nu exista un flux de alegere fără setul final; `WORST_PAIR_DEFAULT` și `WORST_PAIR_WEIGHT` păstrate la 0 după tabelele TEST din ETAPA-2 §3.3, fără proveniență) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`30a3611`; `phonolab/selection.py`: `DEFAULT_PROVENANCE`, `select_worst_pair_weight` numai pe TRAIN și VAL, `FROZEN_FINAL_SET` neevaluat; proveniența marcată în `end_to_end.py`, `optimize.py`, `jointbench.py`, `classic_worst_pair.py` și ETAPA-2 §2.3 / §3.3; rezultatele istorice neschimbate; valorile implicite neschimbate) | TRECUT 21/21 L11 pe 3.13 și 3.10.20 (înainte, pe `f0c0a86`: necolectabile, `phonolab.selection` lipsește; generatorul vechi dă TEST 0 pentru cele trei configurații cu 3 vorbitori); L01–L11, L08b și N-5: 167 trecute, 0 xfail, pe 3.13.18 (114 s) și 3.10.20 (132 s) | NU NECESITĂ |
 | 20 | AC-04 | HIGH | Configurația admite NaN care dezactivează filtrarea de fiabilitate | L12 | §1 (L01–L11) | R11 | `phonolab/measurement.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 21 | DSR-28 | HIGH | Repetarea unui mod CLI deplasează clusterele între etichete | L12 | §1 (L01–L11) | R7, R13, R16, R27, R31 | `phonolab/cli.py`, `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 22 | DSR-31 | MEDIUM | Buget negativ interpretat prin indexare Python și plan fără progres | L12 | §1 (L01–L11) | R16, R33; PAS 8.9 | `phonolab/cli.py`, `phonolab/stage_d.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
@@ -1754,6 +1882,7 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 * Toate cele 156 de ID-uri au rând de oracol în AUDIT_TESTE_PAS_10.md (160 de rânduri: 156 plus cele 4 manifestări).
 * Toate ID-urile din AUDIT_REMEDIERI.md sunt acoperite. DSR-33 apare acolo în 1.1 și în 1.3 și a fost atribuit lui L02 (1.1). AC-33, ST-07, ST-15 și AR-04 sunt manifestările consolidate de mai sus.
 * Verificarea a fost făcută mecanic, cu aserțiuni care opresc generarea la orice abatere: număr, unicitate, acoperire de loturi și prezență în planul de teste.
+* **Reverificat după L11** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56.
 * **Reverificat după L10** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56.
 * **Reverificat după L08b** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b din plan nu este numărat printre cele 56; N-5 nu este în tabel.
 * **Reverificat după L09** (2026-12-10), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. N-5 nu este în tabel.
@@ -1793,4 +1922,6 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 | 2026-12-11 | L08b / N-5 | N-5 implementată (autorizare separată, înaintea L10): copia PCM exactă (dovadă) separată de candidatul acustic neconfirmat; `content` găsește numai regiuni confirmate prin PCM; comparat = căutare completă și concludentă; motivele `incomplete_search`, `inconclusive_search`, `unconfirmed_acoustic_candidates`; `audio_across_splits` pe partițiile declarate; concluzie în cuvinte cu metode și populație; Markdown fără „același conținut audio” | `678a367` | Cazul minim: utilizarea anterioară NOT_INDEPENDENT → UNVERIFIED (conținut NOT_INDEPENDENT → UNVERIFIED; PCM, sursă, persoane INDEPENDENT), aceeași pereche ca un candidat; în corpus UNVERIFIED. Înainte (`cad5c2c`, 3.10.20): 16 eșuate / 45 trecute din testele noi și adaptate. După: L01–L09 + L08b + N-5 133 trecute, 0 xfail, pe 3.13 și 3.10.20. Regresia (5 suite, 3.10.20): 72 / 1 sărit, identic cu baza. Stres: aceleași 663 de perechi și 21 de înregistrări (detecția neschimbată); verdictele UNVERIFIED; comparate 99 → 80. Pragurile neschimbate. |
 | 2026-12-11 | L08b | Registru: L08b închis (în afara celor 56), N-5 ÎNCHISĂ, verdictul vechi și cel nou pe pereche, metodă și corpus; L10 rămâne pregătit | `9c87a86` | Neautorizat L10. Etapele C și D rămân neaprobate. |
 | 2026-12-11 | L10 | ST-19 și ST-22 implementate: eșantioanele citite la rata fiecărei surse (din fișier), motivul ratei nedeterminabile păstrat, modul automat cu poziție și durată verificate, `ambiguous` / `conflicting` fără timpi; intervalul declarat, baza timpului și a poziției în `corpus-links.csv`; indicii TextGrid recunoscuți numai în afara ghilimelelor | `f0c0a86` | Înainte (`678a367`, 3.10.20): 13/13 eșuate; fragmentul repetat verificat la 1 s în loc de 2 s, fără intervale, `a[1]` → `a`. După: 13/13 pe 3.13 și 3.10.20; 1 600 la 16 kHz și 4 410 la 44,1 kHz → 2,0–2,1 s amândouă; L01–L10, L08b și N-5: 146 trecute, 0 xfail, pe 3.13.18 (105 s) și 3.10.20 (124 s). Secundele și milisecundele: coloanele vechi identice. Regresia (5 suite, 3.10.20): 72 / 1 sărit, identic cu baza. |
-| 2026-12-11 | L11 | L11 pregătit: EN-05 și INT-03 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
+| 2026-12-11 | L11 | L11 pregătit: EN-05 și INT-03 reverificate static, criterii de acceptare | `2492f51` | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
+| 2026-12-11 | L11 | EN-05 și INT-03 implementate: trei fracții finite și pozitive cerute; fiecare partiție cu cel puțin un vorbitor, regula istorică păstrată când TEST era deja nevid; `phonolab/selection.py` cu proveniența valorilor implicite alese pe TEST istoric, selecția ponderii numai pe TRAIN și VAL și setul final înghețat (neevaluat); proveniența marcată în cod și în ETAPA-2 | `30a3611` | Înainte (`f0c0a86`, 3.10.20): 3 vorbitori → 2 / 1 / 0; bucla istorică oprită de TEST inaccesibil. După: 3 vorbitori → 1 / 1 / 1; 4, 5 și 18 vorbitori identici octet cu octet; corpusurile `test_integrity`: numai coloana `split` schimbată (PCM, etichete identice), `insufficient_independent_groups` dispare; selecția se termină fără TEST și nu se schimbă când se înlocuiește numai TEST. L11 21/21; L01–L11, L08b și N-5: 167 trecute, 0 xfail, pe 3.13.18 (114 s) și 3.10.20 (132 s). Regresia (7 suite, 3.10.20): 89 / 1 sărit / 1 eșuat (PyTorch absent), identic cu baza. Valorile implicite neschimbate. |
+| 2026-12-11 | L12 | L12 pregătit: AC-04, DSR-28 și DSR-31 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
