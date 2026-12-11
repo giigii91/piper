@@ -6,7 +6,11 @@ from itertools import product
 from unicodedata import normalize
 
 from .ast import constant, leaf, parameter
-from .features import FeatureSpec, PROPERTIES
+from .features import TERMINAL_IDENTITY, FeatureSpec, PROPERTIES
+
+class AmbiguousTerminalError(ValueError):
+    """EN-02 (L14): two distinct spectral selectors would share one terminal name (identity version 1)."""
+
 
 INITIAL_WINDOWS = (2, 4, 8, 16, 32, 64, 80, 128, 160, 256, 320, 480, 512,
                    640, 960, 1024, 1920, 2048, 3840, 4096)
@@ -167,16 +171,15 @@ class ResearchConfig:
         return {"label_aliases": self.label_aliases, "seed": self.seed,
                 "label_separator": self.label_separator, "input_scale": self.input_scale}
 
-    def domain_inputs(self):
+    def _domain_sources(self):
+        """Every spectral selector of the domain, in enumeration order (duplicates included)."""
         # Spread comparable ordinal positions across every selected resolution and taper.
         groups = list(product(self.sizes, self.windows, self.flows, self.properties, self.lags,
                               self.histories, self.channels))
-        sources = {}
         for bin_id in (() if self.full_spectra_only else range(0, max(self.sizes) // 2 + 1, self.bin_stride)):
             for size, window, flow, prop, lag, history, channel in groups:
                 if bin_id <= size // 2:
-                    source = FeatureSpec(size, window, flow, prop, bin_id, lag, history, channel)
-                    sources[source.name] = source
+                    yield FeatureSpec(size, window, flow, prop, bin_id, lag, history, channel)
         if self.full_spectra_only and not self.include_vectors:
             raise ValueError("Spectrele complete necesită terminale vectoriale.")
         if self.include_vectors or self.frequencies:
@@ -184,8 +187,7 @@ class ResearchConfig:
             for args in groups:
                 size, window, flow, prop, lag, history, channel = args
                 for hz in coordinates:
-                    source = FeatureSpec(size, window, flow, prop, None, lag, history, channel, hz)
-                    sources[source.name] = source
+                    yield FeatureSpec(size, window, flow, prop, None, lag, history, channel, hz)
         if self.alignment:
             if not any(history > 1 for history in self.histories):
                 raise ValueError("--alignment necesită cel puțin o valoare --histories mai mare decât 1.")
@@ -193,8 +195,41 @@ class ResearchConfig:
                     self.sizes, self.windows, self.flows, self.lags, self.histories, self.channels):
                 if history > 1:
                     for prop in ("complex", "aligned_complex"):
-                        source = FeatureSpec(size, window, flow, prop, None, lag, history, channel)
-                        sources[source.name] = source
+                        yield FeatureSpec(size, window, flow, prop, None, lag, history, channel)
+
+    def terminal_candidates(self, identity=TERMINAL_IDENTITY):
+        """EN-02 (L14): ``{name: [distinct selectors]}`` in the order of first appearance. A repeated *equal*
+        selector (for example 1000 and 1000.0 Hz) is one terminal; two *distinct* selectors under one name
+        are a collision -- possible only with identity version 1 (``hz{hz:g}``)."""
+        candidates = {}
+        for source in self._domain_sources():
+            chosen = candidates.setdefault(source.terminal_name(identity), [])
+            if source in chosen:
+                # an equal repetition keeps the last object, as the dictionary did before L14
+                chosen[chosen.index(source)] = source
+            else:
+                chosen.append(source)
+        return candidates
+
+    def domain_inputs(self, identity=TERMINAL_IDENTITY):
+        """Spectral terminals, their types and the grammar terminals.
+
+        EN-02 (L14): before L14 the terminals were stored by ``sources[source.name] = source``: a second
+        selector with the same name silently replaced the first (1000.4999 and 1000.5001 Hz were both
+        ``hz1000.5``), so one of them was unreachable by every formula. Names are now injective (identity
+        version 2, :func:`phonolab.features.hz_token`); a collision of distinct selectors is refused
+        (:class:`AmbiguousTerminalError`), never resolved by overwriting. ``identity=1`` rebuilds the names of a
+        journal written before L14 -- identical as long as they were unambiguous."""
+        candidates = self.terminal_candidates(identity)
+        collisions = {name: chosen for name, chosen in candidates.items() if len(chosen) > 1}
+        if collisions:
+            detail = "; ".join(f"{name}: " + ", ".join(repr(source.hz) if source.hz is not None else str(source)
+                                                       for source in chosen) for name, chosen in collisions.items())
+            raise AmbiguousTerminalError(
+                f"Selectori spectrali distincți cu același nume de terminal (identitate {identity}): {detail}. "
+                "Înainte de L14, ultimul îl înlocuia pe primul, deci rezultatele acestui domeniu sunt ambigue. "
+                "Porniți un jurnal nou (nume injective).")
+        sources = {name: chosen[0] for name, chosen in candidates.items()}
         specs = {name: source.type_spec(self.sample_rate or 16000, self.fast_hop, self.slow_ms)
                  for name, source in sources.items()}
         terminals = [leaf(name) for name in sources]

@@ -265,6 +265,10 @@ class Journal:
             "statuses": statuses, "modes": modes,
             "hardware_last_run": self.get("hardware_last_run"), "inherited_from": self.get("inherited_from"),
             "independent": self.get("independent"), "replay_archive": self.get("replay_archive"),
+            # EN-02 (L14): identity version of the terminal names (absent in the domain = 1, before L14) and the
+            # old names an extension could not translate because distinct selectors shared them
+            "terminal_identity": {"version": domain.get("terminal_identity", 1) if domain else None,
+                                  "ambiguities": self.get("terminal_identity_ambiguities")},
             "profile_last_run": self.get("profile_last_run"),
             # Internal defects, kept apart from mathematical rejections.
             "software_errors": {"current": statuses.get("software_error", 0),

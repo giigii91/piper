@@ -26,6 +26,23 @@ _ACTIVITY_EVENTS = {"appearance", "disappearance", "duration", "continuous_durat
                     "last_appearance", "last_disappearance"}
 _REDUCED_HISTORY = (_ACTIVITY_EVENTS - {"appearance", "disappearance"}) | {"soft_persistence"}
 
+#: EN-02 (L14): identity version of the terminal names. Version 1 (before L14) wrote a selector in Hz as
+#: ``hz{hz:g}`` -- six significant digits, so 1000.4999 Hz and 1000.5001 Hz were both ``hz1000.5`` and the
+#: second replaced the first in the domain. Version 2 writes :func:`hz_token`, an injective coding of the
+#: float. A research journal records the version of its domain (``domain.terminal_identity``; absent = 1).
+TERMINAL_IDENTITY = 2
+TERMINAL_IDENTITIES = (1, 2)
+
+
+def hz_token(hz) -> str:
+    """EN-02 (L14): injective text of a selector in Hz. The short ``:g`` form (the name before L14) when it
+    reads back as exactly the same float -- every selector whose old name was already unambiguous keeps it --
+    otherwise the shortest round-trip form (``repr``). Both branches read back as the float itself, so two
+    different floats never share a token."""
+    value = float(hz)
+    short = f"{value:g}"
+    return short if float(short) == value else repr(value)
+
 
 @dataclass(frozen=True)
 class FeatureSpec:
@@ -98,7 +115,21 @@ class FeatureSpec:
 
     @computed_property
     def name(self):
-        coordinate = f"hz{self.hz:g}" if self.hz is not None else f"b{self.bin}" if self.bin is not None else "all"
+        """Terminal name, identity version :data:`TERMINAL_IDENTITY` (injective; EN-02, L14)."""
+        return self.terminal_name(TERMINAL_IDENTITY)
+
+    @computed_property
+    def legacy_name(self):
+        """Terminal name of identity version 1 (before L14): ``hz{hz:g}``, not injective."""
+        return self.terminal_name(1)
+
+    def terminal_name(self, identity=TERMINAL_IDENTITY):
+        if identity not in TERMINAL_IDENTITIES:
+            raise ValueError(f"Versiune necunoscută a identității terminalelor: {identity!r}")
+        if self.hz is None:
+            coordinate = f"b{self.bin}" if self.bin is not None else "all"
+        else:
+            coordinate = f"hz{self.hz:g}" if identity == 1 else f"hz{hz_token(self.hz)}"
         name = f"{self.property}.{self.flow}.{self.window}.{self.size}.{coordinate}.l{self.lag}.h{self.history}.c{self.channel}"
         return f"{name}.activity{self.activity_level:.17g}" if self.activity_level else name
 

@@ -20,7 +20,7 @@ from .augment import plan_augmentations
 from .config import ResearchConfig
 from .dataset import load_dataset, resample_audio
 from .enumerate import FormulaSpace
-from .features import FeatureExtractor, alignment_axes, apply_alignment
+from .features import TERMINAL_IDENTITY, FeatureExtractor, alignment_axes, apply_alignment
 from .fourier import SpectralEngine
 from .hardware import benchmark, default_memory_limit
 from .pipeline import Prefetcher, mode as pipeline_mode
@@ -896,8 +896,48 @@ def _space(config, terminals, specs):
                         max_components=config.max_components, specs=specs, parameter_count=config.parameters)
 
 
-def _domain(space, config, sources):
-    return {"size": space.size, "ordered_size": space.ordered_size,
+def journal_identity(journal):
+    """EN-02 (L14): identity version of the terminal names of a journal -- that of its stored domain (absent =
+    version 1, every journal written before L14), :data:`TERMINAL_IDENTITY` for a new journal."""
+    domain = journal.get("domain")
+    if domain is None:
+        return TERMINAL_IDENTITY
+    return int(domain.get("terminal_identity", 1))
+
+
+def _rename(node, mapping):
+    if node.op == "input":
+        return Node("input", value=mapping.get(node.value, node.value))
+    if not node.args:
+        return node
+    return Node(node.op, tuple(_rename(arg, mapping) for arg in node.args), node.value)
+
+
+def terminal_translation(old_config, old_identity, identity=TERMINAL_IDENTITY):
+    """EN-02 (L14): how the terminal names of an older journal (its configuration and identity version) read in
+    the current identity: ``(mapping, ambiguous)``. ``mapping`` renames every unambiguous old name to the name
+    of the same selector; ``ambiguous`` lists, per old name shared by distinct selectors (the information lost
+    before L14), every selector it may have meant. A formula using an ambiguous name is never translated."""
+    mapping, ambiguous = {}, {}
+    for name, chosen in old_config.terminal_candidates(old_identity).items():
+        if len(chosen) > 1:
+            ambiguous[name] = [source.to_dict() for source in chosen]
+        else:
+            mapping[name] = chosen[0].terminal_name(identity)
+    return mapping, ambiguous
+
+
+def _translated(node, mapping, ambiguous):
+    """``(node in the current names, ambiguous names used)``."""
+    used = sorted(set(node.inputs()) & set(ambiguous))
+    if used:
+        return None, used
+    return _rename(node, mapping), []
+
+
+def _domain(space, config, sources, identity=TERMINAL_IDENTITY):
+    identity_field = {"terminal_identity": identity} if identity != 1 else {}
+    return {**identity_field, "size": space.size, "ordered_size": space.ordered_size,
             "removed_by_proven_commutativity": space.ordered_size - space.size, "terminal_count": len(sources) + len(config.constants) + config.parameters,
             "spectral_terminals": len(sources), "rank_scope": "finite_canonical_typed_grammar",
             "canonical_equivalences": "commutative operand ordering; exact rewrites (phonolab.simplify) recorded as proven_equivalent",
@@ -1005,6 +1045,10 @@ def _inherit(journal, directory, config, identity, space):
         if incompatible or old.get("training_identity") != identity or old.get("version") != journal.get("version"):
             raise ValueError(f"Rezultatele anterioare nu sunt reutilizabile. Câmpuri incompatibile: {incompatible}.")
         criteria = AcceptanceCriteria(**config.acceptance)
+        # EN-02 (L14): old names read in the identity of this journal; ambiguous ones reported, never guessed
+        mapping, ambiguous = terminal_translation(ResearchConfig.from_saved(previous), journal_identity(old),
+                                                  journal_identity(journal))
+        skipped = {}
         imported = 0
         with journal.conn:
             journal.conn.execute("BEGIN IMMEDIATE")
@@ -1014,13 +1058,24 @@ def _inherit(journal, directory, config, identity, space):
                 for row in old.trials():
                     if row["finite_index"] is None:
                         continue
+                    original = Node.from_dict(row["ast"])
+                    renamed, unclear = _translated(original, mapping, ambiguous)
+                    if unclear:
+                        for name in unclear:
+                            skipped[name] = skipped.get(name, 0) + 1
+                        continue
                     try:
-                        index = space.rank(Node.from_dict(row["ast"]))
+                        index = space.rank(renamed)
                     except (ValueError, KeyError):
                         continue
                     node = space.unrank(index)
-                    if digest(node.to_dict()) != row["signature"]:
+                    if digest(node.to_dict()) != (row["signature"] if renamed == original else digest(renamed.to_dict())):
                         continue
+                    if renamed != original:
+                        row.update(prior_signature=row["signature"], signature=digest(node.to_dict()),
+                                   ast=node.to_dict(), expression=str(node),
+                                   terminal_translation={name: mapping[name] for name in sorted(original.inputs())
+                                                         if mapping.get(name, name) != name})
                     row.update(mode="inherited", finite_index=index)
                     if "model" in row:
                         row.update(_classification(criteria, row["training"], row["validation"], row))
@@ -1032,7 +1087,11 @@ def _inherit(journal, directory, config, identity, space):
                 INSERT INTO trials(signature,finite_index,mode,status,score,record) VALUES(?,?,?,?,?,?)
             """, converted())
             journal._set("inherited_from", str(path.resolve()))
-            journal._set("counts", {"batches": 0, "inherited_trials": imported})
+            journal._set("counts", {"batches": 0, "inherited_trials": imported,
+                                    "inherited_ambiguous_trials": sum(skipped.values())})
+            if ambiguous:
+                journal._set("terminal_identity_ambiguities", {
+                    "source": str(path.resolve()), "names": ambiguous, "trials_not_imported": skipped})
 
 
 REPLAY_FILTERS = ("all", "software_errors", "inconclusive")
@@ -1071,6 +1130,10 @@ def _replay(journal, directory, space, replay_filter=None):
             if journal.summary()["totals"]["trials"]:
                 raise ValueError("Inițializează reevaluarea într-un jurnal fără încercări.")
             with Journal(source_path) as old, journal.conn:
+                # EN-02 (L14): the old names read in the identity of this journal; ambiguous ones reported
+                mapping, ambiguous = terminal_translation(ResearchConfig.from_saved(old.get("config")),
+                                                          journal_identity(old), journal_identity(journal))
+                skipped = {}
                 journal.conn.execute("BEGIN IMMEDIATE")
                 journal.conn.execute("""
                     CREATE TABLE replay_structures (
@@ -1087,7 +1150,11 @@ def _replay(journal, directory, space, replay_filter=None):
                         previous = json.loads(row["record"])
                         if not _replay_selected(previous, replay_filter):
                             continue
-                        node = Node.from_dict(previous["ast"])
+                        node, unclear = _translated(Node.from_dict(previous["ast"]), mapping, ambiguous)
+                        if unclear:
+                            for name in unclear:
+                                skipped[name] = skipped.get(name, 0) + 1
+                            continue
                         try:
                             index = space.rank(node)
                         except (ValueError, KeyError):
@@ -1098,6 +1165,8 @@ def _replay(journal, directory, space, replay_filter=None):
                 manifest = {"path": str(source_path), "sequence_limit": end, "filter": replay_filter or "all",
                             "stored_structures":
                             journal.conn.execute("SELECT COUNT(*) FROM replay_structures").fetchone()[0]}
+                if ambiguous:
+                    manifest["terminal_identity_ambiguities"] = {"names": ambiguous, "structures_not_stored": skipped}
                 journal._set("replay_archive", manifest)
         elif str(source_path) != manifest["path"]:
             raise ValueError("Jurnalul are deja altă arhivă pentru reevaluare.")
@@ -1149,10 +1218,13 @@ def discover(roots, directory, config, *, experiments, batch_size, resume=False,
             raise ValueError(f"Dovezi insuficiente: clase declarate în VALIDATION fără exemple în TRAIN: {unknown}.")
         dataset_manifest = dataset_rows(dataset.records)
         ident = _training_identity(dataset_manifest, examples)
-        sources, specs, terminals = config.domain_inputs()
+        # EN-02 (L14): a journal keeps the terminal names it was written with (version 1 before L14); a
+        # version-1 domain whose selectors collided is refused (AmbiguousTerminalError), never resumed
+        identity = journal_identity(journal)
+        sources, specs, terminals = config.domain_inputs(identity)
         space = _space(config, terminals, specs)
         journal.initialize(config.to_dict(), ident, [str(Path(root).resolve()) for root in roots],
-                           _domain(space, config, sources))
+                           _domain(space, config, sources, identity))
         with journal.conn:
             journal._set("provenance", {"dataset": dataset_manifest, "fingerprint": dataset.fingerprint,
                                         "speaker_analysis": speaker_analysis(dataset.records),
