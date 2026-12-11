@@ -2,6 +2,11 @@
 
 Classic (convex) decision on fixed formula outputs of the synthetic benchmark
 corpus, 3 seeds: weakest-pair term of the objective off vs on. TEST metrics.
+
+Provenance (INT-03, L11): this script scores VAL and TEST for every weight, and its TEST table was read when the
+default ``optimize.WORST_PAIR_WEIGHT`` was kept at 0. The archived results (worst-pair/classic_wp.json) stay as they
+were obtained; they describe this synthetic benchmark under these conditions and are not independent evidence for the
+default. A selection that reads only TRAIN and VAL is ``phonolab.selection.select_worst_pair_weight``.
 """
 import json
 import pathlib

@@ -501,7 +501,11 @@ def _torch_model_features(output, xp):
     return values
 
 
-WORST_PAIR_DEFAULT = 0.0  # measured: 0.1 lowered TEST accuracy (docs/ETAPA-2.md); enable via objective
+# INT-03 (L11) provenance: kept at 0 by a human decision after reading VAL *and* TEST of the historical synthetic
+# benchmark (docs/ETAPA-2.md §3.3). Those TEST scores belong to that benchmark and its conditions; they are not
+# independent evidence for this value (VAL alone ranks 0 first on the same runs). See
+# phonolab.selection.DEFAULT_PROVENANCE["WORST_PAIR_DEFAULT"]; enable the term via objective.
+WORST_PAIR_DEFAULT = 0.0
 WORST_PAIR_TEMPERATURE = 0.25
 
 

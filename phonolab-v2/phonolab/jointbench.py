@@ -10,6 +10,12 @@ package (``--package-root``) is trained on byte-identical data.
 
 The script never touches TEST while selecting anything. TEST is scored once per
 formula after training, with the frozen model.
+
+Provenance (INT-03, L11): the default weakest-pair weights the script runs with
+(``end_to_end.WORST_PAIR_DEFAULT``, ``optimize.WORST_PAIR_WEIGHT``) were kept at 0
+after reading VAL and TEST tables of this benchmark (docs/ETAPA-2.md §3.3). Those
+TEST scores are not independent evidence for the defaults; see
+``phonolab.selection.DEFAULT_PROVENANCE`` and ``select_worst_pair_weight``.
 """
 
 from __future__ import annotations

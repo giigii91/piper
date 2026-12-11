@@ -44,6 +44,7 @@ Experimentul raportat (803 WAV, 16 formule, 320 de iterații, zero invarianți, 
 - Decizie `linear`, `quadratic` sau `auto` (pătratică doar pentru ieșiri cu ≤ 32 de coordonate) în ajustarea convexă, în modelul de recunoaștere și în exportul C/C++.
 - **Echivalențe demonstrate** (`phonolab/simplify.py`): rescrieri bit-identice IEEE-754 (involuții, idempotențe, elemente neutre, identități de tip real). În enumerarea exhaustivă, o formulă reductibilă este înregistrată ca `proven_equivalent`, cu indexul formulei mai mici (care este întotdeauna enumerată înainte), și nu mai este reantrenată. Identitățile algebrice care diferă prin rotunjire și amprentele numerice sunt doar raportate.
 - `benchmark --joint` în CLI; generatorul de corpus dificil (`phonolab/benchcorpus.py`) și scriptul de comparare cu pachetul vechi (`bench/joint_benchmark.py`).
+  - *După L11 (EN-05):* fiecare dintre TRAIN, VAL și TEST primește cel puțin un vorbitor, fără vorbitori comuni. Regula istorică (TRAIN = max(1, round(n·f₀)), VAL = max(1, round(n·f₁)), TEST = restul) se păstrează când lasă TEST nevid, deci corpusurile valide de dinainte (inclusiv cel de 18 vorbitori, 11/4/3) rămân identice octet cu octet. Când ar lăsa TEST gol (3 vorbitori cu fracțiile implicite), fiecare partiție primește un vorbitor, iar restul de n − 3 se împart după cel mai mare rest al fracțiilor normalizate. `split_fractions` trebuie să conțină exact trei valori finite și pozitive; altfel corpusul este refuzat înainte de generare. Sunt necesari minimum 3 vorbitori, ca înainte.
 
 ## 3. Măsurători
 

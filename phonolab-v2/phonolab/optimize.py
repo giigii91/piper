@@ -391,7 +391,11 @@ def _group_contrasts(matrix, targets, groups, weights, within=None):
     return np.asarray(contrasts).reshape(len(contrasts), matrix.shape[1])
 
 
-WORST_PAIR_WEIGHT = 0.0  # measured: no effect on fixed formula outputs (docs/ETAPA-2.md); enable via objective
+# INT-03 (L11) provenance: kept at 0 by a human decision after reading the TEST table of the historical synthetic
+# benchmark (docs/ETAPA-2.md §3.3, classic decision): no measurable effect. That TEST table is not independent evidence;
+# on VAL the three weights differ by at most 0.0014. See phonolab.selection.DEFAULT_PROVENANCE["WORST_PAIR_WEIGHT"]
+# and phonolab.selection.select_worst_pair_weight (VAL-only flow); enable the term via objective.
+WORST_PAIR_WEIGHT = 0.0
 WORST_PAIR_TEMPERATURE = 0.25
 
 

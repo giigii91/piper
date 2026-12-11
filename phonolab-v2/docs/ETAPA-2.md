@@ -33,7 +33,7 @@
   - `representation_worst_pair`: același maxim neted peste perechi al penalizării de separare a centroizilor din reprezentare.
 - Decizia clasică (`fit_model`, folosită implicit de DISCOVER): termenul `worst_pair`, cu derivată analitică (verificată prin diferențe finite).
 - Măsurare: benchmarkul raportează acum acuratețea celei mai slabe perechi, media pe perechi și cea mai slabă clasă (recall). Jurnalul de cercetare înregistrează `weakest_pair` (perechea cu cea mai mică rată echilibrată pe ferestre în VALIDATION), iar raportul de invarianță conține perechea cea mai apropiată în reprezentare.
-- **Ponderea implicită a termenilor noi este 0**, fiindcă măsurătorile (secțiunea 3.3) nu au arătat un câștig. Se activează explicit, de exemplu `--objective '{"worst_pair":0.3}'` sau `"objective":{"decision_worst_pair":0.1}` în `--joint`.
+- **Ponderea implicită a termenilor noi este 0**, fiindcă măsurătorile (secțiunea 3.3) nu au arătat un câștig. *Proveniență (INT-03, L11):* decizia a fost luată după citirea coloanelor VAL și TEST ale benchmarkului sintetic istoric; scorurile TEST de acolo nu constituie dovadă independentă pentru valoarea implicită (vezi nota de la finalul secțiunii 3.3 și `phonolab.selection.DEFAULT_PROVENANCE`). Se activează explicit, de exemplu `--objective '{"worst_pair":0.3}'` sau `"objective":{"decision_worst_pair":0.1}` în `--joint`.
 
 ### 2.4 Verificarea relațiilor invariante înaintea clasificatorului
 `phonolab/invariance.py` examinează ieșirile formulei pe TRAIN fără niciun clasificator (doar centroizi de clasă):
@@ -92,6 +92,18 @@ Decizie clasică pe ieșirile fixe ale celor 6 formule, 3 seed-uri:
 | 0,3 | 0,4173 | 0,5867 | 0,2135 |
 
 Concluzie: pe acest corpus, termenii pentru perechea cea mai slabă nu îmbunătățesc perechea cea mai slabă, iar termenul de reprezentare scade acuratețea. De aceea sunt dezactivați implicit și rămân disponibili pentru date reale, unde efectul trebuie măsurat.
+
+**Proveniență (INT-03, adăugat în L11; tabelele de mai sus rămân neschimbate).** Ambele valori implicite (`end_to_end.WORST_PAIR_DEFAULT` pentru optimizarea comună și `optimize.WORST_PAIR_WEIGHT` pentru decizia clasică) au fost păstrate la 0 printr-o decizie umană luată după citirea acestor tabele, care conțin scorurile TEST ale benchmarkului sintetic (`jointbench`, 6 clase, 18 vorbitori, 6 formule, seed-urile 0–2). Rezultatele rămân atribuite condițiilor în care au fost obținute; TEST a participat la alegere, deci nu este dovadă independentă pentru valori. Ce spune VAL singur, recalculat din aceleași fișiere arhivate (`rezultate-2.1/etapa-2/worst-pair/`):
+
+| Decizie | Ponderi | VAL acuratețe | VAL cea mai slabă pereche |
+|---|---|---:|---:|
+| comună | 0, 0 | 0,613 | — |
+| comună | 0,1, 0 / 0,03, 0,03 / 0,1, 0,1 / 0, 0,1 | 0,596 / 0,595 / 0,575 / 0,557 | — |
+| clasică | 0 | 0,4071 | 0,5742 |
+| clasică | 0,1 | 0,4078 | 0,5765 |
+| clasică | 0,3 | 0,4085 | 0,5805 |
+
+Pentru optimizarea comună, regula „maxim pe VAL” alege tot 0. Pentru decizia clasică, maximul exact pe VAL ar fi 0,3, dar diferențele sunt de cel mult 0,0014 în acuratețe, fără estimare a incertitudinii; valoarea 0 se sprijină pe „niciun efect măsurabil”, nu pe o selecție doar pe VAL. Valoarea implicită nu se schimbă. `phonolab.selection.select_worst_pair_weight` alege ponderea citind doar TRAIN (antrenare) și VAL (scor); setul final nu îi este transmis. `phonolab.selection.FROZEN_FINAL_SET` rezervă un set sintetic separat (seed-urile 1000–1002, disjuncte de 0–2) pentru o comparație independentă viitoare, care nu a fost rulată.
 
 ### 3.4 Media parametrilor
 
