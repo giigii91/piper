@@ -48,6 +48,7 @@ import re
 import time
 import zlib
 from collections import Counter, defaultdict
+from numbers import Integral, Real
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Callable, Sequence
@@ -65,7 +66,8 @@ from .harmonics import SUBINTERVAL_FIELDS, harmonic_analysis
 from .phase_audit import compensation, phase_profiles, phase_rank, phase_sensitivity, recording_sensitive_properties
 from .uncertainty import inventory, perturbation_sensitivity
 from .resolution_study import analytic_limits, coverage_by_duration, empirical_coverage
-from .context import ContextCorpus, ContextError, ContextTable, _mono, check_observation_identity, pcm_identity
+from .context import (ContextCorpus, ContextError, ContextTable, _mono, check_modes, check_observation_identity,
+                      pcm_identity)
 from .dataset import ACCOUNT_STATES, SPEAKER_IDENTITY_RULE, read_audio
 from .decompose import EFFECT_SIZE, UNIT_LABEL, Design, classify, decompose
 from .events import (EVENTS_REVISION, FEATURES_REVISION, EventCache, GroupLedger, entry_window, events_key,
@@ -94,6 +96,41 @@ CONFIRMED_KINDS = ("confirmed", "person", "contributor", "client")
 
 class StageDError(ContextError):
     """Invalid use of the stage D analysis (wrong partition, unknown mode, ...)."""
+
+
+def check_count(name: str, value, *, minimum: int = 0) -> int:
+    """DSR-31 (L12): a budget, advance or block is an integer count ``>= minimum`` (never a bool, NaN or float).
+
+    A negative budget used to slice ``ranked[:-1]`` (every item but one) or to write a ledger state with target 0;
+    it is refused before any evaluation or write. ``0`` is a valid budget: no work in that family."""
+    if isinstance(value, bool) or not isinstance(value, Integral):
+        raise StageDError(f"{name}={value!r} must be an integer >= {minimum}")
+    if value < minimum:
+        raise StageDError(f"{name}={value!r} must be >= {minimum}")
+    return int(value)
+
+
+def check_fraction(name: str, value) -> float:
+    """DSR-31 (L12): a fraction of a block (exploration, family floor) is a finite real in [0, 1]."""
+    if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(value) or not 0 <= value <= 1:
+        raise StageDError(f"{name}={value!r} must be a finite fraction in [0, 1]")
+    return float(value)
+
+
+def check_eventset_structure(eventset: "EventSet") -> None:
+    """DSR-28 (L12): the per-row structures of an event set hold exactly one entry per row and mode.
+
+    ``clusters[(mode, resolution)]`` is a list indexed by row; a collection that requested a mode twice stored two
+    entries per row, so row ``r`` read the clusters of another segment while the row count was unchanged. Such an
+    event set (or one whose recorded modes repeat) is refused instead of being analysed."""
+    rows = len(eventset.meta)
+    modes = eventset.stats.get("modes") if isinstance(eventset.stats, dict) else None
+    if modes is not None:
+        check_modes(modes, error=StageDError)
+    for key, entries in eventset.clusters.items():
+        if len(entries) != rows:
+            raise StageDError(f"event set clusters {tuple(key)!r} hold {len(entries)} entries for {rows} rows "
+                              "(DSR-28: a repeated mode shifts clusters between segments; collect the events again)")
 
 
 def is_evidence(name: str) -> bool:
@@ -276,8 +313,11 @@ class EventSet:
                     counts = data[f"s{i}_count"]
                     parts = np.split(data[f"s{i}_data"], np.cumsum(counts)[:-1]) if len(counts) else []
                     subintervals[tuple(key)] = {int(r): part for r, part in zip(data[f"s{i}_rows"], parts)}
-            return cls([str(n) for n in data["names"]], data["rows"], data["cols"], data["values"], data["states"],
-                       json.loads(str(data["meta"])), clusters, json.loads(str(data["stats"])), subintervals)
+            loaded = cls([str(n) for n in data["names"]], data["rows"], data["cols"], data["values"], data["states"],
+                         json.loads(str(data["meta"])), clusters, json.loads(str(data["stats"])), subintervals)
+        # DSR-28 (L12): one cluster entry per row and key (an event set collected with a repeated mode is refused)
+        check_eventset_structure(loaded)
+        return loaded
 
     @classmethod
     def from_dense(cls, names: list[str], values: np.ndarray, states: np.ndarray, meta: list[dict],
@@ -485,9 +525,11 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
     the corpus metadata before any read; it is part of ``stats["dataset_digest"]``."""
     _refuse(splits)
     config = config or MeasureConfig()
-    for mode in modes:
-        if mode not in MODES:
-            raise StageDError(f"Unknown mode {mode!r}")
+    # DSR-28 (L12): empty, unknown or repeated modes refused before any cache is opened (explicit refusal)
+    modes = check_modes(modes, error=StageDError)
+    # DSR-31 (L12): the group budget is a count (None = unlimited), checked before anything is written
+    if group_budget is not None:
+        check_count("group_budget", group_budget)
     # DSR-33: the partition of every segment is verified before any PCM access and before anything is written
     grouped = _selected_sources(corpus, splits)
     store = EventCache(cache)
@@ -1314,6 +1356,11 @@ def relation_schedule(relations: list[dict], *, block: int, family_floor: float,
     drawn at random from all lower priorities (so no region stays unexplored). A relation budget B evaluates
     the first B relations of this order: a larger budget continues the same order (the ledger keeps what was
     already evaluated), it never re-draws the first blocks."""
+    # DSR-31 (L12): a block of 0 relations never shrank ``remaining`` (``while remaining`` repeated the same state
+    # forever); the block is a count >= 1 and the shares are fractions of it
+    block = check_count("schedule_block", block, minimum=1)
+    check_fraction("family_floor", family_floor)
+    check_fraction("exploration", exploration)
     families = sorted({r["family"] for r in relations})
     floor = max(1, int(block * family_floor / max(len(families), 1))) if families else 0
     rng = np.random.default_rng([seed, 7])
@@ -1340,7 +1387,10 @@ def relation_schedule(relations: list[dict], *, block: int, family_floor: float,
         for i in picked:
             rest[i]["explored"] = True
         order += chosen + [rest[i] for i in picked]
-        remaining = [r for r in rest if r["name"] not in drawn]
+        left = [r for r in rest if r["name"] not in drawn]
+        if len(left) >= len(remaining):   # defensive (DSR-31): every block takes at least one relation
+            raise StageDError(f"relation schedule made no progress ({len(remaining)} relations, block {block})")
+        remaining = left
     return order, floor
 
 
@@ -1939,6 +1989,15 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
     ``advance`` (a continuation continues every search)."""
     chain_advance = advance if chain_advance is None else chain_advance
     lazy_advance = advance if lazy_advance is None else lazy_advance
+    # DSR-31 (L12): budgets and advances are counts >= 0, the shares fractions in [0, 1], an explicit schedule block
+    # a count >= 1 -- refused before any computation and before any ledger write
+    for name, value in (("budget", budget), ("chain_budget", chain_budget), ("lazy_budget", lazy_budget),
+                        ("advance", advance), ("chain_advance", chain_advance), ("lazy_advance", lazy_advance)):
+        check_count(name, value)
+    check_fraction("exploration", exploration)
+    check_fraction("family_floor", family_floor)
+    if schedule_block is not None:
+        check_count("schedule_block", schedule_block, minimum=1)
     if discovery is None or held_out is None:
         discovery, held_out, _ = split_design(design)
     # L01 / DSR-23 + L05 / DSR-32: no unit and no physical identity component on both sides (refused before any
@@ -1960,7 +2019,15 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
     for r in relations:
         r["priority"] = _priority(r, effects, label_share)
     relations.sort(key=lambda r: (-r["priority"], r["name"]))
-    block = schedule_block or budget
+    # DSR-31 (L12): the block defaults to the budget; a zero budget (no relation evaluated in this request) cuts
+    # the schedule in blocks of the default relation budget -- the order of a later positive request does not
+    # depend on a zero request, and the schedule always terminates
+    if schedule_block is not None:
+        block, block_source = int(schedule_block), "schedule_block"
+    elif budget >= 1:
+        block, block_source = int(budget), "budget"
+    else:
+        block, block_source = ANALYSIS_DEFAULTS["relation_budget"], "default_relation_budget (budget 0)"
     order, floor = relation_schedule(relations, block=block, family_floor=family_floor, exploration=exploration,
                                      seed=seed)
     kwargs = {"discovery": discovery, "mode": unit_mode, "min_units": min_units}
@@ -2176,7 +2243,8 @@ def cancellation(columns: dict, design: Design, names: list[str], *, unit_mode: 
         "chains_evaluated": sum(1 for item in scored if item["op"] == "chain"),
         "lazy_relations_evaluated": sum(1 for item in scored if item["family"] in families_lazy),
         "chain_search": chain_report, "lazy_search": lazy_report,
-        "cursor": len(chosen), "schedule_block": block, "resumed_from_ledger": resumed,
+        "cursor": len(chosen), "schedule_block": block, "schedule_block_source": block_source,
+        "resumed_from_ledger": resumed,
         # DSR-32: the split guard and the ledger scores recomputed because of their split provenance
         "split_guard": split_guard,
         "score_provenance": {"split": expected, "ledger_recomputed": dict(recomputed),
@@ -2580,6 +2648,9 @@ class RelationLedger:
         * otherwise ``max(budget, cursor) + advance`` (CONTINUE_COMPLETED with ``advance``, NEW_BUDGET above the
           cursor, AT_CURSOR otherwise), never below a pending target (NEW_REQUEST_OVER_INTERRUPTED: the
           interrupted operation is completed first). A target never goes below the cursor."""
+        # DSR-31 (L12): a negative budget or advance is refused here, before :meth:`begin` writes a pending state
+        check_count(f"{prefix or 'relation_'}budget", budget)
+        check_count(f"{prefix or 'relation_'}advance", advance)
         cursor = int(self.state(f"{prefix}cursor", 0) or 0)
         pending = self.state(f"{prefix}pending")
         legacy = int(self.state(f"{prefix}pending_target", 0) or 0)
@@ -2704,6 +2775,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
                           f"({json.dumps(events_provenance, sort_keys=True, default=str)})")
     # DSR-29: every event row is one observation (a repeated row would count its evidence twice)
     check_observation_identity(eventset.meta, error=StageDError)
+    # DSR-28 (L12): one cluster entry per row and mode (no cluster shifted to another segment)
+    check_eventset_structure(eventset)
     clock, phases = time.time(), {}
     bootstrap_budget = ANALYSIS_DEFAULTS["bootstrap_budget"] if bootstrap_budget is None else bootstrap_budget
     relation_budget = ANALYSIS_DEFAULTS["relation_budget"] if relation_budget is None else relation_budget
@@ -2715,6 +2788,16 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     rare_chain_budget = ANALYSIS_DEFAULTS["rare_chain_budget"] if rare_chain_budget is None else rare_chain_budget
     rare_property_budget = (ANALYSIS_DEFAULTS["rare_property_budget"] if rare_property_budget is None
                             else rare_property_budget)
+    # DSR-31 (L12): every budget is a count >= 0 and the exploration a fraction in [0, 1], checked here -- before
+    # the checkpoint is opened, before any evaluation and before any ledger write. 0 is admissible (no work in
+    # that family; a later request with a positive budget continues from the same cursor)
+    for name, value in (("bootstrap_budget", bootstrap_budget), ("relation_budget", relation_budget),
+                        ("relation_advance", relation_advance), ("chain_budget", chain_budget),
+                        ("lazy_budget", lazy_budget), ("held_out_features", held_out_features),
+                        ("rare_budget", rare_budget), ("rare_chain_budget", rare_chain_budget),
+                        ("rare_property_budget", rare_property_budget)):
+        check_count(name, value)
+    check_fraction("exploration", exploration)
 
     def phase(name, start):
         phases[name] = {"seconds": round(time.time() - start, 2), **_usage()}

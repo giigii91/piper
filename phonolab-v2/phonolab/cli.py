@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -31,6 +32,14 @@ def _positive(text):
     value = int(text)
     if value < 1:
         raise argparse.ArgumentTypeError("Este necesar un întreg pozitiv.")
+    return value
+
+
+def _fraction(text):
+    """DSR-31 (L12): o fracție finită din [0, 1] (NaN, infinit sau o valoare din afara intervalului sunt refuzate)."""
+    value = float(text)
+    if not math.isfinite(value) or not 0 <= value <= 1:
+        raise argparse.ArgumentTypeError("Este necesară o fracție finită din [0, 1].")
     return value
 
 
@@ -419,21 +428,21 @@ def parser():
     stage_d.add_argument("--no-profiles", action="store_true")
     stage_d.add_argument("--seed", type=int, default=0)
     # D10: None -> stage_d.ANALYSIS_DEFAULTS (one source of the defaults for the CLI and the library)
-    stage_d.add_argument("--bootstrap-budget", type=int, default=None,
+    stage_d.add_argument("--bootstrap-budget", type=_non_negative, default=None,
                          help="trăsături cu bootstrap + test intra-unitate pe discovery (prioritate: ponderea punctuală; implicit 1500)")
-    stage_d.add_argument("--relation-budget", type=int, default=None,
+    stage_d.add_argument("--relation-budget", type=_non_negative, default=None,
                          help="relații evaluate pe discovery (registru pentru rest; implicit 6000)")
-    stage_d.add_argument("--chain-budget", type=int, default=None,
+    stage_d.add_argument("--chain-budget", type=_non_negative, default=None,
                          help="noduri ale frontierei persistente a lanțurilor de evenimente (implicit 2000)")
-    stage_d.add_argument("--lazy-budget", type=int, default=None,
+    stage_d.add_argument("--lazy-budget", type=_non_negative, default=None,
                          help="relații ale familiilor leneșe (generator cu cursor persistent; implicit 4000)")
-    stage_d.add_argument("--continue-search", type=int, default=0, metavar="N",
+    stage_d.add_argument("--continue-search", type=_non_negative, default=0, metavar="N",
                          help="continuă cu încă N poziții după cursorul persistent: relații, lanțuri, familii leneșe și căile rare")
-    stage_d.add_argument("--exploration", type=float, default=None,
+    stage_d.add_argument("--exploration", type=_fraction, default=None,
                          help="fracția din buget extrasă aleator din prioritățile mici (implicit 0.1)")
-    stage_d.add_argument("--held-out-features", type=int, default=None,
+    stage_d.add_argument("--held-out-features", type=_non_negative, default=None,
                          help="trăsături alese pe discovery și reestimate pe held-out (raportate separat; implicit 200)")
-    stage_d.add_argument("--group-budget", type=int, default=None,
+    stage_d.add_argument("--group-budget", type=_non_negative, default=None,
                          help="grupuri multicomponentă examinate per segment, rezoluție și selector (registru persistent "
                               "lângă --event-cache); altă valoare decât cea a tabelului --events impune recolectarea")
     stage_d.add_argument("--recollect", action="store_true",
@@ -448,11 +457,11 @@ def parser():
     stage_d.add_argument("--coverage-min-rows", type=_positive, default=5)
     stage_d.add_argument("--coverage-min-units", type=_positive, default=3)
     stage_d.add_argument("--harmonic-rounds", type=_positive, default=20, help="runde ale nulului permutat al structurii armonice")
-    stage_d.add_argument("--rare-budget", type=int, default=None,
+    stage_d.add_argument("--rare-budget", type=_non_negative, default=None,
                          help="relații (familii leneșe + gramatica fără coeficienți) evaluate pe eticheta rară (cale exploratorie)")
-    stage_d.add_argument("--rare-chain-budget", type=int, default=None,
+    stage_d.add_argument("--rare-chain-budget", type=_non_negative, default=None,
                          help="lanțuri de evenimente evaluate pe eticheta rară (frontieră persistentă)")
-    stage_d.add_argument("--rare-property-budget", type=int, default=None,
+    stage_d.add_argument("--rare-property-budget", type=_non_negative, default=None,
                          help="proprietăți evaluate pe etichetă pe calea rară (cursor persistent; implicit 20000)")
     stage_d.add_argument("--search-request", default="", metavar="ID",
                          help="identitatea cererii de căutare: aceeași cerere (bugete, --continue-search, ID) reia o "
@@ -839,12 +848,14 @@ def main(argv=None):
             if result["failed"]:
                 command.exit(1, "phonolab: surface-audit: some numeric checks failed\n")
         elif args.command == "context":
-            from .context import admissibility, load_context, measure_context
+            from .context import admissibility, check_modes, load_context, measure_context
             from .measurement import MeasureConfig
+            # DSR-28 (L12): a repeated --mode is refused before the corpus is read and before the cache is opened
+            modes = check_modes(tuple(args.mode or ("internal", "context", "isolated")))
             config = MeasureConfig.from_dict(args.config)
             corpus = load_context(args.dataset)
             table = measure_context(corpus, args.cache, config=config, splits=tuple(args.split or ("train", "val")),
-                                    modes=tuple(args.mode or ("internal", "context", "isolated")), workers=args.workers,
+                                    modes=modes, workers=args.workers,
                                     max_sources=args.max_sources, allow_test=args.allow_test,
                                     progress=lambda done, total: print(f"{done}/{total}", file=sys.stderr))
             table.save(args.output)
@@ -881,9 +892,12 @@ def main(argv=None):
             from .context import ContextTable, load_context
             from .measurement import MeasureConfig
             from .coverage import CoverageRule
-            from .stage_d import (HELD_OUT_INDEPENDENCE, EventSet, analyze as analyze_stage_d, collect_events,
+            from .stage_d import (HELD_OUT_INDEPENDENCE, EventSet, StageDError, analyze as analyze_stage_d, collect_events,
                                   dataset_identity, eventset_provenance, write_report as write_stage_d)
-            modes = tuple(args.mode or ("internal", "context", "isolated"))
+            from .context import check_modes
+            # DSR-28 (L12): a repeated --mode is refused before anything is read, collected or written (explicit
+            # refusal, not deduplication: the request is answered as given or not at all)
+            modes = check_modes(tuple(args.mode or ("internal", "context", "isolated")), error=StageDError)
             config = MeasureConfig.from_dict(args.config)
             eventset, stale = None, "--recollect" if args.recollect else None
             accepted = ("VERIFIED", "COMPATIBLE_ASSUMED") if args.accept_assumed_cache else ("VERIFIED",)

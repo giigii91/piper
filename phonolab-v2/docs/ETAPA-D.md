@@ -1186,3 +1186,14 @@ python -m phonolab stage-d --events runs\evenimente-train-d4.npz --context-table
 ```
 
 Cu `--workers > 1`, setează înainte `$env:OMP_NUM_THREADS = "1"`.
+
+**L12 (DSR-28, DSR-31).**
+
+- **Moduri.** Fiecare `--mode` este o cheie pe rând; clusterele sunt stocate într-o listă indexată după rând. Înainte de L12, un mod cerut de două ori adăuga clusterele fiecărui rând de două ori. Astfel, de la al doilea segment, rândurile purtau clusterele altui segment, iar numărul de rânduri rămânea același. Comportamentul ales este **refuzul explicit**, nu deduplicarea:
+  - un mod repetat, o listă goală sau un mod necunoscut este refuzat (`context.check_modes`) de `collect_events`, `measure_context` și de comenzile `stage-d` și `context`;
+  - refuzul are loc înainte de citirea corpusului și înainte de crearea vreunui cache.
+
+  Un tabel `--events` scris de codul vechi cu un mod repetat (mai multe intrări de clustere decât rânduri) este refuzat la încărcare și de `analyze`. Trebuie recolectat.
+- **Bugete.** Bugetele (`--bootstrap-budget`, `--relation-budget`, `--chain-budget`, `--lazy-budget`, `--continue-search`, `--held-out-features`, `--group-budget`, `--rare-*`) sunt întregi ≥ 0. `--exploration` este o fracție finită din [0, 1]. O valoare negativă este refuzată de parser și, în API, de `analyze`, `cancellation`, `RelationLedger.plan` și `collect_events`, înainte de orice evaluare și scriere.
+- **Bugetul 0.** Este valid: zero evaluări în familia respectivă, iar o cerere ulterioară cu buget pozitiv continuă de la același cursor.
+- **Blocul de planificare.** Un bloc explicit este un întreg ≥ 1. Când lipsește, blocul este bugetul; pentru bugetul 0 este `ANALYSIS_DEFAULTS["relation_budget"]`. Raportul păstrează sursa în `summary.schedule_block_source`. Înainte de L12, `cancellation(budget=0)` fără bloc repeta aceeași stare a planificării la nesfârșit.

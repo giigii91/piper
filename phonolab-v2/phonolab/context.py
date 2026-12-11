@@ -206,6 +206,30 @@ def observation_identity(rows: Iterable[Mapping]) -> dict:
             "duplicate_observations": duplicates, "multiple_annotations": annotations}
 
 
+def check_modes(modes: Sequence[str], *, error: type[Exception] | None = None) -> tuple[str, ...]:
+    """DSR-28 (L12): the requested measurement modes, checked before anything is read or written.
+
+    A mode is a key of the per-row structures (descriptor names, ``clusters[(mode, resolution)]``); requesting the
+    same mode twice appended every row's clusters twice to one list indexed by row, so from the second segment on
+    each row carried another segment's clusters while the row count stayed equal. The chosen behaviour is an
+    explicit refusal (not a silent deduplication): an empty request, an unknown mode or a repeated mode raises
+    ``error`` (default :class:`ContextError`). Returns the modes as a tuple in the requested order."""
+    error = error or ContextError
+    if isinstance(modes, (str, bytes)):
+        raise error(f"modes must be a sequence of mode names, not the string {modes!r}")
+    modes = tuple(modes)
+    if not modes:
+        raise error("at least one mode is required")
+    unknown = [mode for mode in modes if mode not in MODES]
+    if unknown:
+        raise error(f"Unknown mode {unknown[0]!r} (known: {', '.join(MODES)})")
+    repeated = sorted({mode for mode in modes if modes.count(mode) > 1})
+    if repeated:
+        raise error(f"mode(s) requested more than once: {', '.join(repeated)} (DSR-28: each mode is a per-row key; "
+                    "a repeated mode would shift clusters between segments)")
+    return modes
+
+
 def check_observation_identity(rows: Iterable[Mapping], *, error: type[Exception] | None = None) -> dict:
     """:func:`observation_identity`, refusing a repeated segment id or a repeated observation (``error``, default
     :class:`ContextError`) before anything is read or measured; distinct annotations of one interval pass."""
@@ -749,9 +773,8 @@ def measure_context(corpus: ContextCorpus, cache: str | Path, *, config: Measure
     config = config or MeasureConfig()
     if "test" in splits and not allow_test:
         raise ContextError("TEST is not measured for discovery (allow_test=True only for the final evaluation)")
-    for mode in modes:
-        if mode not in MODES:
-            raise ContextError(f"Unknown mode {mode!r}")
+    # DSR-28 (L12): empty, unknown or repeated modes refused before any read or write
+    modes = check_modes(modes)
     # DSR-29: one row per observation, checked on the metadata before any audio is read or anything is written
     check_observation_identity(segment.metadata() for segment in corpus.segments)
     store = MeasureCache(cache)

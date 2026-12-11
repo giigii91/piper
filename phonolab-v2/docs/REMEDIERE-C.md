@@ -106,6 +106,18 @@ Teste:
 | setări numerice | `precision` | schimbă rotunjirea, nu ce se măsoară |
 | parametri de cercetare | `resolutions_s`, `hop_s`, `window`, `alignment`, `floor_quantile`, `gate_bins`, `max_gap_frames`, `max_occlusion_s`, `merge_lobes`, `fit_half_width`, `fit_windows`, `region_*`, `min_region_lobes`, `transient_flux_db` | liberi în domeniul lor |
 
+**L12 (AC-04).** Domeniul fiecărui câmp numeric se verifică la construcție, *înaintea* regulii „numai înăsprire”. Înainte de L12, o comparație cu NaN era falsă, așa că `if_tolerance_bins=NaN` sau `nonstationary_fraction=NaN` treceau de regulă și opreau marcarea punctelor respective. Acum toate valorile trebuie să fie finite (`measurement.FIELD_DOMAINS`):
+
+- `hop_s`, `gate_bins` și fiecare rezoluție: > 0;
+- `if_tolerance_bins`, `nonstationary_fraction`, `min_chirp_spread`, `max_occlusion_s`, `merge_lobes`, `fit_windows`, `min_region_lobes`: ≥ 0;
+- `floor_quantile`, `interference_alpha`: în (0, 1); `region_floor_quantile`: în [0, 1];
+- `max_gap_frames`: întreg ≥ 0; `fit_half_width`: întreg ≥ 1;
+- `snr_db`, `region_snr_db`, `transient_flux_db`: orice valoare finită (`snr_db` rămâne supus și regulii de înăsprire).
+
+Un bool sau un text nu este acceptat ca număr. Refuzul acoperă API-ul, `from_dict` și `--config` JSON, pentru care `json.loads` acceptă `NaN`/`Infinity`. Are loc înainte de orice măsurare și înainte de crearea `measurements.sqlite`.
+
+Efect asupra RESUME: un director de rezultate sau un tabel de context salvat cu o configurație neadmisă (de exemplu NaN) nu mai poate fi continuat sau reîncărcat cu acea configurație. Se măsoară din nou într-un director nou.
+
 - **Ferestre noi:** Nuttall și flat-top (cosinus generalizate, derivate exacte). Diferența față de `scipy.signal.get_window` este ≤ 8e-16.
 - **Rezoluții:** de la 8 eșantioane (0,5 ms) până la 240 ms (3.840 de eșantioane). Peste 240 ms, configurația este refuzată. Seturi predefinite:
   - `short` = 1–8 ms;

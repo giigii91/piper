@@ -98,6 +98,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from numbers import Integral, Real
 from dataclasses import asdict, dataclass, field
 from functools import cached_property, lru_cache
 
@@ -124,6 +125,48 @@ LOBE_HALF_WIDTH = {"hann": 2.0, "hamming": 2.0, "blackman": 3.0, "blackman-harri
 #: ``interference_alpha`` is the false-alarm rate of the INTERFERENCE test: a larger alpha flags more peaks.
 RELIABILITY_THRESHOLDS = {"snr_db": +1, "if_tolerance_bins": -1, "nonstationary_fraction": -1,
                           "interference_alpha": +1, "min_chirp_spread": +1}
+#: AC-04 (L12): the domain of every numeric field, checked before the stricter-only rule (a comparison with NaN is
+#: false, so NaN passed that rule and switched a flag off). ``(low, low_open, high, high_open, integer)``; ``None``
+#: is unbounded on that side, but every value must be finite (an infinite threshold is not a threshold). The
+#: bounds follow from how each field is used: a tolerance, fraction, count or width below 0 has no meaning (0 is
+#: the strictest admissible value), probabilities and quantiles lie in (0, 1) / [0, 1], a gate must be positive
+#: and a local fit needs at least one neighbour on each side.
+FIELD_DOMAINS = {
+    "hop_s": (0.0, True, None, False, False),
+    "snr_db": (None, False, None, False, False),
+    "floor_quantile": (0.0, True, 1.0, True, False),
+    "if_tolerance_bins": (0.0, False, None, False, False),
+    "nonstationary_fraction": (0.0, False, None, False, False),
+    "interference_alpha": (0.0, True, 1.0, True, False),
+    "min_chirp_spread": (0.0, False, None, False, False),
+    "gate_bins": (0.0, True, None, False, False),
+    "max_gap_frames": (0, False, None, False, True),
+    "max_occlusion_s": (0.0, False, None, False, False),
+    "merge_lobes": (0.0, False, None, False, False),
+    "fit_half_width": (1, False, None, False, True),
+    "fit_windows": (0.0, False, None, False, False),
+    "region_snr_db": (None, False, None, False, False),
+    "region_floor_quantile": (0.0, False, 1.0, False, False),
+    "min_region_lobes": (0.0, False, None, False, False),
+    "transient_flux_db": (None, False, None, False, False),
+}
+
+
+def _domain_problem(name: str, value) -> str | None:
+    """Why ``value`` is outside the domain of field ``name`` (None: inside)."""
+    low, low_open, high, high_open, integer = FIELD_DOMAINS[name]
+    kind = Integral if integer else Real
+    if isinstance(value, bool) or not isinstance(value, kind):
+        return f"{name}={value!r} must be {'an integer' if integer else 'a real number'}"
+    if not math.isfinite(value):
+        return f"{name}={value!r} must be finite"
+    if low is not None and (value <= low if low_open else value < low):
+        return f"{name}={value!r} must be {'>' if low_open else '>='} {low}"
+    if high is not None and (value >= high if high_open else value > high):
+        return f"{name}={value!r} must be {'<' if high_open else '<='} {high}"
+    return None
+
+
 #: Numerical settings (they change rounding, not what is measured).
 NUMERIC_SETTINGS = ("precision",)
 #: Researchable parameters: what is measured and how measurements are linked; free within their domain.
@@ -407,6 +450,16 @@ class MeasureConfig:
             raise ValueError(f"Measurements need a smooth generalized-cosine window: {sorted(COSINE_WINDOWS)}")
         if self.alignment not in ("centered", "causal"):
             raise ValueError("alignment must be centered (research) or causal (streaming)")
+        # AC-04 (L12): finiteness and domain of every numeric field first (NaN compares false everywhere)
+        resolutions = self.resolutions_s
+        if (isinstance(resolutions, (str, bytes)) or not hasattr(resolutions, "__len__") or not len(resolutions)
+                or any(isinstance(v, bool) or not isinstance(v, Real) or not math.isfinite(v) or v <= 0
+                       for v in resolutions)):
+            raise ValueError(f"resolutions_s={resolutions!r} must be finite positive durations (s)")
+        problems = [problem for name in FIELD_DOMAINS for problem in [_domain_problem(name, getattr(self, name))]
+                    if problem is not None]
+        if problems:
+            raise ValueError("invalid measurement configuration: " + "; ".join(problems))
         if not self.resolutions_s or min(self.resolutions_s) <= 0 or self.hop_s <= 0:
             raise ValueError("Resolutions and hop must be positive")
         if max(self.resolutions_s) > MAX_RESOLUTION_S + 1e-12:
