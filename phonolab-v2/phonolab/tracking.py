@@ -414,6 +414,30 @@ def _crossing(times: np.ndarray, values: np.ndarray, level: float, rising: bool)
     return float("nan")
 
 
+def first_sign_change(times, values) -> float | None:
+    """AC-22 (L22): time of the first zero crossing of ``values`` between two successive *nonzero* values of
+    opposite sign, by linear interpolation of those two (``t0 + c0 / (c0 - c1) (t1 - t0)``). Exact zeros between
+    them (a zero plateau, e.g. ``+, 0, -``) are skipped: the crossing lies on the support between the last
+    value of one sign and the first of the other, which is where the interpolation puts it. A non-finite value
+    is not measured, so no crossing is formed across it (as before L22). None when there is no sign change.
+    Without zeros it is exactly the previous rule (the first adjacent pair with a negative product)."""
+    times = np.asarray(times, dtype=float)
+    values = np.asarray(values, dtype=float)
+    previous = None
+    for k in range(len(values)):
+        value = values[k]
+        if not math.isfinite(value):
+            previous = None
+            continue
+        if value == 0:
+            continue
+        if previous is not None and (values[previous] > 0) != (value > 0):
+            t0, t1, c0, c1 = times[previous], times[k], values[previous], value
+            return float(t0 + c0 / (c0 - c1) * (t1 - t0))
+        previous = k
+    return None
+
+
 def trajectory_fits(data: dict, config: MeasureConfig, frames_per_window: float, *, causal: bool = False) -> dict:
     """Per-point local quadratic fits of frequency and log amplitude over the locally valid points of one
     track (:func:`local_valid`: the multiresolution status does not remove a point from its trajectory).
@@ -516,7 +540,8 @@ def descriptors(track: Track, config: MeasureConfig, hop_s: float, *, causal: bo
                            "curvature_db_per_s2": amplitude["curvature"]}
     # inflection points: the curvature is significant (|value| > 2 SE) with one sign, then significant with
     # the other sign, within one gap-free run; the inflection is the zero crossing between the two (the
-    # curvature is necessarily small next to the crossing, so significance is required on the flanks only)
+    # curvature is necessarily small next to the crossing, so significance is required on the flanks only;
+    # AC-22: values exactly zero between the flanks do not hide it, :func:`first_sign_change`)
     inflections = []
     curvature, se = frequency["curvature"], frequency["curvature_se"]
     for segment in _segments(data["frame"][clean_index], max_step=1):
@@ -527,14 +552,9 @@ def descriptors(track: Track, config: MeasureConfig, hop_s: float, *, causal: bo
             if np.sign(values[a]) == np.sign(values[b]):
                 continue
             between = np.arange(a, b + 1)
-            signs = np.sign(values[between])
-            change = np.flatnonzero(signs[:-1] * signs[1:] < 0)
-            if not len(change):
-                continue
-            k = between[change[0]]
-            t0, t1 = data["time"][index[k]], data["time"][index[k + 1]]
-            c0, c1 = values[k], values[k + 1]
-            inflections.append(float(t0 + c0 / (c0 - c1) * (t1 - t0)))
+            crossing = first_sign_change(data["time"][index[between]], values[between])
+            if crossing is not None:
+                inflections.append(crossing)
     result["frequency_inflections"] = inflections
     result["fit_half_width_frames"] = half_width
     # onset / offset: half-plateau crossings of the amplitude envelope of the STFT coefficient at the

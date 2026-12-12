@@ -105,7 +105,9 @@ from .trajectory import (DYNAMIC_FEATURES, PAIR_DYNAMIC_FEATURES, TRAJECTORY_REV
 #: UNMEASURABLE, ``energy_reason`` DIGITAL_SILENCE / BELOW_FLOOR; NO_FRAMES without a window) instead of the
 #: -3000 dB of ``max(0, 1e-300)``; (AC-15) the multiresolution prediction keeps the sign of the window weights
 #: (:func:`_window_shape`) -- events and features of an earlier revision are never reused (other keys)
-EVENTS_REVISION = "D9-L20"
+#: D9-L22: the slope ratio ``rsr`` only on the common frames of the pair (AC-06); the exported time of a GLS
+#: derivative is the centre of its fit (AC-27); events of measurement revision C11 (AC-22)
+EVENTS_REVISION = "D9-L22"
 #: AC-05 (L20): why ``energy_db`` of an interval and resolution is not measured (an empty string when it is):
 #: the interval has no frame of this window (NO_FRAMES), every coefficient of every frame is exactly zero -- the
 #: windowed samples are zero (DIGITAL_SILENCE) --, or no frame exceeds the measurement floor (BELOW_FLOOR)
@@ -750,12 +752,9 @@ def pair_relations(pa: np.ndarray, pb: np.ndarray, ca: np.ndarray, cb: np.ndarra
     common = min(ca[CF["last_s"]], cb[CF["last_s"]]) - max(ca[CF["first_s"]], cb[CF["first_s"]])
     if union > 0:
         out["ovl"] = float(max(common, 0.0) / union)
-    # ratio of the frequency slopes when both are demonstrated (relations between derivatives)
-    fs_a, se_a = da.get("fs", math.nan), da.get("fs_se", math.nan)
-    fs_b, se_b = db.get("fs", math.nan), db.get("fs_se", math.nan)
-    if all(math.isfinite(x) for x in (fs_a, se_a, fs_b, se_b)) and abs(fs_a) > 2 * se_a and abs(fs_b) > 2 * se_b:
-        out["rsr"] = fs_b / fs_a
-        out["rsr_se"] = abs(out["rsr"]) * math.hypot(se_a / fs_a, se_b / fs_b)
+    # AC-06 (L22): the ratio of the frequency slopes (``rsr``) is a relation between derivatives on the *common*
+    # frames only (:func:`phonolab.trajectory.common_slope_ratio`, via :func:`pair_dynamics` below); the slopes of
+    # the whole components were estimated on different intervals and are never divided here
     ia, ib = _common(pa, pb)
     if len(ia) < MIN_COMPONENT_POINTS:
         return out

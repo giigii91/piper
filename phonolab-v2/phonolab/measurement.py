@@ -592,7 +592,9 @@ class MeasureConfig:
 #: measurement of C8 is reused
 #: C10 (L21): squares, products and ratios of complex64 coefficients are formed after promotion to
 #: complex128 (AC-02): the float32 measurements of C9 differ by their rounding and are remeasured
-MEASUREMENT_REVISION = "C10"
+#: C11 (L22): an inflection whose curvature is sampled exactly at zero between two significant flanks of
+#: opposite sign is detected, offline and in streaming (AC-22): track descriptors of C10 may miss it
+MEASUREMENT_REVISION = "C11"
 
 
 def require_engine_precision(engine, config) -> None:

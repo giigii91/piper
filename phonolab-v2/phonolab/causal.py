@@ -60,7 +60,7 @@ from .fourier import SpectralEngine, window_values
 from .measurement import (LOBE_HALF_WIDTH, UNRESOLVED, Analysis, MeasureConfig, Peaks, Resolution,
                           require_engine_precision, window_response)
 from .tracking import (MIN_RELATION_POINTS, FrameStore, RegionLinker, _crossing, causal_fit_point, centre_shift,
-                       evidence_mask, fit_half_width, local_valid, make_tracker, model_parameters, region_frame,
+                       evidence_mask, first_sign_change, fit_half_width, local_valid, make_tracker, model_parameters, region_frame,
                        region_summary, transient_at)
 
 POINT_COLUMNS = ("frame", "frame_time", "time", "frequency", "amplitude", "phase", "snr_db", "flags", "cross",
@@ -561,13 +561,10 @@ class _ResolutionState:
         if not significant:
             return
         if np.sign(buffer[0][1]) != np.sign(curvature):
-            values = np.asarray([item[1] for item in buffer])
-            signs = np.sign(values)
-            change = np.flatnonzero(signs[:-1] * signs[1:] < 0)
-            if len(change):
-                k = int(change[0])
-                (t0, c0), (t1, c1) = buffer[k], buffer[k + 1]
-                state.inflections.append(float(t0 + c0 / (c0 - c1) * (t1 - t0)))
+            # AC-22 (L22): exact zeros between the flanks are skipped (same function as offline)
+            crossing = first_sign_change([item[0] for item in buffer], [item[1] for item in buffer])
+            if crossing is not None:
+                state.inflections.append(crossing)
         state.inflection_buffer = [(time, curvature)]
 
     def _phase(self, state: _TrackState, item: dict) -> None:

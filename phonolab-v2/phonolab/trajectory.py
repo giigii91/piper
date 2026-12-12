@@ -91,7 +91,9 @@ from functools import lru_cache
 
 import numpy as np
 
-TRAJECTORY_REVISION = "D9"
+#: D9-L22: the exported time of a derivative is the centre its fit evaluates it at (AC-27); the ratio of two
+#: frequency slopes is formed on their common frames only, with the cross-covariance bound (AC-06)
+TRAJECTORY_REVISION = "D9-L22"
 #: points used by the GLS fits: a quarter of a window apart
 GLS_STRIDE = 0.25
 #: grid of the window autocorrelations (lag as a fraction of the window)
@@ -246,18 +248,21 @@ def gls_fits(times, values, sd, frames, *, hop_s: float, window_s: float, window
     """Generalised least-squares polynomials of every ``degree`` with the overlap covariance (see the module
     docstring), sharing one covariance factorisation. Returns ``{"n_eff", "points", degree: fit}`` where a
     fit holds the value at the centre (``level``, ``level_se``), the derivatives ``d1`` ... ``d{degree}`` with
-    standard errors and the reduced chi-square; a degree whose information is not there is missing."""
+    standard errors and the reduced chi-square; a degree whose information is not there is missing. ``centre``:
+    the time at which the value and the derivatives are evaluated (mean time of the GLS points)."""
     from scipy.linalg import solve_triangular
 
     base = _design(times, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind)
     if base is None:
         return {"n_eff": math.nan, "points": 0}
     y = np.asarray(values, dtype=float)[base["pick"]]
-    out = {"n_eff": base["n_eff"], "points": int(len(y))}
-    if not np.all(np.isfinite(y)):
-        return out
     t, L = base["t"], base["L"]
     centre, half = float(np.mean(t)), float(np.ptp(t) / 2)
+    # AC-27 (L22): the derivatives of every degree are evaluated at ``centre`` (the mean time of the GLS points,
+    # not the midpoint of the span); it is returned so a reported value carries the time it refers to
+    out = {"n_eff": base["n_eff"], "points": int(len(y)), "centre": centre}
+    if not np.all(np.isfinite(y)):
+        return out
     tau = (t - centre) / half
     yw = solve_triangular(L, y, lower=True)
     n = len(t)
@@ -364,11 +369,11 @@ def derivatives(times, values, sd, frames, *, hop_s: float, window_s: float, win
     the derivative changes with every degree up to k + EXTRA_DEGREES (a vibrato, a fast glide that no low
     polynomial follows) or the information for the higher degree is missing, the derivative is NaN
     (UNMEASURABLE by this estimator): no derivative is estimable from these points over this span. Also
-    ``n_eff``, ``d{k}_deg`` (the degree used) and ``d{k}_lim`` (0 measured, :data:`LIMIT_INFORMATION`,
-    :data:`LIMIT_MODEL`)."""
+    ``n_eff``, ``d{k}_deg`` (the degree used), ``d{k}_lim`` (0 measured, :data:`LIMIT_INFORMATION`,
+    :data:`LIMIT_MODEL`) and ``centre`` (the time every derivative refers to, see :func:`gls_fits`)."""
     fits = gls_fits(times, values, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind,
                     degrees=tuple(range(1, max_order + EXTRA_DEGREES + 3)))
-    out = {"n_eff": fits["n_eff"]}
+    out = {"n_eff": fits["n_eff"], "centre": fits.get("centre", math.nan)}
     for k in range(1, max_order + 1):
         m, reason = _polynomial_degree(fits, k)
         fit = fits.get(m) if m is not None else None
@@ -874,7 +879,10 @@ def indexed_segment_features(q: str, segments: list[dict], origin: float, half: 
                              max_order: int = 3) -> dict[str, float]:
     """Scalar features of :func:`measurable_segments` (names :data:`SHAPE_INDEXED`, kind ``seg``): start
     (relative to ``origin``) and duration located to half a window, derivatives with standard errors,
-    stability and the reason of an unmeasured slope (``lim``: evidence)."""
+    stability and the reason of an unmeasured slope (``lim``: evidence). The derivatives are those of the GLS
+    fit of the segment, evaluated at its centre (mean time of the GLS points, :func:`gls_fits`), which is not
+    exported here; ``t`` / ``dur`` locate the span only (the grammar never treats them as the time of the
+    derivatives)."""
     out = {}
     for k, item in enumerate(segments, 1):
         base = f"{q}seg{k}_"
@@ -994,7 +1002,10 @@ def _segment_summary(out: dict, q: str, slope: str, segments: list[dict], origin
                      extra: tuple = ()) -> None:
     """Top-level derivatives of one trajectory from its most informative segment (:func:`most_informative`):
     ``{slope}`` / ``_se`` and the ``extra`` orders, the centre time ``{slope}_t``, the bound ``{slope}_ub``,
-    the stability ``{q}stab``, the reason ``{slope}_lim`` and the number of measured segments ``{q}nseg``."""
+    the stability ``{q}stab``, the reason ``{slope}_lim`` and the number of measured segments ``{q}nseg``.
+    AC-27 (L22): ``{slope}_t`` is the centre of the GLS fit (relative to ``origin``), the time at which the
+    exported derivatives are evaluated -- not the midpoint of the segment's ends, which differs on an
+    asymmetric grid."""
     best = most_informative(segments)
     out[f"{q}nseg"] = float(sum(1 for item in segments if math.isfinite(item["d1"])))
     if best is None:
@@ -1004,7 +1015,7 @@ def _segment_summary(out: dict, q: str, slope: str, segments: list[dict], origin
         out[name], out[f"{name}_se"] = best.get(f"d{order}", math.nan), best.get(f"d{order}_se", math.nan)
     out[f"{slope}_lim"] = best["d1_lim"]
     if math.isfinite(best["d1"]):
-        out[f"{slope}_t"] = 0.5 * (best["t"] + best["t_end"]) - origin
+        out[f"{slope}_t"] = best["centre"] - origin
         out[f"{slope}_ub"] = best["ub"]
         out[f"{q}stab"] = best["stab"]
 
@@ -1132,6 +1143,51 @@ def relation_trajectory(q: str, times, values, sd, frames, *, hop_s: float, wind
     return out
 
 
+def common_slope_ratio(times, fa, sfa, fb, sfb, frames, *, hop_s: float, window_s: float, rho: float,
+                       window: str = "blackman-harris", piece=None) -> tuple[float, float]:
+    """AC-06 (L22): ratio ``rsr = f_b' / f_a'`` of the frequency slopes of two components measured on the *same*
+    common frames (``times`` ... : the points of both at those frames) and evaluated at the same time.
+
+    Candidate spans: the measurable segments (:func:`measurable_segments`, order 1) of either component on the
+    common frames; on each span both slopes are re-estimated from exactly the same points (same GLS points, so
+    the same centre). A span counts only when both slopes are demonstrated (``|d1| > 2 SE``, the rule of the
+    whole-component ratio it replaces); the one with the most independent information (``n_eff``, the same for
+    both: it depends on the frames only) is kept. Standard error by the delta method with the cross-covariance
+    of the two slope estimates bounded by ``|rho| SE_a SE_b`` (``rho``: the worst-case correlation of the two
+    components' per-point errors through the window spectrum, :func:`pair_noise_correlation`; for one common
+    overlap correlation ``R`` of both, ``|w_a' D_a R D_b w_b| <= sqrt(w_a' D_a R D_a w_a) sqrt(w_b' D_b R D_b w_b)``
+    by Cauchy-Schwarz, and the reported SEs are at least the model SEs), sign unknown, so the term is added.
+    (NaN, NaN) when no common span carries both demonstrated slopes: no simultaneous relation is measured."""
+    times, fa, sfa, fb, sfb, frames = (np.asarray(x, dtype=float) for x in (times, fa, sfa, fb, sfb, frames))
+    if len(times) < 3 or hop_s <= 0 or window_s <= 0:
+        return math.nan, math.nan
+    ids = piece if piece is not None else piece_ids(frames, max(1, int(round(window_s / hop_s))))
+    spans = set()
+    for values, sd in ((fa, sfa), (fb, sfb)):
+        for item in measurable_segments(times, values, sd, frames, hop_s=hop_s, window_s=window_s, window=window,
+                                        kind="frequency", max_order=1, piece=ids):
+            spans.add((item["t"], item["t_end"]))
+    best = None
+    for start, end in sorted(spans):
+        idx = np.flatnonzero((times >= start) & (times <= end))
+        da = derivatives(times[idx], fa[idx], sfa[idx], frames[idx], hop_s=hop_s, window_s=window_s, window=window,
+                         kind="frequency", max_order=1)
+        db = derivatives(times[idx], fb[idx], sfb[idx], frames[idx], hop_s=hop_s, window_s=window_s, window=window,
+                         kind="frequency", max_order=1)
+        sa, ea, sb, eb = da["d1"], da["d1_se"], db["d1"], db["d1_se"]
+        if not all(math.isfinite(v) for v in (sa, ea, sb, eb)) or abs(sa) <= 2 * ea or abs(sb) <= 2 * eb:
+            continue
+        key = (da["n_eff"] if math.isfinite(da["n_eff"]) else -1.0, len(idx))
+        if best is None or key > best[0]:
+            best = (key, sa, ea, sb, eb)
+    if best is None:
+        return math.nan, math.nan
+    _, sa, ea, sb, eb = best
+    ratio = sb / sa
+    relative = (ea / sa) ** 2 + (eb / sb) ** 2 + 2 * abs(rho) * abs(ea * eb / (sa * sb))
+    return float(ratio), float(abs(ratio) * math.sqrt(relative))
+
+
 def _steps(values, sd, picked):
     step = np.diff(values[picked])
     limit = 2 * np.sqrt(sd[picked][1:] ** 2 + sd[picked][:-1] ** 2)
@@ -1147,7 +1203,8 @@ def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float,
     covariance); GLS slopes / curvatures of ``log(f_b / f_a)``, ``f_b - f_a`` and ``L_b - L_a`` on every
     measurable segment (indexed ``lr_seg<k>_*`` ...; top-level from the most informative one, with its
     stability state); the located extremes and stable / undecided / rising / falling durations of the
-    relations (approach / separation) piece by piece; co-rising / co-falling / opposite steps between
+    relations (approach / separation) piece by piece; the ratio of the two frequency slopes on one common span
+    (:func:`common_slope_ratio`); co-rising / co-falling / opposite steps between
     independent windows of the same piece and the frequency lag. The two components' errors are correlated
     with each other through the window spectrum at their separation (:func:`pair_noise_correlation`,
     worst-case sign); each is correlated across overlapping frames (same covariance model as one component)."""
@@ -1188,6 +1245,9 @@ def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float,
         out.update(indexed_shape_features(f"{name}_", shape_event_list(times, values, sd, picked, piece=ids,
                                                                        window_s=window_s, window=window, kind=kind),
                                           origin))
+    # AC-06 (L22): ratio of the two frequency slopes on the same common span (never on different intervals)
+    out["rsr"], out["rsr_se"] = common_slope_ratio(times, a[:, 3], sfa, b[:, 3], sfb, frames, hop_s=hop_s,
+                                                   window_s=window_s, rho=rho_f, window=window, piece=ids)
     # approach (-1) / separation (+1) of the two frequencies: the slope of |log(f_b / f_a)| beyond twice its SE
     if math.isfinite(out["lr_s_se"]):
         slope = out["lr_s"] if np.mean(series["lr"][0]) >= 0 else -out["lr_s"]
@@ -1216,7 +1276,7 @@ def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float,
     return out
 
 
-__all__ = ["TRAJECTORY_REVISION", "correlation_family", "worst_quadratic", "DYNAMIC_FEATURES", "PAIR_DYNAMIC_FEATURES", "noise_correlation", "gls",
+__all__ = ["TRAJECTORY_REVISION", "common_slope_ratio", "correlation_family", "worst_quadratic", "DYNAMIC_FEATURES", "PAIR_DYNAMIC_FEATURES", "noise_correlation", "gls",
            "gls_fits", "derivatives", "mean_se", "bartlett", "shape_events", "interruptions", "phase_properties",
            "stride_points", "component_dynamics", "pair_dynamics", "phase_steps", "shape_event_list",
            "indexed_shape_features", "shape_unit", "SHAPE_INDEXED", "pieces", "pair_noise_correlation",

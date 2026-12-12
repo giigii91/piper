@@ -375,8 +375,28 @@ class SpectralTensor:
         output[1:] = xp.diff(values, axis=0) / self._time_delta
         return output
 
+    def _second_derivative(self, velocity: np.ndarray) -> np.ndarray:
+        """AC-20 (L22): second divided difference on the actual anchors. ``velocity[i]`` is the secant slope over
+        ``[t[i-1], t[i]]`` (the exact derivative at that interval's midpoint for a quadratic); two successive
+        secants are ``(t[i] - t[i-2]) / 2`` apart (the distance between those midpoints), not the last step:
+        ``a[i] = (v[i] - v[i-1]) / ((t[i] - t[i-2]) / 2)`` = 2 x the second divided difference, exactly 2a for
+        ``A = a t^2 + b t + c`` on any grid. On a uniform grid the two half steps are equal and the value is the
+        one of the former rule."""
+        xp = self.array_module
+        delta = self._time_delta
+        output = xp.full(velocity.shape, np.nan, dtype=np.result_type(velocity.dtype, delta.dtype))
+        if velocity.shape[0] >= 3:
+            output[2:] = xp.diff(velocity[1:], axis=0) / (0.5 * (delta[1:] + delta[:-1]))
+        return output
+
     def property(self, name: str, *, activity_threshold: float = 0.0) -> np.ndarray:
         """Full trajectories; undefined derivatives and unobserved event times are NaN.
+
+        ``amplitude_velocity`` (and ``growth_rate`` / ``decay_rate``) at row i is the secant slope over the
+        anchors ``[t[i-1], t[i]]``: an estimate at the midpoint of that interval, stored at row i.
+        ``amplitude_acceleration`` at row i is the second divided difference over ``[t[i-2], t[i]]`` (AC-20:
+        exact 2a for a quadratic amplitude on irregular anchors too), stored at row i; rows without enough
+        anchors are NaN. Units: amplitude per second and per second squared.
 
         Phase-derived displacements lie within half the frame sampling rate of
         the nominal bin; longer frame intervals can alias true displacements.
@@ -407,7 +427,7 @@ class SpectralTensor:
         if name in ("amplitude_velocity", "amplitude_acceleration", "growth_rate", "decay_rate"):
             velocity = self._derivative(self._amplitude)
             if name == "amplitude_acceleration":
-                return self._derivative(velocity)
+                return self._second_derivative(velocity)
             if name == "growth_rate":
                 return xp.maximum(velocity, 0)
             if name == "decay_rate":
