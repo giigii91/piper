@@ -70,18 +70,25 @@ from .events import GROUP_EVENTS, _alt_base, _group_base, parse_feature, feature
 from .surfaces import ABSENT, EXCLUDED, PRESENT, UNMEASURABLE
 from .trajectory import SHAPE_INDEXED
 
-#: unit -> (dimension exponents (s, dB), scale): "ratio" (positive, true zero), "interval" (arbitrary
-#: reference), "signed" (any sign, true zero), "order" (+1 / 0 / -1)
-UNITS = {"Hz": ((-1, 0), "ratio"), "s": ((1, 0), "ratio"), "dB": ((0, 1), "interval"), "Hz/s": ((-2, 0), "signed"),
-         "Hz/s^2": ((-3, 0), "signed"), "Hz/s^3": ((-4, 0), "signed"), "dB/s": ((-1, 1), "signed"),
-         "dB/s^2": ((-2, 1), "signed"), "dB/s^3": ((-3, 1), "signed"),
-         "1": ((0, 0), "signed"), "1/s": ((-1, 0), "signed"), "1/s^2": ((-2, 0), "signed"),
-         "1/s^3": ((-3, 0), "signed"), "order": ((0, 0), "order"),
-         "count": ((0, 0), "ratio"),
-         # stage C aggregated descriptors (units of their names; kHz = 1000 / s, an octave is dimensionless)
-         "ms": ((1, 0), "ratio"), "1/ms": ((-1, 0), "signed"), "Hz/ms": ((-2, 0), "signed"),
-         "dB/oct": ((0, 1), "signed"), "dB/kHz": ((1, 1), "signed"), "dB/kHz^2": ((2, 1), "signed"),
-         "dB/(s kHz)": ((0, 1), "signed")}
+#: unit -> (dimension exponents (s, dB, octave), scale): "ratio" (positive, true zero), "interval" (arbitrary
+#: reference), "signed" (any sign, true zero), "order" (+1 / 0 / -1). AC-11 (L24): the octave is a dimension of
+#: its own for the typing -- a level tilt (dB per octave) and its time derivatives (dB per octave and second)
+#: are never combined with a level (dB) or a level slope (dB/s), although an octave is a ratio of frequencies
+UNITS = {"Hz": ((-1, 0, 0), "ratio"), "s": ((1, 0, 0), "ratio"), "dB": ((0, 1, 0), "interval"),
+         "Hz/s": ((-2, 0, 0), "signed"), "Hz/s^2": ((-3, 0, 0), "signed"), "Hz/s^3": ((-4, 0, 0), "signed"),
+         "dB/s": ((-1, 1, 0), "signed"), "dB/s^2": ((-2, 1, 0), "signed"), "dB/s^3": ((-3, 1, 0), "signed"),
+         "1": ((0, 0, 0), "signed"), "1/s": ((-1, 0, 0), "signed"), "1/s^2": ((-2, 0, 0), "signed"),
+         "1/s^3": ((-3, 0, 0), "signed"), "order": ((0, 0, 0), "order"),
+         "count": ((0, 0, 0), "ratio"),
+         # stage C aggregated descriptors (units of their names; kHz = 1000 / s)
+         "ms": ((1, 0, 0), "ratio"), "1/ms": ((-1, 0, 0), "signed"), "Hz/ms": ((-2, 0, 0), "signed"),
+         "dB/oct": ((0, 1, -1), "signed"), "dB/kHz": ((1, 1, 0), "signed"), "dB/kHz^2": ((2, 1, 0), "signed"),
+         "dB/(s kHz)": ((0, 1, 0), "signed"),
+         # AC-11 (L24): time derivatives of a level tilt keep the octave
+         "dB/(oct s)": ((-1, 1, -1), "signed"), "dB/(oct s^2)": ((-2, 1, -1), "signed"),
+         "dB/(oct s^3)": ((-3, 1, -1), "signed")}
+#: dimension exponents of a dimensionless quantity
+DIMENSIONLESS = (0, 0, 0)
 #: properties whose values are positive physical magnitudes (logarithm allowed)
 POSITIVE = {"f", "fa", "fm", "fe", "region_centroid_hz", "region_bandwidth_hz", "centroid_hz", "spread_hz"}
 #: per-component property -> (standard error property, factor) for the propagation of uncertainty
@@ -121,7 +128,7 @@ NOT_GENERATED = {"conditions / inequalities / AND-OR with fitted thresholds": "F
 
 def scale_of(name: str) -> tuple[str, str]:
     unit = feature_units(name)
-    return unit, UNITS.get(unit, ((0, 0), "unknown"))[1]
+    return unit, UNITS.get(unit, (DIMENSIONLESS, "unknown"))[1]
 
 
 def se_name(name: str) -> tuple[str | None, float]:
@@ -633,7 +640,7 @@ def lazy_families(names) -> dict:
                     ua, ub = feature_units(a), feature_units(b)
                     if op == "diff" and ua != ub:
                         continue
-                    if op == "interaction" and not all(UNITS.get(u, ((9, 9), ""))[0] == (0, 0) or u == "1/s"
+                    if op == "interaction" and not all(UNITS.get(u, ((9, 9, 9), ""))[0] == DIMENSIONLESS or u == "1/s"
                                                        for u in (ua, ub)):
                         continue
                     label = f"{stem}:{pb}-{pa}" if op == "diff" else f"{stem}:{pa}*{pb}"
@@ -692,7 +699,7 @@ def _typed(relation: dict) -> bool:
     if op == "chain":
         return all(u == "s" for u in units)
     if op == "interaction":
-        return all(UNITS[u][0] == (0, 0) or u in ("1/s",) for u in units) and "interval" not in kinds
+        return all(UNITS[u][0] == DIMENSIONLESS or u in ("1/s",) for u in units) and "interval" not in kinds
     return False
 
 

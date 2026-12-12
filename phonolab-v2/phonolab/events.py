@@ -118,8 +118,10 @@ ENERGY_REASONS = ("NO_FRAMES", "DIGITAL_SILENCE", "BELOW_FLOOR")
 #: persistent registry; S10: effective window required, ``fspan_se`` / ``Lmed_se``; S11: per-subinterval tables
 #: of effective values for the periodicity, :func:`phonolab.harmonics.subinterval_table`; S12 (D11, PAS 9): the
 #: per-subinterval values come only from the common support of the spanned components -- new ``common`` field;
-#: the stored measurements are unchanged)
-FEATURES_REVISION = f"{EVENTS_REVISION}+{TRAJECTORY_REVISION}+S12"
+#: the stored measurements are unchanged; S13 (L24): the divergence of a group's derivatives is tested under
+#: the covariance bound lambda_max of the members' correlation bounds (AC-29), the per-subinterval counts use
+#: windows without a common sample, ceil(window / hop) (ST-11))
+FEATURES_REVISION = f"{EVENTS_REVISION}+{TRAJECTORY_REVISION}+S13"
 #: clean points inside the interval for a trajectory to count as a component
 MIN_COMPONENT_POINTS = 3
 #: independent windows (one window apart) needed for correlations / lags between trajectories
@@ -184,7 +186,7 @@ GROUP_EVENTS = ("on", "off", "max", "fmax", "fmin", "Lmin")
 COMPONENT_GROUP_FEATURES = {"npts_count": "count", "gfco": "1", "gLco": "1", "gphx": "1", "gfco_n_count": "count",
                             "gLco_n_count": "count", "gphx_n_count": "count", "qpc_c": "1", "qpc_s": "1",
                             "qpc_R": "1", "Llag": "s", "flag": "s"}
-for _q, (_value, _rate, _curvature) in {"sr": ("1", "1/s", "1/s^2"), "Ltilt": ("dB/oct", "dB/s", "dB/s^2"),
+for _q, (_value, _rate, _curvature) in {"sr": ("1", "1/s", "1/s^2"), "Ltilt": ("dB/oct", "dB/(oct s)", "dB/(oct s^2)"),
                                         "gL": ("dB", "dB/s", "dB/s^2")}.items():
     COMPONENT_GROUP_FEATURES.update({
         _q: _value, f"{_q}_se": _value, f"{_q}_s": _rate, f"{_q}_s_se": _rate, f"{_q}_c": _curvature,
@@ -774,10 +776,10 @@ def pair_relations(pa: np.ndarray, pb: np.ndarray, ca: np.ndarray, cb: np.ndarra
         sfb, slb = _sd_points(b[:, 6], lobe_hz)
         fa, fb = _detrended(times, a[:, 3]), _detrended(times, b[:, 3])
         if np.var(fa) > np.mean(sfa ** 2) and np.var(fb) > np.mean(sfb ** 2):
-            out["fco"] = bartlett(fa, fb, times)[0]
+            out["fco"] = bartlett(fa, fb, times, hop_s=hop_s)[0]
         la, lb = _detrended(times, a[:, 4]), _detrended(times, b[:, 4])
         if np.var(la) > np.mean(sla ** 2) and np.var(lb) > np.mean(slb ** 2):
-            out["Lco"] = bartlett(la, lb, times)[0]
+            out["Lco"] = bartlett(la, lb, times, hop_s=hop_s)[0]
             if math.isfinite(out["Lco"]) and np.all(np.diff(a[:, 1]) == 1):
                 lags = range(-(len(ia) // 3), len(ia) // 3 + 1)
                 scores = [np.corrcoef(la[max(0, -k):len(la) - max(0, k)], lb[max(0, k):len(lb) - max(0, -k)])[0, 1]
@@ -790,7 +792,7 @@ def pair_relations(pa: np.ndarray, pb: np.ndarray, ca: np.ndarray, cb: np.ndarra
         spb = slb[posa] / DB if len(posa) else slb
         if (len(ra) == len(rb) and len(ra) >= 5 and np.var(ra) > 2 * np.mean(spa ** 2)
                 and np.var(rb) > 2 * np.mean(spb ** 2)):
-            out["phx"] = bartlett(ra, rb, times[posa])[0]
+            out["phx"] = bartlett(ra, rb, times[posa], hop_s=hop_s)[0]
     # relative phase of a harmonic pair: psi = phi_b - h phi_a (h = the integer nearest f_b / f_a >= 2) at the
     # same window centres; a time shift tau adds 2 pi (f_b - h f_a) tau = 0, so psi is time-shift invariant
     # (absolute phases are not). Measurable only when psi is consistent: Rayleigh test over the effective
@@ -898,6 +900,27 @@ def group_series(parts: list[np.ndarray], *, lobe_hz: float, window_s: float,
     return series, common
 
 
+def group_inflation(rho: np.ndarray) -> float:
+    """Factor ``lambda`` with ``D R D <= lambda D^2`` (Loewner order) for *every* correlation matrix ``R`` of the
+    members' errors whose entries satisfy ``|R_mn| <= rho_mn`` (bounds of unknown sign, :func:`group_series`):
+    ``lambda = lambda_max(rho)`` with unit diagonal (AC-29, L24).
+
+    Proof: for a symmetric ``R``, ``lambda_max(R) <= spectral radius(|R|) <= spectral radius(rho) =
+    lambda_max(rho)`` (``|R| <= rho`` entrywise, Perron-Frobenius monotonicity for non-negative matrices), so
+    ``R <= lambda I`` and ``D R D <= lambda D^2``. The weighted chi-square of the members around their weighted
+    mean under ``Sigma_0 = lambda D^2`` is the quadratic form of the k - 1 contrasts; under any covariance
+    below ``Sigma_0`` it is a sum of ``mu_i z_i^2`` with ``mu_i <= 1`` (k - 1 terms), hence stochastically below
+    chi-square(k - 1): the level of the divergence test holds for any k and any admissible sign pattern. The
+    bound is attained (equality) by members of equal SD whose bounds are equal and whose errors have opposite
+    phase between two subgroups; for k = 2 it is ``1 + rho_12``, the factor used before."""
+    rho = np.asarray(rho, dtype=float)
+    if rho.shape[0] < 2:
+        return 1.0
+    bounds = np.abs(rho.copy())
+    np.fill_diagonal(bounds, 1.0)
+    return float(max(1.0, np.linalg.eigvalsh((bounds + bounds.T) / 2)[-1]))
+
+
 def group_relations(parts: list[np.ndarray], rows: list[np.ndarray], dynamics: list[dict], *, hop_s: float,
                     window_s: float, lobe_hz: float, window: str = "blackman-harris",
                     edges: tuple | None = None) -> dict[str, float]:
@@ -980,12 +1003,12 @@ def group_relations(parts: list[np.ndarray], rows: list[np.ndarray], dynamics: l
         found: dict[str, list] = {"gfco": [], "gLco": [], "gphx": []}
         for m, n2 in combinations(range(k), 2):
             if ok_f[m] and ok_f[n2]:
-                found["gfco"].append(bartlett(det_f[m], det_f[n2], times)[0])
+                found["gfco"].append(bartlett(det_f[m], det_f[n2], times, hop_s=hop_s)[0])
             if ok_l[m] and ok_l[n2]:
-                found["gLco"].append(bartlett(det_l[m], det_l[n2], times)[0])
+                found["gLco"].append(bartlett(det_l[m], det_l[n2], times, hop_s=hop_s)[0])
             if ok_p[m] and ok_p[n2]:
                 pos = residual[m][0]
-                found["gphx"].append(bartlett(residual[m][1], residual[n2][1], times[pos])[0])
+                found["gphx"].append(bartlett(residual[m][1], residual[n2][1], times[pos], hop_s=hop_s)[0])
         for key, values in found.items():
             values = [v for v in values if math.isfinite(v)]
             if values:
@@ -1005,8 +1028,10 @@ def group_relations(parts: list[np.ndarray], rows: list[np.ndarray], dynamics: l
     # relations between the derivatives of the members, piece by piece (never across an unmeasured interval)
     step = max(1, int(round(window_s / hop_s)))
     ids = piece_ids(frames, step)
-    off = ~np.eye(k, dtype=bool)
-    inflate = {"frequency": 1 + float(np.max(common["rho_f"][off])), "level": 1 + float(np.max(common["rho_L"][off]))}
+    # AC-29 (L24): the members' errors may be correlated with any sign up to the bounds rho (PSD); every
+    # admissible covariance is below lambda_max(bounds) times the diagonal one (group_inflation), which keeps
+    # the chi-square of the contrasts within its nominal level for any k (1 + max rho covered only k = 2)
+    inflate = {"frequency": group_inflation(common["rho_f"]), "level": group_inflation(common["rho_L"])}
     totals = {q: [0.0, 0, 0.0] for q in ("lfs", "lfc", "Ls", "Lc")}
     for piece in np.unique(ids):
         sel = ids == piece
@@ -1044,7 +1069,7 @@ def group_relations(parts: list[np.ndarray], rows: list[np.ndarray], dynamics: l
             lags = list(range(-(n // 3), n // 3 + 1))
             for m in range(1, k):
                 other = _detrended(times, values[m])
-                if np.var(other) <= np.mean(sds[m] ** 2) or not math.isfinite(bartlett(base, other, times)[0]):
+                if np.var(other) <= np.mean(sds[m] ** 2) or not math.isfinite(bartlett(base, other, times, hop_s=hop_s)[0]):
                     continue
                 scores = [np.corrcoef(base[max(0, -j):n - max(0, j)], other[max(0, j):n - max(0, -j)])[0, 1]
                           for j in lags]

@@ -502,6 +502,28 @@ def _rayleigh_p(r: float, n: int) -> float:
     return float(min(1.0, math.exp(math.sqrt(1 + 4 * n + 4 * (n * n - rn * rn)) - (1 + 2 * n))))
 
 
+def disjoint_step(window_s: float, hop_s: float) -> int:
+    """Smallest frame distance at which two analysis windows share no sample (ST-11, L24):
+    ``ceil(window / hop)`` on the lengths in samples. Both durations are integer sample counts over the same
+    sample rate, so their quotient is the exact ratio of the counts up to the rounding of three floating-point
+    operations (relative error below ``2 eps``); a quotient that close to an integer is that integer (a
+    non-integer ratio ``p / q`` of sample counts is at least ``1 / q`` away from any integer, more than the
+    tolerance ``2 eps p / q`` for any window shorter than 2**51 samples). At 17 ms / 4 ms
+    (272 / 64 samples) this is 5 -- ``round`` gave 4, and two windows 16 ms apart then share 1 ms; for a whole
+    ratio (16 ms / 4 ms) it is unchanged.
+
+    Windows without a common sample are *not overlapping*; that does not make their errors statistically
+    independent (the signal and the noise may be correlated beyond one window). The counts built on them
+    (``independent``, ``plv_n``, ``n_common``) are numbers of non-overlapping windows."""
+    if not (hop_s > 0 and window_s > 0):
+        return 1
+    ratio = window_s / hop_s
+    nearest = round(ratio)
+    if abs(ratio - nearest) <= 2 * np.finfo(float).eps * max(1.0, ratio):
+        return max(1, int(nearest))
+    return max(1, math.ceil(ratio))
+
+
 def subinterval_table(components: np.ndarray, parts: list, *, lobe_hz: float, window_s: float,
                       hop_s: float) -> np.ndarray:
     """Per-subinterval *effective* values of one segment and resolution (D10, rows of
@@ -528,7 +550,7 @@ def subinterval_table(components: np.ndarray, parts: list, *, lobe_hz: float, wi
     count = len(components)
     if count == 0 or not hop_s > 0:
         return np.zeros((0, width))
-    step = max(1, int(round(window_s / hop_s)))
+    step = disjoint_step(window_s, hop_s)       # ST-11 (L24): windows without a common sample
     spans = np.column_stack([components[:, CF["first_s"]], components[:, CF["last_s"]] + hop_s])
     edges = np.unique(spans.ravel())
     pieces: list = []
@@ -1126,4 +1148,4 @@ def co_evolution(pairs: dict) -> dict:
 
 __all__ = ["sieve_score", "sieve_members", "harmonic_analysis", "sieve", "component_matrix", "co_evolution",
            "series_amplitudes", "periodicity_subintervals", "periodicity_coevolution", "aperiodic_recurrence", "intonation",
-           "DEFAULT_BANDS", "subinterval_table", "SUBINTERVAL_FIELDS", "SUBINTERVAL_STATES", "UNKNOWN_REASONS"]
+           "DEFAULT_BANDS", "disjoint_step", "subinterval_table", "SUBINTERVAL_FIELDS", "SUBINTERVAL_STATES", "UNKNOWN_REASONS"]

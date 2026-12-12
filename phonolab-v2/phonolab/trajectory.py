@@ -95,8 +95,9 @@ import numpy as np
 #: frequency slopes is formed on their common frames only, with the cross-covariance bound (AC-06). D9-L23: the
 #: Hausman test of the degree compares the two estimators on one covariance and the same jackknife replicates
 #: (AC-25), a missing higher degree no longer hides an adequate lower one (AC-26), every indexed segment exports
-#: the bound of its stability (AC-32)
-TRAJECTORY_REVISION = "D9-L23"
+#: the bound of its stability (AC-32). D9-L24: Bartlett's effective size from autocorrelations at physical lags
+#: (AC-30); the time derivatives of the level tilt keep the octave in their unit (AC-11)
+TRAJECTORY_REVISION = "D9-L24"
 #: points used by the GLS fits: a quarter of a window apart
 GLS_STRIDE = 0.25
 #: grid of the window autocorrelations (lag as a fraction of the window)
@@ -490,9 +491,17 @@ def mean_se(values, sd, frames, *, hop_s: float, window_s: float, window: str = 
     return float(np.mean(values)), float(se)
 
 
-def bartlett(x: np.ndarray, y: np.ndarray, times: np.ndarray | None = None) -> tuple[float, float]:
+def bartlett(x: np.ndarray, y: np.ndarray, times: np.ndarray | None = None, *,
+             hop_s: float | None = None) -> tuple[float, float]:
     """Correlation of two (linearly detrended) series and Bartlett's effective sample size; (NaN, n_B) when
-    ``n_B < MIN_BARTLETT`` or a series is constant."""
+    ``n_B < MIN_BARTLETT`` or a series is constant.
+
+    AC-30 (L24): the autocorrelations are taken at *physical* lags. Each point sits on the frame grid at
+    ``round((t - t_0) / hop_s)`` (``hop_s`` the frame hop; without it the smallest positive spacing of
+    ``times``), and the autocorrelation at lag ``L`` sums only the pairs exactly ``L`` grid steps apart
+    (``sum z_i z_j / sum z^2``). An interruption therefore adds no pair to a short lag: before, the points were
+    compacted and two points across a gap of 98 hops counted as neighbours. On a grid without gaps (and
+    without ``times``) the value is exactly the previous one. The lags summed are ``1 ... n // 4`` grid steps."""
     x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
     n = len(x)
     if n < 5:
@@ -505,10 +514,21 @@ def bartlett(x: np.ndarray, y: np.ndarray, times: np.ndarray | None = None) -> t
     if np.std(x) <= 0 or np.std(y) <= 0:
         return math.nan, 0.0
     r = float(np.corrcoef(x, y)[0, 1])
+    if times is None:
+        grid = np.arange(n, dtype=np.int64)
+    else:
+        spacing = np.diff(np.sort(t))
+        step = float(hop_s) if hop_s is not None and hop_s > 0 else float(np.min(spacing[spacing > 0]))
+        grid = np.round((t - t.min()) / step).astype(np.int64)
+        if len(np.unique(grid)) != n:
+            raise ValueError("bartlett: two points on the same frame of the grid")
+    span = int(grid.max()) + 1
 
     def acf(z):
         z = z - z.mean()
-        full = np.correlate(z, z, mode="full")[n - 1:]
+        dense = np.zeros(span)
+        dense[grid] = z                                    # gaps stay empty: no pair across them at short lags
+        full = np.correlate(dense, dense, mode="full")[span - 1:]
         return full / full[0]
 
     ax, ay = acf(x), acf(y)
@@ -719,7 +739,7 @@ def _inflections(t: np.ndarray, v: np.ndarray, s: np.ndarray, R: np.ndarray, hal
 SHAPE_INDEXED = re.compile(r"^(f|L|lr_|dL_|df_|sr\d+_|Ltilt_|gL_)(max|min|inf|run|seg)(\d+)_"
                            r"(t|t_se|v|v_se|dir|dur|dur_se|rate|rate_se|d1|d1_se|d2|d2_se|d3|d3_se|stab|ub|lim)$")
 _VALUE_UNITS = {"f": ("Hz", "Hz/s"), "L": ("dB", "dB/s"), "lr_": ("1", "1/s"), "dL_": ("dB", "dB/s"),
-                "df_": ("Hz", "Hz/s"), "sr_": ("1", "1/s"), "Ltilt_": ("dB/oct", "dB/s"), "gL_": ("dB", "dB/s")}
+                "df_": ("Hz", "Hz/s"), "sr_": ("1", "1/s"), "Ltilt_": ("dB/oct", "dB/(oct s)"), "gL_": ("dB", "dB/s")}
 
 
 def shape_unit(prop: str) -> str | None:
@@ -737,8 +757,9 @@ def shape_unit(prop: str) -> str | None:
         return value
     if field in ("d2", "d2_se", "d3", "d3_se"):
         power = field[1]
-        base = "dB" if value == "dB/oct" else value          # an octave is dimensionless
-        return f"1/s^{power}" if base == "1" else f"{base}/s^{power}"
+        if value == "dB/oct":                                 # AC-11 (L24): the octave is kept
+            return f"dB/(oct s^{power})"
+        return f"1/s^{power}" if value == "1" else f"{value}/s^{power}"
     return rate
 
 
@@ -1036,7 +1057,7 @@ def phase_properties(frames, times, frequencies, phases, levels, sd_level_db, gr
         out["phv"] = float(np.mean(residuals ** 2) / np.mean(noise))
         dlevel = np.asarray(levels, dtype=float)[position] - np.asarray(levels, dtype=float)[position - 1]
         if np.std(residuals) > 0 and np.std(dlevel) > 0:
-            out["apc"] = bartlett(residuals, dlevel, times[position])[0]
+            out["apc"] = bartlett(residuals, dlevel, times[position], hop_s=hop_s)[0]
     max_gap = max(1, int(round(window_s / hop_s))) if hop_s > 0 and window_s > 0 else 1
     sd_f = np.zeros(len(frames)) if sd_frequency is None else np.asarray(sd_frequency, dtype=float)
     later, steps, sd = phase_steps(frames, times, frequencies, phases, sd_phase, sd_f, hop_s=hop_s, max_gap=max_gap)
@@ -1345,7 +1366,7 @@ def pair_dynamics(a: np.ndarray, b: np.ndarray, *, lobe_hz: float, hop_s: float,
     # frequency lag: maximum cross-correlation of the detrended frequencies (consecutive frames only), when
     # the correlation itself is measurable (Bartlett n_B >= MIN_BARTLETT)
     if np.all(np.diff(frames) == 1) and len(frames) >= 9:
-        r, _ = bartlett(a[:, 3], b[:, 3], times)
+        r, _ = bartlett(a[:, 3], b[:, 3], times, hop_s=hop_s)
         if math.isfinite(r) and np.var(a[:, 3]) > np.mean(sfa ** 2) and np.var(b[:, 3]) > np.mean(sfb ** 2):
             fa = a[:, 3] - np.polyval(np.polyfit(times - times.mean(), a[:, 3], 1), times - times.mean())
             fb = b[:, 3] - np.polyval(np.polyfit(times - times.mean(), b[:, 3], 1), times - times.mean())
