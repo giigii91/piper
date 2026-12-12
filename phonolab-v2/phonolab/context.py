@@ -43,6 +43,10 @@ from .provenance import PRODUCER_RECORD_FIELDS
 from .surfaces import (ABSENT, EXCLUDED, MODES, PRESENT, SURFACES_REVISION, UNMEASURABLE, IntervalMeasures,
                        interval_descriptors, measure_interval)
 
+#: AC-13 (L20) leaves the revision at C4: the location decides *which* interval is measured, not how an interval is
+#: measured, so the measurement keys (source identity + interval) stay valid; a table located before L20 is caught
+#: by its rows -- the interval and the location state are compared with the event set
+#: (:data:`PROVENANCE_ROW_FIELDS`)
 CONTEXT_REVISION = "C4"
 DISCOVERY_SPLITS = ("train", "val")
 #: Metadata that may group or validate results but is never an input of a descriptor or a formula.
@@ -113,7 +117,10 @@ class Segment:
     sample_rate: int
     split: str
     unit: str
-    verification: str     # "exact", "searched" (moved), "declared" (not verified)
+    #: AC-13 (L20): "exact" (identical at the declared position), "approximate" (within the tolerance at the declared
+    #: position, the only plausible one), "searched" (identical elsewhere, the only identical position),
+    #: "searched_approximate" (within the tolerance elsewhere, the only plausible position), "declared" (not verified)
+    verification: str
     speaker_unit_kind: str = "unverified"
     raw_speaker: str = ""
     source_client_id: str = ""
@@ -344,22 +351,93 @@ def _base_symbol(label: str) -> str:
     return "".join(char for char in unicodedata.normalize("NFD", label) if not unicodedata.combining(char))
 
 
-def _locate(source: np.ndarray, segment: np.ndarray, declared: int, tolerance: float, search: int) -> tuple[int, str] | None:
-    length = len(segment)
-    if 0 <= declared and declared + length <= len(source):
-        if np.max(np.abs(source[declared:declared + length] - segment), initial=0.0) <= tolerance:
-            return declared, "exact"
-    low, high = max(0, declared - search), min(len(source), declared + length + search)
-    window = source[low:high]
-    if len(window) < length:
-        return None
-    from .speakers import best_alignment
+#: AC-13 (L20): location states and the reason of a location that the audio does not decide
+LOCATION_STATES = ("exact", "approximate", "searched", "searched_approximate", "declared")
+LOCATION_AMBIGUOUS = "location_ambiguous"
 
-    similarity, offset = best_alignment(window, segment)
-    position = low + offset
-    if similarity >= 0.9999 and np.max(np.abs(source[position:position + length] - segment), initial=0.0) <= tolerance:
-        return position, "searched"
-    return None
+
+def format_unit(audio) -> tuple[np.ndarray, dict]:
+    """AC-13 (L20): per sample, one unit of the format the decoded file is stored in, in full-scale units, and its
+    description. Integer PCM of ``b`` valid bits: the LSB ``2^-(b-1)`` (every decoded value lies on that grid by
+    construction of the decoding); IEEE float: the spacing of the container type (float32 / float64) at each
+    sample, the smallest change the file can represent there.
+
+    The unit is a property of the *available data* (the WAV header and the decoded values); it says nothing of the
+    quantization the signal had when it was recorded (L19: an observed grid or a container is no certificate of
+    the original quantization) -- the location compares stored files, so the representation of the stored files
+    is the relevant precision."""
+    samples = np.asarray(_mono(audio), dtype=float)
+    if audio.encoding == "pcm":
+        bits = int(audio.valid_bits) if audio.valid_bits and int(audio.valid_bits) <= int(audio.bits) else int(audio.bits)
+        lsb = 2.0 ** -(bits - 1)
+        return np.full(len(samples), lsb), {"encoding": "pcm", "bits": bits, "unit": "lsb", "unit_value": lsb}
+    dtype = np.float32 if int(audio.bits) == 32 else np.float64
+    spacing = np.spacing(np.abs(samples).astype(dtype)).astype(float)
+    return spacing, {"encoding": "float", "bits": int(audio.bits), "unit": f"float{int(audio.bits)}_spacing"}
+
+
+def _offset_ratios(window: np.ndarray, unit_window: np.ndarray, segment: np.ndarray, unit_segment: np.ndarray,
+                   chunk: int = 256) -> tuple[np.ndarray, np.ndarray]:
+    """For every offset of ``segment`` in ``window``: the largest absolute difference and the largest difference
+    in units of the coarser of the two formats at each sample (exhaustive, in chunks of offsets)."""
+    from numpy.lib.stride_tricks import sliding_window_view
+
+    length = len(segment)
+    views = sliding_window_view(window, length)
+    units = sliding_window_view(unit_window, length)
+    largest = np.empty(len(views))
+    ratio = np.empty(len(views))
+    for start in range(0, len(views), chunk):
+        diff = np.abs(views[start:start + chunk] - segment[None, :])
+        largest[start:start + chunk] = diff.max(axis=1, initial=0.0)
+        scale = np.maximum(units[start:start + chunk], unit_segment[None, :])
+        ratio[start:start + chunk] = (diff / scale).max(axis=1, initial=0.0)
+    return largest, ratio
+
+
+def _locate(source: np.ndarray, segment: np.ndarray, declared: int, tolerance_lsb: float, search: int, *,
+            source_unit: np.ndarray | None = None, segment_unit: np.ndarray | None = None) -> tuple[int | None, str, dict]:
+    """AC-13 (L20): position of ``segment`` in ``source`` near ``declared``: ``(start, state, info)`` or
+    ``(None, reason, info)``.
+
+    A sample matches within the tolerance when it differs by at most ``tolerance_lsb`` units of the coarser of the
+    two formats at that sample (:func:`format_unit`); a position is *identical* when every sample is equal. The
+    declared position, identical, is ``exact``. Otherwise every offset of the search window is examined: a single
+    identical position is ``searched`` (it decides even when other positions are only within the tolerance); with
+    none, a single position within the tolerance is ``approximate`` (the declared one) or ``searched_approximate``;
+    several identical positions, or several within the tolerance and none identical, are LOCATION_AMBIGUOUS -- the
+    audio does not decide between them and the declaration is not evidence (the segment is excluded); none at all
+    is ``not_found_in_source``. ``info``: the match, the tolerance and, when ambiguous, the candidate positions."""
+    length = len(segment)
+    source_unit = np.zeros(len(source)) if source_unit is None else np.asarray(source_unit, dtype=float)
+    segment_unit = np.zeros(length) if segment_unit is None else np.asarray(segment_unit, dtype=float)
+    info: dict = {"tolerance_units": float(tolerance_lsb)}
+    if 0 <= declared and declared + length <= len(source):
+        if np.array_equal(source[declared:declared + length], segment):
+            return declared, "exact", {**info, "match": "identical"}
+    low, high = max(0, declared - search), min(len(source), declared + length + search)
+    if high - low < length or not length:
+        return None, "not_found_in_source", info
+    largest, ratio = _offset_ratios(source[low:high], source_unit[low:high], segment, segment_unit)
+    identical = np.flatnonzero(largest == 0) + low
+    plausible = np.flatnonzero(ratio <= tolerance_lsb) + low
+    if len(identical) == 1:
+        start = int(identical[0])
+        return start, "searched", {**info, "match": "identical",
+                                   "within_tolerance_elsewhere": [int(x) for x in plausible if x != start][:10]}
+    if len(identical) > 1:
+        return None, LOCATION_AMBIGUOUS, {**info, "match": "identical", "candidates": [int(x) for x in identical[:10]],
+                                         "candidate_count": int(len(identical))}
+    if len(plausible) == 1:
+        start = int(plausible[0])
+        worst = float(ratio[start - low])
+        return start, "approximate" if start == declared else "searched_approximate", {
+            **info, "match": "within_tolerance", "largest_difference_units": worst}
+    if len(plausible) > 1:
+        return None, LOCATION_AMBIGUOUS, {**info, "match": "within_tolerance",
+                                         "candidates": [int(x) for x in plausible[:10]],
+                                         "candidate_count": int(len(plausible))}
+    return None, "not_found_in_source", info
 
 
 def _identity_confidence(record) -> str:
@@ -383,6 +461,11 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
                  splits: Iterable[str] | None = None) -> ContextCorpus:
     """Segments located in their source recordings, with the partition of the dataset loader and their
     metadata. Segments a rule excludes are kept in ``corpus.excluded`` with their reason.
+
+    AC-13 (L20): ``tolerance_lsb`` is in units of the format of the decoded files (:func:`format_unit`: the LSB of
+    the PCM container, the float spacing of a float container), at each sample the coarser of the source and the
+    segment; the location states and the ambiguity are those of :func:`_locate` (``Segment.verification``, the
+    ``located``, ``match`` and ``tolerance`` fields of the provenance).
 
     ``splits`` (DSR-33; stage D: ``("train",)``): only these partitions are read. The partition of every row
     comes from the manifest before any audio is opened (:func:`phonolab.dataset.load_dataset`); a source
@@ -510,7 +593,7 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
         source = _mono(source_audio)
         identity = pcm_identity(source_audio)
         rate = source_audio.sample_rate
-        tolerance = tolerance_lsb / 32768.0
+        source_unit, source_format = format_unit(source_audio)
         for number, row in source_rows:
             record = records.get(row["file"])
             if record is None:
@@ -533,19 +616,23 @@ def load_context(root: str | Path, *, segments_info: str | Path | None = None, c
                 if segment_audio.sample_rate != rate:
                     exclude(row, record, "sample_rate_differs")
                     continue
-                located = _locate(source, _mono(segment_audio), declared, tolerance, int(search_s * rate))
-                if located is None:
-                    exclude(row, record, "not_found_in_source")
+                segment_unit, segment_format = format_unit(segment_audio)
+                start, how, found = _locate(source, _mono(segment_audio), declared, tolerance_lsb, int(search_s * rate),
+                                            source_unit=source_unit, segment_unit=segment_unit)
+                found["source_format"], found["segment_format"] = source_format, segment_format
+                if start is None:
+                    exclude(row, record, how)
+                    excluded[-1]["location"] = found
                     continue
-                start, how = located
                 length = len(segment_audio.samples)
                 segment_hash = pcm_identity(segment_audio)["pcm_sha256"]
             else:
-                start, how = declared, "declared"
+                start, how, found = declared, "declared", {"match": "not_verified"}
                 length = int(round(float(row["end_sec"]) * rate)) - declared
             report["verification"][how] += 1
             provenance = json.dumps({"segments_info": info.name, "row": number, "source_path": str(path.relative_to(root))
                                      if path.is_relative_to(root) else path.name, "located": how,
+                                     "match": found.get("match"), "tolerance": {k: v for k, v in found.items() if k != "match"},
                                      "declared_start": declared, "record_origin": record.origin,
                                      "origin_evidence": record.origin_evidence}, sort_keys=True)
             segments.append(Segment(row["file"], source_name, label, row.get("prev", ""), row.get("next", ""),
@@ -940,7 +1027,9 @@ def measure_context(corpus: ContextCorpus, cache: str | Path, *, config: Measure
 
 
 #: fields of a row that must equal the event set's segment for the row to describe the same audio
-PROVENANCE_ROW_FIELDS = ("source_pcm_sha256", "segment_pcm_sha256", "start", "stop", "sample_rate")
+#: AC-13 (L20): with the location state (``verification``) -- a row located before L20 as ``exact`` within the old
+#: PCM16 tolerance, now ``approximate`` (or moved, or ambiguous), does not match the event set's row
+PROVENANCE_ROW_FIELDS = ("source_pcm_sha256", "segment_pcm_sha256", "start", "stop", "sample_rate", "verification")
 #: D10: keys a table's provenance, a source identity and a measured row must carry (missing -> MISSING_KEYS)
 PROVENANCE_KEYS = ("measurement", "surfaces", "context", "config", "modes", "sources")
 IDENTITY_KEYS = ("pcm_sha256", "sample_rate", "length", "channels", "channel_used")
@@ -1552,7 +1641,7 @@ def explore_parameters(corpus: ContextCorpus, cache: str | Path, configs: Mappin
     return rows
 
 
-__all__ = ["ContextCorpus", "ContextError", "ContextLeakError", "ContextTable", "DISCOVERY_SPLITS", "FeatureView",
+__all__ = ["ContextCorpus", "LOCATION_AMBIGUOUS", "LOCATION_STATES", "format_unit", "ContextError", "ContextLeakError", "ContextTable", "DISCOVERY_SPLITS", "FeatureView",
            "FORBIDDEN_INPUTS", "METADATA_FIELDS", "jsonable", "MeasureCache", "Segment", "admissibility", "check_inputs",
            "compare_modes", "context_dependence", "explore_parameters", "interval_descriptors", "load_context",
            "measure_context", "measurement_key", "neighbour_effect", "pcm_identity", "ContextIntegrityError",

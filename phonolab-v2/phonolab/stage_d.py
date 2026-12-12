@@ -642,6 +642,8 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
         for name, task in tasks:
             save(name, _events_source(task))
     builder, meta = EventBuilder(), []
+    # AC-05 (L20): every interval and resolution whose energy is not measured, with its reason (row, feature, reason)
+    energy_unmeasurable: list[list] = []
     clusters: dict = defaultdict(list)
     sub_tables: dict = defaultdict(dict)
     for name in names_sorted:
@@ -655,6 +657,9 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
                 for res, table in tables.items():
                     sub_tables[(mode, res)][builder.count] = table
                 for entry in events["resolutions"]:
+                    if entry.get("energy_reason"):
+                        energy_unmeasurable.append([builder.count, f"{mode}:res{entry['label']}:energy_db",
+                                                    str(entry["energy_reason"])])
                     clusters[(mode, entry["label"])].append({"clusters": np.asarray(entry["clusters"]).reshape(-1, 4),
                                                              "lobe_hz": float(entry["lobe_hz"]),
                                                              "alive": float(entry["alive_fraction"]) > 0})
@@ -672,6 +677,7 @@ def collect_events(corpus: ContextCorpus, cache: str | Path, *, config: MeasureC
     stats["events_revision"] = EVENTS_REVISION
     stats["features_revision"] = FEATURES_REVISION
     stats["window"], stats["hop_s"] = config.window, config.hop_s
+    stats["energy_unmeasurable"] = energy_unmeasurable
     # D10 (requirement 16): the provenance of every row -- the configuration, the revisions, the producing code,
     # the modes, the PCM identity of every source and the group budget the features were derived with -- so that
     # every stored event key can be recomputed (:func:`eventset_provenance`)
@@ -696,6 +702,25 @@ EVENT_STATS_KEYS = ("config", "config_key", "measurement_revision", "events_revi
 EVENT_ROW_KEYS = ("segment_id", "label", "split", "unit", "source", "start", "stop", "sample_rate", "source_pcm_sha256",
                   "segment_pcm_sha256", "event_keys")
 SOURCE_IDENTITY_KEYS = ("pcm_sha256", "sample_rate", "length", "channels", "channel_used")
+
+
+def energy_unmeasurable_summary(eventset: "EventSet") -> dict:
+    """AC-05 (L20): the intervals whose ``energy_db`` is not measured, with their reason
+    (:data:`phonolab.events.ENERGY_REASONS`), from ``stats["energy_unmeasurable"]``: counts per feature and reason,
+    and every row (segment, label, feature, reason). NOT_RECORDED for an event set collected before L20 (its
+    -3000 dB stand-ins were stored as PRESENT values: it is refused by its events revision anyway)."""
+    stored = (eventset.stats or {}).get("energy_unmeasurable")
+    if stored is None:
+        return {"status": "NOT_RECORDED", "counts": {}, "rows": []}
+    counts: dict = defaultdict(Counter)
+    rows = []
+    for row, feature, reason in stored:
+        counts[feature][reason] += 1
+        item = eventset.meta[int(row)] if 0 <= int(row) < len(eventset.meta) else {}
+        rows.append({"segment_id": item.get("segment_id"), "label": item.get("label"), "feature": feature,
+                     "reason": reason})
+    return {"status": "RECORDED", "counts": {k: dict(sorted(v.items())) for k, v in sorted(counts.items())},
+            "rows": rows}
 
 
 def eventset_provenance(eventset: "EventSet") -> dict:
@@ -3003,6 +3028,8 @@ def analyze(eventset: EventSet, *, context_table: ContextTable | None = None, un
     # DSR-26: the population before alignment (measured + excluded with their reason), per label and unit -- also
     # when no design can be built (e.g. every segment of the population excluded)
     report["population"] = population_summary(eventset, unit_mode)
+    # AC-05 (L20): the intervals without a measured energy and why (never a value standing in for one)
+    report["energy_unmeasurable"] = energy_unmeasurable_summary(eventset)
     if design is None:
         report["status"] = evidence["status"]
         return report
@@ -3446,8 +3473,16 @@ def write_report(report: dict, output: str | Path) -> dict:
     big = ("events", "events_held_out", "aggregated", "unit_profiles", "recurrent", "labels", "cancellation", "presence",
            "evidence_only", "coverage_rates", "contrasts", "paths", "harmonics", "phase_sensitivity",
            "uncertainty_inventory", "perturbation_sensitivity", "resolution_study", "rare", "phase_profiles",
-           "path_acoustics", "population")
+           "path_acoustics", "population", "energy_unmeasurable")
     summary = {k: v for k, v in report.items() if not k.startswith("_") and k not in big}
+    energy = report.get("energy_unmeasurable")
+    if energy is not None:
+        # AC-05 (L20): counts per feature and reason in the summary, every row in energy_unmeasurable.csv
+        summary["energy_unmeasurable"] = {"status": energy.get("status"), "counts": energy.get("counts")}
+        path = output / "energy_unmeasurable.csv"
+        _write_csv(path, ["segment_id", "label", "feature", "reason"],
+                   ([r["segment_id"], r["label"], r["feature"], r["reason"]] for r in energy.get("rows") or []))
+        paths[path.name] = str(path)
     population = report.get("population")
     if population is not None:
         # DSR-26: the totals in the summary; every label / unit / excluded segment in population*.csv / .json
@@ -3634,7 +3669,7 @@ def write_report(report: dict, output: str | Path) -> dict:
     return paths
 
 
-__all__ = ["eventset_provenance", "property_acoustics", "selection_history", "HISTORICAL_VALIDITY", "value_digest",
+__all__ = ["eventset_provenance", "energy_unmeasurable_summary", "property_acoustics", "selection_history", "HISTORICAL_VALIDITY", "value_digest",
            "STAGE_D_REVISION", "MIN_COVERAGE", "StageDError", "is_evidence", "EventSet", "collect_events", "design_for",
            "decompose_features", "unit_profiles", "recurrent_summary", "label_deviations", "mode_comparison",
            "cancellation", "analyze", "write_report", "EventBuilder", "presence_exclusivity", "family_of",

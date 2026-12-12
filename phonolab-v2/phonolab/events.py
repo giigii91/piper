@@ -101,7 +101,15 @@ from .trajectory import (DYNAMIC_FEATURES, PAIR_DYNAMIC_FEATURES, TRAJECTORY_REV
 #: D9-L18 (TS-07): the band dominance ``Lb`` of every component is measured on the component's own frames
 #: (:func:`band_dominance`); events of an earlier revision are never reused under this one (other keys)
 #: D9 (PAS 9): events of measurement revision C8 (format bound kept under noise) -- new keys, a new producer record
-EVENTS_REVISION = "D9-L19"
+#: D9-L20 (AC-05): an interval with frames but no frame above the measurement floor has no energy value (NaN,
+#: UNMEASURABLE, ``energy_reason`` DIGITAL_SILENCE / BELOW_FLOOR; NO_FRAMES without a window) instead of the
+#: -3000 dB of ``max(0, 1e-300)``; (AC-15) the multiresolution prediction keeps the sign of the window weights
+#: (:func:`_window_shape`) -- events and features of an earlier revision are never reused (other keys)
+EVENTS_REVISION = "D9-L20"
+#: AC-05 (L20): why ``energy_db`` of an interval and resolution is not measured (an empty string when it is):
+#: the interval has no frame of this window (NO_FRAMES), every coefficient of every frame is exactly zero -- the
+#: windowed samples are zero (DIGITAL_SILENCE) --, or no frame exceeds the measurement floor (BELOW_FLOOR)
+ENERGY_REASONS = ("NO_FRAMES", "DIGITAL_SILENCE", "BELOW_FLOOR")
 #: revision of the features derived from the stored events (:func:`segment_features`): part of the identity of
 #: an event set (analysis checkpoint), not of the measurement cache (no STFT is recomputed when it changes)
 #: (S9: censoring flags ``ton_lim`` / ``toff_lim`` for the event chains, complete-level group order with a
@@ -542,8 +550,22 @@ def _empty_entry(entry: dict) -> dict:
                  clusters=np.zeros((0, len(CLUSTER_FIELDS))), bands=np.full(len(BAND_EDGES) - 1, np.nan),
                  band_states=np.full(len(BAND_EDGES) - 1, UNMEASURABLE, dtype=np.int8),
                  band_se=np.full(len(BAND_EDGES) - 1, np.nan),
-                 flagged_fraction=math.nan, transients=np.zeros(0), regions=np.zeros((0, 4)), energy_db=math.nan)
+                 flagged_fraction=math.nan, transients=np.zeros(0), regions=np.zeros((0, 4)), energy_db=math.nan,
+                 energy_reason="NO_FRAMES")
     return entry
+
+
+def interval_energy(energy: np.ndarray, alive: np.ndarray) -> tuple[float, str]:
+    """AC-05 (L20): ``(energy_db, reason)`` of an interval from the frame energies and the frames above the
+    measurement floor. The energy is the mean of the eligible frames only (a frame under the floor has no measured
+    energy: its value is within the errors the format and the arithmetic admit); with no eligible frame there is
+    no value -- NaN with its reason (DIGITAL_SILENCE when every frame energy is exactly zero, else BELOW_FLOOR),
+    never a finite stand-in that a relation or a profile would take as a measurement."""
+    energy = np.asarray(energy, dtype=float)
+    alive = np.asarray(alive, dtype=bool)
+    if alive.any():
+        return float(10 * math.log10(float(energy[alive].mean()))), ""
+    return math.nan, ("DIGITAL_SILENCE" if not np.any(energy != 0) else "BELOW_FLOOR")
 
 
 def segment_events(analysis, description, start_s: float, end_s: float, mode: str, peaks=None) -> dict:
@@ -603,8 +625,8 @@ def segment_events(analysis, description, start_s: float, end_s: float, mode: st
                      flagged_fraction=flagged / max(int(chosen.sum()), 1) if chosen.any() else 0.0,
                      unconfirmed_points=int(unconfirmed),
                      complete=bool(alive.all() and flagged == 0 and unclean == 0 and unconfirmed == 0),
-                     transients=np.asarray(hits, dtype=float), regions=np.asarray(regions, dtype=float).reshape(-1, 4),
-                     energy_db=float(10 * math.log10(max(float(energy[alive].mean()) if alive.any() else 0.0, 1e-300))))
+                     transients=np.asarray(hits, dtype=float), regions=np.asarray(regions, dtype=float).reshape(-1, 4))
+        entry["energy_db"], entry["energy_reason"] = interval_energy(energy, alive)
         out["resolutions"].append(entry)
     return out
 
@@ -1155,7 +1177,11 @@ def entry_window(entry: dict) -> str:
 
 
 def _window_shape(window: str | None, u: np.ndarray) -> np.ndarray:
-    """Generalized-cosine window on ``u`` in [0, 1] (zero outside)."""
+    """Generalized-cosine window on ``u`` in [0, 1] (zero outside), with its sign.
+
+    AC-15 (L20): the coefficient a window measures is the sum of the samples weighted by the window *with its
+    sign* (the flat-top has negative lobes): a prediction of that coefficient keeps the negative weights; only a
+    bound of its error takes their modulus (as the format bound of AC-01 does with ``sum |w|``)."""
     from .measurement import COSINE_WINDOWS
 
     if window not in COSINE_WINDOWS:
@@ -1163,19 +1189,26 @@ def _window_shape(window: str | None, u: np.ndarray) -> np.ndarray:
     coefficients = COSINE_WINDOWS[window]
     u = np.asarray(u, dtype=float)
     w = sum((-1) ** k * a * np.cos(2 * np.pi * k * u) for k, a in enumerate(coefficients))
-    return np.where((u >= 0) & (u <= 1), np.maximum(w, 0.0), 0.0)
+    return np.where((u >= 0) & (u <= 1), w, 0.0)
 
 
 def _long_window_prediction(pa: np.ndarray, pb: np.ndarray, *, window_a_s: float, hop_b: float,
                             window_a: str | None, lobe_a: float, lobe_b: float) -> list[dict]:
     """What the longer window A must measure, predicted from the shorter window B's trajectory, at every
-    point of A whose *whole* window B measured (every B frame whose centre lies where A's window is not zero
-    is a point of ``pb``; nothing is interpolated across a frame B did not measure). The A coefficient is
+    point of A whose *whole* window B measured (every B frame whose centre lies in A's window, ``[t_A - T/2,
+    t_A + T/2)``, where the window is not zero is a point of ``pb``; nothing is interpolated across a frame B did
+    not measure). The A coefficient is
     the window-weighted sum of the signal B sees, so: amplitude ``sum w a / sum w`` (linear), frequency the
     energy-weighted ``sum w^2 a^2 f / sum w^2 a^2``, phase ``arg sum w a exp(i (phi_b - 2 pi f_A (t - t_A)))``;
     the instantaneous phase at A's centre from the nearest B point is a second phase model -- the phase is
     compared only where the two agree (the chirp of the window then does not matter). SDs: the B points
-    overlap, so the weighted sums of their SDs (full correlation, worst case)."""
+    overlap, so the weighted sums of their SDs (full correlation, worst case).
+
+    AC-15 (L20): ``w`` is the window with its sign (:func:`_window_shape`): the B points under negative lobes are
+    required and weighted negatively, as in the coefficient A measures; the SDs are bounds and take ``|w|``
+    (``|sum w e| <= sum |w| |e|``). ``coefficient``: the predicted complex coefficient ``sum w a exp(i psi) / sum w``
+    (its argument is the predicted phase; the amplitude stays the phase-free ``sum w a / sum w``). A point whose
+    ``sum w a`` is not positive has no level prediction (no value is substituted) and is skipped."""
     out: list[dict] = []
     if not len(pa) or not len(pb) or hop_b <= 0 or window_a_s <= 0:
         return out
@@ -1185,30 +1218,37 @@ def _long_window_prediction(pa: np.ndarray, pb: np.ndarray, *, window_a_s: float
     amp_b = 10 ** (pb[:, 4] / 20)
     for p, row in enumerate(pa):
         ta = float(row[2])
+        # AC-15 (L20): A's window covers [t_A - T/2, t_A + T/2) -- the N samples -N/2 .. N/2 - 1 around its centre
+        # (frame_centres) --, so the B points are taken on that half-open range, decided on the frame indices (the
+        # 1e-9 frame guard absorbs the rounding of an exact index); u only evaluates the shape there
         lo = math.ceil(fb[0] + (ta - window_a_s / 2 - tb[0]) / hop_b - 1e-9)
-        hi = math.floor(fb[0] + (ta + window_a_s / 2 - tb[0]) / hop_b + 1e-9)
-        needed = np.arange(lo, hi + 1, dtype=float)
-        u = (tb[0] + (needed - fb[0]) * hop_b - ta) / window_a_s + 0.5
+        hi = math.ceil(fb[0] + (ta + window_a_s / 2 - tb[0]) / hop_b - 1e-9)
+        needed = np.arange(lo, hi, dtype=float)
+        u = np.clip((tb[0] + (needed - fb[0]) * hop_b - ta) / window_a_s + 0.5, 0.0, 1.0)
         w_all = _window_shape(window_a, u)
-        needed, w = needed[w_all > 0], w_all[w_all > 0]
+        needed, w = needed[w_all != 0], w_all[w_all != 0]
         if not len(needed):
             continue
         pos = np.searchsorted(fb, needed)
         if np.any(pos >= len(fb)) or not np.array_equal(fb[np.minimum(pos, len(fb) - 1)], needed):
             continue
         a, sd_a = amp_b[pos], amp_b[pos] * slb[pos] / DB
-        amplitude = float(np.sum(w * a) / np.sum(w))
-        sd_amp = float(np.sum(w * sd_a) / np.sum(w))
+        gain = float(np.sum(w))
+        amplitude = float(np.sum(w * a) / gain) if gain > 0 else math.nan
+        if not amplitude > 0:
+            continue
+        magnitude = np.abs(w)
+        sd_amp = float(np.sum(magnitude * sd_a) / gain)
         energy = (w * a) ** 2
         frequency = float(np.sum(energy * pb[pos, 3]) / np.sum(energy))
         sd_frequency = float(np.sum(energy * sfb[pos]) / np.sum(energy))
         dt = tb[pos] - ta
         terms = w * a * np.exp(1j * (pb[pos, 5] - 2 * np.pi * row[3] * dt))
         total = complex(np.sum(terms))
-        item = {"p": p, "f": frequency, "sd_f": sd_frequency, "L": 20 * math.log10(max(amplitude, 1e-300)),
-                "sd_L": DB * sd_amp / max(amplitude, 1e-300)}
+        item = {"p": p, "f": frequency, "sd_f": sd_frequency, "L": 20 * math.log10(amplitude),
+                "sd_L": DB * sd_amp / amplitude, "coefficient": total / gain}
         if abs(total) > 0:
-            sd_phase = float(np.sum(w * a * (slb[pos] / DB + 2 * np.pi * sfa[p] * np.abs(dt)))) / abs(total)
+            sd_phase = float(np.sum(magnitude * a * (slb[pos] / DB + 2 * np.pi * sfa[p] * np.abs(dt)))) / abs(total)
             near = int(np.argmin(np.abs(dt)))
             phase_near = float(pb[pos[near], 5] - 2 * np.pi * pb[pos[near], 3] * dt[near])
             sd_near = math.hypot(slb[pos[near]] / DB, 2 * np.pi * sfb[pos[near]] * abs(dt[near]))
@@ -2187,7 +2227,7 @@ class EventCache:
         self.connection.close()
 
 
-__all__ = ["band_dominance", "band_frame_energies", "EVENTS_REVISION", "FEATURES_REVISION", "FEATURE_PRODUCERS", "features_producer", "MIN_COMPONENT_POINTS", "KAPPA_F", "KAPPA_L", "BAND_EDGES", "COMPONENT_FIELDS",
+__all__ = ["band_dominance", "ENERGY_REASONS", "interval_energy", "band_frame_energies", "EVENTS_REVISION", "FEATURES_REVISION", "FEATURE_PRODUCERS", "features_producer", "MIN_COMPONENT_POINTS", "KAPPA_F", "KAPPA_L", "BAND_EDGES", "COMPONENT_FIELDS",
            "TRAJECTORY_FIELDS", "CLUSTER_FIELDS", "COMPONENT_FEATURES", "PAIR_FEATURES", "CROSS_FEATURES", "SELECTORS",
            "COMPONENT_GROUP_FEATURES", "GROUP_FEATURES", "EVENT_PRODUCERS", "events_producer", "entry_window", "GROUP_EVENTS", "GROUP_STATES", "ORDERS", "entry_dynamics",
            "group_relations", "group_series", "group_candidates", "relation_trajectories", "GroupLedger",
