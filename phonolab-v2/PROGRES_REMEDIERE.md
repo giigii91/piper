@@ -2,7 +2,7 @@
 
 ## Lotul curent
 
-**L21 · AC-02 (HIGH), AC-23 (MEDIUM), AC-34 (MEDIUM) · PREGĂTIT, neautorizat.** L20 este încheiat (secțiunea „Loturi încheiate / L20”). Implementarea și testele L21 așteaptă o autorizare separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
+**L21 · AC-02 (HIGH), AC-23 (MEDIUM), AC-34 (MEDIUM) · AUTORIZAT (2026-12-12), în lucru.** L20 este încheiat (secțiunea „Loturi încheiate / L20”). Autorizarea L21 a cerut întâi diagnosticul eșecurilor C/D, consemnat în secțiunea „Diagnosticul eșecurilor C (45), D (13) și al celor 2 erori de colectare”. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
 
 * **Repere.**
   * Se lucrează în `giigii91/piper`, pe ramura `ccr-f01b93b3-6fni21`, în directorul `phonolab-v2/`.
@@ -167,7 +167,7 @@ Rezultatul celor 63 de teste este **necunoscut**. Nu sunt numărate nici ca trec
   * fazele, protocolul și registrul;
   * fișierele raportului;
   * modul `confirmed_speaker` → `NO_CONFIRMED_IDENTITY`.
-* **Rezultat:** necunoscut. A fost oprit după peste 41 min de CPU pe `e2c4798` și pe `6dba05e`. Nu a fost rulat în bisectare.
+* **Rezultat:** necunoscut la L01. A fost oprit după peste 41 min de CPU pe `e2c4798` și pe `6dba05e`. Nu a fost rulat în bisectare. **Diagnosticat la 2026-12-12:** testul se termină cu `ValueError` D9 (fereastra de măsurare neînregistrată în `EventSet`-ul sintetic), o probă veche (TS-01, L53); vezi „Al 13-lea eșec D” în secțiunea de diagnostic.
 * **Eșantion de stive** (`faulthandler.dump_traceback_later`, o dată pe minut, 5 min, apoi oprit; pe `6dba05e`):
   * minutele 1–2: `phase_audit.phase_sensitivity` (`stage_d.py:2545`), care trece prin `events.segment_features` → `group_relations` → `trajectory.gls_fits`;
   * minutul 3: `uncertainty.perturbation_sensitivity` (`stage_d.py:2563`);
@@ -410,17 +410,11 @@ Adaptarea schimbă numai interfața sau numele. Oracolul matematic și cel de pr
   * Două segmente cu același conținut PCM, dar din **surse diferite** (sursa duplicată sub alt nume), sunt intervale distincte după regula de mai sus. Unirea lor pentru split este făcută de L01 (componente de identitate PCM), dar ele rămân două rânduri în analiză. Nu este tratat aici, fiindcă nu este citat de DSR-29. Nu i-am atribuit un lot; rămâne de verificat dacă este acoperit de un ID existent.
   * Populația exclusă la aliniere, inclusiv noile excluderi L03, nu intră încă în digestul și în numitorii D: este L04 (DSR-26). Rezolvat în L04 (secțiunea L04).
 
-### Cele 24 de eșecuri ale testelor etapei C · diagnostic deschis
+### Cele 24 de eșecuri ale testelor etapei C · diagnosticate (2026-12-12)
 
-* **Ce se știe.**
-  * Sunt 24 de teste din `test_stage_c.py` (12), `test_stage_c2.py` (6), `test_stage_c_context.py` (3) și `test_stage_c_fixes.py` (3). Lista completă este la L02, „Regresia”.
-  * Setul este identic, comparat mecanic, pe `3762520` (înainte de L02), pe `3070d47` (după L02), pe `3ab41dc` (înainte de L03) și pe codul L03. Nu provine din L02 sau L03.
-  * La L04 regresia a inclus numai `test_stage_c_context.py` din etapa C. Cele 3 eșecuri ale lui sunt identice pe `bc39ecf` și pe `bce33a2`. Celelalte 21 nu au fost rulate la L04, fiindcă L04 nu modifică etapa C (`context.py` neschimbat).
-  * La L05 la fel: regresia a inclus numai `test_stage_c_context.py`, cu aceleași 3 eșecuri pe `4b88eb8` și pe codul L05. L05 nu modifică etapa C.
-* **Ce nu se știe.**
-  * Cauza nu a fost analizată, fiindcă etapa C este neaprobată. Nu se știe la ce revizie a apărut fiecare eșec și nici ce verifică exact fiecare oracol față de comportamentul actual.
-  * **Nu se atribuie nicio cauză.** Asemănarea numelui unor teste (de exemplu `test_linear_chirps`, `test_nonlinear_trajectories`, `test_crossing_keeps_identity`) cu N-1 nu este o dovadă și nu leagă aceste eșecuri de N-1. Legătura cu orice constatare se poate stabili numai printr-o analiză țintită pe fiecare test (bisectare pe revizii, sonde pe semnalul testului), ca la cele 12 eșecuri D.
-* **Stare:** DIAGNOSTIC DESCHIS, fără lot atribuit. Testele nu au fost modificate, marcate `skip` sau `xfail`.
+* Erau 24 de teste din `test_stage_c.py`, `test_stage_c2.py`, `test_stage_c_context.py` și `test_stage_c_fixes.py`, singurele module C rulate la L02–L05. Cu toate modulele C (inclusiv `test_stage_c3.py`, `test_stage_c5.py`, `test_stage_c5b.py`) sunt 45 de cazuri eșuate.
+* Diagnosticul complet al celor 45 (bisectare pe revizii, sonde sintetice, grupuri de cauză, ID și lot) este în secțiunea „Diagnosticul eșecurilor C (45), D (13) și al celor 2 erori de colectare”, înaintea constatărilor suplimentare. Rezumat: 31 apar la PAS 1 (`91e87f2`), 14 la PAS 2 (`038fb0b`); niciunul nu vine dintr-un lot L.
+* Testele nu au fost modificate, marcate `skip` sau `xfail`.
 
 ### L04 · DSR-26 (HIGH) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC
 
@@ -2644,6 +2638,243 @@ Rezultatele negative sunt incluse.
 * **Revizia D9-L20** invalidează cache-urile de evenimente, `EventSet`-urile și checkpointurile D; măsurătorile C rămân valabile.
 * **Experiment sau hardware:** NU NECESITĂ.
 
+## Diagnosticul eșecurilor C (45), D (13) și al celor 2 erori de colectare · 2026-12-12
+
+Este un pas de diagnostic, cerut înainte de L21. Nu modifică niciun cod și niciun test. Nicio toleranță nu a fost schimbată. Etapele C și D rămân neaprobate. Secțiunea înlocuiește consemnarea „Cele 24 de eșecuri ale testelor etapei C · diagnostic deschis” (după L03) și completează „Regresia D după L01”.
+
+### Cadrul și sursele
+
+* **Revizia:** `43b33c0` (codul `0e9056d`, L20), Python 3.13.18. Modulele au fost importate din arborele testat, verificat prin `origin_plugin`.
+* **Jurnalele existente:** regresia C/D a L20, cu listele de eșecuri identice pe codul nou și pe bază, și diagnosticul celor 12 teste D de la L01.
+* **Bisectarea C** a rulat cele 40 de funcții de test (45 de cazuri cu parametri) cu testele fiecărei revizii. Fișierele de test C sunt neschimbate de la `27b3a19` (C5-B), verificat cu `git diff`, inclusiv `conftest.py`. Reviziile:
+  * `27b3a19` (C5-B) și `6cdbc53` (D5-3): toate trec (60 trecute, 1 sărit);
+  * `91e87f2` (PAS 1): 31 eșuate;
+  * `038fb0b` (PAS 2): toate cele 45;
+  * `9c26fde`, `17e6b16`, `34496d6`, `278af60`, `109fe1b`, `d07fc6a`, `e10e192` (PAS 3–9), `9ea08cd` (L12), `00aaa2e` (L13), `1d7c502` (L15), `b7b725f` (L16), `d60deb4` (L19, AC-01/AC-03/INT-06) și `3f0f39e` (L19, INT-06): aceleași 45, **cu aceleași linii și mesaje de oprire** ca la PAS 2;
+  * `0e9056d` (L20): aceleași 45 și aceleași opriri (jurnalul regresiei L20).
+* **Concluzia bisectării:** niciun eșec C nu vine dintr-un lot L01–L20. **31 apar la PAS 1, 14 la PAS 2.** Patru teste își mută punctul de oprire de la PAS 1 la PAS 2: `test_flags_and_peaks`, `test_no_invented_points_when_unresolvable`, `test_scattered_clean_points_are_not_a_long_track` și opririle echivalente ale aceleiași funcții. În tabele sunt date ambele opriri.
+* **Sonde sintetice punctuale,** numai unde jurnalele nu explicau diferența. Sunt scripturi temporare, necomise, rulate pe codul curent și pe `6cdbc53`. Câteva au rulat și pe `91e87f2`, `038fb0b`, `9ea08cd`, `00aaa2e`, `d60deb4` și `3f0f39e`, unde au dat valori identice cu codul curent.
+  * **Vârful principal pe component:** stările vârfului aflat la cel mult o jumătate de bin de frecvența adevărată, în fiecare cadru interior.
+  * **Compoziția vârfurilor:** vârful componentei și ceilalți candidați.
+  * **Prefixul cauzal:** câmp cu câmp.
+  * **Amestecurile:** `flags` față de `cross_flags`.
+  * **Auditul suprafețelor:** urmărirea excepției.
+
+### Măsurătoarea comună: INTERFERENCE pe vârful principal (sonde)
+
+Fracțiunea cadrelor în care vârful principal al unei singure componente este marcat INTERFERENCE (cauza `noncollinear`). Nivelul nominal al testului este α = 10⁻³ (pragul χ²₁ = 10,83). Codul vechi folosea toleranța fixă 0,002.
+
+| Semnal (o singură componentă, fără zgomot) | Rezoluție | `6cdbc53` | cod curent | D² median (curent) |
+|---|---|---|---|---|
+| glisare 800→1600 Hz (1333 Hz/s) | 16 ms | 0 % | 99,8 % | 1,6·10⁴ |
+| vibrato 1200 ± 80 Hz la 6 Hz | 16 ms | 0 % | 99,6 % | 7,8·10⁶ |
+| AM 20 Hz, adâncime 0,8, 1000 Hz | 16 ms | 32,1 % | 100 % | 8,9·10⁸ |
+| chirp liniar 3000 Hz/s | 16 ms / 4 ms | 0 % / 0 % | 98,6 % / 87,4 % | 1,3·10⁴ / 395 |
+| ton staționar 1000,3 Hz | 16 ms | 0 % | 41,3 % | 9,2 |
+| ton staționar 1000 Hz | 16 ms | 0 % | 0,8 % | 0,30 |
+| ton staționar 1000 Hz, aliniere cauzală | 8 ms | 0 % | 4,0 % | 0,59 |
+
+* **Pe semnalele cazurilor `measure_audit`** (implicit, 5 rezoluții), fracțiunea vârfurilor principale curate scade de la 0,9–1,0 la 0,0–0,3 pentru componentele modulate. Exemple:
+  * traiectoria pătratică la 32 ms: 1,00 → 0,00;
+  * traiectoria sinusoidală la 16 ms: 1,00 → 0,01;
+  * anvelopa de 4 Hz la 32 ms: 1,00 → 0,00;
+  * armonicele 5 și 12 ale complexului de 140 Hz la 32 ms: 1,00 → 0,20 și 1,00 → 0,08, deși spațierea depășește lobul principal;
+  * chirpul ascendent la 64 ms: 1,00 → 0,21.
+* **Vârfurile marcate sunt excluse de tracker.** Componenta rămâne fără puncte sau cu fragmente scurte, iar descriptorii pistelor devin nemăsurabili sau lipsesc.
+* **Interpretare.** Testul tratează abaterea deterministă de la modelul liniar ca interferență fizică. Abaterea vine din:
+  * modulație, chiar și pentru un chirp liniar, deși PAS 1 îl declară exact coliniar (afirmație valabilă pentru o fereastră gaussiană, nu pentru Blackman-Harris);
+  * scurgerea deterministă, la un ton staționar fără zgomot.
+
+  Varianța testului conține aproape numai zgomotul și limitele de format și precizie, care pe Float64 sunt foarte mici. Este mecanismul consemnat la N-1 (L01, testele D #1 și #3). Partea staționară corespunde observației din AC-42 că scurgerea deterministă nu are covarianța unui zgomot alb. **Remediere: L28** (N-1, AC-42), plus EV-01 pentru calibrarea alarmelor.
+
+### Grupurile de eșecuri C
+
+Coloanele: proprietatea verificată; unde se oprește (fișier:linie pe codul curent, iar între paranteze oprirea de la PAS 1 dacă diferă); rezultatul așteptat; rezultatul obținut; explicația diferenței; revizia care a introdus eșecul; ID-ul și lotul.
+
+#### C-1 · INTERFERENCE pe componente unice (N-1 / AC-42) · 12 cazuri
+
+| # | Test | Proprietatea | Oprire | Așteptat | Obținut | Explicația | Introdus | ID / lot |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `test_stage_c.py::test_linear_chirps` | Frecvența, panta și amplitudinea a două chirpuri liniare (3000 și −2500 Hz/s) au erori mărginite pe punctele confirmate la toate cele 5 rezoluții | `test_stage_c.py:109` | (256, `down`): eroarea maximă de frecvență < 0,15 Hz | 211,25 Hz | Vârfurile principale sunt curate în 20–33 % din cadre la 16 ms (91–95 % la `6cdbc53`). Pe pista „down” rămân 175 de puncte confirmate. Unul singur (t = 0,4556 s, 2572,3 Hz) este la 211 Hz de linia „down” (2361,1 Hz) și la 806 Hz de linia „up”. Cum a ajuns confirmat un punct care nu stă pe nicio componentă: **diagnostic deschis** | `91e87f2` | N-1, **L28**; punctul confirmat fals: diagnostic deschis |
+| 2 | `test_stage_c.py::test_nonlinear_trajectories` | Curbura și inflexiunile unei traiectorii pătratice și ale uneia sinusoidale | `test_stage_c.py:120` | curbura la 256 < 600 Hz/s² | `TypeError`: curbura este `None` | Niciun punct confirmat pe traiectoria pătratică la 16 ms. Vârfurile principale sunt curate 9 % (98 % înainte); statisticile primesc un vector gol | `91e87f2` | N-1, **L28** |
+| 3 | `test_stage_c.py::test_amplitude_functions` | Amplitudinea și panta amplitudinii unei anvelope sinusoidale de 4 Hz și ale unei descreșteri exponențiale | `test_stage_c.py:143` | panta pentru `sin_modulated` < 6,5 dB/s | `TypeError`: panta este `None` | Componenta cu AM de 4 Hz este curată în 1–6 % din cadre între 8 și 16 ms și în 0 % la 32–64 ms (100 % înainte), deci nu are puncte confirmate | `91e87f2` | N-1, **L28** |
+| 4–8 | `test_stage_c5.py::test_single_component_is_never_a_mixture`, parametrii `glide 1333 Hz/s`, `glide 6667 Hz/s`, `vibrato 1200 +- 80 Hz at 6 Hz`, `nonlinear glide`, `AM 20 Hz depth 0.8` | O singură componentă (glisare, vibrato, AM) își păstrează punctele de 16 ms, cu dovezi de la 64 și 240 ms, fără să fie declarată amestec | `test_stage_c5.py:121` | > 250 de puncte interioare, 0 UNRESOLVED / AMBIGUOUS | 0, 4, 1, 0 și 0 puncte | Vârfurile principale sunt INTERFERENCE în 99,8 % (glisare), 99,6 % (vibrato) și 100 % (AM) din cadre, deci trackerul nu mai formează piste. Testul nu ajunge la condiția de amestec. Parametrii `stationary`, `phase jump pi/2` și `successive 1000 -> 1060 Hz` trec | `91e87f2` | N-1, **L28** |
+| 9 | `test_stage_c5b.py::test_known_tone_is_measured_at_every_usable_resolution_alone_and_in_multiresolution[blackman-harris-0.016]` | Un ton cunoscut (1000,3 Hz) este măsurat curat în ≥ 95 % din cadre la fiecare rezoluție utilizabilă | `test_stage_c5b.py:61` | ≥ 0,95 · 339 puncte curate | 179 | Ton staționar fără zgomot: vârful principal este INTERFERENCE în 41,3 % din cadre (D² median 9,2, aproape de prag). Este partea staționară a mecanismului, scurgerea deterministă tratată ca zgomot. Celelalte 11 combinații fereastră × rezoluție trec | `91e87f2` | N-1 / AC-42, **L28** |
+| 10 | `test_stage_c.py::test_harmonic_complex` | Cele 24 de armonice de 140 Hz sunt urmărite unde spațierea depășește lobul principal; niciun punct confirmat în afara armonicelor | `test_stage_c.py:237` | la 512: 24 de armonice urmărite în ≥ 90 % din cadre | 2 | La 32 ms armonicele 5 și 12 sunt curate 20 % și 8 % (100 % înainte). Pistele se fragmentează sub pragul de acoperire de 90 % | `91e87f2` | N-1, **L28** |
+| 11 | `test_stage_c_context.py::test_gradients_and_displacement_follow_a_chirp` | Gradienții de energie și centroid, deplasarea și panta pistei urmăresc un chirp de 2000 Hz/s cu câștig crescător | `test_stage_c_context.py:164` | `track_slope_abs_hz_per_s` PRESENT, ≈ 2000 | UNMEASURABLE (2) | Descriptorii din energie trec (centroid 2000,0 Hz/s, energie 17,37 dB/s, deriva 2,0 Hz/ms, deplasarea 2,0 Hz/ms). Numai panta pistei este nemăsurabilă: chirpul nu are puncte de pistă confirmate (descriptorul `tracks` este și el UNMEASURABLE) | `91e87f2` | N-1, **L28** |
+| 12 | `test_stage_c2.py::test_numeric_audit_of_every_descriptor_family_passes` | Auditul numeric al tuturor familiilor de descriptori (`surface_audit.run`) trece | `surface_audit.py:214`, `family_temporal` | toate verificările trec | `ValueError: zero-size array to reduction operation maximum` | Semnalul FM 1500 ± 100 Hz la 5 Hz nu are niciun punct confirmat cu pantă la 16 ms (N-1). Auditul calculează `max` pe un vector gol și se oprește cu excepție, în loc să consemneze familia drept nemăsurată | `91e87f2` | N-1, **L28**. Auditul care se oprește: **AC-39 (L54)**, aceeași familie ca N-3 |
+
+#### C-2 · Pragul absolut −100 dBFS înlocuit la PAS 1 · oracole vechi · 8 cazuri
+
+PAS 1.3, cerut de utilizator, a înlocuit pragul universal de −100 dBFS cu limite pe cadru, după format și precizie. Pe Float64, aceste limite sunt cu sute de dB mai jos. Oracolele de mai jos presupun încă pragul vechi sau absența candidaților sub el.
+
+| # | Test | Proprietatea | Oprire | Așteptat | Obținut | Explicația | Introdus | ID / lot |
+|---|---|---|---|---|---|---|---|---|
+| 13 | `test_stage_c.py::test_near_zero_amplitude` | Un ton aproape de zero nu produce puncte inventate; −80 și −60 dBFS sunt măsurate exact | `test_stage_c.py:197` | −120 dBFS: 0 puncte curate („sub pragul absolut de −100 dBFS”) | 496 | Tonul Float64 la −120 dBFS este acum peste limitele de format și precizie, deci se măsoară. Oracolul cere absența doar din cauza amplitudinii. Exact constatarea AC-38: oracolul vechi penalizează detecția reală | `91e87f2` | **AC-38 (L54)**, TS-03 (L53) |
+| 14 | `test_stage_c2.py::test_low_amplitude_and_unresolved_components_never_become_absent` | O componentă de amplitudine mică nu devine ABSENT | `test_stage_c2.py:321` | −110 dB: `energy_db` UNMEASURABLE (2) | PRESENT (1) | Energia la −110 dB este peste limita de format Float64, deci este măsurată. Proprietatea de fond (niciun ABSENT) nu este contrazisă; oracolul cere nemăsurabilitate după pragul vechi. AC-38 descrie exact controlul suprafețelor la −110 dBFS | `91e87f2` | **AC-38 (L54)**, TS-03 (L53) |
+| 15 | `test_stage_c_context.py::test_unmeasurable_is_not_absent` | O bandă de octavă goală este ABSENT sub prag și niciodată o valoare plafonată | `test_stage_c_context.py:146` | ton 440 Hz de 0,01: `band6_rel_db` ABSENT (0) | UNMEASURABLE (2) | Dedus din cod (`surfaces.py:370–375`): ABSENT cere energia ≤ `floor_e`, PRESENT cere energia > scurgerea benzii. Cu pragul pe cadru, energia benzii goale (scurgerea ferestrei tonului de 440 Hz) este peste `floor_e`, dar sub scurgere, deci UNMEASURABLE: absența nu este demonstrată. Nesondat separat | `91e87f2` | **TS-03 (L53)** |
+| 16 | `test_stage_c3.py::test_flagged_candidates_are_excluded_frames_not_zeros` | Candidații marcați sunt cadre excluse, nu zerouri; fără marcaje, acoperirea vârfurilor este 1 | `test_stage_c3.py:403` | ton pur 1000 Hz, cadrele 20–39: `peak_frame_coverage` = 1,0 | 0,9 | În cadrele 26 și 27 apare un candidat la 6010 Hz, cu amplitudinea 1,2·10⁻¹⁵ (−298 dBFS), marcat `if_inconsistent`/`nonstationary` (cauza `model`). Referința în precizie extinsă pe eșantioanele Float64 confirmă coeficientul (5,63·10⁻¹⁴ față de 5,61·10⁻¹⁴): este conținut real al eșantioanelor (rotunjirea fazei la generarea tonului), nu eroare de calcul. Puterea lui, 3,15·10⁻²⁷, depășește `artifact_floor` (1,77·10⁻²⁷), iar pragul vechi îl elimina. 2 din 20 de cadre au candidați marcați: 0,9 | `91e87f2` | **TS-03 (L53)** |
+| 17 | `test_stage_c3.py::test_track_count_change_needs_complete_evidence_on_both_sides` | Schimbarea numărului de piste cere dovezi complete la ambele rezoluții | `test_stage_c3.py:419` | cazul de bază (fără injecție): `track_count_change` PRESENT 0,0 | UNMEASURABLE | Ton pur 1000 Hz la 16 și 64 ms: chiar fără marcaje injectate, rezoluția lungă are vârfuri marcate în intervalul ales (126 INTERFERENCE din 6339 de vârfuri la 64 ms, plus candidați numerici sub −260 dBFS), deci dovada este incompletă | `91e87f2` | TS-03 (L53) pentru candidați; partea INTERFERENCE: N-1, L28 |
+| 18 | `test_stage_c_fixes.py::test_stationary_tone_is_not_nonstationary_in_causal_mode` | Regresia dublei deplasări a timpului reasignat: în modul cauzal, > 95 % din vârfurile interioare ale unui ton staționar sunt curate | `test_stage_c_fixes.py:82` | la 128: > 0,95 | 0,749 | Numitorul include acum 87 de candidați sub −269 dBFS, marcați (conținut numeric admis de pragul pe cadru; 0 la `6cdbc53`), pe lângă cele 292 de vârfuri ale tonului. Dintre acestea, 8 sunt INTERFERENCE (2,7 %, peste α). Numai vârfurile tonului ar da 0,973. Timpul reasignat nu este afectat: aserțiunea de după (deplasarea la centru) nu este atinsă, dar sonda nu arată vârfuri NONSTATIONARY pe ton | `91e87f2` | TS-03 (L53); cele 8 alarme: N-1 / AC-42, L28 |
+| 19 | `test_stage_c.py::test_distributed_regions` | O bandă de zgomot de 2 kHz nu este detectată ca regiune la 4 ms (mai îngustă decât 3 lobi) și este măsurată la celelalte rezoluții | `test_stage_c.py:246` | `result[64]["found"]` fals | adevărat: 15 regiuni, banda principală 875–6750 Hz, onset NaN | La 4 ms apar regiuni și fără fondul de 10⁻⁵ (31 de regiuni numai cu banda) și pe fondul singur (21). La `6cdbc53`: 0 în toate trei cazurile. Lățimea regiunilor (0–6000 Hz) depășește banda reală, semn că pragul pe cadru nu mai taie fustele de scurgere ale ferestrei. Mecanismul exact al criteriului de regiune: **diagnostic deschis** | `91e87f2` | Neatribuit; niciun ID nu descrie detecția regiunilor față de scurgere. **Diagnostic deschis** |
+| 20 | `test_stage_c5b.py::test_tone_outside_the_measurable_band_of_a_short_window_is_not_claimed` | Hann 1 ms: un ton de 1000 Hz este sub banda măsurabilă (lob 2000 Hz) și nu este afirmat | `test_stage_c5b.py:46` | 0 frecvențe | 1360 de puncte, toate curate, la 1000,3 Hz (eroarea mediană 0,037 Hz) | Regula oglinzii (`2f < lob`) este neschimbată de la PAS 1. Tonul testului are 1000,3 Hz, deci 2f = 2000,6 Hz ≥ 2000 Hz: este cu 0,3 Hz în bandă. La 999,7 Hz este marcat `image`, pe ambele revizii. La `6cdbc53`, tonul de 1000,3 Hz era marcat INTERFERENCE de toleranța fixă 0,002. Premisa oracolului (1000 Hz sub bandă) ignoră cei 0,3 Hz, iar măsurarea actuală este exactă | `91e87f2` | Neatribuit; probă de aliniat la regula de bandă. **Propunere: L53**, decizia utilizatorului |
+
+#### C-3 · Interfața eliminată la PAS 1 · 4 cazuri
+
+| # | Test | Proprietatea | Oprire | Așteptat | Obținut | Explicația | Introdus | ID / lot |
+|---|---|---|---|---|---|---|---|---|
+| 21 | `test_stage_c2.py::test_region_floor_is_compared_in_raw_power_units` | Pragul regiunii se compară în unități de putere brută: zgomotul sub prag nu devine regiune | `test_stage_c2.py:171` | rulează | `AttributeError: 'Resolution' object has no attribute 'absolute_floor'` | PAS 1 a eliminat `absolute_floor`. Pragurile sunt pe cadru: `floor`, `artifact_floor`, `format_floor`, `precision_floor` | `91e87f2` | **TS-03 (L53)** |
+| 22 | `test_stage_c2.py::test_spectral_gradient_uses_only_bins_above_the_floor` | Gradientul spectral folosește numai binurile peste prag | `test_stage_c2.py:199` | rulează | aceeași `AttributeError` | Ca la #21 | `91e87f2` | **TS-03 (L53)** |
+| 23 | `test_stage_c2.py::test_surface_derivatives_on_an_exact_quadratic_surface_with_irregular_gaps` | Derivatele suprafeței pe o suprafață pătratică exactă, cu goluri neregulate | `test_stage_c2.py:235` | rulează | `TypeError: temporal_derivatives() got an unexpected keyword argument 'absolute_floor'` | Argumentul se numește acum `artifact_floor` (scalar sau pe cadru) | `91e87f2` | **TS-03 (L53)** |
+| 24 | `test_stage_c_context.py::test_parameter_roles_cover_every_field_and_reliability_only_tightens` | Rolurile parametrilor acoperă toate câmpurile; pragurile de fiabilitate pot fi doar înăsprite | `test_stage_c_context.py:40` | `ValueError` „relaxes” | `TypeError: ... unexpected keyword argument 'interference_tolerance'` | PAS 1 a înlocuit `interference_tolerance` cu `interference_alpha` și a eliminat `absolute_floor_dbfs`. Exact constatarea TS-03 | `91e87f2` | **TS-03 (L53)** |
+
+#### C-4 · Contractul PAS 2 (C7): marcaje multirezoluție separate, MODULATION eliminat, revizia C7 · 11 cazuri
+
+PAS 2 a separat calitatea locală (`flags`) de dovezile multirezoluție: UNRESOLVED și AMBIGUOUS au trecut în `cross_flags`, iar „confirmat” înseamnă `local_valid` și `cross_flags == 0`. A eliminat statusul MODULATION, a ridicat `SURFACES_REVISION` la C7 și a separat latența măsurătorii locale de latența confirmării. Probele de mai jos citesc încă vechiul contract.
+
+| # | Test | Proprietatea | Oprire (PAS 1, dacă diferă) | Așteptat | Obținut | Explicația | Introdus | ID / lot |
+|---|---|---|---|---|---|---|---|---|
+| 25 | `test_stage_c5.py::test_status_packing_and_precedence` | Împachetarea statusurilor și precedența lor | `test_stage_c5.py:85` | rulează | `AttributeError: module 'phonolab.crossres' has no attribute 'MODULATION'` | MODULATION a fost eliminat la PAS 2.3 (simetria nu demonstrează modulația) | `038fb0b` | **TS-03 / TS-04 (L53)** |
+| 26 | `test_stage_c3.py::test_descriptor_catalogue_lists_the_new_descriptors` | Catalogul conține descriptorii noi | `test_stage_c3.py:436` | `SURFACES_REVISION == "C6"` | `"C7"` | Revizia literală; exact constatarea TS-03 | `038fb0b` | **TS-03 (L53)** |
+| 27 | `test_stage_c3.py::test_a_run_of_consecutive_clean_points_is_a_long_track` | O serie de 5 puncte consecutive este o pistă lungă; un punct UNRESOLVED la mijloc o rupe | `test_stage_c3.py:327` | cu UNRESOLVED injectat în `flags`: UNMEASURABLE | PRESENT | Proba injectează UNRESOLVED în `flags`, iar suprafețele citesc acum `cross_flags`, care lipsește din pista sintetică | `038fb0b` | **TS-03 (L53)** |
+| 28 | `test_stage_c3.py::test_scattered_clean_points_are_not_a_long_track` | Puncte curate împrăștiate nu formează o pistă lungă | `test_stage_c3.py:306` (PAS 1: `:316`) | UNMEASURABLE; apoi, fără marcaje, ABSENT | PRESENT (curent); la PAS 1 UNMEASURABLE în loc de ABSENT | Curent: UNRESOLVED injectat în `flags`, ca la #27. La PAS 1: candidatul numeric de 6010 Hz din cadrul 26, aflat în golul pistei (#16), era tratat drept candidat marcat care putea ascunde o serie | `91e87f2`, apoi `038fb0b` | **TS-03 (L53)** |
+| 29 | `test_stage_c.py::test_no_invented_points_when_unresolvable` | Fiecare punct curat al perechii 440 + 1234,5 Hz stă pe o componentă reală | `test_stage_c.py:98` (PAS 1: aceeași linie, la 256) | toate punctele curate la < 1 Hz | la 64: 2 puncte la 15,87 Hz | Curent: proba numără drept curate punctele cu `flags == 0`. La 64 cele 2 puncte sunt valide local, dar marcate în `cross_flags` (neconfirmate), deci nu sunt afirmate. La 256 însă există **un punct confirmat** la 1045,6 Hz (t = 0,055 s), la 189 Hz de orice componentă. Acesta este eșecul de la PAS 1 și este mascat acum de oprirea la 64. Originea lui: **diagnostic deschis** | `91e87f2`, apoi `038fb0b` | Partea de la 64: **TS-03 (L53)**. Punctul confirmat la 256: diagnostic deschis |
+| 30 | `test_stage_c.py::test_flags_and_peaks` | O pereche care bate (1000 + 1060 Hz) nu are niciodată puncte curate la 4 și 8 ms; fereastra lungă o rezolvă (> 300 de puncte curate) | `test_stage_c.py:294` (PAS 1: `:297`) | la 64: niciun punct cu `flags == 0` în interior | există puncte cu `flags == 0` | Curent: marcajul de amestec este în `cross_flags`, proba citește `flags`. La PAS 1, înainte de această linie, fereastra lungă avea 254 de puncte curate în loc de > 300, prin INTERFERENCE (N-1) pe componentele rezolvate | `91e87f2`, apoi `038fb0b` | **TS-03 (L53)**; partea PAS 1: N-1, L28 |
+| 31 | `test_stage_c5.py::test_harmonic_complex_off_harmonic_points_are_never_clean` | Niciun punct curat în afara armonicelor complexului de 140 Hz | `test_stage_c5.py:167` | la 64: niciun punct cu `flags == 0` în afara armonicelor | există | Ca la #30: proba citește `flags`, iar amestecul este în `cross_flags` | `038fb0b` | **TS-03 (L53)** |
+| 32–33 | `test_stage_c5.py::test_simultaneous_components_are_detected_where_a_longer_window_resolves_them`, parametrii `150 Hz` și `equal beat 60 Hz` | Două componente simultane rezolvate de fereastra lungă sunt marcate la 16 ms: ≥ 90 % din puncte, ≥ 50 % UNRESOLVED | `test_stage_c5.py:142` | ≥ 90 % marcate | `150 Hz`: 0 din 26 marcate în `flags`; `equal beat`: 0 din 11 | `150 Hz`: toate cele 26 de puncte au AMBIGUOUS în `cross_flags` (alternative fizice, PAS 2.3), deci 100 % marcate în contractul nou, dar 0 % UNRESOLVED. Oracolul de 50 % UNRESOLVED precede PAS 2.3. Restul punctelor de 16 ms au fost eliminate local de INTERFERENCE (803 din 1899 de vârfuri puternice). `equal beat`: 11 puncte rămase fără niciun marcaj, nici local, nici în `cross_flags`, deși 64 ms rezolvă perechea. Motivul: **diagnostic deschis**. Parametrii `30 Hz` și `80 Hz` trec, dar cu 0 puncte, adică trec în vid, cum avertizează TS-04 | `038fb0b` | **TS-04 (L53)**; cele 11 puncte nemarcate: diagnostic deschis |
+| 34 | `test_stage_c5.py::test_stream_equals_offline_causal_with_flags_and_statuses` | Streaming = offline cauzal, cu marcaje și statusuri; există UNRESOLVED | `test_stage_c5.py:271` | `np.any(flags & UNRESOLVED)` | fals | Comparația structurală și numerică trece (aserțiunea dinainte). În semnalul testului nu există niciun UNRESOLVED, nici în `flags`, nici în `cross_flags`. La 8 și 16 ms rămân 3 și 2 puncte, cu 3 AMBIGUOUS; restul sunt eliminate local de INTERFERENCE. La `6cdbc53`: 165 și 114 UNRESOLVED | `038fb0b` | TS-03 / TS-04 (L53); lipsa punctelor: grupul C-5 |
+| 35 | `test_stage_c_fixes.py::test_declared_latency_covers_measured_availability` | `available_s` al fiecărui punct cauzal nu depășește centrul cadrului plus latența declarată | `test_stage_c_fixes.py:360` | `available_s` ≤ centru + max(`clean_point`, `slope_curvature_causal_fit`, `phase_deviation_after_gap`) | depășește | PAS 2.8 a separat măsurătoarea locală (`own`) de confirmarea multirezoluție (`multiresolution_confirmation`, mai târzie). `available_s` include acum confirmarea, dar proba ia maximul numai peste cantitățile locale. Testul C5 `test_latency_report_separates_local_measurement_from_confirmation`, care folosește contractul nou, trece | `038fb0b` | **TS-03 (L53)**. Disponibilitatea per cantitate: AC-17 (L29) |
+
+#### C-5 · Dovada multirezoluție nu mai are puncte: amestecul este eliminat local · 5 cazuri
+
+| # | Test | Proprietatea | Oprire | Așteptat | Obținut | Explicația | Introdus | ID / lot |
+|---|---|---|---|---|---|---|---|---|
+| 36 | `test_stage_c5.py::test_each_point_counts_one_frame_per_longer_resolution` | Fiecare punct primește exact un status per rezoluție mai lungă; amestecul 1000 + 1080 Hz produce UNRESOLVED | `test_stage_c5.py:199` | `evidence["unresolved"] > 0` | 0 | La 16 ms nu mai există niciun punct de pistă (0), deci nimic de marcat. Vârfurile amestecului sunt INTERFERENCE local (567 din 1485 de vârfuri puternice), iar restul nu formează piste. La `6cdbc53`: 312 UNRESOLVED | `91e87f2` | Vezi bilanțul grupului |
+| 37 | `test_stage_c5.py::test_local_measurements_do_not_depend_on_other_resolutions` | Măsurătorile locale sunt identice cu și fără rezoluțiile lungi | `test_stage_c5.py:218` | `evidence["unresolved"] > 0` | 0 | 137 de puncte la 16 ms, 0 UNRESOLVED, 10 AMBIGUOUS. La `6cdbc53`: 156 UNRESOLVED | `038fb0b` | Vezi bilanțul grupului |
+| 38 | `test_stage_c5.py::test_causal_engine_applies_the_offline_rule` | Motorul cauzal dă fiecărui punct statusul evaluării offline | `test_stage_c5.py:243` | `offline["unresolved"] > 0` | 0 | Ca la #34, același semnal | `038fb0b` | Vezi bilanțul grupului |
+| 39 | `test_stage_c.py::test_crossing_keeps_identity` | Două chirpuri care se încrucișează își păstrează identitatea; încrucișarea produce UNRESOLVED | `test_stage_c.py:171` | `unresolved_points > 0` | 0 (`ambiguous_points` = 12) | Încrucișarea dă CROSSING / AMBIGUOUS după PAS 2.8. Vârfurile principale ale celor două chirpuri sunt curate în 10–15 % din cadre la 16 ms (85–90 % înainte), deci rămân 125 de puncte de pistă (716 înainte). Aserțiunile de identitate de dinainte trec | `038fb0b` | Vezi bilanțul grupului; oracolul UNRESOLVED: TS-03 (L53) |
+| 40 | `test_stage_c5b.py::test_unresolvable_pair_is_flagged_only_with_cross_resolution_evidence` | La 4 ms singur, perechea 1000 + 1080 Hz pare curată (limita estimatorului); în multirezoluție punctele sunt marcate | `test_stage_c5b.py:79` | `len(alone) > 0` și toate curate | 0 puncte | La 4 ms toate cele 339 de vârfuri puternice sunt INTERFERENCE local (56 la `6cdbc53`), deci nu există piste. Testul local detectează acum perechea în lob, ceea ce contrazice premisa „limitei estimatorului” | `91e87f2` | Vezi bilanțul grupului |
+
+**Bilanțul C-5.**
+
+* **Cauza confirmată:** punctele de 16 ms (4 ms la #40) ale amestecului sunt eliminate de testul INTERFERENCE local înainte de evaluarea multirezoluție, deci UNRESOLVED nu are pe ce să fie pus.
+* **Detecția locală.** O pereche în același lob este fizic necoliniară, deci ar putea fi o detecție corectă. Însă același test marchează și componentele unice (C-1), așa că marcajul local nu este specific. Nu se poate decide aici dacă eliminarea este corectă.
+* **Ce rămâne pierdut.** Din punctele eliminate nu rămâne nicio măsurătoare locală cercetabilă în pistă. PAS 2.7 cere ca măsurătorile locale valide să rămână cercetabile; măsurătorile marcate nu sunt valide, deci cerința nu este încălcată formal.
+* **Remediere:** calibrarea din **L28** (N-1, AC-42), apoi probele în **L53** (TS-04). Decizia de contract aparține utilizatorului.
+
+#### C-6 · Prefixul cauzal: AC-17, expus la PAS 1 · 1 caz
+
+| # | Test | Proprietatea | Oprire | Așteptat | Obținut | Explicația | Introdus | ID / lot |
+|---|---|---|---|---|---|---|---|---|
+| 41 | `test_stage_c_fixes.py::test_prefix_on_every_quantity` | Același trecut, alt viitor: tot ce este disponibil înainte de tăietură (0,35 s) este identic | `test_stage_c_fixes.py:125` | diferența maximă 0,0 | 0,00334 | Sonda câmp cu câmp: **singura** diferență este `phase_deviation` la 64 ms, pista 1, la `frame_time` = 0,336 s, cu `available_s` = 0,336 s. Punctul vine imediat după un gol (0,333 → 0,336 s). Deviația de fază după gol depinde de puncte viitoare, iar `available_s` nu o reflectă: exact AC-17. Golul apare din PAS 1, prin vârfuri INTERFERENCE (N-1), de aceea testul trecea la `6cdbc53` | `91e87f2` | **AC-17 (L29)**; golul: N-1, L28 |
+
+#### C-7 · Diagnostic deschis · 4 cazuri
+
+| # | Test | Proprietatea | Oprire | Așteptat | Obținut | Ce se știe | Introdus | Stare |
+|---|---|---|---|---|---|---|---|---|
+| 42 | `test_stage_c.py::test_phase_change` | Un salt de fază de π/2 este detectat în paranteza corectă, cu eroarea sub precizie plus efectul analitic al ponderii ferestrei de peste salt | `test_stage_c.py:214` | la 128: eroare < 10⁻⁹ + 0,6063 rad | 1,3469 rad | Paranteza este [0,250; 0,255] s. Punctul de după are 40,3 % din masa ferestrei peste salt, cel de dinainte 0 %. La 64 eroarea este 10⁻¹³, iar la 256 este 0,518 < 1,079. Eroarea depășește la 128 propria bornă analitică a auditului. Nu se știe dacă de vină este borna (incompletă) sau punctele alese de PAS 2, care nu mai elimină punctele de lângă salt | `038fb0b` | **Diagnostic deschis**; niciun ID nu îl descrie |
+| 43 | `test_stage_c.py::test_measure_cli` | Comenzile `measure` și `measure-audit` rulează și raportul conține „trece” | `argparse.py:2673` (`SystemExit: 1`) | cod de ieșire 0 | 1 | `measure` trece. `measure-audit --case phase_change` nu trece verificarea „phase jump 128: magnitude error”: aceeași cauză ca #42 | `038fb0b` | **Diagnostic deschis** (cu #42) |
+| 44 | `test_stage_c2.py::test_mixture_check_needs_every_longer_resolution` | O „pistă” de 4 ms a unui complex armonic (armonice în același lob) nu este raportată PRESENT fără verificarea tuturor rezoluțiilor lungi | `test_stage_c2.py:341` | 0,09 s, `internal`: `res4:tracks` UNMEASURABLE | PRESENT 1,0 | Acoperirea verificată la 4 ms este 0,30 la 0,09 s și 0,69 la 0,2 s, cu 0,2 s eșuând la fel. La 0,05 s acoperirea este 0 și testul trece. O pistă cu acoperire parțială este raportată PRESENT. Este compatibil cu AC-16 (confirmarea poate proveni din lipsa unei măsurători valide), dar mecanismul nu a fost urmărit | `038fb0b` | **Diagnostic deschis**; legătura probabilă cu AC-16 (L27) este neconfirmată |
+| 45 | `test_stage_c.py::test_appearance_and_disappearance` | Apariția, dispariția și ordinea a trei tonuri cu porți au erori < 0,6 ms | `test_stage_c.py:160` | la 128, 700 Hz: eroarea offsetului finită, < 6·10⁻⁴ s | NaN (la fel 2900 Hz; 1500 Hz este corect) | La 8 ms vârfurile principale ale tonului de 700 Hz sunt curate în 86 % din cadre (95 % înainte). Onseturile sunt corecte. De ce offsetul devine NaN nu a fost urmărit | `91e87f2` | **Diagnostic deschis**; probabil legat de N-1, neconfirmat |
+
+#### Bilanțul celor 45
+
+| Grup | Cazuri | Natura | Lot |
+|---|---|---|---|
+| C-1 INTERFERENCE pe componente unice | 12 | Defect real de măsurare (N-1 / AC-42); #12 și auditul care se oprește (AC-39) | L28; AC-39 în L54 |
+| C-2 pragul −100 dBFS înlocuit | 8 | 6 oracole vechi (TS-03, AC-38); #19 regiuni și #20 marginea benzii neatribuite | L53, L54; #19 diagnostic deschis; #20 propunere L53 |
+| C-3 interfața PAS 1 | 4 | Probe vechi (TS-03) | L53 |
+| C-4 contractul PAS 2 | 11 | Probe vechi (TS-03, TS-04), cu trei subpuncte deschise (#29, #32–33) | L53 |
+| C-5 amestecul eliminat local | 5 | Consecință a testului local; corectitudinea depinde de calibrarea N-1 | L28, apoi L53 |
+| C-6 prefix cauzal | 1 | Defect real (AC-17), expus de N-1 | L29 |
+| C-7 diagnostic deschis | 4 | Cauză necunoscută | — |
+
+* **Defecte reale de măsurare confirmate:** N-1 / AC-42 (C-1, plus contribuții în C-2, C-4, C-5, C-6) și AC-17 (C-6).
+* **Puncte confirmate care nu stau pe nicio componentă** (posibile informații inventate), cu cauză deschisă:
+  * #1: chirpul descendent, 211 Hz;
+  * #29: la 256, 189 Hz.
+* **Propunere:** urmărirea acestora, a regiunilor (#19) și a erorii de fază (#42–43) ca rezultate negative deschise; atribuirea unui lot aparține utilizatorului.
+* Niciun test nu a fost modificat, marcat `skip` sau `xfail`.
+
+### Cele 13 eșecuri D
+
+Lista curentă (regresia L20) este identică pe codul nou și pe bază. Cele 12 de la L01 sunt aceleași, cu aceleași opriri, reconfirmate pe jurnalul curent:
+
+* `KeyError 'isolated:res32:crank1~2:rph_s'`;
+* `rho = 1`;
+* lipsa `fmax*`;
+* lipsa `crank1~2~4:sr`;
+* `ImportError extend_chains`;
+* `StopIteration`;
+* `VALID` în loc de `ENERGY_DEFICIT`;
+* grupurile `{}`;
+* `MISSING_KEYS`;
+* `rho = 1`;
+* acordul 1,0 în loc de 2/3;
+* `ImportError triplet_relations`.
+
+Diagnosticul lor complet este în tabelul „Regresia D după L01”.
+
+| # | Test | Grup de cauză | Introdus | ID / lot |
+|---|---|---|---|---|
+| 1 | `test_stage_d.py::test_stage_d_audit_command_passes` | Defect real C (N-1), plus auditul oprit cu excepție (N-3) | `91e87f2` | L28; N-3 în L54 |
+| 3 | `test_stage_d5.py::test_indexed_events_reach_the_segment_features_with_units` | Defect real C (N-1) | `91e87f2` | L28 |
+| 2, 10 | `test_stage_d3.py::test_dependent_inputs_use_the_worst_case_propagation`, `test_stage_d5.py::test_inputs_on_shared_samples_carry_their_correlation` | Probă veche: dicționar fără fereastră, ρ = 1 | `278af60` | TS-01, L53 (după L25) |
+| 4, 7, 8 | `test_every_level_ordered_pair_and_every_triplet_is_generated`, `test_group_correspondence_is_validated_physically`, `test_only_valid_groups_give_group_relations` | Probă veche: contractul grupurilor (PAS 4) | `17e6b16` | L53 |
+| 5, 6 | `test_chains_extend_beyond_any_rank_distance`, `test_chain_states_are_distinct_and_incomplete_chains_are_counted` | Probă veche: lanțurile din PAS 5 | `34496d6` | TS-02, L53 |
+| 9 | `test_aggregated_table_is_reused_only_with_verified_provenance` | Probă veche: tabel fără `label` | `d07fc6a` | TS-01, L53 |
+| 11 | `test_periodicity_state_is_compared_across_resolutions` | Probă veche, plus validarea lipsă (N-2) | `109fe1b` | L53; N-2 în L31 |
+| 12 | `test_ledger_cursor_persists_and_continues_without_abandoning_families` | Importă `test_stage_d4` (`triplet_relations`) | `17e6b16` | TS-02, L53 |
+| **13** | **`tests/test_stage_d.py::test_orchestrator_end_to_end_on_synthetic_events`** | Vezi mai jos | `278af60` | Vezi mai jos |
+
+**Al 13-lea eșec D: `tests/test_stage_d.py::test_orchestrator_end_to_end_on_synthetic_events`.**
+
+* **Proprietatea.** `analyze` complet pe 48 de unități sintetice, cu auditurile sintetice active implicit. Așteptat: starea `DONE`, nivelul `RECORDING_CONFOUNDED`, clasa `rank1:f`, o reducere confirmată în held-out, fazele, protocolul, registrul, fișierele raportului și modul `confirmed_speaker` → `NO_CONFIRMED_IDENTITY`.
+* **Unde se oprește:** `stage_d.py:3164` (`analyze`, faza `resolution_study`) → `events.entry_window` (`events.py:1176`) → `_required_window` (`events.py:1170`): `ValueError: measurement window not recorded: the effective window is required (D9)`.
+* **Așteptat / obținut.** Așteptat: analiza ajunge la `DONE`. Obținut: excepția, înaintea descompunerilor, a anulării și a profilelor.
+* **Explicația.** `EventSet`-ul sintetic al testului (`tests/test_stage_d.py::_eventset`) nu înregistrează fereastra de măsurare în `stats`. Din PAS 6 (`278af60`, verificat cu `git log -S`), D9 refuză orice valoare implicită pentru fereastra efectivă, iar `coverage_by_duration` o cere. Este o probă veche față de contractul D9, aceeași familie ca TS-01 (#2, #10). Garda însăși este corectă: o fereastră presupusă ar falsifica corelațiile și predicțiile.
+* **Durata.** Fazele de dinainte (auditurile sintetice `phase_sensitivity`, `perturbation_sensitivity` și studiul de rezoluție) se execută înaintea gărzii. Eșantionul de stive de la L01 le arăta în primele 6 minute. În regresia L20 testul s-a terminat, pe codul nou și pe bază, cu aceeași excepție D9 (jurnalele C/D ale L20); oprirea nu mai este o întrerupere manuală. Cronometrarea izolată (`--durations`) pe `43b33c0` și pe `e10e192` (PAS 9) rulează încă la acest commit; durata și opririle ei se consemnează în secțiunea L21.
+* **ID / lot:** TS-01 / **L53** (fixture-ul testului, cu fereastra înregistrată). Nu este un defect de cod.
+
+### Cele două erori de colectare
+
+Numărate astăzi pe `43b33c0`, prin AST și colectare pytest:
+
+| Modul | Funcții de test | Cazuri (cu parametri) | Eroarea de colectare | Simbolul lipsă (verificat prin import) | Introdus | ID / lot |
+|---|---|---|---|---|---|---|
+| `tests/test_stage_d2.py` | 22 | 22 | `ImportError: cannot import name 'extend_chains' from 'phonolab.grammar'` (linia 18) | numai `extend_chains`. Celelalte 18 nume importate la nivel de modul există | `34496d6` (PAS 5) | TS-02, **L53** |
+| `tests/test_stage_d4.py` | 41 | 42 (`test_gls_slope_standard_errors_are_calibrated_on_the_real_chain`, `rate` ∈ {0, 300}) | `ImportError: cannot import name 'triplet_relations' from 'phonolab.events'` (liniile 13–14) | numai `triplet_relations` la nivel de modul. La rulare, linia 634 importă și `extend_chains` | `17e6b16` (PAS 4) | TS-02, **L53** |
+
+* **Blocate astăzi:** 63 de funcții, adică 64 de cazuri, fără rezultat. Nu sunt numărate nici trecute, nici eșuate. În plus, testul D #12 importă `test_stage_d4` și cade din același motiv.
+* **Înlocuitorii actuali ai simbolurilor lipsă** (de verificat la adaptare):
+  * pentru `extend_chains`: `grammar.ChainSpace`, `grammar.chain_events`, `grammar.chain_relation`, `grammar.canonical_chain`, `grammar.lazy_families`;
+  * pentru `triplet_relations`: `events.group_relations`, `events.group_series`, `events._order3` și relațiile `sr<m>`.
+* **Funcțiile actuale pe care modulele le exercită și care trebuie verificate după repararea importurilor:**
+  * `cancellation`: `discover`, `evaluate`, `fit_lambda`, `search`, `split_units` (wrapper de la L01);
+  * `events`: `measure_events`, `segment_features`, `pair_relations`, `parse_feature`, `entry_dynamics`, `_match`, `_order3`, `COMPONENT_FIELDS`, `KAPPA_F`, `KAPPA_L`, `CF`, `CLUSTER_FIELDS`, `TRAJECTORY_FIELDS`;
+  * `grammar`: `generate`, `evaluate`, `extreme_audit`, `fingerprint`, `stability`;
+  * `stage_d`: `EventSet`, `analyze`, `decompose_features`, `presence_exclusivity`, `Checkpoint`, `StageDError`, `context_digest`, `eventset_digest`, `RelationLedger`, `cancellation`, `write_report`;
+  * `trajectory`;
+  * `phase_audit`: `phase_sensitivity`, `DIFFERENCE_PROPERTIES`, `PHASE_PROPERTIES`, `TRANSFORMS`, `recording_sensitive_properties`, `_change`, `_tolerance`;
+  * `harmonics`: `harmonic_analysis`, `co_evolution`;
+  * `uncertainty`: `inventory`, `status_of`, `_verdict`, `perturbation_sensitivity`;
+  * `resolution_study`: `analytic_limits`, `minimum_span`, `empirical_coverage`, `coverage_by_duration`;
+  * `contrasts.exclusivity`;
+  * `stage_d_audit.synthetic_design`;
+  * `test_stage_d._design`, `_eventset` și `test_stage_d3.synthetic_design`.
+* **Funcții schimbate de loturile L de la blocare încoace,** care nu au mai fost exercitate de aceste module:
+  * `events.segment_features` și relațiile de grup: L18 (`Lb`), L19, L20 (`interval_energy`, `_long_window_prediction`);
+  * `stage_d.analyze` și checkpointurile: L01–L07, L12, L15, L16;
+  * `uncertainty._verdict`: va fi schimbată de L21 (AC-34). `test_stage_d4.py::test_verdict_of_a_predicted_standard_error` fixează semantica ei: `_verdict(12, 0, 0) == "CONSISTENT"` și `_verdict(12, 0.1, 0) == "UNDERESTIMATED"`. L21 trebuie să o păstreze.
+
+### Starea
+
+* Diagnosticul acoperă toate cele 45 de eșecuri C, cele 13 eșecuri D și cele 2 erori de colectare.
+* **Diagnostic deschis:**
+  * C: #19 (regiunile), #42–43 (saltul de fază), #44 (verificarea amestecului), #45 (offseturile);
+  * subpunctele: punctele confirmate false de la #1 și #29, cele 11 puncte nemarcate de la #33.
+* **Aprobarea etapelor C și D rămâne în așteptare.** Niciun test nu a fost modificat, marcat `skip` sau `xfail`, și nicio toleranță nu a fost schimbată.
+
 ## Constatări suplimentare urmărite (N-1…N-5, în afara celor 156)
 
 Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L31, N-3 în L54. N-4 a apărut în L02 și a fost remediată acolo, pentru că bloca direct controlul pozitiv DSR-33. N-5 a fost înregistrată pe 2026-12-10, la cererea utilizatorului (clarificarea L08), ca problemă deschisă cu un caz de regresie; lotul ei nu era stabilit. Pe 2026-12-11 utilizatorul a autorizat lotul separat L08b, înaintea L10 și în afara celor 56; N-5 a fost remediată acolo (`678a367`).
@@ -2694,6 +2925,8 @@ Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L3
 * Controlul negativ rămâne: două componente simultane apropiate dau INTERFERENCE la rata nominală (EV-01 rămâne deschis pentru calibrare).
 * Testele #1 și #3 trec **fără nicio schimbare a semnalului, ferestrei sau oracolului** (faza relativă egală cu ψ în 0,02 rad la toate cele 3 deplasări; `fmax2_t` prezent, în s).
 * Abaterea de model este fie inclusă explicit în varianță (din curbura estimată, cu incertitudinea ei), fie raportată ca limită a estimatorului, nu drept cauză fizică. Nu se acceptă un prag mutat sau un epsilon arbitrar.
+
+* **Testele C legate de N-1** (diagnosticul din 2026-12-12, grupul C-1): `test_linear_chirps`, `test_nonlinear_trajectories`, `test_amplitude_functions`, `test_harmonic_complex`, cele 5 cazuri modulate ale `test_single_component_is_never_a_mixture`, tonul de 1000,3 Hz la 16 ms din `test_known_tone_is_measured_at_every_usable_resolution_alone_and_in_multiresolution`, `test_gradients_and_displacement_follow_a_chirp` și `test_numeric_audit_of_every_descriptor_family_passes`. Contribuții parțiale: #17, #18, #30, grupul C-5 și golul de la C-6. Sondele arată și partea staționară: un ton de 1000,3 Hz fără zgomot este marcat în 41,3 % din cadre (AC-42).
 
 **Progres:** constatare confirmată prin rulare; implementare neîncepută; L28 neautorizat.
 
@@ -3081,4 +3314,5 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 | 2026-12-12 | L19 | AC-01, AC-03 și INT-06 implementate: borna erorii de format din norma L1 a ferestrei efective; cauza fizică de cuantizare numai sub certificat legat de eșantioane, altfel cauza de interpretare `format_grid` cu marcajul prudent păstrat; pragul energiei pe bandă din borna deterministă a erorii admise în locul cotei uniforme, propagat în `Lb`; revizii C9 și D9-L19; corecția vederii în flux | `d60deb4`, `3f0f39e` | Înainte (`55cceb2`): coeficientul flat-top atingea (Δ/2)Σ|w|, cu 16,6 % peste borna publicată; grila decodată era cauză fizică pentru 123 204 coeficienți cu formatul NOT_CONFIRMED; o eroare admisă concentrată în bandă dădea PRESENT (−41,02 dB). După: borna acoperă coeficientul (raport 1,0), `format_grid` fără certificat și `format` cu certificat (digest egal cu cel vechi), banda UNMEASURABLE, controlul pozitiv identic. L19 21/21 (pe bază: 15 eșuate, 6 de comportament și 9 de interfață); L01–L18, L08b și N-5: 297/297 (276 anterioare + 21 L19) pe Python 3.13.18 și pe 3.10.20, pe `3f0f39e`, cu importurile verificate din arborele `phonolab-v2`. O primă rulare completă, pornită pe `d60deb4`, a dat pe 3.13 un eșec L04 (`test_resume_after_changing_only_the_exclusions_equals_a_run_from_scratch`, PRODUCER_CHANGED): `causal.py` face parte din închiderea modulelor de măsurare din amprenta producătorului de evenimente și a fost modificat (corecția `3f0f39e`) în timpul acelui test; garda de proveniență a refuzat corect setul. Testul trece izolat pe `3f0f39e`, iar suita a fost reluată integral pe arborele neschimbat. Regresie: C 45/124/1 și D 13/57 + 2 erori de colectare, liste identice cu baza și cu L18; R 101/1. |
 | 2026-12-12 | L20 | L20 pregătit: AC-05, AC-13 și AC-15 reverificate static, criterii de acceptare | `30dba57` | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
 | 2026-12-12 | L20 | AC-05, AC-13 și AC-15 implementate: energia unui interval fără cadru eligibil este NaN cu motivul NO_FRAMES / DIGITAL_SILENCE / BELOW_FLOOR, transportat până la `EventSet`, raport și export; toleranța de localizare în unitatea formatului containerului (LSB după biții valizi, spațierea float), cu căutare exhaustivă, stări exacte și aproximative și excluderea `location_ambiguous`, starea comparată în proveniența tabelului C; predicția multirezoluție cu ponderile ferestrei cu semn și coeficientul complex, bornele cu modulul ponderilor, suport semideschis; revizia D9-L20 (C9 și C4 neschimbate) | `0e9056d` | Înainte (`3f0f39e`): tăcerea cu cadre −3000 dB PRESENT și 10 relații pe ea; 100 LSB24 `exact`, copia neidentică declarată aleasă înaintea celei identice, ambiguitatea rezolvată tacit, 1 LSB8 negăsit; predicția flat-top +7,13 % în amplitudine și +0,0395 rad în fază față de suma directă. După: NaN UNMEASURABLE cu motiv până la export; copia identică `searched`, `location_ambiguous`, `approximate` / negăsit după unitatea formatului; predicția egală cu suma directă (≤ 3·10⁻¹⁷), Hann neschimbat. L20 30/30 (pe bază: 22 eșuate, 18 de comportament și 4 de interfață, 8 controale trecute); L01–L19, L08b și N-5: 327/327 (297 anterioare + 30 L20) pe Python 3.13.18 și pe 3.10.20, pe `0e9056d`, worktree neschimbat pe toată durata. Regresie: C 45/124/1 și D 13/57 + 2 erori de colectare, liste identice cu baza și cu L19; R 101/1; aliniere 9/9, energie 3 trecute + 4 eșecuri preexistente, corespondența multirezoluție atinsă de un singur test, eșuat și pe bază. Cache-ul de evenimente vechi nerefolosit; măsurătorile C refolosite (C4, producător neschimbat). |
-| 2026-12-12 | L21 | L21 pregătit: AC-02, AC-23 și AC-34 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
+| 2026-12-12 | L21 | L21 pregătit: AC-02, AC-23 și AC-34 reverificate static, criterii de acceptare | `43b33c0` | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
+| 2026-12-12 | — | Diagnosticul celor 45 de eșecuri C, 13 eșecuri D și 2 erori de colectare: bisectare C pe 18 revizii (`27b3a19`…`0e9056d`), sonde sintetice punctuale, cronometrarea testului D end-to-end | (acest commit) | C: 31 introduse la PAS 1, 14 la PAS 2, niciunul de un lot L; grupuri C-1…C-7 (N-1/AC-42 în L28, AC-17 în L29, probe vechi TS-03/TS-04 în L53, AC-38/AC-39 în L54), 4 teste și 3 subpuncte cu diagnostic deschis. D: cele 12 reconfirmate; al 13-lea, `test_orchestrator_end_to_end_on_synthetic_events`, se oprește la garda D9 a ferestrei (probă veche, TS-01, L53). Colectare: 63 de funcții / 64 de cazuri blocate (`extend_chains`, `triplet_relations`). Niciun cod sau test modificat. Etapele C și D rămân neaprobate. |
