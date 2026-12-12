@@ -2,34 +2,50 @@
 
 ## Lotul curent
 
-**L23 · AC-25 (HIGH), AC-26 (HIGH), AC-32 (MEDIUM) · PREGĂTIT, neautorizat.** L22 este încheiat (secțiunea „Loturi încheiate / L22”). Implementarea și testele L23 așteaptă o autorizare separată. Etapele C și D rămân **neaprobate**, iar EV-04 rămâne deschis. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
+**L24 · AC-11 (MEDIUM), AC-29 (HIGH), AC-30 (MEDIUM), ST-11 (MEDIUM) · PREGĂTIT, neautorizat.** L23 este încheiat (secțiunea „Loturi încheiate / L23”). Implementarea și testele L24 așteaptă o autorizare separată. Etapele C și D rămân **neaprobate**, iar EV-04 rămâne deschis. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată. Constatarea N-6, consemnată în L23 ca rezultat negativ (rezumatul pantei alternează între segmente aproape echivalente), așteaptă decizia utilizatorului privind urmărirea și lotul; nu face parte din L24.
 
 * **Repere.**
   * Se lucrează în `giigii91/piper`, pe ramura `ccr-f01b93b3-6fni21`, în directorul `phonolab-v2/`.
-  * Baza este codul de după L22 (commitul `a875fe1`).
-  * Auditul citează liniile de la `e10e192`. Liniile de mai jos sunt cele de după L22.
-* **AC-25, reverificat static: CONFIRMATĂ static.**
-  * `trajectory.py:283–293` (`gls_fits`): varianța fiecărui coeficient este maximul pe modelele de zgomot admisibile, luat separat pentru fiecare grad. Peste el se aplică inflația cu χ² redus al gradului respectiv și maximul cu jackknife-ul propriu al gradului.
-  * `trajectory.py:341` (`_stable_derivative`): `spread = sqrt(|se(m+2)² − se(m)²|)`. Identitatea Var(h − l) = Var(h) − Var(l) cere ca ambii estimatori să fie sub aceeași covarianță GLS, cu Cov(h, l) = Var(l). După maxime pe modele diferite, inflații diferite și jackknife-uri separate, identitatea nu mai este justificată.
-  * Decizia de stabilitate alege gradul și panta transmisă în D.
-* **AC-26, reverificat static: CONFIRMATĂ static.**
-  * `trajectory.py:274` (`gls_fits`): gradul p − 1 lipsește dacă `len(t) < p + 2` sau `n_eff < p`.
-  * `trajectory.py:345–358` (`_polynomial_degree`): pentru m = k inadecvat, dacă gradul m + 2 lipsește, `_stable_derivative` întoarce None, iar funcția întoarce `None, LIMIT_INFORMATION` (`:356`) fără să examineze gradul m + 1. Acesta poate fi disponibil și adecvat. Cu cinci puncte independente pe o parabolă, gradul 2 este ajustat, gradul 3 lipsește (5 < 6), iar panta (k = 1) iese nemăsurabilă.
-* **AC-32, reverificat static: CONFIRMATĂ static.**
-  * `trajectory.py:855–859` (`measurable_segments`): fiecare segment are `stab` și `ub = |d1| + 2·SE`.
-  * `trajectory.py:896` (`indexed_segment_features`): se exportă `seg{k}_stab`, dar nu `seg{k}_ub`. Numai segmentul rezumat păstrează limita (`{slope}_ub`, `:1019`).
-  * Două segmente compatibile cu zero, unul precis și unul cu SE mare, primesc același `stab = 0` fără limita care le deosebește.
-* **De confirmat prin rulare la începutul lotului:** pe codul de după L22, cu date sintetice. Constatările de mai sus sunt numai statice.
-* **Cerințe afectate** (rândurile din registru): AC-25: R2, R3, R11, R26; AC-26: R2, R3, R8, PAS 3.4, PAS 3.6; AC-32: R2, R3, R11, PAS 3.4, PAS 3.7.
-* **Ce cere AUDIT_REMEDIERI.md §3 (3.4 în plan):** pentru selecția gradului polinomial, compararea estimatorilor sub aceeași covarianță și pe aceleași replici; lipsa unui grad superior trebuie să permită estimarea gradului inferior identificabil; publicarea limitei de detectabilitate proprii fiecărui segment indexat.
+  * Baza este codul de după L23 (commitul `91d42c7`).
+  * Auditul citează liniile de la `e10e192`. Liniile de mai jos sunt cele de după L23.
+* **AC-11, reverificat static: CONFIRMATĂ static.**
+  * `events.py:187–188` (`COMPONENT_GROUP_FEATURES`): `"Ltilt": ("dB/oct", "dB/s", "dB/s^2")`. Viteza și accelerația înclinării spectrale primesc unitățile pantei unui nivel.
+  * `trajectory.py:722` (`_VALUE_UNITS`): `"Ltilt_": ("dB/oct", "dB/s")`. `:740` (`shape_unit`) scoate octava din derivatele de ordin 2 și 3 (`base = "dB" if value == "dB/oct"`).
+  * `grammar.py:83`: `"dB/oct"` are dimensiunea lui dB, deci gramatica tipată nu distinge viteza înclinării (dB/(oct·s)) de panta unui nivel (dB/s).
+* **AC-29, reverificat static: CONFIRMATĂ static.**
+  * `events.py:1009` (`group_relations`): `inflate = 1 + max ρ` în afara diagonalei. Varianța fiecărui membru este înmulțită cu acest factor (`:1024`), iar χ² al celor k membri este comparat cu `chi2_limit(k − 1)` (`:1031–1037`).
+  * Factorul 1 + max ρ acoperă o direcție de contrast la doi membri, nu spectrul covarianței reziduale la k > 2. De exemplu, la k = 4 cu C = (1 − r)I + r·uuᵀ, u = (1, 1, −1, −1), valoarea proprie pe u este 1 + 3r.
+* **AC-30, reverificat static: CONFIRMATĂ static.**
+  * `trajectory.py:493–520` (`bartlett`): `times` intră numai în detrend (`:500–504`). `np.correlate(z, z)` (`:511`) formează lagurile între indici succesivi ai șirului compactat, deci cadrele 0, 1, 2, 100, 101, 102 pun în lagul 1 și o distanță de 98 de hop-uri.
+  * Apelanți: `events.py:777, 780, 793` (perechi: `fco`, `Lco`, `phx`), `:983, 985, 988` (grupuri: `gfco`, `gLco`, `gphx`), `:1047`, `trajectory.py:1039` (`apc`) și `:1348`.
+* **ST-11, reverificat static: CONFIRMATĂ static.**
+  * `harmonics.py:531` (`subinterval_table`): `step = max(1, int(round(window_s / hop_s)))`. La 17 ms / 4 ms pasul este 4, iar două ferestre la 16 ms distanță au 1 ms în comun.
+  * `events._independent(frames, step)` (`events.py:253–260`) alege cadrele la cel puțin `step` distanță. Ele intră în `_effective` (`harmonics.py:445–452`: `n_eff`, deci SE-urile valorilor efective) și în `_phase_locking` (`:490–493`: `plv_n`, deci testul Rayleigh de la `:842`) și în numărul de cadre comune independente (`:551`).
+* **De confirmat prin rulare la începutul lotului:** pe codul de după L23, cu date sintetice. Constatările de mai sus sunt numai statice.
+* **Cerințe afectate** (rândurile din registru): AC-11: R6; AC-29: R3, R11, R26, PAS 4.3, PAS 4.5, PAS 6.8; AC-30: R2, R3, R26, PAS 3.3; ST-11: R8, R26, R29, PAS 6.8, PAS 7.1, PAS 9.8.
+* **Ce cere AUDIT_REMEDIERI.md §3 (3.5 în plan):**
+  * respectarea distanțelor efective dintre cadre în autocovarianță / Bartlett;
+  * lungimi efective în eșantioane și rotunjire în sus pentru numărarea ferestrelor disjuncte; independența statistică are nevoie de justificare suplimentară;
+  * la grupuri, proiectarea covarianței pe contraste sau o majorare demonstrată pentru întregul grup;
+  * păstrarea octavei și a ordinului temporal în unitățile derivatei înclinării spectrale.
 * **Criteriile de acceptare** (AUDIT_TESTE_PAS_10.md), pe stimuli sintetici:
-  * **AC-25:** pe o grilă asimetrică, varianța contrastului se compară cu (a−b)Σ(a−b)ᵀ pentru două covarianțe admisibile și cu jackknife comun. Varianța diferenței folosește aceeași covarianță și termenii încrucișați; verdictul urmează contrastul calculat din vectorii de ponderi;
-  * **AC-26:** cinci ferestre independente, parabolă cu variație mare față de SD, gradul 1 respins, gradul 2 acceptat, gradul 3 lipsă. Absența gradului cubic nu suprimă panta, iar derivata se compară cu adevărul analitic la ancora aleasă;
-  * **AC-32:** două segmente compatibile cu zero, dar cu limite superioare diferite, inclusiv după RESUME. Fiecare segment păstrează limita lui numerică și unitatea, în exportul inițial și după reluare.
-* **Control general:** pe date unde gradul ales nu se schimbă, valorile rămân aceleași; segmentul rezumat își păstrează `ub`. Pragurile (α al adecvării, 2·SE) nu se ajustează după rezultatele testelor.
-* **Regresie de rulat:** testele etapei C și ale etapei D (traiectorii, rezumate, gramatica segmentelor indexate), comparate cu baza L22, cu diagnosticul C/D din registru; L01–L22, L08b și `tests/test_probleme_deschise.py` pe ambele versiuni Python, pe o revizie fixă. Schimbarea lui `trajectory.py` cere o nouă `TRAJECTORY_REVISION`; efectul asupra cache-urilor, `EventSet` și checkpointurilor D trebuie verificat.
-* **Experiment sau mediu:** AC-25: EV-03 (AUDIT_COMPLET.md: acoperirea GLS prin simulare cu design și dependențe controlate). Corectitudinea algebrică a contrastului se verifică sintetic în L23; calibrarea acoperirii rămâne experimentul EV-03, cu propria incertitudine. AC-26 și AC-32: NU NECESITĂ. Nu se rulează nimic pe VALIDATION sau TEST reale.
-* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L22 și L08b, regresia, actualizarea registrului, commitul și push-ul.
+  * **AC-11:** test de unități pentru proprietățile grupului și refuzul combinației cu panta nivelului. Dimensiunea exportată păstrează dB/(octavă·s), iar validatorul de unități distinge această derivată de dB/s;
+  * **AC-29:** k = 2, 3, 4, 8, covarianțe PSD cu faze opuse între două subgrupuri, verificarea algebrică a limitei și a erorii de tip I. Pentru orice matrice PSD din cazurile de control, varianța contrastului respectă limita publicată. Calibrarea ratei este o probă statistică distinctă, cu incertitudine;
+  * **AC-30:** autocorelații de referință pe două secvențe cu gol, schimbând numai distanța golului, și comparația cu grila uniformă. Cu un gol mai lung, perechile care contribuie la fiecare lag se schimbă conform timpilor fizici, iar pe grila uniformă se recuperează referința fără goluri;
+  * **ST-11:** grila de 17/4 ms și un caz exact divizibil; se verifică separat indicii de cadre, SE-urile și câte faze intră în test. La 17/4 ms sunt necesare cinci hop-uri pentru ferestre disjuncte; numărul fazelor și n efectiv se calculează pe acei indici. Controlul divizibil rămâne neschimbat.
+* **Control general:**
+  * pe grila uniformă fără goluri, Bartlett este neschimbat;
+  * la k = 2, limita grupului este cea existentă, dacă se demonstrează că acolo este exactă;
+  * la raport window/hop întreg, pasul ferestrelor independente nu se schimbă.
+
+  Pragurile (α, MIN_BARTLETT, `MIN_INDEPENDENT`) nu se ajustează după rezultatele testelor.
+* **Regresie de rulat:**
+  * testele etapei C și ale etapei D (relațiile de pereche și de grup, armonicele, gramatica), comparate cu baza L23 și cu diagnosticul C/D din registru;
+  * L01–L23, L08b și `tests/test_probleme_deschise.py`, pe ambele versiuni Python, pe o revizie fixă.
+
+  Schimbarea lui `trajectory.py` / `events.py` / `harmonics.py` cere revizii noi; efectul asupra cache-urilor, `EventSet` și checkpointurilor D trebuie verificat.
+* **Experiment sau mediu:** AC-29: calibrarea ratei erorii de tip I este o probă statistică distinctă (fără EV dedicat în audit; se raportează cu incertitudinea ei). AC-11, AC-30, ST-11: NU NECESITĂ. Nu se rulează nimic pe VALIDATION sau TEST reale.
+* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L23 și L08b, regresia, actualizarea registrului, commitul și push-ul.
 
 ## Loturi încheiate
 
@@ -2940,7 +2956,7 @@ Trimiterile sunt la registrul de la `c794c95`, cu liniile de atunci. Liniile se 
   * `first_sign_change` (offline / în flux; cu sau fără zero exact între semne opuse; trecere găsită sau nu);
   * `_segment_summary` (centrul GLS egal sau diferit de mijlocul capetelor).
   * **AC-06 în D:** `rsr` este emis în 2 teste. `test_phase_properties_moved_by_polarity_are_recording_sensitive` trece. `test_orchestrator_end_to_end_on_synthetic_events` calculează `rsr` de 393 de ori, apoi se oprește la garda D9, înaintea verificărilor proprii (TS-01, L53). `rsr` este NaN (porțiune comună fără ambele pante demonstrate) în 4 teste, dintre care 2 eșuate pe bază: orchestratorul și `test_every_level_ordered_pair_and_every_triplet_is_generated`, care se oprește la `test_stage_d5.py:103` pe o caracteristică de triplet, apoi la importul `extend_chains` (TS-02, L53). Nicio suită C sau R nu ajunge la raport.
-  * **AC-06, testul blocat la colectare.** `test_stage_d4.py::test_co_rising_components_and_ratio_of_frequency_slopes` verifică exact proprietatea: două glisandouri simultane, 400 și 1200 Hz/s, dau `rsr` ≈ 3. Nu se colectează (`ImportError` pe `triplet_relations`, TS-02). Rulat dintr-o copie a modulului care scoate doar acest nume din import (testul nu îl folosește), testul **trece pe `c794c95` și pe `a875fe1`**: martorul cu intersecție completă din suita veche este neschimbat. `test_co_evolution_uses_the_instantaneous_ratio` eșuează pe ambele revizii cu `KeyError: 'lr_s_stationary_share'`, înaintea folosirii lui `rsr`; proprietatea `rsr_one` nu este exercitată de el. Rulat întreg prin aceeași copie, modulul blocat la colectare dă **același rezultat pe `c794c95` și pe `a875fe1`: 29 trecute, 13 eșuate din 42 de cazuri**. Lista eșecurilor este aceeași pe ambele revizii, iar liniile `E` sunt identice după normalizarea adreselor și a căii worktree-ului. Testul auditului de fază a rulat separat, pentru că durează circa 50 de minute pe această mașină; trece pe ambele revizii. Deci codul L22 nu schimbă niciun rezultat ascuns de eroarea de colectare. Între cele 13 eșecuri, `test_frequency_glide_derivatives_and_located_extremes` se oprește la numărul de maxime (`fnmax`, linia 142), înaintea oricărei verificări de timp sau de derivată. Testul calibrării SE ale pantelor GLS pe lanțul real (`rate` 0 și 300) trece pe ambele revizii. Cele 13 eșecuri nu sunt analizate aici: aparțin TS-02 / L53, ca restul modulului.
+  * **AC-06, testul blocat la colectare.** `test_stage_d4.py::test_co_rising_components_and_ratio_of_frequency_slopes` verifică exact proprietatea: două glisandouri simultane, 400 și 1200 Hz/s, dau `rsr` ≈ 3. Nu se colectează (`ImportError` pe `triplet_relations`, TS-02). Rulat dintr-o copie a modulului care scoate doar acest nume din import (testul nu îl folosește), testul **trece pe `c794c95` și pe `a875fe1`**: martorul cu intersecție completă din suita veche este neschimbat. `test_co_evolution_uses_the_instantaneous_ratio` eșuează pe ambele revizii cu `KeyError: 'lr_s_stationary_share'`, înaintea folosirii lui `rsr`; proprietatea `rsr_one` nu este exercitată de el. Rulat prin aceeași copie, în două invocări pe fiecare revizie (41 de cazuri fără auditul de fază: 28 trecute, 13 eșuate; apoi auditul de fază singur: trecut), modulul blocat la colectare dă **același rezultat pe `c794c95` și pe `a875fe1`: 29 trecute, 13 eșuate din 42 de cazuri** (formulare corectată la L23: inițial „rulat întreg”; vezi „L23 / Clarificarea celor două rezultate D4”). Lista eșecurilor este aceeași pe ambele revizii, iar liniile `E` sunt identice după normalizarea adreselor și a căii worktree-ului. Testul auditului de fază a rulat separat, pentru că durează circa 50 de minute pe această mașină; trece pe ambele revizii. Deci codul L22 nu schimbă niciun rezultat ascuns de eroarea de colectare. Între cele 13 eșecuri, `test_frequency_glide_derivatives_and_located_extremes` se oprește la numărul de maxime (`fnmax`, linia 142), înaintea oricărei verificări de timp sau de derivată. Testul calibrării SE ale pantelor GLS pe lanțul real (`rate` 0 și 300) trece pe ambele revizii. Cele 13 eșecuri nu sunt analizate aici: aparțin TS-02 / L53, ca restul modulului.
   * **AC-20:** niciun test C, D, R sau L01–L21 nu ajunge la a doua derivată a `SpectralTensor`. Proprietatea este exercitată numai de L22 (5 teste pe grile neregulate, 2 uniforme). `test_fourier.py` (în afara suitelor C/D/R, rulat separat cu trasarea) cere `amplitude_acceleration` o dată, pe o grilă uniformă, unde valoarea este neschimbată, și verifică numai forma (15 trecute, 1 omis).
   * **AC-22:** căutarea trecerii prin zero este atinsă de C 18 teste offline și 11 în flux, D 2 teste offline și L01–L21 11 teste (5 offline, 6 în flux).
     * Un singur apel din C, D, R și L01–L21 conține un zero exact între semne opuse: `test_stage_c2.py::test_low_amplitude_and_unresolved_components_never_become_absent`, pe o curbură de zgomot cuantificată în multipli de 2⁻⁴⁴ ≈ 5,7·10⁻⁸. Acolo prima schimbare de semn precede zeroul, deci rezultatul (0,147667 s) este identic cu regula veche, verificat cu o sondă separată. Testul eșuează pe bază și pe codul nou la `test_stage_c2.py:321`, pe starea energiei, nu pe inflexiuni.
@@ -2966,6 +2982,210 @@ Rezultatele negative sunt incluse.
 * **Reviziile C11 / D9-L22** invalidează toate măsurătorile C, evenimentele din cache, `EventSet`-urile și checkpointurile D, inclusiv cele ale căror valori nu se schimbă.
 * **EV-04 rămâne deschis.** Nimic din L22 nu a rulat pe GPU.
 * **Experiment sau hardware:** NU NECESITĂ, pentru toate patru.
+
+### L23 · AC-25 (HIGH), AC-26 (HIGH), AC-32 (MEDIUM) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC
+
+* **Autorizare:** utilizatorul, 2026-12-12, exclusiv pentru L23. Punct de plecare: registrul și codul de la `8e2951b`. Pentru `phonolab/`, codul este identic cu `00addae` (L22).
+* **Commitul codului:** `91d42c7` (remedierea, testele L23, documentația). Registrul este actualizat în commitul următor.
+* **Reproducerile pe codul vechi** s-au făcut pe `8e2951b`, într-un worktree separat, cu Python 3.13.18 și importurile verificate din arborele bazei. Toate folosesc numai date sintetice. Referințele sunt calculate independent de codul testat:
+  * AC-25: ponderi GLS directe pe covarianța nealbită și reajustări explicite cu câte un punct șters;
+  * AC-26 și AC-25: derivata analitică a polinomului, luată la ancora fitului;
+  * AC-32: |d1| + 2·SE din aceleași câmpuri exportate.
+
+#### Clarificarea celor două rezultate D4 raportate la L22 (28/13 din 41 și 29/13 din 42)
+
+Clarificarea se sprijină pe jurnalele rulărilor L22 cu copia temporară a lui `tests/test_stage_d4.py`. Copia scoate din import numai `triplet_relations`, nume pe care testele nu îl folosesc.
+
+* **Ce s-a rulat.** Copia colectează 42 de cazuri din 41 de funcții. Singurul test parametrizat este `test_gls_slope_standard_errors_are_calibrated_on_the_real_chain`, cu `rate` ∈ {0, 300} (cazurile 2 și 3 în ordinea colectării).
+* **Prima rulare, într-o singură invocare, nu s-a terminat.** A fost oprită la limita de 30 de minute a sarcinii în fundal, după 24 de rezultate (`......F...F..F..F.....F.`, identic pe bază și pe L22). S-a oprit în timpul cazului 25, `test_phase_audit_covers_every_phase_property_and_transform`.
+* **A doua rulare a fost împărțită în două invocări**, pe fiecare revizie:
+  * **„restul”:** `-k "not test_phase_audit_covers_every_phase_property_and_transform"`, adică 42 colectate, 1 deselectat, **41 rulate: 28 trecute, 13 eșuate** (≈ 1 h pe fiecare revizie). Primele 24 de rezultate coincid caracter cu caracter cu cele ale primei rulări.
+  * **„faza”:** numai cazul deselectat, **1 trecut** (50 min 20 s pe bază, 54 min 41 s pe L22).
+* **Cele două cifre.** „28/13 din 41” (spus numai în mesajul de raportare, nescris în registru) este rezultatul invocării „restul”, fără cazul auditului de fază. „29/13 din 42” (în registru, secțiunea L22) este suma celor două invocări: același set de 41, plus **cazul suplimentar `test_phase_audit_covers_every_phase_property_and_transform`, trecut**. Nu există un caz rulat de două ori și nici unul pierdut. Formularea din registru „rulat întreg prin aceeași copie” este inexactă: cele 42 de cazuri au fost rulate în două invocări, nu într-una.
+* **Rezultatul copiei temporare și starea modulului sunt lucruri distincte.**
+  * **Copia temporară** (în afara proiectului, fișierul de teste modificat): 29 trecute, 13 eșuate din 42, identic pe `c794c95` și pe `a875fe1`. Pentru L23, rezultatul pe `91d42c7` este mai jos.
+  * **Modulul din proiect** `tests/test_stage_d4.py` este neschimbat și rămâne **blocat la colectare** (`ImportError` pe `triplet_relations`, TS-02 / L53). Cele 42 de cazuri ale lui (41 de funcții) **nu au niciun rezultat** în suita proiectului: rulările D raportează o eroare de colectare, nu trecute sau eșuate. Rezultatul copiei nu se atribuie modulului și nu schimbă nicio numărătoare a suitei D.
+
+#### AC-25 · testul Hausman cu varianțe incompatibile
+
+* **Referința independentă.** Ponderile derivatei de ordin k a polinomului de grad m se calculează direct: `k!/h^k · [(X′V⁻¹X)⁻¹X′V⁻¹]_k`, cu V = D R_w D nealbită, fără factorizarea folosită de cod. Contrastul are ponderile g = w(m+2) − w(m), iar varianța lui sub fiecare covarianță admisibilă Σ_j = D R_j D este g′Σ_j g. Scala se recalculează din reziduuri, ca `r′V⁻¹r / max_j tr(A′V⁻¹A Σ_j)`. Jackknife-ul comun este calculat din reajustări GLS explicite, fiecare cu un punct șters (covarianța punctelor rămase) și evaluată la centrul punctelor rămase.
+* **Identitatea, verificată algebric pe referință.** Pe grila asimetrică cu ferestre suprapuse (cadrele 0…39, apoi goluri de 6, 9, 13, 17, 22, 30 de cadre; hop 1 ms, fereastra 16 ms; 16 puncte GLS):
+  * Var(h − l) = Var(h) − Var(l) are loc sub covarianța de lucru R_w, până la 10⁻⁶ relativ;
+  * sub cealaltă covarianță admisibilă a frecvenței, R_w′, identitatea nu are loc: 157,07 față de 160,70 pentru (k, m) = (1, 1), o diferență de ≈ 2 % pe această grilă;
+  * codul vechi lua în plus maximele pe modele separat pentru fiecare grad, inflația cu χ² propriu fiecărui grad și jackknife-uri separate.
+* **Prima operație greșită.** `trajectory.py:341` (`_stable_derivative`): `spread = sqrt(|se(m+2)² − se(m)²|)`. Prin inflația cu χ² al gradului m, care conține și mișcarea testată, `se(m)` crește proporțional cu mișcarea. Raportul diferență / dispersie devine atunci independent de amplitudinea mișcării: testul nu poate respinge, oricât de mare este deplasarea gradului inferior.
+* **Stimulul capăt la capăt.** O cubică exactă a nivelului, L = 60 + 10(t − 0,03) + c₃(t − 0,03)³, cu SNR 30 dB, hop 4 ms, fereastra 16 ms, este trecută prin `component_dynamics`. Referința este derivata analitică la timpul exportat `Ls_t`.
+
+| Grilă (cadre), c₃ | `8e2951b`: `Ls` (± SE) | referința | L23 |
+|---|---|---|---|
+| 0, 4, 8, 12, 16, 20; c₃ = 10⁵ | **169,28** ± 71,01 | 40,0 | 40,0 ± 10,59 |
+| idem, c₃ = 10⁶ | **1602,8** ± 710,1 | 310,0 | 310,0 ± 10,59 |
+| idem, c₃ = 10⁷ | **15 938** ± 7100,6 | 3010 | 3010 ± 10,59 |
+| 0, 2, 4, 8, 12, 16, 20, 24; c₃ = 10⁵ / 10⁶ / 10⁷ | **228,9 / 2199,5 / 21 905** | 60,7 / 517 / 5080 | egal cu referința |
+| 0, 1, 2, 3, 4, 8, 12, 16, 20 (control); c₃ = 10⁵ / 10⁶ / 10⁷ | 10,133 / 11,333 / 23,333 | aceleași | aceleași |
+
+  * Pe codul vechi, pe primele două grile se exporta panta polinomului de gradul 1, cu o SE care nu acoperă adevărul (de exemplu 15 938 ± 7101 față de 3010), iar raportul eroare / SE rămânea același la orice amplitudine.
+  * Pe grila de control, codul vechi alegea cubica: raportul fix cădea acolo de partea respingerii.
+* **Consumatorii, urmăriți până la capăt.** `_stable_derivative` → `_polynomial_degree` → `derivatives`. De aici, rezultatul ajunge pe trei căi:
+  * `measurable_segments` (segmentele și împărțirea lor), apoi `_segment_summary` (`{q}s`, `{q}c`, `{q}3`, `_ub`, `stab`), `indexed_segment_features` (`{q}seg<k>_d1…d3`) și `component_dynamics`, deci tabelul `EventSet` prin `segment_features`;
+  * `events.group_relations` (divergența derivatelor membrilor unui grup);
+  * `common_slope_ratio` (`rsr` al perechii).
+* **Remedierea.**
+  * `trajectory.hausman_contrast(fits, m, k)` calculează contrastul din vectorii de ponderi pe aceleași date albite, `g′M_j g` pentru fiecare covarianță admisibilă (cea mai mare este păstrată), înmulțit cu χ² redus al **gradului m + 2**. Sub ipoteza testată, scala reziduurilor gradului m + 2 estimează zgomotul nemodelat pentru ambii estimatori.
+  * `gls_fits` păstrează intern ponderile (`_w`) și replicile jackknife (`_reps`). Cheile cu `_` nu devin caracteristici: `derivatives` copiază numai câmpurile numite, iar `gls()` le filtrează.
+  * Fără inflație și fără jackknife, sub covarianța de lucru, varianța este exact diferența vechilor varianțe (controlul trece).
+* **Rezultat negativ al implementării: jackknife-ul comun nu este prag minim.** Prima variantă lua maximul dintre varianța de model și jackknife-ul contrastului, ca la erorile standard. Trasarea pe grila de control a arătat că varianta aceasta reintroduce defectul: pe cubica exactă exporta **15 074 ± 6526 dB/s față de 23,3 dB/s** (iar codul vechi dădea acolo valoarea corectă).
+  * Cauza: gradul m este inadecvat ori de câte ori se ajunge la test, iar replicile lui urmează deplasarea polinomului. Pe cubica exactă, jackknife-ul contrastului crește exact cu pătratul amplitudinii (×100 pentru c₃ × 10), în timp ce varianța sub ipoteza testată nu se schimbă.
+  * Jackknife-ul comun se calculează pe aceleași ștergeri și se raportează (`jackknife`), dar decizia folosește varianța sub ipoteza testată.
+  * O eroare a testului fără prag minim respinge o derivată stabilă. Aceasta este direcția conservatoare: grad mai mare cu SE proprie sau nicio derivată. Testul nu mai acceptă o derivată deplasată cu o SE care nu acoperă adevărul.
+* **Rata de respingere sub ipoteză (orientativ, nu calibrare).** Simularea are adevăr liniar și o împrăștiere albă de 4 ori SD-ul modelat, deci gradul 1 este inadecvat, dar derivata nu este deplasată. Au fost 600 de realizări cu semințe fixe. Pragul 2·SD este cel existent și nu a fost ajustat.
+
+| Grilă | testate | `8e2951b` respinge | L23 respinge | t de referință, P(\|t\| > 2) |
+|---|---|---|---|---|
+| 12 puncte independente, asimetrice, nivel | 597 | 39 (6,5 %) | 52 (8,7 %) | t₈: 8,0 % |
+| 32 de puncte suprapuse, asimetrice, frecvență | 600 | 23 (3,8 %) | 34 (5,7 %) | t₂₈: 5,5 % |
+
+  * Rata nouă corespunde pragului 2·SD aplicat unei scale estimate cu df − p grade de libertate. Rata veche era mai mică, prin amestecul inflațiilor.
+  * Calibrarea acoperirii rămâne experimentul **EV-03**, cu propria incertitudine. Rezultatele de aici nu o înlocuiesc.
+
+#### AC-26 · o pantă măsurabilă dispare când gradul următor nu poate fi ajustat
+
+* **Stimul.** Cinci ferestre independente, cadrele 0, 4, 8, 12, 16 (la exact o fereastră distanță: corelația zero, n_eff = 5), hop 4 ms, fereastra 16 ms. Parabola este L = 60 + 40t + 3000t², cu SD 0,1 dB.
+  * Gradul 1 este respins (χ² redus 275 fără zgomot, 298 cu zgomot; limita 5,42), gradul 2 este acceptat (0, respectiv 1,81, sub limita 6,91), iar gradul 3 lipsește (5 < 6 puncte).
+  * Referința: derivata analitică 40 + 6000·centru la ancora fitului (centrul 0,032 s, deci 232 dB/s).
+
+| | `8e2951b` | referința | L23 |
+|---|---|---|---|
+| `derivatives`, fără zgomot | `d1` NaN, `d1_lim` = 1 (LIMIT_INFORMATION) | 232 | 232 (gradul 2, `d1_rule` = adecvat, `d1_open` = 1) |
+| `derivatives`, zgomot SD 0,1 (sămânța 23) | NaN | 232 | 230,26 ± 2,66 (0,65 SE; gradul 2) |
+| `component_dynamics`, SNR 30 dB (SD 0,2525 dB), cu zgomot | `Ls`, `Lseg1_d1` NaN, `Ls_lim` 1, `Lnseg` 0 | 232 | 227,61 ± 6,71 (0,65 SE), `Lstab` 1, `Lnseg` 1 |
+| idem, fără zgomot | NaN | 40 + 6000·(t₀ + `Ls_t`) | egal, la 10⁻⁹ |
+
+* **Prima operație greșită.** `trajectory.py:356` (`_polynomial_degree`): `if stable is None: return None, LIMIT_INFORMATION` oprea căutarea înaintea gradului m + 1.
+* **Remedierea.**
+  * O comparație nedecidabilă se numără și căutarea continuă cu gradul următor.
+  * `LIMIT_INFORMATION` rămâne numai dacă niciun grad examinat nu este ales și cel puțin o comparație a fost nedecidabilă; altfel rezultatul este `LIMIT_MODEL`, ca înainte.
+  * Motivul deciziei este păstrat în `derivatives`: `d{k}_rule` (1 adecvat χ², 2 stabil la contrast, NaN nemăsurat) și `d{k}_open` (gradele trecute nedecise). Sunt dovezi interne, nu caracteristici exportate.
+* **Controale.**
+  * Cinci puncte pe o cubică puternică: gradele 1 și 2 sunt respinse, cubica nu se poate ajusta, deci rezultatul rămâne NaN, cu LIMIT_INFORMATION și `d1_open` = 2.
+  * Linia adecvată la gradul 1 este neschimbată.
+  * Vibrato-ul fără polinom de grad mic, cu toate comparațiile decidabile, rămâne la LIMIT_MODEL, cu `d1_open` = 0.
+
+#### AC-32 · limita de detectabilitate a fiecărui segment indexat
+
+* **Stimul direct.** Un ton staționar (1000 Hz, −20 dB) are două bucăți: cadrele 0–79 cu SNR 50 dB și cadrele 200–239 cu SNR 14 dB. Ambele segmente au `stab` = 0.
+
+| Segment | `d1_se` | `ub` = \|d1\| + 2·SE | `8e2951b`: exportat | L23 |
+|---|---|---|---|---|
+| `fseg1` | 0,2823 Hz/s | 0,5645 Hz/s | numai `stab` = 0 | `fseg1_ub` = 0,5645 Hz/s |
+| `fseg2` | 49,61 Hz/s | 99,21 Hz/s | numai `stab` = 0 | `fseg2_ub` = 99,21 Hz/s |
+| `Lseg1` | 0,04250 dB/s | 0,08500 dB/s | numai `stab` = 0 | `Lseg1_ub` = 0,08500 dB/s |
+| `Lseg2` | 7,468 dB/s | 14,94 dB/s | numai `stab` = 0 | `Lseg2_ub` = 14,94 dB/s |
+
+  * Pe codul vechi numai rezumatul păstra o limită (`fs_ub` = 0,5645, `Ls_ub` = 0,0850, ale segmentului cel mai informativ).
+  * Pe codul vechi `SHAPE_INDEXED` nu accepta `ub`, iar `feature_units` dădea „?” pentru `Lseg2_ub`.
+* **Capăt la capăt, prin audio și RESUME.** Semnalul: ton de 1000 Hz, 0,6 s la 16 kHz, amplitudine 0,3 până la 0,25 s, 0 până la 0,31 s, apoi 0,004, plus zgomot alb de 10⁻³. Acesta trece prin `measure_events`, apoi prin `segment_features`.
+  * Rezultă o componentă cu două bucăți, ambele cu `stab` = 0: `Lseg1_ub` = 0,02336 dB/s și `Lseg2_ub` = 4,3036 dB/s, `fseg1_ub` = 0,1462 Hz/s și `fseg2_ub` = 9,370 Hz/s.
+  * Rezumatul (`Ls_ub` = 4,3036) este al segmentului al doilea, cu `n_eff` mai mare. Limita segmentului precis se pierdea pe codul vechi.
+  * După `EventCache.put` / `get` și recalcularea `segment_features`, stările și limitele sunt identice. După `EventSet.save` / `load`, fiecare coloană `*_ub` are aceeași valoare, iar unitatea ei este Hz/s sau dB/s.
+* **Prima operație greșită.** `trajectory.py:896` (`indexed_segment_features`) exporta `stab` fără `ub`, iar `SHAPE_INDEXED` (`:642`) nu avea câmpul.
+* **Remedierea.** `{q}seg<k>_ub = item["ub"]` (NaN cu `stab` NaN) și `ub` adăugat în `SHAPE_INDEXED`. Unitatea rezultă din `shape_unit`: unitatea pantei (Hz/s, dB/s, 1/s, dB/s pentru `Ltilt_`).
+* **Consumatorii.**
+  * `uncertainty.status_of` dă `IS_UNCERTAINTY` (sufixul `_ub`), iar familia este `component:Lseg<k>_ub`.
+  * Gramatica sare `_ub` ca incertitudine, nu ca intrare de relație (`grammar.py:328`, `:363`).
+  * Coloanele intră în `EventSet` și în export.
+* **Legarea stării de o toleranță fizică:** **PARȚIALĂ.** Niciun consumator din D nu cere o toleranță fizică pentru `stab` (verificat prin căutare în `phonolab/`). `stab` intră în D ca proprietate discretă (unitatea „order”, statutul `DISCRETE`). Perechea (`stab`, `ub`, unitatea) este acum exportată pentru orice consumator care o cere. Nu a fost adăugat un ajutor nefolosit.
+
+#### Implementare
+
+* **`phonolab/trajectory.py`:**
+  * `_jackknife` întoarce replicile, iar varianța este calculată de `_jackknife_variance`;
+  * `gls_fits` păstrează `_w`, `_reps` și `_M`; `hausman_contrast` este nouă, iar `_stable_derivative` o folosește;
+  * `_polynomial_degree` (AC-26) și `derivatives` adaugă `d{k}_rule` și `d{k}_open`;
+  * `indexed_segment_features` exportă `ub`, iar `SHAPE_INDEXED` acceptă câmpul;
+  * `TRAJECTORY_REVISION` D9-L22 → D9-L23.
+* **`FEATURES_REVISION`** urmează automat: `D9-L22+D9-L23+S12`. `MEASUREMENT_REVISION` (C11) și `EVENTS_REVISION` (D9-L22) nu se schimbă.
+* Documentat în `docs/ARHITECTURA.md`. Niciun prag nu s-a schimbat: α al adecvării 0,001, 2·SD al contrastului și |d1| > 2·SE al stabilității sunt cele existente.
+* **Cache-uri și reluare.** Verificarea s-a făcut cu codul vechi real: un worktree pe `8e2951b` a scris, iar codul nou (`91d42c7`) a citit, dintr-o rădăcină nouă. Seturile scrise de codul vechi:
+  * evenimentele unui interval într-un `EventCache` (float32);
+  * măsurătorile C ale unui corpus sintetic de 4 vorbitori într-un `MeasureCache` (24 de intrări);
+  * cache-ul de evenimente al etapei D (`collect_events`, 24 de intrări);
+  * un rând în registrul grupurilor (`GroupLedger`);
+  * un `EventSet` salvat, cu proveniența VERIFIED la producător.
+
+  Rezultatele la citirea cu codul nou:
+  * **`EventCache`:** aceeași cheie (`4d383936…`), producătorul VERIFIED (evenimentele stocate ating din `trajectory` numai `piece_ids`, neschimbată). Intrarea veche este găsită și refolosită (1 intrare și după).
+  * **Măsurătorile C:** 24 refolosite, 0 recalculate. Cheia configurației `1e80c907…` este neschimbată.
+  * **Cache-ul de evenimente D:** refolosit, 24 → 24 de intrări.
+  * **`EventSet`-ul vechi:** refuzat de `stage_d.eventset_provenance` cu `REVISION_CHANGED` (`features_revision` `D9-L22+D9-L22+S12` → `D9-L22+D9-L23+S12`), deci checkpointurile D construite pe el nu se reiau. `EventSet`-ul recalculat are proveniența VERIFIED și 229 de coloane față de 225: cele 4 coloane `*seg<k>_ub` ale celor două componente-traiectorii.
+  * **Registrul grupurilor:** rândul scris de codul vechi nu este vizibil sub revizia nouă, deci grupurile se reexaminează.
+  * **Concluzie:** se refolosesc numai măsurătorile și evenimentele stocate, a căror valoare nu depinde de codul schimbat; tot ce derivă din traiectorii se recalculează.
+
+#### Testele L23
+
+* `tests/test_remediere_l23.py`: 29 de cazuri, nou. Numai stimuli sintetici. Numele noi (`hausman_contrast`, `RULE_ADEQUATE`) sunt accesate prin modul, în interiorul testelor, deci fișierul se colectează și pe codul vechi.
+* **Toleranțele sunt fixate de aritmetică**, nu alese după rulare: 10⁻⁸ relativ pentru aceeași algebră calculată pe două căi; 10⁻⁶ pentru jackknife (ștergeri explicite față de identitatea variabilei fictive) și pentru polinoamele exacte ale lanțului; 10⁻⁹ pentru parabolă.
+  * O primă formulare a testului identității cerea o abatere de peste 5 % sub R_w′. Pragul era ales arbitrar, iar abaterea reală este ≈ 2 %. Testul a fost rescris pe proprietate: identitatea are loc la 10⁻⁶ sub R_w și nu are loc la aceeași toleranță sub R_w′.
+  * Singura limită statistică este „în 3 SE” pentru un caz cu zgomot și sămânță fixă; abaterea observată este de 0,65 SE, atât în `derivatives`, cât și în lanț.
+* **AC-25 (20):**
+  * contrastul = forma pătratică sub fiecare covarianță admisibilă, inflația și verdictul (6: k, m ∈ (1, 1), (2, 2), (1, 2) × frecvență / nivel);
+  * identitatea numai sub R_w;
+  * jackknife-ul comun = ștergerile explicite (2);
+  * panta exportată a cubicei exacte = derivata analitică, pe 3 grile × 3 amplitudini (9, dintre care 3 pe grila de control);
+  * jackknife-ul nu este prag minim;
+  * controlul identității sub covarianța de lucru.
+* **AC-26 (5):**
+  * parabola pe cinci ferestre, fără și cu zgomot (2);
+  * panta ajunge în caracteristicile componentei;
+  * controlul negativ (niciun grad, LIMIT_INFORMATION);
+  * controalele linie adecvată și vibrato (LIMIT_MODEL).
+* **AC-32 (3):** limita și unitatea fiecărui segment; statutul de incertitudine și familia; capăt la capăt prin audio, `EventCache` și `EventSet`.
+* **Revizie (1):** revizia diferă de D9 și D9-L22, `FEATURES_REVISION` o conține, iar producătorul evenimentelor stocate nu atinge funcțiile schimbate, pe care producătorul caracteristicilor le atinge.
+* **Statică:** `py_compile` trece pe 3.13.18 și 3.10.20 pentru fișierele schimbate; `pyflakes` (3.13) nu raportează nimic; modulele se importă din arborele testat (pluginul de origine).
+* **Înainte de corecție** (testele L23 pe `8e2951b`, Python 3.13.18, importurile din arborele bazei): **26 eșuate, 3 trecute din 29.**
+  * **12 eșecuri de comportament:**
+    * AC-25: panta exportată pe primele două grile, la cele trei amplitudini (6; de exemplu 15 938 față de 3010);
+    * AC-26: parabola fără și cu zgomot, `d1_deg` NaN în loc de 2 (2), și panta în lanț, NaN (1);
+    * AC-32: `fseg1_ub` lipsește (KeyError); familia `component:Lseg2_ub` nu este recunoscută; 0 limite după reluare (3).
+  * **13 eșecuri de interfață:**
+    * `hausman_contrast` lipsește (11);
+    * `d1_rule` lipsește (2). Aceste două teste trec pe codul vechi toate aserțiunile anterioare (LIMIT_INFORMATION pentru controlul negativ, linia adecvată), deci comportamentul controalelor este neschimbat.
+  * **1 eșec de revizie** (D9-L22).
+  * **3 controale trecute:** grila de control a cubicei, la cele trei amplitudini.
+* **Unde se opresc testele și ce test ajunge la proprietate.** Eșecurile de comportament se opresc la aserțiunea proprietății. Cele 11 eșecuri `hausman_contrast` se opresc la apelul numelui nou, înaintea proprietății. Comportamentul vechi al proprietății lor este însă exercitat de testele lanțului cubic (aceeași decizie, prin API-ul vechi) și de reproducerile de mai sus.
+* **După corecție:** L23 **29/29** pe Python 3.13.18 și pe 3.10.20.
+* **Suita cumulativă** L01–L23, L08b și N-5 (`tests/test_probleme_deschise.py`): **410/410** (381 anterioare + 29 L23) pe Python 3.13.18 (1 h 39 min) și pe 3.10.20 (1 h 53 min), pe `91d42c7`, în worktree-ul neschimbat pe toată durata, cu importurile verificate din arborele testat (pluginul de origine).
+* **Regresia C/D/R pe revizii fixe** (`91d42c7` față de baza L22 `00addae`, același interpret 3.13.18; normalizate adresele și calea worktree-ului):
+  * **C:** 45 eșuate, 124 trecute, 1 sărit. Lista eșecurilor și liniile `E` sunt identice cu baza.
+  * **D:** 13 eșuate, 57 trecute, 2 erori de colectare (`test_stage_d2.py`, `test_stage_d4.py`). Lista eșecurilor și liniile `E` sunt identice cu baza.
+  * **R:** 101 trecute, 1 sărit, identic cu baza.
+* **Ce teste ajung la codul schimbat** (pluginul de trasare înlocuiește `_stable_derivative`, `_polynomial_degree` și `indexed_segment_features` și consemnează pentru fiecare apel decizia nouă alături de cea pe care ar fi luat-o regula veche `sqrt|se(m+2)² − se(m)²|` pe aceleași fituri):
+  * **C și R:** niciun apel. Nicio decizie de grad și niciun segment indexat; rezultatele identice nu exercită L23.
+  * **L01–L22:** 4 teste trec prin decizii schimbate și trec: `test_dsr22_perturbation_masks_every_resolution` (L13; 56 de decizii „stabil” vechi devenite „instabil”, 5 invers, 70 nedecidabile, 8 pante recuperate de AC-26), cele două teste TS-07 din L18 (câte 19 inversări), `test_int06_admissible_error_energy_in_the_band_is_not_present` (L19; 3) și două teste AC-06 din L22 (3). Niciunul nu verifică valoarea unei derivate alese astfel; ele verifică măștile, suportul comun, starea benzii și raportul pantelor, care nu se schimbă.
+  * **D:** 7 teste ajung la codul schimbat. Pe ansamblu: 32 226 de decizii Hausman identice, **28 161 „stabil” vechi devenite „instabil”**, 225 invers, 6001 nedecidabile; 1591 de pante recuperate de AC-26 și 3096 rămase la LIMIT_INFORMATION; 43 868 de apeluri ale segmentelor indexate, dintre care 1941 cu două segmente `stab` = 0. Inversările vin aproape toate din `test_orchestrator_end_to_end_on_synthetic_events` (18 854) și `test_phase_properties_moved_by_polarity_are_recording_sensitive` (9261), plus `test_signal_level_events_recover_speaker_scaled_components` (46).
+  * Dintre cele 7, trec 3 (`test_signal_level_events_recover_speaker_scaled_components`, `test_phase_properties_moved_by_polarity_are_recording_sensitive`, `test_no_derivative_spans_an_unmeasured_interval`). Eșuează 4, cu aceleași linii `E` ca pe bază: testul end-to-end se oprește la garda D9 a ferestrei (probă veche, TS-01 / L53); `test_stage_d_audit_command_passes` la `KeyError` pe `crank1~2:rph_s`; cele două teste D5 la nume absente (`crank1~2~4:sr` la res16) și la aserțiunea de prezență a evenimentului indexat. Toate patru sunt diagnosticate înainte de L23 (secțiunea „Diagnosticul eșecurilor C (45), D (13)…”), iar niciunul nu ajunge la o aserțiune despre gradul ales sau despre `seg<k>_ub`.
+  * Proporția inversărilor în D (46,6 % din deciziile luate) arată cât de des testul vechi declara stabilă o derivată pe care contrastul corect o respinge pe semnalele sintetice cu modulații; nu este o rată sub ipoteză (aceea este în tabelul de mai sus).
+* **Copia temporară a lui `test_stage_d4.py` pe `91d42c7`** (aceeași copie ca la L22; în afara proiectului; aceleași două invocări):
+  * „restul”: 41 rulate, **28 trecute, 13 eșuate**, 1 deselectat (1 h 00 min 17 s); „faza”: 1 trecut (51 min 26 s). Totalul este tot 29 / 13 din 42, cu aceleași 13 nume eșuate ca pe `c794c95` și `00addae`.
+  * **O linie `E` diferă, în același test eșuat: un rezultat negativ al L23.** `test_propagated_standard_errors_are_never_anti_conservative_under_noise` (`perturbation_sensitivity`, vibrato și ton staționar, 16 și 32 ms, 10 realizații, sămânța 1) dădea `{'compared': 4589, 'underestimated': 18, …}` pe bază și dă **`{'compared': 4741, 'underestimated': 92, …}`** pe L23. Testul eșua deja (18 ≠ 0) și eșuează acum cu 92. Rulat direct cu `details=True` pe ambele worktree-uri, rezultatul este reprodus exact (4589 / 18 și 4741 / 92).
+  * **Ce s-a schimbat.** Cele 18 subestimări vechi rămân (toate vibrato: `alt#_lf`, `alt#_dL`, ratele inflexiunilor). Apar **74 noi, toate pe vibrato, toate pe nume comparate și pe bază**, unde erau supraestimate sau consistente: 68 sunt rezumatele pantelor (`fs`, `fc`, `f3`, `df_s`, `lr_s`, `lr_c`, `sr<k>_s`, `sr<k>_c`), 6 sunt segmente indexate ale lui `sr` (`seg1_d2`, `seg1_dur`). Cele 152 de nume comparate în plus sunt segmentele indexate apărute prin împărțire. Relațiile gramaticii, neevaluate de test pentru că aserțiunea pe caracteristici cade prima, trec de la 0 la 15 subestimate din 324 (pante și curburi de frecvență construite din aceleași rezumate).
+  * **Cauza, urmărită pe realizații** (vibrato, res32, `crank1`). Pe bază, testul vechi nu putea respinge, iar panta de gradul 1 pe tot vibrato-ul (0,267 s) era declarată stabilă: `fs` între −74,9 și −72,0 Hz/s, cu SE ≈ 11, un singur segment. Pe L23, contrastul respinge acea pantă (LIMIT_MODEL), iar traiectoria se împarte în două segmente de 0,133 s: primul cu pantă −36…−50 Hz/s (SE ≈ 20), al doilea +69…+75 Hz/s (SE ≈ 18). Fiecare segment este reproductibil între realizații. **Rezumatul `fs` ia însă segmentul cu `n_eff` maxim (`most_informative`), iar cele două segmente au `n_eff` aproape egal:** alegerea se schimbă de la o realizare la alta (în 4 din 10 al doilea, în 6 din 10 primul; `fs_t` 0,199 s față de 0,064 s). Valoarea exportată sub același nume este deci, între realizații, panta unor intervale diferite, iar SE-ul ei, condiționat de segmentul ales, nu conține variabilitatea alegerii. La nivelul tuturor deciziilor de grad din cele 10 realizații: (k = 1, niciun grad) 1287 pe L23 față de 360 pe bază.
+  * **Încadrare.** Nu este o eroare a contrastului AC-25: fiecare pantă de segment este corectă și acoperită de SE-ul ei, iar panta veche de rezumat (−74 Hz/s „stabilă” pe un vibrato) era exact derivata deplasată pe care AC-25 o elimină. Este instabilitatea selecției rezumatului dintre segmente aproape echivalente, o regulă existentă dinainte de L23 (`trajectory.most_informative`, maximul lui `n_eff`), pe care L23 o face vizibilă. Este consemnată ca **N-6** (secțiunea „Constatări suplimentare urmărite”), fără remediere în L23, care nu o autorizează. Pragul testului și criteriile nu au fost schimbate.
+
+#### Limite rămase
+
+Rezultatele negative sunt incluse.
+
+* **AC-25:**
+  * Pragul 2·SD aplicat unei scale estimate cu puține grade de libertate respinge sub ipoteză mai des decât 4,6 % (8,7 % la df = 8 în simulare, conform legii t). Pragul nu a fost schimbat, iar calibrarea este EV-03.
+  * Jackknife-ul contrastului este calculat, dar nu intră în decizie. Dacă zgomotul real are o corelație în afara familiei admisibile, testul poate respinge prea des, ceea ce este direcția conservatoare.
+  * Comparația m / m + 2 rămâne singura regulă de stabilitate; testul nu compară și m + 1.
+* **AC-26:** dacă gradul m + 2 lipsește, lipsesc și toate gradele superioare (condițiile `n_eff ≥ p` și `len ≥ p + 2` sunt monotone în p). După prima comparație nedecidabilă decide deci numai adecvarea χ² a gradelor următoare, nu stabilitatea lor.
+* **AC-32:** legarea stării `stab` de o toleranță fizică cerută rămâne la consumator. Niciun consumator D nu cere încă o toleranță, iar `stab` intră în D ca proprietate discretă, cu limita alături. Limita de detectabilitate nu se mai pierde, dar nicio regulă nu împiedică un consumator să compare două `stab` = 0 cu limite diferite ca stări egale.
+* **N-6 (rezultat negativ al L23, neremediat):** pe vibrato, contrastul corect împarte traiectoria, iar rezumatul pantei alternează între două segmente aproape echivalente; în copia D4, subestimările trec de la 18 la 92 de caracteristici și de la 0 la 15 relații. Detaliile și criteriul propus sunt la „Constatări suplimentare urmărite / N-6”.
+* **Revizia D9-L23** invalidează toate `EventSet`-urile, registrele de grupuri și checkpointurile D, inclusiv acolo unde gradul ales nu se schimbă.
+* **EV-04 rămâne deschis.** Nimic din L23 nu a rulat pe GPU.
+* **Experiment:** AC-25: EV-03 (acoperirea). AC-26 și AC-32: NU NECESITĂ.
 
 ## Diagnosticul eșecurilor C (45), D (13) și al celor 2 erori de colectare · 2026-12-12
 
@@ -3204,9 +3424,9 @@ Numărate astăzi pe `43b33c0`, prin AST și colectare pytest:
   * subpunctele: punctele confirmate false de la #1 și #29, cele 11 puncte nemarcate de la #33.
 * **Aprobarea etapelor C și D rămâne în așteptare.** Niciun test nu a fost modificat, marcat `skip` sau `xfail`, și nicio toleranță nu a fost schimbată.
 
-## Constatări suplimentare urmărite (N-1…N-5, în afara celor 156)
+## Constatări suplimentare urmărite (N-1…N-6, în afara celor 156)
 
-Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L31, N-3 în L54. N-4 a apărut în L02 și a fost remediată acolo, pentru că bloca direct controlul pozitiv DSR-33. N-5 a fost înregistrată pe 2026-12-10, la cererea utilizatorului (clarificarea L08), ca problemă deschisă cu un caz de regresie; lotul ei nu era stabilit. Pe 2026-12-11 utilizatorul a autorizat lotul separat L08b, înaintea L10 și în afara celor 56; N-5 a fost remediată acolo (`678a367`).
+Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L31, N-3 în L54. N-4 a apărut în L02 și a fost remediată acolo, pentru că bloca direct controlul pozitiv DSR-33. N-5 a fost înregistrată pe 2026-12-10, la cererea utilizatorului (clarificarea L08), ca problemă deschisă cu un caz de regresie; lotul ei nu era stabilit. Pe 2026-12-11 utilizatorul a autorizat lotul separat L08b, înaintea L10 și în afara celor 56; N-5 a fost remediată acolo (`678a367`). N-6 a fost consemnată pe 2026-12-12, în L23, ca rezultat negativ; urmărirea și lotul ei așteaptă decizia utilizatorului.
 
 * Niciuna nu primește ID canonic. **Bilanțul auditului rămâne 156** (secțiunea „Verificarea registrului”), iar tabelul celor 156 nu le conține.
 * Progresul lor se raportează numai aici, fiecare cu criteriul lui de acceptare. O constatare N-x trece la ÎNCHISĂ după aceeași regulă ca un ID: implementare verificată static și test trecut. Experimentul, dacă este necesar, rămâne marcat separat.
@@ -3219,6 +3439,7 @@ Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L3
 | N-3 | D | LOW | `stage_d_audit.d2_checks` se oprește cu `KeyError` la o caracteristică nemăsurată, iar verificările rămase nu mai sunt raportate | L54 (cu AC-38, AC-39, ST-13) | `b9d4f36` (accesul direct, prezent și la `6cdbc53`); devine vizibil la `91e87f2`, prin N-1 | CONFIRMATĂ (rulare: #1) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | N-4 | D | HIGH (oprea orice colectare D nevidă) | `stage_d.collect_events` cădea cu `TypeError` la orice colectare nevidă: `stats` era un `Counter`, iar `Counter.update` *adună* valorile (dicționare, liste) la cheile existente | L02 (găsită și remediată acolo) | `d07fc6a` (PAS 8); absentă la `6cdbc53` | CONFIRMATĂ (rulare: `TypeError: unsupported operand type(s) for +: 'dict' and 'int'`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`3070d47`, `stage_d.py:452`) | TRECUT (L02: controlul pozitiv TRAIN) | NU NECESITĂ |
 | N-5 | B | HIGH (estimată: verdict de dependență fără dovadă) | Un candidat de suprapunere acustică aproximativ și neconfirmat decide singur NOT_INDEPENDENT la utilizarea anterioară; în corpus, aceleași candidaturi sunt scrise ca „același conținut audio” | L08b (separat, înaintea L10) | `9319552` (L08) | CONFIRMATĂ (rulare: 200 de voci sintetice fără conținut comun → 663 de perechi și NOT_INDEPENDENT cu `pcm` INDEPENDENT; cazul minim INDEPENDENT pe `b1e0e35`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`678a367`) | TRECUT: cazul minim fără xfail, cu aceleași aserțiuni; controlul PCM; 10 teste L08b (cele patru situații și ST-26), pe 3.13 și 3.10.20 | NU NECESITĂ |
+| N-6 | D | HIGH (estimată: valoare exportată fără SE care să o acopere între realizații) | Rezumatul pantei (`most_informative`, maximul lui `n_eff`) alternează între segmente aproape echivalente; valoarea și SE-ul nu se referă la același interval | nestabilit (decizia utilizatorului) | regula dinainte de L23; vizibilă la `91d42c7` (L23) | CONFIRMATĂ (rulare pe `8e2951b` și `91d42c7`: subestimări 18 → 92 de caracteristici, 0 → 15 relații, toate pe vibrato) | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 
 ### N-1 · etapa C · INTERFERENCE pe o singură componentă cu FM · lot gazdă L28
 
@@ -3303,6 +3524,25 @@ Constatarea a fost găsită la clarificarea L08, cerută de utilizator înaintea
   * Copia PCM exactă rămâne NOT_INDEPENDENT. Limita constatată la control (copia exactă a unui conținut staționar dă `content` UNVERIFIED) rămâne consemnată.
 * **Stare:** ÎNCHISĂ în L08b (`678a367`): implementată, verificată static, iar cazul minim trece fără marcajul xfail, cu aceleași aserțiuni. Verdictul vechi și cel nou, la nivel de pereche, metodă și corpus, sunt în „Loturi încheiate / L08b”. Nu există încă un criteriu de confirmare acustică: un candidat rămâne UNVERIFIED. Nu redeschide ST-06, ST-17 sau ST-26.
 
+### N-6 · etapa D · rezumatul pantei alternează între segmente aproape echivalente · lot gazdă nestabilit
+
+Constatarea a apărut în L23, la urmărirea singurei linii `E` schimbate în copia temporară a lui `test_stage_d4.py` (secțiunea „L23”, regresia). Lotul ei nu este stabilit; urmărirea și lotul aparțin deciziei utilizatorului.
+
+* **Defectul.**
+  * `trajectory.most_informative` alege pentru rezumatul unei traiectorii (`{q}s`, `{q}c`, `{q}3`, `_t`, `_ub`, `stab`; la perechi `df_s`, `lr_s`, `lr_c`, `sr<k>_s`, `sr<k>_c`) segmentul cu `n_eff` maxim. Când două segmente au `n_eff` aproape egal, alegerea depinde de zgomot.
+  * Valoarea exportată sub același nume este atunci, între realizații ale aceluiași semnal, panta unor intervale diferite. SE-ul ei este condiționat de segmentul ales și nu conține variabilitatea alegerii. Același lucru se întâmplă cu limitele segmentelor indexate când punctul de împărțire se mută.
+  * Regula exista înainte de L23. Pe vibrato, codul dinainte de L23 nu împărțea traiectoria, pentru că testul Hausman nu putea respinge (AC-25). Constatarea devine vizibilă la `91d42c7` (L23).
+* **Dovada** (sintetică, `perturbation_sensitivity`, vibrato și ton staționar, 16 și 32 ms, 10 realizații, SNR 30 dB, sămânța 1):
+  * pe `8e2951b`: 18 caracteristici subestimate din 4589, 0 relații din 324;
+  * pe `91d42c7`: 92 din 4741 și 15 relații din 324;
+  * cele 74 de caracteristici noi sunt toate pe vibrato: 68 de rezumate de pantă și 6 segmente indexate ale lui `sr`. Exemplu, `crank1` la res32: `fs` = +69…+75 Hz/s în 4 realizații (`fs_t` 0,199 s) și −36…−50 Hz/s în 6 (`fs_t` 0,064 s), cu SE ≈ 18–22, deci SD / SE = 3,04. Fiecare dintre cele două segmente luat separat este reproductibil.
+* **Criteriu de acceptare propus** (de confirmat la autorizare):
+  * pe stimuli cu două segmente de informație aproape egală, rezumatul exportat sub un nume se referă la același interval fizic în toate realizațiile, sau declară explicit ambiguitatea (fără valoare unică) în loc să aleagă după zgomot;
+  * `perturbation_sensitivity` pe vibrato nu mai are subestimări produse de alegerea segmentului;
+  * segmentele indexate și valorile lor rămân neschimbate; pragurile nu se ajustează după acest test.
+* **Legătura cu constrângerile.** Alegerea este o selecție prin maxim (argmax pe `n_eff`) cu efect obligatoriu asupra valorii exportate. Remedierea nu trebuie să piardă informația segmentelor, care sunt exportate separat.
+* **Stare:** CONFIRMATĂ (rulare pe `8e2951b` și pe `91d42c7`). Implementare NEÎNCEPUTĂ. NEAUTORIZAT.
+
 ## Legendă și reguli
 
 * **Constatare:**
@@ -3346,8 +3586,8 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | L20 | 3.2 | AC-05, AC-13, AC-15 | L19 | Starea energiei nemăsurabile; toleranța de aliniere per sursă; predicția flat-top | ÎNCHIS (`0e9056d`) |
 | L21 | 3.3 | AC-02, AC-23, AC-34 | §2 (L12–L17) | Promovarea operanzilor; aceeași gardă de tip offline / streaming; overflow în statistici | ÎNCHIS (`d3b04e6`) |
 | L22 | 3.4 | AC-06, AC-20, AC-22, AC-27 | §2 (L12–L17) | Derivate pe suport comun și grile neregulate; platou zero; momentul exportat | ÎNCHIS (`a875fe1`, `00addae`) |
-| L23 | 3.4 | AC-25, AC-26, AC-32 | L22 | Selecția gradului polinomial (Hausman), grad inferior identificabil, detectabilitate per segment | PREGĂTIT (curent) |
-| L24 | 3.5 | AC-11, AC-29, AC-30, ST-11 | §2 (L12–L17) | Suport temporal: Bartlett pe distanțe reale, ferestre disjuncte, contraste de grup, unități ale înclinării | PLANIFICAT |
+| L23 | 3.4 | AC-25, AC-26, AC-32 | L22 | Selecția gradului polinomial (Hausman), grad inferior identificabil, detectabilitate per segment | ÎNCHIS (`91d42c7`) |
+| L24 | 3.5 | AC-11, AC-29, AC-30, ST-11 | §2 (L12–L17) | Suport temporal: Bartlett pe distanțe reale, ferestre disjuncte, contraste de grup, unități ale înclinării | PREGĂTIT (curent) |
 | L25 | 3.6 | AC-28, AC-31, DSR-18 | §2 (L12–L17) | Covarianța din separări locale; corelația de zgomot alb numai în modelul ei; reziduul de fază | PLANIFICAT |
 | L26 | 3.6 | AC-07, AC-40, AC-43 | L25 | Faza invariantă numai cu raport armonic pe suport comun; comparația coerentă între rezoluții | PLANIFICAT |
 | L27 | 3.7 | AC-09, AC-10, AC-16 | §2 (L12–L17) | Corespondențe: căutare incompletă propagată în cluster, buget fără buclă exponențială, confirmare pozitivă | PLANIFICAT |
@@ -3381,7 +3621,7 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | L55 | 8.2 | AR-01, AR-03, AR-08, TS-06 | §2 (L12–L17), §3 (L18–L30) | Contabilitatea observabilă: schema înaintea valorilor, cadre distincte, numitor zero | PLANIFICAT |
 | L56 | 8.3 | AR-02, AR-06, AR-07, EN-01 | §2 (L12–L17) | Executabilitate: calibrare fixată, coduri de ieșire, gardă __main__, `doctor` | PLANIFICAT |
 
-Total: 56 de loturi și 156 de ID-uri, fiecare atribuit exact unui lot. Constatările suplimentare N-1…N-5 sunt menționate la loturile gazdă (N-5: L08b, lot separat în afara celor 56), dar nu intră în numărătoare.
+Total: 56 de loturi și 156 de ID-uri, fiecare atribuit exact unui lot. Constatările suplimentare N-1…N-6 sunt menționate la loturile gazdă (N-5: L08b, lot separat în afara celor 56), dar nu intră în numărătoare.
 
 ## Registrul celor 156 de defecte
 
@@ -3438,9 +3678,9 @@ Ordinea urmează loturile. **Fișiere** sunt căile citate în constatare (AUDIT
 | 47 | AC-20 | MEDIUM | Accelerația amplitudinii pe ancore neregulate folosește un pas greșit | L22 | §2 (L12–L17) | R2; PAS 3.2 | `phonolab/fourier.py` | CONFIRMATĂ (rulare pe `c794c95`: A = 3t² − 2t + 50, referința 2a = 6: grila (0, 1, 3) → 4,5; grila (0, 1, 3, 4, 8) → 4,5 / 9,0 / 3,75; `SpectralEngine.at` pe ancore neregulate → 144 / 288 / 120 în loc de 2a·Σw = 192; grila uniformă corectă; prima operație greșită: `_derivative(velocity)` împărțit la ultimul pas, `fourier.py:409–410`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`a875fe1`; `SpectralTensor._second_derivative`: (v_i − v_{i−1}) / ((t_i − t_{i−2})/2), exact 2a pe orice grilă, identic pe grila uniformă; momentul și unitățile documentate în `property`) | TRECUT (L22: trei grile neregulate, unitatea pe axa fizică, martorul uniform egal cu formula veche, motorul real; pe `c794c95` 5 eșecuri de comportament, martorul trecut) | NU NECESITĂ |
 | 48 | AC-22 | MEDIUM | O inflexiune eșantionată exact la zero este omisă | L22 | §2 (L12–L17) | R2; PAS 3.1, PAS 3.6 | `phonolab/tracking.py`, `phonolab/causal.py` | CONFIRMATĂ (rulare pe `c794c95`, ton 1000 Hz, 16 ms, curbura +, 0, − impusă pe ajustările reale: nicio inflexiune offline și în flux; +, − fără zero: 0,2195 s / 0,21956 s; +, 0, +: niciuna; prima operație greșită: `signs[:-1]·signs[1:] < 0`, `tracking.py:531`, `causal.py:566`; consumatori: `frequency_inflections` în rezultatele C stocate, `describe` în flux, `measure_audit`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`a875fe1`; `tracking.first_sign_change`: zerourile exacte sărite, trecerea interpolată între valorile nenule de semn opus, NaN întrerupe; aceeași funcție offline și în flux; identică cu regula veche fără zerouri; `MEASUREMENT_REVISION` C11) | TRECUT (L22: +, 0, − → o inflexiune la 0,2195 s / 0,21956 s; +, 0, + → niciuna; +, − neschimbat; 200 de secvențe fără zerouri egale cu regula veche; pe `c794c95` 2 eșecuri de comportament, 1 de interfață, 4 controale trecute) | NU NECESITĂ |
 | 49 | AC-27 | MEDIUM | Valoarea derivatei și momentul exportat aparțin unor ancore diferite | L22 | §2 (L12–L17) | R2, R3, R4; PAS 3.2, PAS 3.6 | `phonolab/trajectory.py` | CONFIRMATĂ (rulare pe `c794c95`, grila asimetrică 0…39, 43, 47: `fs_t` = 0,094 s (mijlocul capetelor), panta 331,43 = f′ la centrul GLS 0,082857 s; referința la 0,094 s: 376,0 (f pătratică), 795,24 (f cubică, exportat 617,88), 56,4 (L, exportat 49,71); după serializarea `EventSet` diferența −44,571 Hz/s; prima operație greșită: `_segment_summary`, `trajectory.py:1007`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`a875fe1`; `gls_fits` / `derivatives` întorc `centre`; `{q}s_t` = centrul fitului; segmentele indexate documentate la centrul fitului lor; `TRAJECTORY_REVISION` D9-L22) | TRECUT (L22: timpul exportat = centrul GLS, f′ și f″ analitice la el la 10⁻⁹ relativ pentru f pătratică, f cubică și L; după `save` / `load`; controlul uniform neschimbat; pe `c794c95` 4 eșecuri de comportament, controlul trecut) | NU NECESITĂ |
-| 50 | AC-25 | HIGH | Testul Hausman folosește varianțe incompatibile | L23 | L22 | R2, R3, R11, R26 | `phonolab/trajectory.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | EV-03 |
-| 51 | AC-26 | HIGH | O pantă măsurabilă dispare dacă un grad încă mai mare nu poate fi ajustat | L23 | L22 | R2, R3, R8; PAS 3.4, PAS 3.6 | `phonolab/trajectory.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 52 | AC-32 | MEDIUM | Stabilitatea fiecărui segment indexat își pierde limita de detectabilitate | L23 | L22 | R2, R3, R11; PAS 3.4, PAS 3.7 | `phonolab/trajectory.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 50 | AC-25 | HIGH | Testul Hausman folosește varianțe incompatibile | L23 | L22 | R2, R3, R11, R26 | `phonolab/trajectory.py` | CONFIRMATĂ (rulare pe `8e2951b`: pe cubica exactă a nivelului, grila 0, 4, …, 20, `Ls` = 169,28 / 1602,8 / 15 938 față de 40 / 310 / 3010 (c₃ = 10⁵ / 10⁶ / 10⁷), cu SE care nu acoperă adevărul; raportul eroare / SE independent de amplitudine; identitatea Var(h − l) = Var(h) − Var(l) are loc numai sub R_w (157,07 față de 160,70 sub R_w′); prima operație greșită: `_stable_derivative`, `trajectory.py:341`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`91d42c7`; `hausman_contrast`: g = w(m+2) − w(m) pe aceleași date albite, max_j g′M_j g, inflația cu χ² al gradului m + 2; jackknife-ul comun pe aceleași ștergeri raportat, nu prag minim (varianta cu prag reintroducea defectul: 15 074 ± 6526 față de 23,3); pragul 2·SD neschimbat; `TRAJECTORY_REVISION` D9-L23) | TRECUT (L23: 20 de cazuri AC-25, contrastul egal cu referința independentă la 10⁻⁸, jackknife-ul egal cu ștergerile explicite, panta exportată = derivata analitică pe 3 grile × 3 amplitudini; pe `8e2951b` 6 eșecuri de comportament, 11 de interfață, 3 controale trecute; efect advers consemnat ca N-6) | EV-03 |
+| 51 | AC-26 | HIGH | O pantă măsurabilă dispare dacă un grad încă mai mare nu poate fi ajustat | L23 | L22 | R2, R3, R8; PAS 3.4, PAS 3.6 | `phonolab/trajectory.py` | CONFIRMATĂ (rulare pe `8e2951b`: parabolă pe cinci ferestre independente, gradul 1 respins, gradul 2 adecvat, gradul 3 lipsă → `d1` NaN cu LIMIT_INFORMATION, față de 232 dB/s analitic; prin `component_dynamics` la SNR 30 dB tot NaN; prima operație greșită: `_polynomial_degree`, `trajectory.py:356`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`91d42c7`; comparația nedecidabilă continuă cu gradul următor; LIMIT_INFORMATION numai fără grad ales și cu o comparație nedecidabilă, altfel LIMIT_MODEL; `d{k}_rule`, `d{k}_open` interne) | TRECUT (L23: 5 cazuri; 232 exact, 230,26 ± 2,66 cu zgomot, 227,61 ± 6,71 în lanț; controalele LIMIT_INFORMATION / LIMIT_MODEL; pe `8e2951b` 3 eșecuri de comportament, 2 de interfață) | NU NECESITĂ |
+| 52 | AC-32 | MEDIUM | Stabilitatea fiecărui segment indexat își pierde limita de detectabilitate | L23 | L22 | R2, R3, R11; PAS 3.4, PAS 3.7 | `phonolab/trajectory.py` | CONFIRMATĂ (rulare pe `8e2951b`: două segmente cu `stab` = 0 și limite 0,5645 / 99,21 Hz/s, 0,0850 / 14,94 dB/s; se exporta numai `stab`, iar rezumatul păstra limita unui singur segment; `SHAPE_INDEXED` nu accepta `ub`, unitatea „?”; prima operație greșită: `indexed_segment_features`, `trajectory.py:896`) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`91d42c7`; `{q}seg<k>_ub` exportat, unitatea pantei din `shape_unit`, statutul IS_UNCERTAINTY; legarea de o toleranță fizică cerută: PARȚIALĂ, niciun consumator D nu o cere) | TRECUT (L23: 3 cazuri; limita și unitatea fiecărui segment, inclusiv după `EventCache` și `EventSet` save / load; pe `8e2951b` 3 eșecuri de comportament) | NU NECESITĂ |
 | 53 | AC-11 | MEDIUM | Unitatea derivatei înclinării spectrale pierde octava | L24 | §2 (L12–L17) | R6 | `phonolab/events.py`, `phonolab/trajectory.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 54 | AC-29 | HIGH | Testul divergenței pentru grup extinde nejustificat formula pentru doi membri | L24 | §2 (L12–L17) | R3, R11, R26; PAS 4.3, PAS 4.5, PAS 6.8 | `phonolab/events.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
 | 55 | AC-30 | MEDIUM | Corecția Bartlett comprimă întreruperile pe axa temporală | L24 | §2 (L12–L17) | R2, R3, R26; PAS 3.3 | `phonolab/trajectory.py`, `phonolab/events.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
@@ -3574,6 +3814,7 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 * Toate cele 156 de ID-uri au rând de oracol în AUDIT_TESTE_PAS_10.md (160 de rânduri: 156 plus cele 4 manifestări).
 * Toate ID-urile din AUDIT_REMEDIERI.md sunt acoperite. DSR-33 apare acolo în 1.1 și în 1.3 și a fost atribuit lui L02 (1.1). AC-33, ST-07, ST-15 și AR-04 sunt manifestările consolidate de mai sus.
 * Verificarea a fost făcută mecanic, cu aserțiuni care opresc generarea la orice abatere: număr, unicitate, acoperire de loturi și prezență în planul de teste.
+* **Reverificat după L23** (2026-12-12), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56. AC-33 rămâne manifestare a DSR-22 (tabelul manifestărilor), nu ID canonic. N-6 nu primește ID canonic.
 * **Reverificat după L22** (2026-12-12), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56. AC-33 rămâne manifestare a DSR-22 (tabelul manifestărilor), nu ID canonic.
 * **Reverificat după L21** (2026-12-12), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56. AC-33 rămâne manifestare a DSR-22 (tabelul manifestărilor), nu ID canonic.
 * **Reverificat după L20** (2026-12-12), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56. AC-33 rămâne manifestare a DSR-22 (tabelul manifestărilor), nu ID canonic.
@@ -3650,4 +3891,6 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 | 2026-12-12 | L21 | AC-02, AC-23 și AC-34 implementate: produsele coeficienților (puterea, avansul de fază, frecvența reasignată, deplasarea în timp) pe coeficienții promovați exact la complex128; garda comună `require_engine_precision` în `analyze`, `analyze_interior`, `Resolution` și `StreamAnalyzer`; verdictul χ² în domeniul logaritmic, cu scalare exactă, fără NaN intermediar (NaN → fără verdict); revizia C10 | `d3b04e6` | Înainte (`43b33c0`): la câștigul 10⁻²⁶ puterea float32 era 0 (0 % puncte valide), la 10¹⁸ inf și avansul de fază 2000 Hz în loc de 1000 Hz (prima pierdere: pătratul complex64, `measurement.py:785`); fluxul accepta un motor float32 sub configurația float64 (eroare de 2,17·10⁷ ori peste borna declarată); (1, 2) cu SE 10⁻²⁰⁰ dădea CONSISTENT prin NaN. După: puterea și avansul în borna declarată față de FFT-ul float64, float64 identic bit cu bit; nepotrivirea refuzată la construcție, înainte de primul cadru, motorul compatibil identic cu referința; cele 11 cazuri egale cu referința exactă în numere raționale, controlul SE mici compatibile CONSISTENT. L21 30/30 (pe bază: 22 eșuate, 19 de comportament și 3 de interfață, 8 controale trecute); L01–L20, L08b și N-5: 357/357 (327 anterioare + 30 L21) pe Python 3.13.18 și pe 3.10.20, pe `d3b04e6`, worktree neschimbat. Regresie față de `0e9056d`, același interpret: C 45/124/1 și D 13/57 + 2 erori de colectare, liste și mesaje identice; R 101/1. Produsele float32 sunt atinse numai de L21; C, D și R folosesc float64. Cache-uri: măsurătorile C și evenimentele scrise sub C9 nerefolosite, `EventSet`-urile C9 refuzate. Testul D end-to-end cronometrat izolat: ~1 h 32 min pe `43b33c0` și pe PAS 9, aceeași oprire D9. EV-04 deschis. |
 | 2026-12-12 | L22 | L22 pregătit: AC-06, AC-20, AC-22 și AC-27 reverificate static, criterii de acceptare | `c794c95` | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
 | 2026-12-12 | L22 | AC-06, AC-20, AC-22 și AC-27 implementate: `rsr` numai pe cadrele comune ale perechii (`common_slope_ratio`, cu marginea de covarianță); accelerația amplitudinii ca a doua diferență divizată pe ancorele reale; `first_sign_change` sare zerourile exacte, offline și în flux; momentul exportat al derivatei = centrul fitului GLS; reviziile C11 / D9-L22 | `a875fe1`, `00addae` | Înainte (`c794c95`): 17 eșuate / 7 trecute din 24 (14 de comportament, 2 de interfață, 1 de revizie). După: 24/24; L01–L22, L08b și N-5 381/381 (pe `00addae`, după adaptarea testului de revizie L21, care fixa „C10”) pe 3.13.18 și pe 3.10.20. Regresia C/D/R: C 45 / D 13 + 2 erori de colectare / R 0 eșecuri, liste și linii E identice cu baza. Cache-urile C, de evenimente și D nerefolosite, `EventSet` vechi refuzat (REVISION_CHANGED). Etapele C și D rămân neaprobate; EV-04 deschis. |
-| 2026-12-12 | L23 | L23 pregătit: AC-25, AC-26 și AC-32 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
+| 2026-12-12 | L23 | L23 pregătit: AC-25, AC-26 și AC-32 reverificate static, criterii de acceptare | `8e2951b` | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
+| 2026-12-12 | L23 | AC-25, AC-26 și AC-32 implementate: contrastul Hausman din vectorii de ponderi sub aceeași covarianță (max pe covarianțele admisibile, inflația gradului m + 2, jackknife comun raportat); comparația nedecidabilă continuă cu gradul următor; `seg<k>_ub` exportat cu unitatea pantei; revizia D9-L23; clarificarea D4 L22 (28/13 din 41 = invocarea fără auditul de fază; 29/13 din 42 = plus auditul de fază, trecut) | `91d42c7` | Înainte (`8e2951b`): L23 26 eșuate / 3 trecute din 29 (12 de comportament, 13 de interfață, 1 de revizie). După: 29/29; L01–L23, L08b și N-5 410/410 pe 3.13.18 și pe 3.10.20. Regresia C/D/R: C 45 / D 13 + 2 erori de colectare / R 0 eșecuri, liste și linii E identice cu baza; C și R nu ating codul schimbat. Cache-uri: măsurătorile C și evenimentele refolosite (producător neschimbat), `EventSet` vechi refuzat (REVISION_CHANGED), registrul grupurilor reexaminat. Rezultat negativ: în copia D4, subestimările trec de la 18 la 92 (rezumatul pantei pe vibrato alternează între segmente; N-6, neremediată). Etapele C și D rămân neaprobate; EV-04 deschis. |
+| 2026-12-12 | L24 | L24 pregătit: AC-11, AC-29, AC-30 și ST-11 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
