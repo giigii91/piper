@@ -2,38 +2,35 @@
 
 ## Lotul curent
 
-**L20 · AC-05 (HIGH), AC-13 (MEDIUM), AC-15 (HIGH) · PREGĂTIT, neautorizat.** L19 este încheiat (secțiunea „Loturi încheiate / L19”). Implementarea și testele L20 așteaptă o autorizare separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
+**L21 · AC-02 (HIGH), AC-23 (MEDIUM), AC-34 (MEDIUM) · PREGĂTIT, neautorizat.** L20 este încheiat (secțiunea „Loturi încheiate / L20”). Implementarea și testele L21 așteaptă o autorizare separată. Etapele C și D rămân **neaprobate**. Etapa E nu începe, iar etapa 7 CUDA rămâne suspendată.
 
 * **Repere.**
   * Se lucrează în `giigii91/piper`, pe ramura `ccr-f01b93b3-6fni21`, în directorul `phonolab-v2/`.
-  * Baza este codul de după L19 (commitul `3f0f39e`).
-  * Auditul citează liniile de la `e10e192`. `events.py` și `context.py` au fost modificate de loturile anterioare, deci liniile de mai jos sunt cele de după L19.
-* **AC-05, reverificat static: CONFIRMATĂ static.**
-  * `events.py:574`: `alive = energy > floor_energy(resolution, frames)`, adică cadrele eligibile ale intervalului.
-  * `events.py:607` (`segment_events`): `energy_db = 10·log10(max(mean(energy[alive]) if alive.any() else 0.0, 1e-300))`. Când intervalul are cadre, dar niciunul nu depășește pragul (tăcere digitală, semnal sub pragul de artefact), valoarea devine **−3000 dB**, un număr finit.
-  * `events.py:1826` (`segment_features`): proprietatea `…:energy_db` primește PRESENT numai după `np.isfinite`, deci −3000 dB devine PRESENT. Intervalul fără niciun cadru (`events.py:545`) are NaN și ajunge UNMEASURABLE: cele două cazuri nemăsurabile primesc stări diferite.
-  * Consecința din audit: un interval de zerouri intră în relații și profile ca valoare extremă și poate separa artificial etichetele.
-  * Alte locuri cu `max(…, 1e-300)` în `events.py` (`:294`, `:364`, `:402`, `:494`, `:1208–1209`, `:1303`, `:1390`) sunt de clasificat la începutul lotului: care pot primi zero dintr-o absență a măsurării și care numai din valori deja testate.
-* **AC-13, reverificat static: CONFIRMATĂ static.**
-  * `context.py:382` (`load_context`): `tolerance_lsb: float = 2.0`; `context.py:513`: `tolerance = tolerance_lsb / 32768.0`, adică LSB-ul PCM16, oricare ar fi formatul sursei.
-  * `context.py:347–360` (`_locate`): starea `exact` (`:351`) și potrivirea căutată (`:360`) folosesc aceeași toleranță absolută. Pentru o sursă PCM24 (LSB = 2⁻²³), 2 LSB PCM16 înseamnă 512 LSB PCM24, deci un segment care diferă de sursă cu 100 LSB în fiecare punct primește `exact`; pentru PCM8 (LSB = 2⁻⁷) toleranța este 1/128 dintr-un LSB.
-  * `context.py:116`: câmpul `verification` are valorile `exact`, `searched` și `declared`. Nu există o stare care să distingă potrivirea exactă (bit cu bit pe grila comună) de cea aproximativă (în toleranță).
-* **AC-15, reverificat static: CONFIRMATĂ static.**
-  * `events.py:1157–1166` (`_window_shape`): fereastra cosinus generalizată se întoarce prin `np.maximum(w, 0.0)`, deci lobii temporali negativi ai flat-top sunt puși la zero.
-  * `events.py:1169–1193` (`_long_window_prediction`): `needed, w = needed[w_all > 0], w_all[w_all > 0]`, deci punctele ferestrei scurte aflate sub lobii negativi nu intră în predicție, iar suma ponderată `Σ w a / Σ w` folosește numai ponderile pozitive.
-  * Coeficientul FFT real include eșantioanele de sub lobii negativi (cu semn). O variație de amplitudine numai acolo schimbă coeficientul măsurat fără să schimbe predicția; corespondența multirezoluție (identitatea declarată) poate fi afectată.
-  * L19 a corectat borna erorii (Σ|w| în `measurement.py`) și pragul pe bandă, dar nu predicția: semnul ponderilor trebuie păstrat în predicție, iar modulul lor în bornele și SD-urile ei (sumele ponderate ale SD-urilor din `_long_window_prediction` folosesc acum tot w ≥ 0).
-* **De confirmat prin rulare la începutul lotului:** pe codul de după L19, cu date sintetice. Constatările de mai sus sunt numai statice.
-* **Cerințe afectate:** AC-05: R5, R27, PAS 9.3; AC-13: aria proprie (B / instrumente); AC-15: R7, PAS 2.5, PAS 4.7, PAS 6.7, PAS 9.11.
-* **Ce cere AUDIT_REMEDIERI.md §3 (3.2 în plan):** toleranța de aliniere derivată din unitatea justificată pentru sursa curentă, cu localizarea exactă distinsă de cea aproximativă; starea energiei transportată explicit când valoarea nu este măsurabilă; ponderile negative păstrate în predicție și modulul lor în borne.
+  * Baza este codul de după L20 (commitul `0e9056d`).
+  * Auditul citează liniile de la `e10e192`. `measurement.py` și `causal.py` au fost modificate de loturile anterioare, deci liniile de mai jos sunt cele de după L20.
+* **AC-02, reverificat static: CONFIRMATĂ static.**
+  * `measurement.py:784–785` (`Resolution.power`): `(self.X.real ** 2 + self.X.imag ** 2).astype(np.float64)`. Cu coeficienți complex64, pătratele și suma se calculează în float32, iar conversia vine după ele: o amplitudine reprezentabilă în float32 (de ordinul 10⁻²⁶) dă o putere sub cel mai mic subnormal float32 (≈ 1,4·10⁻⁴⁵), deci 0; simetric, o amplitudine peste ≈ 1,8·10¹⁹ dă overflow.
+  * `measurement.py:787–789` (`_valid`): `power > POWER_TINY`, deci punctul cu puterea pierdută devine invalid, iar `frequency` (`:791–797`) și `frequency_lag` (`:799–805`) devin NaN.
+  * `measurement.py:802` (`frequency_lag`): `np.angle(self.X * np.conj(self.Xp))`, produsul complex tot în precizie simplă, cu aceeași pierdere a avansului de fază.
+  * De verificat la începutul lotului: celelalte produse ale coeficienților complex64 (derivata `Xd`, raportul `Xd / X`, energiile din `energy_spectrum`) și calea CUDA.
+* **AC-23, reverificat static: CONFIRMATĂ static.**
+  * `causal.py:1023` (`StreamAnalyzer.__init__`): `self.engine = engine or SpectralEngine("cpu", precision=config.precision)`; un motor primit din afară este acceptat fără comparația tipului.
+  * `causal.py:1061` (`push`): `Resolution(self.buffer, …, self.engine, …)`, deci motorul acceptat calculează coeficienții, iar borna de precizie vine din `config.precision` (`measurement.py:852`, `UNIT_ROUNDOFF[self.config.precision]`).
+  * Offline, `measurement.py:1183–1184` (`analyze`) și `:1219–1220` (`analyze_interior`) ridică `ValueError("Engine precision differs from the measurement precision")`. Calea în flux nu are aceeași gardă: un motor float32 cu configurația float64 raportează o bornă de precizie de aproximativ 2²⁹ ori prea mică.
+* **AC-34, reverificat static: CONFIRMATĂ static.**
+  * `uncertainty.py:187–214` (`_verdict_each`): `w = 1.0 / se ** 2` (`:207`). Cu se = 10⁻²⁰⁰, se² face underflow la 0 și w = inf; centrul `Σw·x / Σw` devine inf/inf = NaN, statistica NaN, ambele comparații cu cuantilele χ² sunt false, iar funcția întoarce `CONSISTENT` (`:214`), deși (1, 2) diferă cu 10²⁰⁰ SE.
+  * De verificat la începutul lotului: `_verdict` (`:176–184`) calculează `sd ** 2 / se ** 2` pe float-uri Python; cu se² = 0 și se > 0 ar ridica ZeroDivisionError în loc de verdict.
+* **De confirmat prin rulare la începutul lotului:** pe codul de după L20, cu date sintetice. Constatările de mai sus sunt numai statice.
+* **Cerințe afectate** (rândurile din registru): AC-02: R1, R17, PAS 1.2–1.4; AC-23: R17, PAS 1.6, PAS 2.8; AC-34: R11, R19, R26.
+* **Ce cere AUDIT_REMEDIERI.md §3 (3.3 în plan):** operanzii promovați înainte de pătratele și produsele complexe (sau expresia rescalată); aceeași gardă de tip a motorului offline și în flux; ponderile inverse rescalate și toate statisticile intermediare controlate înainte de verificarea consistenței, cu rezultatul nefinit distins de compatibilitatea măsurată.
 * **Criteriile de acceptare** (AUDIT_TESTE_PAS_10.md), pe stimuli sintetici:
-  * **AC-05:** interval cu cadre de tăcere, comparat cu un interval fără cadre, urmărit până la coloane și raport. Rândul fără energie măsurabilă păstrează UNMEASURABLE până la export. Tăcerea digitală și intervalul fără fereastră au motive proprii;
-  * **AC-13:** PCM8/16/24/float cu aceeași diferență în LSB. Toleranța în LSB urmează formatul documentat. O diferență de 100 LSB la PCM24 nu justifică statutul exact cu pragul de 2 LSB;
-  * **AC-15:** componentă modulată numai pe porțiunile negative ale ferestrei flat-top, comparată cu suma complexă directă. Predicția folosește și ponderile negative, iar coeficientul complex concordă cu suma directă în toleranța de rotunjire.
-* **Control general:** pentru ferestrele cu ponderi nenegative (Hann, Blackman–Harris), predicția multirezoluție nu se schimbă; pentru sursele PCM16, toleranța în valoare absolută nu se schimbă; intervalele cu energie măsurabilă păstrează aceeași valoare `energy_db`. Pragurile nu se ajustează după rezultatele testelor.
-* **Regresie de rulat:** testele etapei D care folosesc `energy_db`, corespondența multirezoluție și contextul în sursă (`test_stage_d*`, `test_context*`), comparate cu baza, cu diagnosticul C/D deschis; L01–L19, L08b și `tests/test_probleme_deschise.py` pe ambele versiuni Python. Schimbarea lui `events.py` cere o nouă revizie a evenimentelor, deci cache-urile și `EventSet`-urile se recalculează; schimbarea lui `context.py` poate schimba `ContextTable` (verificarea localizării).
-* **Experiment sau mediu:** NU NECESITĂ (stimuli sintetici). Nu se rulează nimic pe VALIDATION sau TEST reale.
-* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L19 și L08b, regresia, actualizarea registrului, commitul și push-ul.
+  * **AC-02:** aceleași cadre la câștiguri foarte mici și foarte mari, cu puteri și IF de referință float64. Puterea este pozitivă și finită cât timp rezultatul este reprezentabil în referință; frecvența estimată și masca de validitate concordă cu produsele calculate după promovare;
+  * **AC-23:** combinațiile reale și incompatibile de motor și configurație, în ambele moduri. Precizia efectivă urmează configurația acceptată, sau incompatibilitatea este semnalată înainte de procesare. Comparația include un semnal sensibil la precizie;
+  * **AC-34:** valorile (1, 2) cu SE egale de 10⁻²⁰⁰, valori repetate și valori finite la capetele intervalului float64. Pentru (1, 2) cu SE = 10⁻²⁰⁰ verdictul nu poate fi CONSISTENT; pentru valori realmente egale, calculul stabil dă acord și o statistică finită, sau un motiv explicit.
+* **Control general:** la câștiguri obișnuite, puterile, frecvențele și măștile rămân aceleași (în limita rotunjirii float32 documentate); motoarele compatibile se comportă la fel offline și în flux; verdictele pe SE obișnuite nu se schimbă. Pragurile nu se ajustează după rezultatele testelor.
+* **Regresie de rulat:** testele etapei C (măsurare, flux), testele etapei D care folosesc verdictele de incertitudine, comparate cu baza, cu diagnosticul C/D deschis; L01–L20, L08b și `tests/test_probleme_deschise.py` pe ambele versiuni Python, pe o revizie stabilă. Schimbarea lui `measurement.py` cere o nouă `MEASUREMENT_REVISION`, deci cache-urile de măsurare și de evenimente se recalculează; trebuie verificat și efectul asupra căii CUDA (compatibilitatea Maxwell SM 5.0 se păstrează).
+* **Experiment sau mediu:** testele lotului folosesc numai stimuli sintetici pe CPU. AC-02 și AC-23 au asociat EV-04 (diferențele float32/float64 pe dispozitive reale), care rămâne deschis după test: nu se rulează pe GPU, iar etapa 7 CUDA rămâne suspendată. AC-34: NU NECESITĂ. Nu se rulează nimic pe VALIDATION sau TEST reale.
+* **După autorizare:** reproducerea pe codul vechi, implementarea, verificarea statică, testele sintetice, testele L01–L20 și L08b, regresia, actualizarea registrului, commitul și push-ul.
 
 ## Loturi încheiate
 
@@ -2489,6 +2486,164 @@ Rezultatele negative sunt incluse.
 * **Reviziile C9 și D9-L19** invalidează toate cache-urile de măsurare și de evenimente, `EventSet`-urile, registrele de grup și checkpointurile D.
 * **Experiment sau hardware:** NU NECESITĂ.
 
+### L20 · AC-05 (HIGH), AC-13 (MEDIUM), AC-15 (HIGH) · IMPLEMENTAT · VERIFICAT STATIC · TESTAT SINTETIC
+
+* **Autorizare:** utilizatorul, 2026-12-12. Punct de plecare: registrul `30dba57` și codul `3f0f39e`.
+* **Commitul codului:** `0e9056d`. Registrul este actualizat în commitul următor.
+* **Reproducerile pe codul vechi** (`3f0f39e`, worktree separat, Python 3.13.18, importurile verificate din arborele bazei, numai date sintetice). Fiecare problemă are propriul stimul.
+
+#### AC-05 · energia nemăsurabilă devenea PRESENT
+
+* **Stimul.** O înregistrare de 1 s la 16 kHz, pe grila PCM16:
+  * ton 440 Hz de amplitudine 0,3 pe 0–0,3 s și ton 660 Hz pe 0,7–1 s;
+  * tăcere digitală între ele;
+  * pe 0,42–0,58 s, clicuri izolate de 1 LSB la fiecare 37 de eșantioane: energie nenulă, dar sub pragul cadrelor (`floor_energy`).
+  * Intervalele măsurate în modul `internal`, la rezoluțiile 4, 8, 16, 32 și 64 ms:
+
+| Interval | cadre (4 / 8 / 16 / 32 / 64 ms) | cadre eligibile | `3f0f39e`: `energy_db`, stare D | L20 |
+|---|---|---|---|---|
+| tăcere 0,31–0,41 s | 96 / 92 / 84 / 68 / 36 | 0 | **−3000,0 dB, PRESENT** la toate | NaN, UNMEASURABLE, DIGITAL_SILENCE |
+| sub prag 0,43–0,57 s | 136 / 132 / 124 / 108 / 76 | 0 | **−3000,0 dB, PRESENT** la toate | NaN, UNMEASURABLE, BELOW_FLOOR |
+| tăcere scurtă 0,40–0,41 s | 6 / 2 / 0 / 0 / 0 | 0 | −3000 PRESENT la 4 și 8 ms; NaN UNMEASURABLE la 16–64 ms | UNMEASURABLE peste tot: DIGITAL_SILENCE la 4 și 8 ms, NO_FRAMES la 16–64 ms |
+| ton 0,05–0,25 s (control) | 196 / 192 / 184 / 168 / 136 | toate | −13,468 dB, PRESENT | identic |
+| mixt 0,20–0,40 s (ton, apoi tăcere) | 196 / 192 / 184 / 168 / 136 | 99 / 99 / 99 / 98 / 97 | media cadrelor eligibile (de ex. 16 ms: −13,810 dB; media tuturor cadrelor ar fi −16,502 dB) | identic |
+
+* **Pe codul vechi:**
+  * valoarea de rezervă `10·log10(max(0, 1e-300))` = −3000 dB trecea testul `np.isfinite` din `segment_features`, deci intervalul fără nicio măsurătoare validă primea PRESENT;
+  * intervalul fără niciun cadru primea NaN, UNMEASURABLE: două absențe ale măsurării aveau stări diferite;
+  * pe intervalul de tăcere, gramatica genera **10 relații** cu intrări `energy_db` (de ex. `internal:res4~res8:energy_db`, ambele intrări −3000).
+* **Pe ce cadre se calculează energia.** Pe intervalul mixt, energia raportată este media energiei cadrelor eligibile (energie > `floor_energy`), recalculată independent din analiza intervalului; `alive_fraction` arată fracția care a contribuit (de ex. 99/184 la 16 ms). Regula nu se schimbă în L20.
+* **Remedierea.** `events.interval_energy(energy, alive)`: cu cel puțin un cadru eligibil, `10·log10(mean(energy[alive]))`, fără motiv; altfel NaN și un motiv din `ENERGY_REASONS`:
+  * `NO_FRAMES`: intervalul nu are niciun cadru la rezoluția respectivă;
+  * `DIGITAL_SILENCE`: toate cadrele au energie exact 0;
+  * `BELOW_FLOOR`: există energie nenulă, dar niciun cadru nu depășește pragul.
+* **Transportul stării.** Motivul (`energy_reason`) este salvat în evenimente. `stage_d.collect_events` îl adună în `EventSet.stats["energy_unmeasurable"]`; `energy_unmeasurable_summary` dă numărătorile pe trăsătură și motiv; raportul D (`report["energy_unmeasurable"]`, `summary.json`) și exportul `energy_unmeasurable.csv` (segment, etichetă, trăsătură, motiv) îl păstrează. Relațiile gramaticii cu intrări `energy_db` sunt UNMEASURABLE pe aceste rânduri (verificat pe `isolated:res16~res32:energy_db`).
+* **Celelalte locuri cu `max(…, 1e-300)` din `events.py`**, clasificate:
+  * SNR-ul vârfului, puterea benzii după testul de prag, amplitudinile vârfurilor acceptate, valoarea după `|S| > 2·sd` și suma coerentă primesc numai valori deja testate, deci nu pot transforma o absență a măsurării într-o valoare;
+  * nivelul predicției pe fereastra lungă nu mai folosește `max`: un punct cu Σwa ≤ 0 este omis (AC-15, mai jos).
+
+#### AC-13 · toleranța de localizare presupunea PCM16
+
+* **Stimul.** O sursă de 0,3 s cu un fragment de 640 de eșantioane (40 ms) declarat la eșantionul 1600 și o a doua copie la 2300 (700 de eșantioane mai departe, în fereastra de căutare de 50 ms). Aceeași configurație de localizare (`tolerance_lsb = 2`, aceeași fereastră) pentru PCM8, PCM16, PCM24 și float32. Diferența δ: 1 LSB al formatului pentru PCM16 și PCM8; 100 LSB24 (= 0,39 LSB16) pentru PCM24 și float32. Toleranța veche fixă, 2/32768 = 6,1·10⁻⁵, acceptă orice δ ≤ 2 LSB16.
+
+| Format | potrivire exactă la A | A diferă cu δ, copie identică la B | A +1 unitate, B −1 unitate (ambele plauzibile) | numai A, cu δ |
+|---|---|---|---|---|
+| PCM16, `3f0f39e` | A `exact` | **A `exact`** | **A `exact`** | **A `exact`** |
+| PCM16, L20 | A `exact` | B `searched` (A listată în `within_tolerance_elsewhere`) | `location_ambiguous` [1600, 2300] | A `approximate` (1 unitate) |
+| PCM24, `3f0f39e` | A `exact` | **A `exact`** | **A `exact`** | **A `exact`** |
+| PCM24, L20 | A `exact` | B `searched` | `location_ambiguous` | negăsit (100 LSB24 > 2) |
+| float32, `3f0f39e` | A `exact` | **A `exact`** | **A `exact`** | **A `exact`** |
+| float32, L20 | A `exact` | B `searched` | `location_ambiguous` | negăsit |
+| PCM8, `3f0f39e` | A `exact` | B `searched` | **negăsit** | **negăsit** |
+| PCM8, L20 | A `exact` | B `searched` (A în `within_tolerance_elsewhere`) | `location_ambiguous` | A `approximate` (1 unitate) |
+
+* **Pe codul vechi:** o diferență de 100 LSB24 primea `exact` la PCM24 și float32, o copie identică aflată la 700 de eșantioane pierdea în fața copiei declarate neidentice, iar două poziții la fel de plauzibile erau rezolvate tacit în favoarea declarației. La PCM8 toleranța era 1/128 dintr-un LSB, deci o diferență de 1 LSB8 nu era găsită.
+* **Unitatea toleranței** (`context.format_unit`), justificată de informația disponibilă despre fiecare format:
+  * **PCM întreg:** LSB = 2^−(b−1), cu b biții valizi din antetul WAV (dacă sunt declarați și ≤ biții containerului), altfel biții containerului. Valorile decodate sunt pe această grilă prin construcția decodării;
+  * **float (IEEE):** `np.spacing` al tipului containerului (float32 sau float64) la fiecare eșantion: cea mai mică schimbare pe care fișierul o poate reprezenta acolo;
+  * **sursă și segment în formate diferite:** la fiecare eșantion, unitatea mai grosieră dintre cele două (verificat: sursă PCM24, segment PCM16 → unitatea PCM16).
+  * **Distincția din L19:** unitatea este o proprietate a datelor disponibile (antetul și valorile decodate), nu a cuantizării originale. Localizarea compară fișiere stocate, deci reprezentarea fișierelor stocate este precizia relevantă; despre cuantizarea la înregistrare nu se afirmă nimic (rămâne NOT_CONFIRMED fără certificat).
+  * Pentru PCM16, toleranța în valoare absolută rămâne 2/32768, ca înainte.
+* **Stările localizării** (`LOCATION_STATES`):
+  * `exact`: segmentul este identic, eșantion cu eșantion, la poziția declarată;
+  * `searched`: o singură poziție identică în fereastra de căutare (decide și când alte poziții sunt doar în toleranță; acestea sunt listate);
+  * `approximate`: nicio poziție identică, iar poziția declarată este singura în toleranță;
+  * `searched_approximate`: nicio poziție identică și o singură poziție în toleranță, alta decât cea declarată;
+  * `declared`: localizarea nu a fost verificată (calea fără sursă), neschimbat.
+  * Mai multe poziții identice, sau mai multe în toleranță fără niciuna identică, dau excluderea `location_ambiguous`, cu pozițiile candidate: semnalul nu decide între ele, iar declarația nu este dovadă.
+  * Căutarea este exhaustivă: toate decalajele din fereastră.
+* **Proveniența.** Rândul C poartă `verification`, potrivirea (`identical` / `within_tolerance`) și toleranța (unitatea și formatul sursei și al segmentului) în JSON-ul de proveniență. `verification` intră în `PROVENANCE_ROW_FIELDS`, deci un rând de tabel C cu altă stare decât setul de evenimente nu mai este VERIFIED.
+* **`CONTEXT_REVISION` rămâne C4.** Localizarea alege intervalul, dar nu schimbă măsurarea lui; cheile de măsurare depind de PCM-ul intervalului și de configurație, iar amprenta producătorului de măsurători este aceeași pe codul vechi și pe cel nou (`fcf3df3630448aab`). Un segment a cărui poziție se schimbă are alt PCM, deci altă cheie.
+
+#### AC-15 · predicția multirezoluție pierdea ponderile negative
+
+* **Stimul.** Fereastra A flat-top a motorului, N = 1024 (64 ms la 16 kHz), centrată la 0,5 s: 577 de eșantioane negative, Σw = 220,7528, Σ|w| = 257,4726, suma ponderilor pe pozițiile negative −18,3599, w(0) = −0,000421. Componentă de 1000 Hz, amplitudine 0,2 și fază 0,3, modulată numai pe pozițiile negative ale flat-top. Punctele ferestrei scurte B sunt la fiecare eșantion, deci suma directă pe eșantioanele ferestrei reale, C = Σ w[n]·a[n]·e^{iψ[n]} / Σw, calculată independent de cod, este referința.
+
+| Semnal (SNR 60 dB) | referință directă: amplitudine / fază | `3f0f39e`: predicție | eroare veche | L20: predicție |
+|---|---|---|---|---|
+| amplitudine modulată | Σwa/Σw = 0,186693; arg C = 0,3 | 0,2; 0,3 | **+7,13 % (+0,598 dB)** | 0,186693; coeficientul complex egal cu suma directă (≤ 3·10⁻¹⁷) |
+| fază modulată | 0,2; arg C = 0,26055 | 0,2; 0,3 | **+0,0395 rad (28,5 σ)** | coeficient complex egal cu suma directă; faza nepredictibilă (cele două modele de fază nu concordă), ca la Hann și Blackman–Harris |
+| ambele | 0,186693; 0,22474 | 0,2; 0,3 | **+0,4045 dB față de \|C\|; +0,0753 rad (54 σ)** | idem |
+| Hann (control), aceleași modulații | Σwa/Σw, arg C | egale cu referința | 0 | identic cu vechiul |
+| Blackman–Harris (control) | | egale până la 1,4·10⁻⁸ | | egale până la 10⁻¹⁶ |
+
+* **Remedierea.** `_window_shape` întoarce fereastra cu semn. Predicția folosește toate punctele cu w ≠ 0: amplitudinea Σwa/Σw și coeficientul complex Σw·a·e^{iψ}/Σw (nou, `coefficient`). Un punct cu Σwa ≤ 0 nu are nivel și este omis.
+* **Distincția față de AC-01.** În predicție, semnul ponderilor se păstrează, pentru că coeficientul FFT real le include cu semn. În bornele predicției se folosește modulul: SD-ul amplitudinii este Σ|w|·sd_a/Σw, iar SD-ul fazei folosește tot |w|. Raportul sd_L/borna veche este 1,16634 la flat-top (Σ|w|/Σw) și 1 la Hann.
+* **Suportul ferestrei.** Intervalul [t_A − T/2, t_A + T/2) este decis pe indicii cadrelor B (semideschis, cu garda de 10⁻⁹ cadre deja existentă), iar u este limitat la [0, 1]. Pe codul vechi, un u rotunjit la −4,4·10⁻¹⁶ elimina eșantionul u = 0, iar suportul era închis la u = 1; cu suportul închis, diferența față de suma directă era de până la 2,5·10⁻⁸ la flat-top. Pentru Hann (w = 0 la capete) nu se schimbă nimic; pentru Blackman–Harris se schimbă numai capătul (w(0) = 6·10⁻⁵).
+* **Urmărirea până la corespondența multirezoluție.** Pe stimulul cu amplitudine modulată, testul de corespondență a traiectoriilor dădea pe codul vechi χ²/df = 2804,98/3; acum < 10⁻⁶.
+
+#### Implementare
+
+* **`phonolab/events.py`:**
+  * `ENERGY_REASONS`, `interval_energy`; `segment_events` salvează `energy_db` și `energy_reason`; intrarea fără cadre are `NO_FRAMES`;
+  * `_window_shape` cu semn; `_long_window_prediction` cu ponderi cu semn, `coefficient`, SD-uri cu |w|, suport semideschis;
+  * `EVENTS_REVISION` D9-L19 → D9-L20.
+* **`phonolab/context.py`:** `format_unit`, `_offset_ratios` (căutare exhaustivă vectorizată), `_locate` cu unitatea formatului și stările de mai sus, `LOCATION_STATES`, `LOCATION_AMBIGUOUS`; `load_context` calculează unitatea sursei și a segmentului și scrie potrivirea și toleranța în proveniență; `verification` în `PROVENANCE_ROW_FIELDS`.
+* **`phonolab/stage_d.py`:** colectarea motivelor în `collect_events`, `energy_unmeasurable_summary`, `report["energy_unmeasurable"]`, `energy_unmeasurable.csv` în `write_report`.
+* Documentat în `docs/ARHITECTURA.md`. Niciun prag configurabil nu s-a schimbat (`tolerance_lsb` rămâne 2, acum în unitatea formatului).
+* **Cache-uri.** Verificat cu codul vechi real: worktree pe `3f0f39e` scrie evenimentele intervalului de tăcere într-un `EventCache` (revizia D9-L19, −3000 dB la toate rezoluțiile) și măsurătorile C ale unui corpus sintetic (24 de intrări) într-un `MeasureCache`.
+  * Codul nou calculează altă cheie de evenimente (revizia D9-L20), deci intrarea veche nu este găsită; `verify_producer` dă VERIFIED; evenimentele recalculate au NaN cu DIGITAL_SILENCE. Intrarea veche rămâne în fișier sub cheia ei, dar nu este refolosită.
+  * Măsurătorile C sunt refolosite integral (24 refolosite, 0 recalculate), cu producătorul VERIFIED (C9|C7|C4): valorile lor nu se schimbă.
+  * Amprenta producătorului de evenimente (643d… → 5af9…) și cea a trăsăturilor (7a3b… → 6bdb…) se schimbă, deci `EventSet`-urile și checkpointurile D se recalculează. Tabelele C deja scrise trebuie reverificate: proveniența lor compară acum și `verification`.
+
+#### Testele L20
+
+* `tests/test_remediere_l20.py`: 30 de cazuri, nou. Numai stimuli sintetici. Toleranțele sunt fixate înainte de rulare: sumele pe aceleași eșantioane egale până la rotunjirea float64 (10⁻¹² relativ), energiile tonului la 0,01 dB.
+* **AC-05:**
+  * cadre fără energie măsurabilă: tăcere și sub prag, UNMEASURABLE cu motivul propriu;
+  * intervalul fără cadre și cel cu cadre tăcute au motive diferite;
+  * controlul tonului măsurabil;
+  * intervalul mixt: media cadrelor eligibile, recalculată independent;
+  * calea D completă: `EventSet`, relația `isolated:res16~res32:energy_db`, `stats`, raportul, `summary.json` și `energy_unmeasurable.csv`;
+  * evenimentele din cache scrise înainte de L20 nu sunt refolosite.
+* **AC-13:**
+  * unitatea urmează containerul (PCM8/16/24, float32);
+  * copia identică este aleasă înaintea copiei apropiate de la poziția declarată (PCM16, PCM24, float32);
+  * două poziții plauzibile sunt ambigue (PCM16, PCM24, float32);
+  * controlul potrivirii exacte, în patru formate;
+  * 100 LSB24 nu este exact (PCM24, float32); 1 LSB8 este aproximativ; formatele mixte folosesc unitatea mai grosieră;
+  * starea localizării face parte din proveniența tabelului C.
+* **AC-15:**
+  * predicția flat-top este egală cu suma directă (amplitudine, fază, ambele);
+  * controlul Hann neschimbat și egal cu suma directă;
+  * stimulul este sensibil la ponderile negative (regula veche dă erorile 0,0713 și 0,0395 rad);
+  * bornele predicției folosesc modulul ponderilor;
+  * efectul ajunge la testul de corespondență a traiectoriilor.
+* **Statică:**
+  * `py_compile` trece pe Python 3.13.18 și pe 3.10.20 pentru toate fișierele schimbate;
+  * `pyflakes` (3.13) nu raportează nimic;
+  * modulele se importă din arborele curent (`phonolab-v2/`), verificat cu pluginul de origine.
+* **Înainte de corecție** (testele L20 pe `3f0f39e`, Python 3.10.20, importurile din arborele bazei): **22 eșuate, 8 trecute din 30.**
+  * **18 eșecuri de comportament** (AC-05: 3, AC-13: 11, AC-15: 4):
+    * AC-05 tăcere și sub prag (−3000 dB PRESENT); motivele (tăcerea cu cadre primea −3000 dB PRESENT, nu un motiv);
+    * AC-13: copia apropiată aleasă în locul celei identice (3 formate: 1600 `exact` în loc de 2300 `searched`); ambiguitatea rezolvată tacit (3 formate); 100 LSB24 `exact` (2 formate); 1 LSB8 negăsit; formatele mixte `exact` în loc de `approximate`; proveniența tabelului (VERIFIED cu altă stare);
+    * AC-15: amplitudinea și cazul combinat (0,2 în loc de 0,18669); raportul bornelor (1,0 în loc de 1,1663); corespondența traiectoriilor (χ² 2804,98 la 3 grade de libertate).
+  * **4 eșecuri de interfață** (AC-05: 2, AC-13: 1, AC-15: 1): calea D a AC-05 (`energy_unmeasurable_summary` lipsește); cache-ul AC-05 (`interval_energy` lipsește); `format_unit` lipsește; AC-15 faza (cheia `coefficient` lipsește; eroarea de fază a codului vechi, 0,0395 rad, este arătată de reproducere și de testul de sensibilitate).
+  * **8 controale trecute:** tonul măsurabil, intervalul mixt, Hann, sensibilitatea stimulului și potrivirea exactă în patru formate.
+* **După corecție:**
+  * **30/30 L20** pe Python 3.13.18 și pe 3.10.20.
+  * **327/327** (297 anterioare + 30 L20) pe Python 3.13.18 (59 min) și pe 3.10.20 (89 min), pe `0e9056d`, într-un worktree separat care nu s-a schimbat pe toată durata rulării (verificat la final: același commit, fără modificări), cu importurile verificate din arborele lui. În timpul rulării nu s-a modificat niciun fișier al arborelui testat.
+* **Regresie:** cod nou (`0e9056d`) față de baza `3f0f39e` (worktree pe `30dba57`), cu aceleași fișiere de test, pe Python 3.13.18. Etapa C (`test_stage_c*.py`): 45 eșuate, 124 trecute, 1 omis; etapa D (`test_stage_d*.py`): 13 eșuate, 57 trecute și 2 erori de colectare (`test_stage_d2.py`, `test_stage_d4.py`: nume importate care nu există, preexistente); regresia R (pipeline, suprapunere, audit, capăt la capăt, export, validare): 101 trecute, 1 omis. Listele de eșecuri C și D sunt identice între codul nou și bază și identice cu cele de după L19; L20 nu adaugă și nu elimină niciun eșec.
+  * **Regresia pe cele trei zone, consemnată separat.** O rulare suplimentară a testelor C și D pe codul nou, cu un plugin care înregistrează ce teste execută efectiv funcțiile schimbate (învelitori pe atributele modulelor; fișierele sursă și amprentele neschimbate), a dat același rezultat (58 eșuate = 45 C + 13 D, 181 trecute, 1 omis, 2 erori, aceeași listă):
+    * **aliniere** (`context._locate`): 9 teste (4 în `test_stage_c2.py`, 5 în `test_stage_c_context.py`), toate trecute pe codul nou și pe bază;
+    * **energie** (`events.interval_energy`): 7 teste (`test_stage_d.py` 3, `test_stage_d3.py` 1, `test_stage_d5.py` 3); 3 trecute și 4 eșuate, aceleași 4 pe bază, cu aceleași motive (fereastra de măsurare neînregistrată, D9; trăsătura `isolated:res32:crank1~2:rph_s` lipsă; tripletul `crank1~2~4:sr` negenerat; evenimente indexate fără unități), deci eșecuri preexistente, fără legătură cu energia;
+    * **corespondența multirezoluție** (`events._long_window_prediction`): un singur test o atinge (`test_orchestrator_end_to_end_on_synthetic_events`), eșuat și pe bază cu același motiv (D9, înaintea comparației); celelalte teste de corespondență sunt în `test_stage_d2.py` și `test_stage_d4.py`, care nu se colectează. **Rezultat negativ:** suita C/D existentă nu verifică practic corespondența multirezoluție; acoperirea ei pentru AC-15 vine numai din testele L20.
+  * Eșecurile C și D rămân cele preexistente, cu diagnosticul deschis; etapele C și D rămân neaprobate.
+
+#### Limite rămase
+
+Rezultatele negative sunt incluse.
+
+* **Amplitudinea prezisă rămâne fără fază:** Σwa/Σw. Diferă de |C| când faza variază pe fereastră, pentru orice fereastră (de ex. Hann cu fază modulată: +0,205 dB față de |C|). Coeficientul complex este exact; comparația de amplitudine nu folosește încă |coefficient|.
+* **Blackman–Harris:** predicția se schimbă numai la capătul ferestrei, cu cel mult 1,4·10⁻⁸ relativ.
+* **Căutarea exhaustivă** costă aproximativ (2·search + L)·L operații pentru fiecare segment care nu este identic la poziția declarată.
+* **O poziție declarată identică într-o sursă periodică** primește `exact` fără căutarea altor poziții identice.
+* **O localizare ambiguă exclude segmentul**; un segment numai din zerouri, deplasat față de declarație, devine ambiguu.
+* **Energia intervalului mixt** folosește numai cadrele eligibile; fracția lor este raportată, dar valoarea nu este o medie pe tot intervalul.
+* **Emitentul și cuantizarea originală** rămân necunoscute: unitatea toleranței este cea a fișierului stocat.
+* **Revizia D9-L20** invalidează cache-urile de evenimente, `EventSet`-urile și checkpointurile D; măsurătorile C rămân valabile.
+* **Experiment sau hardware:** NU NECESITĂ.
+
 ## Constatări suplimentare urmărite (N-1…N-5, în afara celor 156)
 
 Urmărirea a fost aprobată de utilizator pe 2026-12-09: N-1 în L28, N-2 în L31, N-3 în L54. N-4 a apărut în L02 și a fost remediată acolo, pentru că bloca direct controlul pozitiv DSR-33. N-5 a fost înregistrată pe 2026-12-10, la cererea utilizatorului (clarificarea L08), ca problemă deschisă cu un caz de regresie; lotul ei nu era stabilit. Pe 2026-12-11 utilizatorul a autorizat lotul separat L08b, înaintea L10 și în afara celor 56; N-5 a fost remediată acolo (`678a367`).
@@ -2626,8 +2781,8 @@ Ordinea respectă dependențele din AUDIT_REMEDIERI.md. Dependențele între sec
 | L17 | 2.4 | DSR-25, EN-10, EN-34 | L15, L16 | Legarea rând / coloană / valori / stări la încărcarea NPZ; revizie la import; digestul coeficienților | ÎNCHIS (`56dc93d`) |
 | L18 | 3.1 | TS-07 | §2 (L12–L17) | Dominanța în bandă pe același suport temporal | ÎNCHIS (`55cceb2`) |
 | L19 | 3.2 | AC-01, AC-03, INT-06 | §2 (L12–L17) | Limita formatului din norma L1 a ferestrei; formatul certificabil separat de grila dedusă; energia pe bandă | ÎNCHIS (`d60deb4`, `3f0f39e`) |
-| L20 | 3.2 | AC-05, AC-13, AC-15 | L19 | Starea energiei nemăsurabile; toleranța de aliniere per sursă; predicția flat-top | PREGĂTIT (curent) |
-| L21 | 3.3 | AC-02, AC-23, AC-34 | §2 (L12–L17) | Promovarea operanzilor; aceeași gardă de tip offline / streaming; overflow în statistici | PLANIFICAT |
+| L20 | 3.2 | AC-05, AC-13, AC-15 | L19 | Starea energiei nemăsurabile; toleranța de aliniere per sursă; predicția flat-top | ÎNCHIS (`0e9056d`) |
+| L21 | 3.3 | AC-02, AC-23, AC-34 | §2 (L12–L17) | Promovarea operanzilor; aceeași gardă de tip offline / streaming; overflow în statistici | PREGĂTIT (curent) |
 | L22 | 3.4 | AC-06, AC-20, AC-22, AC-27 | §2 (L12–L17) | Derivate pe suport comun și grile neregulate; platou zero; momentul exportat | PLANIFICAT |
 | L23 | 3.4 | AC-25, AC-26, AC-32 | L22 | Selecția gradului polinomial (Hausman), grad inferior identificabil, detectabilitate per segment | PLANIFICAT |
 | L24 | 3.5 | AC-11, AC-29, AC-30, ST-11 | §2 (L12–L17) | Suport temporal: Bartlett pe distanțe reale, ferestre disjuncte, contraste de grup, unități ale înclinării | PLANIFICAT |
@@ -2711,9 +2866,9 @@ Ordinea urmează loturile. **Fișiere** sunt căile citate în constatare (AUDIT
 | 37 | AC-01 | HIGH | Pragul determinist este prea mic pentru ferestre cu ponderi negative | L19 | §2 (L12–L17) | R1, R8, R11; PAS 1.2, PAS 1.3, PAS 1.4 | `phonolab/measurement.py` | CONFIRMATĂ (rulare pe `55cceb2`: flat-top N = 512, eroare e = (Δ/2)·sign(w) la DC și (Δ/2)·sign(w·(−1)ⁿ) la Nyquist; coeficientul DFT calculat independent este (Δ/2)Σ|w| = 0,0019644, borna publicată (Δ/2)Σw = 0,0016842, neacoperit; raport 1,1663 în amplitudine (+16,6 %, deficitul vechi 14,3 %) și 1,3603 în putere (+36,0 %, deficit 26,5 %); Hann acoperit cu egalitate; end-to-end coeficient DC 0,0018129 între borne, nemarcat BELOW_FLOOR) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`d60deb4`; borna erorii de format a unui coeficient (Δ/2)·Σ|w| din norma L1 a ferestrei efective, atinsă la DC și Nyquist; Hann și Blackman–Harris neschimbate; `MEASUREMENT_REVISION` C9) | TRECUT (L19: flat-top la DC și Nyquist acoperit, martor Hann atins, coeficient între borne marcat BELOW_FLOOR; pe `55cceb2` 3 eșecuri de comportament, 3 controale Hann trecute) | NU NECESITĂ |
 | 38 | AC-03 | HIGH | Eticheta de cauză fizică depășește ce identifică grila decodată | L19 | §2 (L12–L17) | PAS 1.3, PAS 1.5, PAS 9.11 | `phonolab/measurement.py`, `phonolab/tracking.py` | CONFIRMATĂ (rulare pe `55cceb2`: aceleași valori decodate din containere PCM16 și float32, fără parametru de proveniență; 123 204 coeficienți cu cauza fizică `format` și BELOW_FLOOR, 1451 numai cu ea, în timp ce `original_format` = NOT_CONFIRMED; digest de cauze identic pentru cele două containere) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`d60deb4`; fără certificat, sub borna grilei, cauza de interpretare `format_grid` cu marcajul BELOW_FLOOR păstrat; cauza fizică `format` numai sub `QuantizationCertificate` acceptat: SHA-256 al eșantioanelor, textul atestării, fără prelucrări ulterioare, pas putere a lui 2, eșantioane pe grilă; stările CERTIFIED / NOT_PROVIDED / REJECTED cu motiv; `rejection_summary.interpretation_only`; emitentul nu este verificabil) | TRECUT (L19: grila singură nu este cauză fizică; certificatul face fizici exact aceiași coeficienți, digest egal cu cel vechi; 5 certificate respinse ca absente; clasificarea exportată; pe `55cceb2` 1 eșec de comportament și 7 de interfață) | NU NECESITĂ |
 | 39 | INT-06 | HIGH | Pragul pentru energia unei benzi presupune o distribuție uniformă a erorii de format | L19 | §2 (L12–L17) | R5, R11, R26, R27 | `phonolab/surfaces.py`, `phonolab/events.py`, `phonolab/causal.py` | CONFIRMATĂ (rulare pe `55cceb2`: Hann 32 ms, banda 12 cu m/K = 9/257; o eroare admisă |p| ≤ b concentrată în bandă (0,6865·b², peste cota uniformă 0,0700·b²) dădea PRESENT și `band12_db` (1, −41,02 dB), iar aceeași energie dispersată UNMEASURABLE; borna Parseval b²) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`d60deb4`, `3f0f39e`; `surfaces.band_floor_energy`: (min(b√(NΣw²), bΣ|w|√C_B) + min(√2P, P√C_B))²/(NΣw²) în unitățile lui `energy_spectrum`, fără ipoteză stocastică; folosită de `_bands` și de coloana de prag a `band_frame_energies`, deci de `Lb`; `EVENTS_REVISION` D9-L19; vederea în flux poartă borna pe eșantion și precizia) | TRECUT (L19: perturbația concentrată și cea dispersată nu sunt PRESENT; controlul pozitiv PRESENT, cu valoarea benzii și `Lb` egale cu L18; borna recalculată independent; efect până la `band_dominance`; cache-ul vechi nerefolosit; flux = offline; pe `55cceb2` 2 eșecuri de comportament și 2 de interfață) | NU NECESITĂ |
-| 40 | AC-05 | HIGH | Energia nemăsurabilă devine proprietate PRESENT | L20 | L19 | R5, R27; PAS 9.3 | `phonolab/events.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 41 | AC-13 | MEDIUM | Localizarea în sursă fixează toleranța la PCM16 | L20 | L19 | aria proprie (B / instrumente; fără cerință R1–34 citată) | `phonolab/context.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
-| 42 | AC-15 | HIGH | Predicția multirezoluție trunchiază fereastra flat-top | L20 | L19 | R7; PAS 2.5, PAS 4.7, PAS 6.7, PAS 9.11 | `phonolab/events.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
+| 40 | AC-05 | HIGH | Energia nemăsurabilă devine proprietate PRESENT | L20 | L19 | R5, R27; PAS 9.3 | `phonolab/events.py` | CONFIRMATĂ (rulare pe `3f0f39e`: interval cu cadre, dar fără niciun cadru peste `floor_energy` (tăcere digitală 0,31–0,41 s; clicuri de 1 LSB sub prag 0,43–0,57 s): `energy_db` = −3000,0 dB PRESENT la toate cele 5 rezoluții, 10 relații ale gramaticii cu intrări −3000; intervalul fără cadre NaN UNMEASURABLE; controlul tonului −13,468 dB; intervalul mixt mediat pe cadrele eligibile) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`0e9056d`; `events.interval_energy`: NaN cu motivul NO_FRAMES / DIGITAL_SILENCE / BELOW_FLOOR, transportat în `EventSet.stats`, raportul D, `summary.json` și `energy_unmeasurable.csv`; celelalte `max(…, 1e-300)` primesc numai valori testate; `EVENTS_REVISION` D9-L20) | TRECUT (L20: tăcerea și sub prag UNMEASURABLE cu motivul propriu, fără cadre / cadre tăcute distincte, tonul și intervalul mixt neschimbate, calea D completă până la export, cache-ul vechi nerefolosit; pe `3f0f39e` 3 eșecuri de comportament, 2 de interfață, 2 controale trecute) | NU NECESITĂ |
+| 41 | AC-13 | MEDIUM | Localizarea în sursă fixează toleranța la PCM16 | L20 | L19 | aria proprie (B / instrumente; fără cerință R1–34 citată) | `phonolab/context.py` | CONFIRMATĂ (rulare pe `3f0f39e`, aceeași configurație de localizare: o diferență de 100 LSB24 primea `exact` la PCM24 și float32; o copie neidentică la poziția declarată (1 LSB16 sau 100 LSB24) era aleasă în locul copiei identice aflate la 700 de eșantioane, iar două poziții plauzibile erau rezolvate tacit spre declarație, în PCM16, PCM24 și float32; la PCM8 toleranța era 1/128 LSB8, 1 LSB8 negăsit) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`0e9056d`; toleranța de 2 unități ale formatului containerului: LSB după biții valizi la PCM, `np.spacing` float32/float64 la float, unitatea mai grosieră dintre sursă și segment; căutare exhaustivă; stările `exact` / `approximate` / `searched` / `searched_approximate`, excluderea `location_ambiguous`; potrivirea și toleranța în proveniență, `verification` comparat; unitatea descrie datele disponibile, nu cuantizarea originală; C4 păstrat, producătorul măsurătorilor neschimbat) | TRECUT (L20: unitatea per format, copia identică aleasă, ambiguitatea semnalată, 100 LSB24 neexact, 1 LSB8 aproximativ, formate mixte, proveniența tabelului C, controlul exact în 4 formate; pe `3f0f39e` 11 eșecuri de comportament, 1 de interfață, 4 controale trecute) | NU NECESITĂ |
+| 42 | AC-15 | HIGH | Predicția multirezoluție trunchiază fereastra flat-top | L20 | L19 | R7; PAS 2.5, PAS 4.7, PAS 6.7, PAS 9.11 | `phonolab/events.py` | CONFIRMATĂ (rulare pe `3f0f39e`: flat-top N = 1024, Σw = 220,75, Σ\|w\| = 257,47, componentă modulată numai pe pozițiile negative; față de suma complexă directă pe eșantioanele ferestrei reale, amplitudinea prezisă +7,13 % (+0,598 dB), faza +0,0395 rad (28,5 σ la SNR 60), cazul combinat +0,4045 dB și +0,0753 rad (54 σ); Hann egal cu referința; corespondența traiectoriilor χ² 2804,98 / 3) | IMPLEMENTATĂ, VERIFICATĂ STATIC (`0e9056d`; `_window_shape` cu semn; predicția Σwa/Σw și coeficientul complex Σw·a·e^{iψ}/Σw cu toate ponderile nenule; SD-urile cu \|w\| (raport 1,16634 la flat-top, 1 la Hann); suport semideschis decis pe indicii cadrelor; `EVENTS_REVISION` D9-L20) | TRECUT (L20: amplitudine, fază și coeficient complex egale cu suma directă până la 3·10⁻¹⁷, Hann neschimbat, sensibilitatea stimulului, bornele cu modulul, corespondența traiectoriilor; pe `3f0f39e` 4 eșecuri de comportament, 1 de interfață, 2 controale trecute) | NU NECESITĂ |
 | 43 | AC-02 | HIGH | Puterea și avansul de fază se pierd înainte de conversia în Float64 | L21 | §2 (L12–L17) | R1, R17; PAS 1.2, PAS 1.3, PAS 1.4 | `phonolab/measurement.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | EV-04 |
 | 44 | AC-23 | MEDIUM | Configurația Float64 poate folosi un motor Float32 în streaming | L21 | §2 (L12–L17) | R17; PAS 1.6, PAS 2.8 | `phonolab/causal.py`, `phonolab/measurement.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | EV-04 |
 | 45 | AC-34 | MEDIUM | Valori finite conduc prin overflow la verdict statistic CONSISTENT | L21 | §2 (L12–L17) | R11, R19, R26 | `phonolab/uncertainty.py` | DE VERIFICAT | NEÎNCEPUTĂ | NEAUTORIZAT | NU NECESITĂ |
@@ -2857,6 +3012,7 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 * Toate cele 156 de ID-uri au rând de oracol în AUDIT_TESTE_PAS_10.md (160 de rânduri: 156 plus cele 4 manifestări).
 * Toate ID-urile din AUDIT_REMEDIERI.md sunt acoperite. DSR-33 apare acolo în 1.1 și în 1.3 și a fost atribuit lui L02 (1.1). AC-33, ST-07, ST-15 și AR-04 sunt manifestările consolidate de mai sus.
 * Verificarea a fost făcută mecanic, cu aserțiuni care opresc generarea la orice abatere: număr, unicitate, acoperire de loturi și prezență în planul de teste.
+* **Reverificat după L20** (2026-12-12), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56. AC-33 rămâne manifestare a DSR-22 (tabelul manifestărilor), nu ID canonic.
 * **Reverificat după L19** (2026-12-12), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56. AC-33 rămâne manifestare a DSR-22 (tabelul manifestărilor), nu ID canonic.
 * **Reverificat după L18** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56. AC-33 rămâne manifestare a DSR-22 (tabelul manifestărilor), nu ID canonic.
 * **Reverificat după L17** (2026-12-11), mecanic: tot **156** de rânduri numerotate 1–156, cu ID-uri unice, egale (ID și severitate) cu antetele din AUDIT_COMPLET.md; cele 56 de loturi din plan acoperă exact aceleași 156 de ID-uri, iar lotul fiecărui rând conține ID-ul lui. Rândul L08b nu este numărat printre cele 56. AC-33 rămâne manifestare a DSR-22 (tabelul manifestărilor), nu ID canonic.
@@ -2923,4 +3079,6 @@ Acestea sunt doar urmărite, fără să fie remediate ca defecte:
 | 2026-12-11 | L18 | TS-07 implementat: dominanța în bandă `Lb` măsurată ca raport între puterea componentei și energia benzii ei, mediate cu ponderi egale pe același suport (cadrele cu punct valid care sunt și eligibile), fără plafonare la 0 dB, cu stare nemăsurabilă pentru suport insuficient; revizia evenimentelor D9-L18, deci valorile vechi nu sunt refolosite; `L−energy` neschimbat | `55cceb2` | Înainte (`56dc93d`): componenta singură în bandă dădea +0,013 / +3,017 / +6,034 dB pentru ocupare întreagă / jumătate / sfert (referința pe suport comun −0,000188 dB), iar două componente în aceeași bandă erau deplasate cu 0,05–0,50 dB. După: −0,00004 dB în toate cele trei cazuri; cotele 80 % / 20 % recuperate; un `EventSet` și un cache scrise înainte primesc REVISION_CHANGED și sunt recolectate integral (12 valori `Lb` schimbate, max 0,286 dB). L18 10/10 (pe bază: 10 eșuate, 8 de comportament și 2 de interfață); L01–L17, L08b și N-5: **276/276 pe Python 3.13.18 și pe 3.10.20 (cele 266 anterioare — L01–L17, L08b și N-5 — plus 10 L18), cu modulele importate din `phonolab-v2/`**. Regresie: C 45 eșuate / 124 trecute / 1 omis, D 13 eșuate / 57 trecute + 2 erori de colectare, aceeași listă pe codul nou și pe bază și ca în L17 (preexistente, diagnostic deschis); suitele motorului 101 trecute / 1 omis pe ambii arbori. |
 | 2026-12-11 | L19 | L19 pregătit: AC-01, AC-03 și INT-06 reverificate static, criterii de acceptare | `01aa9b4` | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
 | 2026-12-12 | L19 | AC-01, AC-03 și INT-06 implementate: borna erorii de format din norma L1 a ferestrei efective; cauza fizică de cuantizare numai sub certificat legat de eșantioane, altfel cauza de interpretare `format_grid` cu marcajul prudent păstrat; pragul energiei pe bandă din borna deterministă a erorii admise în locul cotei uniforme, propagat în `Lb`; revizii C9 și D9-L19; corecția vederii în flux | `d60deb4`, `3f0f39e` | Înainte (`55cceb2`): coeficientul flat-top atingea (Δ/2)Σ|w|, cu 16,6 % peste borna publicată; grila decodată era cauză fizică pentru 123 204 coeficienți cu formatul NOT_CONFIRMED; o eroare admisă concentrată în bandă dădea PRESENT (−41,02 dB). După: borna acoperă coeficientul (raport 1,0), `format_grid` fără certificat și `format` cu certificat (digest egal cu cel vechi), banda UNMEASURABLE, controlul pozitiv identic. L19 21/21 (pe bază: 15 eșuate, 6 de comportament și 9 de interfață); L01–L18, L08b și N-5: 297/297 (276 anterioare + 21 L19) pe Python 3.13.18 și pe 3.10.20, pe `3f0f39e`, cu importurile verificate din arborele `phonolab-v2`. O primă rulare completă, pornită pe `d60deb4`, a dat pe 3.13 un eșec L04 (`test_resume_after_changing_only_the_exclusions_equals_a_run_from_scratch`, PRODUCER_CHANGED): `causal.py` face parte din închiderea modulelor de măsurare din amprenta producătorului de evenimente și a fost modificat (corecția `3f0f39e`) în timpul acelui test; garda de proveniență a refuzat corect setul. Testul trece izolat pe `3f0f39e`, iar suita a fost reluată integral pe arborele neschimbat. Regresie: C 45/124/1 și D 13/57 + 2 erori de colectare, liste identice cu baza și cu L18; R 101/1. |
-| 2026-12-12 | L20 | L20 pregătit: AC-05, AC-13 și AC-15 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
+| 2026-12-12 | L20 | L20 pregătit: AC-05, AC-13 și AC-15 reverificate static, criterii de acceptare | `30dba57` | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
+| 2026-12-12 | L20 | AC-05, AC-13 și AC-15 implementate: energia unui interval fără cadru eligibil este NaN cu motivul NO_FRAMES / DIGITAL_SILENCE / BELOW_FLOOR, transportat până la `EventSet`, raport și export; toleranța de localizare în unitatea formatului containerului (LSB după biții valizi, spațierea float), cu căutare exhaustivă, stări exacte și aproximative și excluderea `location_ambiguous`, starea comparată în proveniența tabelului C; predicția multirezoluție cu ponderile ferestrei cu semn și coeficientul complex, bornele cu modulul ponderilor, suport semideschis; revizia D9-L20 (C9 și C4 neschimbate) | `0e9056d` | Înainte (`3f0f39e`): tăcerea cu cadre −3000 dB PRESENT și 10 relații pe ea; 100 LSB24 `exact`, copia neidentică declarată aleasă înaintea celei identice, ambiguitatea rezolvată tacit, 1 LSB8 negăsit; predicția flat-top +7,13 % în amplitudine și +0,0395 rad în fază față de suma directă. După: NaN UNMEASURABLE cu motiv până la export; copia identică `searched`, `location_ambiguous`, `approximate` / negăsit după unitatea formatului; predicția egală cu suma directă (≤ 3·10⁻¹⁷), Hann neschimbat. L20 30/30 (pe bază: 22 eșuate, 18 de comportament și 4 de interfață, 8 controale trecute); L01–L19, L08b și N-5: 327/327 (297 anterioare + 30 L20) pe Python 3.13.18 și pe 3.10.20, pe `0e9056d`, worktree neschimbat pe toată durata. Regresie: C 45/124/1 și D 13/57 + 2 erori de colectare, liste identice cu baza și cu L19; R 101/1; aliniere 9/9, energie 3 trecute + 4 eșecuri preexistente, corespondența multirezoluție atinsă de un singur test, eșuat și pe bază. Cache-ul de evenimente vechi nerefolosit; măsurătorile C refolosite (C4, producător neschimbat). |
+| 2026-12-12 | L21 | L21 pregătit: AC-02, AC-23 și AC-34 reverificate static, criterii de acceptare | (acest commit) | Neautorizat. Nimic implementat. Etapele C și D rămân neaprobate. |
