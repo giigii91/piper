@@ -44,6 +44,8 @@ half the longer hop), on the frames both resolutions measure; never by frame ind
 
 from __future__ import annotations
 
+import math
+
 from dataclasses import dataclass, field
 from functools import lru_cache
 
@@ -181,6 +183,41 @@ def floor_energy(resolution: Resolution, frames: np.ndarray | None = None) -> np
         floor = floor[np.asarray(frames, dtype=np.int64)]
     amplitude = 2 * np.sqrt(floor) / resolution.window_sum
     return amplitude ** 2 / 2
+
+
+def band_floor_energy(resolution: Resolution, frames: np.ndarray, band: np.ndarray) -> np.ndarray:
+    """INT-06 (L19): per frame of ``frames``, the largest energy (units of :func:`energy_spectrum`) that the errors
+    admitted for the frame can put into the bins ``band`` -- a deterministic bound, with no assumption on how the
+    error is spread over the bins.
+
+    With ``e[n]`` the error of the analysed samples (``|e[n]| <= b``, ``b`` = :attr:`Resolution.sample_error_bound`)
+    and ``E_k = sum_n w[n] e[n] exp(-i 2 pi k n / N)``, the band receives ``sum_{k in B} c_k |E_k|^2 / (N sum w^2)``
+    (``c_k`` the one-sided Parseval weights, :func:`bin_weights`). Two bounds hold for every such ``e``:
+
+    * Parseval: ``sum_{k=0}^{N/2} c_k |E_k|^2 = N sum_n w[n]^2 e[n]^2 <= N b^2 sum w^2`` -- the whole windowed
+      mean square of the error, ``b^2``, may lie in one band (an error coherent with a sinusoid of the band);
+    * per bin (AC-01): ``|E_k| <= b sum |w|``, so the band receives at most ``(b sum |w|)^2 C_B / (N sum w^2)``,
+      ``C_B = sum_{k in B} c_k`` (smaller only when ``C_B < N sum w^2 / (sum |w|)^2``: for Hann, a lone DC or
+      Nyquist bin).
+
+    The rounding of the computed transform is bounded by the precision bound ``P`` of the frame
+    (:attr:`Resolution.precision_floor` ``= P^2``, a bound of the norm of the whole error vector): at most
+    ``2 P^2`` (one-sided weights) or ``P^2 C_B`` in the band. The two errors add in the weighted norm (triangle
+    inequality), so the bound is ``(min(b sqrt(N sum w^2), b sum |w| sqrt(C_B)) + min(sqrt(2) P, P sqrt(C_B)))^2
+    / (N sum w^2)``. It replaces the uniform share ``F m / K`` of the frame's sinusoid floor, which assumed the
+    error spread evenly over the ``K`` bins; the dither that would justify a stochastic share is never proven
+    (:data:`phonolab.measurement.DITHER_STATUS`)."""
+    frames = np.asarray(frames, dtype=np.int64)
+    size = resolution.spec.size
+    window = np.asarray(resolution.window, dtype=np.float64)
+    norm = size * float(np.sum(window ** 2))
+    weight = float(bin_weights(size, len(resolution.frequencies))[np.asarray(band, dtype=bool)].sum())
+    b = np.asarray(resolution.sample_error_bound, dtype=np.float64)[frames]
+    precision = np.sqrt(np.asarray(resolution.precision_floor, dtype=np.float64)[frames])
+    l1 = float(np.sum(np.abs(window)))
+    fmt = np.minimum(b * math.sqrt(norm), b * l1 * math.sqrt(weight))
+    computation = np.minimum(math.sqrt(2.0) * precision, precision * math.sqrt(weight))
+    return (fmt + computation) ** 2 / norm
 
 
 @lru_cache(maxsize=64)
@@ -901,6 +938,6 @@ def catalogue(config, sample_rate: int, modes=MODES) -> list[dict]:
 
 __all__ = ["ABSENT", "PRESENT", "UNMEASURABLE", "EXCLUDED", "STATE_NAMES", "MODES", "DEPENDENCY",
            "SURFACE_DESCRIPTORS", "SURFACE_CATALOGUE", "CROSS_DESCRIPTORS", "Measured", "IntervalMeasures",
-           "bin_weights", "energy_spectrum", "floor_energy", "leakage_kernel", "band_leakage", "frame_centres", "select_frames",
+           "bin_weights", "energy_spectrum", "floor_energy", "band_floor_energy", "leakage_kernel", "band_leakage", "frame_centres", "select_frames",
            "spectral_shape", "temporal_derivatives", "surface_descriptors", "unresolved_coverage", "match_frames",
            "cross_resolution", "interval_descriptors", "measure_interval", "catalogue", "TRUNCATED"]

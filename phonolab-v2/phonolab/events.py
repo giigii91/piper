@@ -89,16 +89,19 @@ import numpy as np
 from .measurement import LOBE_HALF_WIDTH, MEASUREMENT_REVISION, MeasureConfig
 from .reslabels import resolution_label
 from .tracking import confirmed_mask, local_valid
-from .surfaces import (MODES, PRESENT, UNMEASURABLE, energy_spectrum, floor_energy, frame_centres,
+from .surfaces import (MODES, PRESENT, UNMEASURABLE, band_floor_energy, energy_spectrum, floor_energy, frame_centres,
                        select_frames, unresolved_coverage)
 from .trajectory import (DYNAMIC_FEATURES, PAIR_DYNAMIC_FEATURES, TRAJECTORY_REVISION, _design, piece_ids, shape_unit,
                          bartlett, chi2_limit, component_dynamics, derivatives, pair_dynamics, pair_noise_correlation,
                          pair_series, relation_trajectory, stride_points)
 
+#: D9-L19 (INT-06): a band is PRESENT (and ``Lb`` measurable) only above the largest energy the admitted errors
+#: can put into it (:func:`phonolab.surfaces.band_floor_energy`), not above a uniform share of the frame floor;
+#: measurement revision C9 (AC-01, AC-03); events of an earlier revision are never reused (other keys)
 #: D9-L18 (TS-07): the band dominance ``Lb`` of every component is measured on the component's own frames
 #: (:func:`band_dominance`); events of an earlier revision are never reused under this one (other keys)
 #: D9 (PAS 9): events of measurement revision C8 (format bound kept under noise) -- new keys, a new producer record
-EVENTS_REVISION = "D9-L18"
+EVENTS_REVISION = "D9-L19"
 #: revision of the features derived from the stored events (:func:`segment_features`): part of the identity of
 #: an event set (analysis checkpoint), not of the measurement cache (no STFT is recomputed when it changes)
 #: (S9: censoring flags ``ton_lim`` / ``toff_lim`` for the event chains, complete-level group order with a
@@ -313,18 +316,16 @@ def _band_masks(resolution) -> dict[int, np.ndarray]:
 
 def band_frame_energies(resolution, frames: np.ndarray) -> dict:
     """Per frame of ``frames`` and per separable band: the band's energy (mean-square units, the units of a
-    sinusoid's ``A^2/2``, :func:`phonolab.surfaces.energy_spectrum`) and the band's share of the frame's
-    artifact floor (the same per-bin floor share as :func:`_bands`). Columns of bands that cannot be separated
-    at this resolution are NaN."""
+    sinusoid's ``A^2/2``, :func:`phonolab.surfaces.energy_spectrum`) and the largest energy the errors admitted
+    for the frame can put into the band (INT-06, L19: :func:`phonolab.surfaces.band_floor_energy`, the same
+    bound as :func:`_bands`). Columns of bands that cannot be separated at this resolution are NaN."""
     frames = np.asarray(frames)
     per_frame = energy_spectrum(resolution, frames)
-    bins = max(len(resolution.frequencies), 1)
-    floor_bin = floor_energy(resolution, frames) / bins
     energy = np.full((len(frames), len(BAND_EDGES) - 1), np.nan)
     floor = np.full_like(energy, np.nan)
     for j, band in _band_masks(resolution).items():
         energy[:, j] = per_frame[:, band].sum(axis=1)
-        floor[:, j] = floor_bin * float(band.sum())
+        floor[:, j] = band_floor_energy(resolution, frames, band)
     return {"frames": frames, "energy": energy, "floor": floor}
 
 
@@ -344,7 +345,8 @@ def band_dominance(points: np.ndarray, amplitudes: np.ndarray, band: int, bands:
 
     NaN (UNMEASURABLE) when the band cannot be separated at this resolution, when fewer than
     :data:`MIN_COMPONENT_POINTS` frames are common to the component and the eligible frames, or when the band's
-    energy on that support does not exceed its artifact floor."""
+    energy on that support does not exceed the largest energy the admitted errors can put into the band
+    (INT-06, L19)."""
     if band < 0 or not np.isfinite(bands["energy"][:, band]).any():
         return math.nan, 0
     frames = bands["frames"]
@@ -519,11 +521,12 @@ def _bands(resolution, frames, alive) -> tuple[np.ndarray, np.ndarray, np.ndarra
     frame_total = per_frame.sum(axis=1)
     step = max(1, int(round(resolution.spec.size / resolution.spec.hop)))
     independent = max(1, len(_independent(np.asarray(frames)[alive], step)))
-    # per-bin share of the mean (over the alive frames) of the frames' artifact floors
-    floor = float(np.mean(floor_energy(resolution, np.asarray(frames)[alive]))) / max(len(resolution.frequencies), 1)
+    # INT-06 (L19): the band is PRESENT only above the largest mean energy the errors admitted for the alive
+    # frames can put into it (phonolab.surfaces.band_floor_energy), not above a uniform per-bin share
+    living = np.asarray(frames)[alive]
     for j, band in _band_masks(resolution).items():
         e = float(energy[band].sum())
-        if e > floor * band.sum() and total > 0:
+        if e > float(np.mean(band_floor_energy(resolution, living, band))) and total > 0:
             values[j], states[j] = 10 * math.log10(e / total), PRESENT
             absolute[j] = 10 * math.log10(e)
             if independent >= 2:

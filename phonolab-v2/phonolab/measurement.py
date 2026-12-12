@@ -28,9 +28,13 @@ From them, without discarding anything, every time-frequency coefficient gets:
   sample: a frame whose samples are integer multiples of ``Delta = 2^v`` spanning at most 32 bits is
   fixed point -- PCM 8/16/24/32 at any gain that is a power of two --; otherwise floating point, float32
   when every sample is float32-representable, else float64). The quantization (or rounding) error then
-  has a demonstrated bound ``|E_k| <= (Delta / 2) sum w`` (``u |x|_max sum w`` for floats, ``u`` the unit
-  roundoff). PAS 9: this bound is kept whatever noise the frame holds -- the Widrow condition (noise
-  variance ``>= Delta^2 + Delta^2 / 12``) is only *observed* (:attr:`Resolution.dither_condition_observed`),
+  has a demonstrated bound ``|E_k| <= (Delta / 2) sum |w|`` (``u |x|_max sum |w|`` for floats, ``u`` the unit
+  roundoff). AC-01 (L19): the bound uses the L1 norm of the effective window (``|E_k| <= sum |w[n]| |e[n]|``
+  at every bin, attained at DC by ``e[n] = (Delta / 2) sign(w[n])`` and at Nyquist by
+  ``(Delta / 2) sign(w[n] (-1)^n)``), not the signed sum ``sum w``: the two are equal for windows with
+  non-negative weights (Hann, Blackman, Blackman-Harris...) and differ by 16.6 % for the flat-top window,
+  whose negative weights the predictions keep. PAS 9: this bound is kept whatever noise the frame holds --
+  the Widrow condition (noise variance ``>= Delta^2 + Delta^2 / 12``) is only *observed* (:attr:`Resolution.dither_condition_observed`),
   it does not prove that the noise was an independent dither added before quantization (noise added after
   it, correlated or signal-dependent noise satisfy it as well), so it never removes the deterministic
   bound (:data:`DITHER_STATUS`). What is measured is the grid of the *decoded* samples of each frame
@@ -76,11 +80,14 @@ From them, without discarding anything, every time-frequency coefficient gets:
 
 Every flagged coefficient and peak also carries ``causes`` (bit mask, :data:`CAUSE_NAMES`) that separates
 *physical limits demonstrated* by the measurement (:data:`PHYSICAL_CAUSES`: below the noise of the
-recording, below the quantization bound of its format, overlap with the mirror image, non-collinearity
-demonstrated at level ``alpha``) from *limits of the estimator* (:data:`ESTIMATOR_CAUSES`: rounding of the
-computation, an untestable point, an estimator assumption not verified -- OUTSIDE_LOBE, IF_INCONSISTENT,
-NONSTATIONARY --, missing samples -- TRUNCATED). A peak rejected for an estimator limit is not evidence that
-the component is absent or mixed.
+recording, below the quantization bound of a *certified* original format, overlap with the mirror image,
+non-collinearity demonstrated at level ``alpha``) from *limits of the estimator* (:data:`ESTIMATOR_CAUSES`:
+rounding of the computation, an untestable point, an estimator assumption not verified -- OUTSIDE_LOBE,
+IF_INCONSISTENT, NONSTATIONARY --, missing samples -- TRUNCATED) and from *limits of interpretation*
+(:data:`INTERPRETATION_CAUSES`, AC-03, L19: below the bound of the grid observed in the decoded samples while
+the original quantization is not certified -- the grid justifies the prudent threshold, it does not show
+which quantization the signal had when it was recorded; :class:`QuantizationCertificate`). A peak rejected
+for an estimator or interpretation limit is not evidence that the component is absent or mixed.
 
 A peak is placed at its reassigned time and frequency; the direction of the reassigned points gives
 a local chirp rate (Hz/s) when the window is long enough for the points to spread in time.
@@ -201,18 +208,21 @@ def flag_names(flags: int) -> list[str]:
 #: Why a coefficient or peak is flagged (bit mask, independent of the flag bits). Physical limits are
 #: demonstrated by the data; estimator limits say only that this estimator cannot decide.
 CAUSE_NOISE = 1          # physical: under the noise floor of the recording by less than snr_db
-CAUSE_FORMAT = 2         # physical: not above the demonstrated quantization / rounding bound of the samples
+CAUSE_FORMAT = 2         # physical: not above the quantization bound of a certified original format (AC-03)
 CAUSE_PRECISION = 4      # estimator: not above the rounding bound of the computation (or X = 0)
 CAUSE_IMAGE = 8          # physical: closer than half a main lobe to the component's own mirror image
 CAUSE_NONCOLLINEAR = 16  # physical: reassigned points not collinear, demonstrated at level interference_alpha
 CAUSE_UNTESTABLE = 32    # estimator: the collinearity test cannot be computed (non-finite points / covariance)
 CAUSE_MODEL = 64         # estimator: OUTSIDE_LOBE, IF_INCONSISTENT or NONSTATIONARY (assumption not verified)
 CAUSE_TRUNCATED = 128    # estimator: samples of the window do not exist (record or stream edge)
+CAUSE_GRID = 256         # interpretation: not above the bound of the grid observed in the decoded samples, and
+                         # not shown to be below the bound of a certified original quantization (AC-03, L19)
 CAUSE_NAMES = {CAUSE_NOISE: "noise", CAUSE_FORMAT: "format", CAUSE_PRECISION: "precision", CAUSE_IMAGE: "image",
                CAUSE_NONCOLLINEAR: "noncollinear", CAUSE_UNTESTABLE: "untestable", CAUSE_MODEL: "model",
-               CAUSE_TRUNCATED: "truncated"}
+               CAUSE_TRUNCATED: "truncated", CAUSE_GRID: "format_grid"}
 PHYSICAL_CAUSES = CAUSE_NOISE | CAUSE_FORMAT | CAUSE_IMAGE | CAUSE_NONCOLLINEAR
 ESTIMATOR_CAUSES = CAUSE_PRECISION | CAUSE_UNTESTABLE | CAUSE_MODEL | CAUSE_TRUNCATED
+INTERPRETATION_CAUSES = CAUSE_GRID
 
 
 def cause_names(causes: int) -> list[str]:
@@ -292,8 +302,72 @@ FORMAT_INTERPRETATION = {
 DITHER_STATUS = {
     "condition": "observed noise variance - white format variance >= sum Delta_c^2 / C^2 (Widrow)",
     "status": "NOT_PROVEN",
-    "effect": "none: the bound (Delta / 2) sum w is kept; the existence of noise is not evidence of an independent "
+    "effect": "none: the bound (Delta / 2) sum |w| is kept; the existence of noise is not evidence of an independent "
               "dither added before quantization"}
+
+#: AC-03 (L19): what a :class:`QuantizationCertificate` must attest for the format bound to be a physical cause
+QUANTIZATION_ATTESTATION = (
+    "every channel of the decoded samples is the direct output of a uniform quantizer of step `step` (full scale "
+    "1, round to nearest: error at most step / 2 per sample) applied to the recorded signal, with no operation "
+    "(gain, mixing, resampling, filtering, added dither or noise, re-encoding) between that quantizer and the "
+    "decoded values")
+
+
+@dataclass(frozen=True)
+class QuantizationCertificate:
+    """AC-03 (L19): documented provenance of the quantization of one record's decoded samples.
+
+    It attests :data:`QUANTIZATION_ATTESTATION` (``attests`` must be that statement), declares the operations
+    applied after the quantizer (``processing_after_quantization``: must be empty) and is bound to the exact
+    decoded samples by ``samples_sha256`` (:func:`samples_digest`). The measurement verifies the binding, the
+    statement, the step (a positive power of two, the fixed-point model of :func:`frame_format`) and that every
+    sample lies on the certified grid; it cannot verify that the issuer's statement is true -- the certificate
+    is provenance declared by ``issuer``, recorded as such. Without an accepted certificate the decoded grid only
+    justifies the prudent threshold (:data:`CAUSE_GRID`), never the physical cause :data:`CAUSE_FORMAT`."""
+
+    step: float
+    samples_sha256: str
+    issuer: str
+    attests: str = QUANTIZATION_ATTESTATION
+    processing_after_quantization: tuple = ()
+
+
+def samples_digest(samples: np.ndarray) -> str:
+    """SHA-256 of decoded samples (float64, C order, samples x channels, shape included)."""
+    values = np.ascontiguousarray(np.asarray(samples, dtype=np.float64))
+    values = values[:, None] if values.ndim == 1 else values
+    return hashlib.sha256(json.dumps(list(values.shape)).encode() + values.tobytes()).hexdigest()
+
+
+def verify_quantization(certificate: QuantizationCertificate | None, samples: np.ndarray) -> dict:
+    """State of the original quantization of ``samples``: ``CERTIFIED`` (with the step and what is attested),
+    ``NOT_PROVIDED`` or ``REJECTED`` with the reason; a rejected certificate counts as absent."""
+    if certificate is None:
+        return {"state": "NOT_PROVIDED", "reason": "no certificate: the original quantization is not confirmed"}
+
+    def rejected(reason: str) -> dict:
+        return {"state": "REJECTED", "reason": reason, "issuer": str(certificate.issuer)}
+
+    step = float(certificate.step)
+    if not (math.isfinite(step) and step > 0 and math.frexp(step)[0] == 0.5):
+        return rejected("STEP_INVALID: the step must be a positive power of two")
+    if certificate.attests != QUANTIZATION_ATTESTATION:
+        return rejected("STATEMENT_DIFFERS: the certificate does not attest QUANTIZATION_ATTESTATION")
+    if tuple(certificate.processing_after_quantization):
+        return rejected("PROCESSING_AFTER_QUANTIZATION: "
+                        + ", ".join(map(str, certificate.processing_after_quantization)))
+    if str(certificate.samples_sha256) != samples_digest(samples):
+        return rejected("DIGEST_MISMATCH: the certificate is bound to other samples")
+    values = np.asarray(samples, dtype=np.float64)
+    finite = np.isfinite(values)
+    if not finite.all() or not np.array_equal(np.round(values / step) * step, values):
+        return rejected("OFF_GRID: samples are not integer multiples of the certified step")
+    return {"state": "CERTIFIED", "reason": "certificate bound to these samples by SHA-256, statement and grid verified",
+            "step": step, "issuer": str(certificate.issuer), "attests": QUANTIZATION_ATTESTATION,
+            "samples_sha256": str(certificate.samples_sha256)}
+
+
+NOT_PROVIDED_QUANTIZATION = verify_quantization(None, np.zeros(1))
 
 
 def frame_format(channels: np.ndarray, starts: np.ndarray, width: int) -> dict:
@@ -512,8 +586,11 @@ class MeasureConfig:
 
 
 #: C8 (PAS 9): the deterministic format bound is kept whatever the noise (the Widrow condition is reported as
-#: observed, never proven): every cached measurement of C7 must be remeasured
-MEASUREMENT_REVISION = "C8"
+#: observed, never proven): every cached measurement of C7 must be remeasured.
+#: C9 (L19): the format bound uses ``sum |w|`` (AC-01: other floors for windows with negative weights) and the
+#: decoded grid gives the interpretation cause ``format_grid`` unless a certificate is accepted (AC-03): no
+#: measurement of C8 is reused
+MEASUREMENT_REVISION = "C9"
 
 
 def _dirichlet(x: np.ndarray, size: int, sample_rate: int) -> np.ndarray:
@@ -641,11 +718,13 @@ class Resolution:
 
     def __init__(self, samples: np.ndarray, sample_rate: int, spec: WindowSpec, config: MeasureConfig,
                  engine: SpectralEngine, identity=None, anchors: np.ndarray | None = None, origin: int = 0,
-                 record_start: int = 0):
+                 record_start: int = 0, quantization: dict | None = None):
         """``anchors``/``origin``: only these frames, ``samples`` holding the audio from sample ``origin``
         (streaming); otherwise the whole record. ``record_start``: first sample that exists (a stream
-        restarted after lost audio): windows reaching before it are ``TRUNCATED``."""
+        restarted after lost audio): windows reaching before it are ``TRUNCATED``. ``quantization``: the
+        verified state of the original quantization (:func:`verify_quantization`; default NOT_PROVIDED)."""
         self.spec, self.sample_rate, self.config = spec, sample_rate, config
+        self.quantization = dict(quantization) if quantization is not None else dict(NOT_PROVIDED_QUANTIZATION)
         self.record_start = int(record_start)
         channels = np.asarray(samples, dtype=np.float64)
         channels = channels[:, None] if channels.ndim == 1 else channels
@@ -672,6 +751,8 @@ class Resolution:
             raise ValueError("Analytic window differs from the engine window")
         self.window = reference
         self.window_sum = float(np.sum(reference))
+        #: AC-01 (L19): ``sum |w|``, the gain of the window for a worst-case bounded sample error
+        self.window_l1 = float(np.sum(np.abs(np.asarray(reference, dtype=np.float64))))
         signal2d = mono[:, None].astype(dtype, copy=False)
         frames = []
         local = self.starts - origin
@@ -759,14 +840,28 @@ class Resolution:
         # reported, the deterministic bound is always kept (PAS 9, DITHER_STATUS)
         observed_variance = relative / (factor * energy)
         dither_observed = (fmt["grid"] > 0) & (observed_variance - fmt["variance"] >= fmt["grid"])
-        format_amplitude = (fmt["bound_fixed"] + fmt["bound_float"]) * self.window_sum
+        # AC-01 (L19): |E_k| = |sum w[n] e[n] exp(-i 2 pi k n / N)| <= sum |w[n]| |e[n]| <= b sum |w|
+        format_amplitude = self.sample_error_bound * self.window_l1
+        if self.quantization.get("state") == "CERTIFIED":
+            # AC-03 (L19): the certified quantizer's own bound (step / 2 per channel; the rounding of the
+            # channel mean and of floating channels is kept)
+            certified = (0.5 * float(self.quantization["step"]) + fmt["bound_float"]) * self.window_l1
+        else:
+            certified = np.zeros_like(format_amplitude)
         size = self.spec.size
         precision_amplitude = (UNIT_ROUNDOFF[self.config.precision] * (math.log2(size) + 1)
                                * math.sqrt(size * energy) * fmt["peak"])
         noise = np.maximum(np.maximum(relative, fmt["variance"] * energy * factor), POWER_TINY)
         return {"floor": noise, "format_floor": format_amplitude ** 2, "precision_floor": precision_amplitude ** 2,
+                "certified_format_floor": certified ** 2,
                 "artifact_floor": (format_amplitude + precision_amplitude) ** 2,
                 "dither_condition_observed": dither_observed}
+
+    @property
+    def sample_error_bound(self) -> np.ndarray:
+        """Per frame: the bound ``b`` of the error of every analysed (mean) sample admitted from the decoded grid
+        (``sum Delta_c / 2 / C`` + floating rounding, :func:`frame_format`)."""
+        return self.sample_format["bound_fixed"] + self.sample_format["bound_float"]
 
     @property
     def floor(self) -> np.ndarray:
@@ -777,10 +872,17 @@ class Resolution:
 
     @property
     def format_floor(self) -> np.ndarray:
-        """Per frame: ``((Delta / 2) sum w)^2`` (fixed point, whatever the noise: PAS 9) or ``(u |x|_max sum w)^2``
-        (floating point): power the quantization / rounding of the *stored samples* can produce in one bin.
-        A physical limit of the recording, demonstrated from its own samples."""
+        """Per frame: ``((Delta / 2) sum |w|)^2`` (fixed point, whatever the noise: PAS 9) or
+        ``(u |x|_max sum |w|)^2`` (floating point): the largest power an error within the bound of the grid of the
+        *decoded samples* can produce in one bin (AC-01: the L1 norm of the window). A prudent threshold; it is a
+        physical limit only below :attr:`certified_format_floor` (AC-03)."""
         return self._floors["format_floor"]
+
+    @property
+    def certified_format_floor(self) -> np.ndarray:
+        """Per frame: ``((step / 2) sum |w|)^2`` of an accepted :class:`QuantizationCertificate` (0 without one):
+        the power the certified original quantization can produce in one bin."""
+        return self._floors["certified_format_floor"]
 
     @property
     def precision_floor(self) -> np.ndarray:
@@ -808,7 +910,9 @@ class Resolution:
     def format_interpretation(self) -> dict:
         """What the per-frame format is (:data:`FORMAT_INTERPRETATION`) and how dither is treated, with the
         number of frames whose observed noise meets the Widrow condition (reported, no effect)."""
-        return {**FORMAT_INTERPRETATION, "dither": DITHER_STATUS,
+        certified = self.quantization.get("state") == "CERTIFIED"
+        return {**FORMAT_INTERPRETATION, "original_format": "CERTIFIED" if certified else "NOT_CONFIRMED",
+                "original_quantization": dict(self.quantization), "dither": DITHER_STATUS,
                 "frames": int(len(self.starts)), "frames_dither_condition_observed": int(np.sum(self.dither_condition_observed))}
 
     @property
@@ -833,12 +937,17 @@ class Resolution:
         power = self.power
         noise = self.snr_db < config.snr_db
         format_bound = self.format_floor[:, None]
-        under_format = (format_bound > 0) & ~(power > format_bound)
+        under_grid = (format_bound > 0) & ~(power > format_bound)
+        certified_bound = self.certified_format_floor[:, None]
+        under_certified = (certified_bound > 0) & ~(power > certified_bound)
         under_artifact = ~(power > self.artifact_floor[:, None])
         flags |= np.where(noise | under_artifact | ~self._valid, BELOW_FLOOR, 0)
         causes |= np.where(noise, CAUSE_NOISE, 0)
-        causes |= np.where(under_format, CAUSE_FORMAT, 0)
-        causes |= np.where((under_artifact & ~under_format) | ~self._valid, CAUSE_PRECISION, 0)
+        # AC-03 (L19): physical only under the certified quantization; under the decoded grid's bound alone the
+        # cause is a limit of interpretation (the flag BELOW_FLOOR is the same: the prudent threshold is kept)
+        causes |= np.where(under_certified, CAUSE_FORMAT, 0)
+        causes |= np.where(under_grid & ~under_certified, CAUSE_GRID, 0)
+        causes |= np.where((under_artifact & ~under_grid & ~under_certified) | ~self._valid, CAUSE_PRECISION, 0)
         with np.errstate(invalid="ignore"):
             outside = np.abs(self.frequency - self.frequencies[None, :]) > LOBE_HALF_WIDTH[self.spec.window] * self.bin_hz
             inconsistent = np.abs(self.frequency - self.frequency_lag) > config.if_tolerance_bins * self.bin_hz
@@ -1061,10 +1170,14 @@ class Analysis:
 
 
 def analyze(samples: np.ndarray, sample_rate: int, config: MeasureConfig | None = None,
-            engine: SpectralEngine | None = None, identity=None) -> Analysis:
-    """Multi-resolution analysis of one record (no information discarded; matrices are not written to disk)."""
+            engine: SpectralEngine | None = None, identity=None,
+            quantization: QuantizationCertificate | None = None) -> Analysis:
+    """Multi-resolution analysis of one record (no information discarded; matrices are not written to disk).
+    ``quantization`` (AC-03): an optional certificate of the original quantization of these samples, verified
+    here (:func:`verify_quantization`); its state is reported by every resolution."""
     from time import perf_counter
 
+    verified = verify_quantization(quantization, samples)
     config = config or MeasureConfig()
     engine = engine or SpectralEngine("cpu", precision=config.precision)
     if engine.dtype != np.dtype(config.precision):
@@ -1072,7 +1185,8 @@ def analyze(samples: np.ndarray, sample_rate: int, config: MeasureConfig | None 
     resolutions, timings = [], {}
     for spec in config.specs(sample_rate):
         started = perf_counter()
-        resolutions.append(Resolution(samples, sample_rate, spec, config, engine, identity=identity))
+        resolutions.append(Resolution(samples, sample_rate, spec, config, engine, identity=identity,
+                                      quantization=verified))
         timings[spec.size] = perf_counter() - started
     return Analysis(sample_rate, config, resolutions, max(1, round(config.hop_s * sample_rate)), len(samples), timings)
 

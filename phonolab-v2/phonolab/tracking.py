@@ -33,6 +33,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from .measurement import (AMBIGUOUS, BELOW_FLOOR, CAUSE_NAMES, CROSS_FLAGS, ESTIMATOR_CAUSES, IF_INCONSISTENT,
+                          INTERPRETATION_CAUSES,
                           INTERFERENCE, LOBE_HALF_WIDTH, NONSTATIONARY, OUTSIDE_LOBE, PHYSICAL_CAUSES, POWER_TINY,
                           TRUNCATED, UNRESOLVED, Analysis, MeasureConfig, Peaks, Resolution)
 
@@ -179,6 +180,8 @@ class Tracker:
         self.rejected_by_cause = {name: 0 for name in CAUSE_NAMES.values()}
         self.rejected_physical = 0       # at least one physical cause
         self.rejected_estimator_only = 0  # only estimator causes
+        #: AC-03 (L19): only limits of interpretation (the decoded grid's bound without a certified quantization)
+        self.rejected_interpretation_only = 0
         self.merged = 0
         self.merged_points: list[tuple[float, float]] = []  # (frame time, frequency) of merged peaks
         self.created = 0   # track ids: creation order (stable when finished tracks are handed out)
@@ -200,7 +203,10 @@ class Tracker:
                 self.rejected_by_cause[name] += int(np.count_nonzero(causes & bit))
             physical = (causes & PHYSICAL_CAUSES) != 0
             self.rejected_physical += int(np.count_nonzero(physical))
-            self.rejected_estimator_only += int(np.count_nonzero(~physical & ((causes & ESTIMATOR_CAUSES) != 0)))
+            estimator = (causes & ESTIMATOR_CAUSES) != 0
+            self.rejected_estimator_only += int(np.count_nonzero(~physical & estimator))
+            self.rejected_interpretation_only += int(np.count_nonzero(
+                ~physical & ~estimator & ((causes & INTERPRETATION_CAUSES) != 0)))
         candidates = peaks.take(usable)
         assigned_tracks, assigned_peaks = set(), set()
         if len(candidates):
@@ -272,6 +278,7 @@ class Tracker:
     def rejection_summary(self) -> dict:
         return {"total": int(self.rejected), "physical": int(self.rejected_physical),
                 "estimator_only": int(self.rejected_estimator_only),
+                "interpretation_only": int(self.rejected_interpretation_only),
                 "by_cause": {name: int(value) for name, value in self.rejected_by_cause.items()}}
 
     def run(self, peaks: Peaks, frame_count: int | None = None) -> list[Track]:
