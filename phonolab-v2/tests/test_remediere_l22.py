@@ -348,10 +348,20 @@ def test_ac27_uniform_symmetric_grid_keeps_the_midpoint():
 def test_l22_revisions_change_every_cache_key(monkeypatch):
     from phonolab import measurement
 
-    assert measurement.MEASUREMENT_REVISION == "C11"
-    assert ev.EVENTS_REVISION == "D9-L22" and tj.TRAJECTORY_REVISION == "D9-L22"
-    assert "D9-L22+D9-L22" in ev.FEATURES_REVISION
+    from phonolab import stage_d
+
+    # the revisions differ from the ones before L22 (C10, D9-L20, D9), whatever later lots set them to: nothing
+    # produced before L22 is reused (a later bump must not break this test, see the L21 adaptation)
+    assert measurement.MEASUREMENT_REVISION != "C10"
+    assert ev.EVENTS_REVISION != "D9-L20" and tj.TRAJECTORY_REVISION != "D9"
+    assert ev.FEATURES_REVISION.startswith(f"{ev.EVENTS_REVISION}+{tj.TRAJECTORY_REVISION}+")
+    # the D provenance check compares the same values
+    assert (stage_d.MEASUREMENT_REVISION, stage_d.EVENTS_REVISION, stage_d.FEATURES_REVISION) == (
+        measurement.MEASUREMENT_REVISION, ev.EVENTS_REVISION, ev.FEATURES_REVISION)
     config = measurement.MeasureConfig()
-    new_key = config.key()
+    identity = {"pcm_sha256": "4" * 64, "sample_rate": 16000, "length": 8000, "channels": 1, "channel_used": 0}
+    new_keys = (config.key(), ev.events_key(config, identity, "internal", 100, 2000))
     monkeypatch.setattr(measurement, "MEASUREMENT_REVISION", "C10")
-    assert config.key() != new_key
+    monkeypatch.setattr(ev, "MEASUREMENT_REVISION", "C10")
+    old_keys = (config.key(), ev.events_key(config, identity, "internal", 100, 2000))
+    assert old_keys[0] != new_keys[0] and old_keys[1] != new_keys[1]

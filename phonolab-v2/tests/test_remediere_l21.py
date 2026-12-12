@@ -114,8 +114,12 @@ def test_ac02_float64_precision_is_bit_identical_to_the_previous_formula():
 
 def test_ac02_measurement_revision_changes_every_cache_key(monkeypatch):
     """C10: the float32 measurements change by their rounding; measurement keys, event keys and the D revision check
-    change with the revision, so nothing measured under C9 is reused."""
-    assert measurement_module.MEASUREMENT_REVISION == "C10"
+    change with the revision, so nothing measured under C9 is reused.
+
+    Adapted in L22: the revision was pinned to "C10", which a later legitimate bump (C11, L22) breaks without
+    touching the property checked. The criterion is kept: the current revision is not C9, the measurement and
+    event keys differ from those under C9, and stage D checks the same revision."""
+    assert measurement_module.MEASUREMENT_REVISION != "C9"
     config = MeasureConfig()
     identity = {"pcm_sha256": "2" * 64, "sample_rate": RATE, "length": 8000, "channels": 1, "channel_used": 0}
     current = (config.key(), events_module.events_key(config, identity, "internal", 100, 2000))
@@ -125,7 +129,7 @@ def test_ac02_measurement_revision_changes_every_cache_key(monkeypatch):
         old = (config.key(), events_module.events_key(config, identity, "internal", 100, 2000))
     assert old[0] != current[0] and old[1] != current[1]
     from phonolab import stage_d
-    assert stage_d.MEASUREMENT_REVISION == "C10"
+    assert stage_d.MEASUREMENT_REVISION == measurement_module.MEASUREMENT_REVISION
 
 
 # ============================================================================================ AC-23
