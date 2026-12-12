@@ -590,7 +590,18 @@ class MeasureConfig:
 #: C9 (L19): the format bound uses ``sum |w|`` (AC-01: other floors for windows with negative weights) and the
 #: decoded grid gives the interpretation cause ``format_grid`` unless a certificate is accepted (AC-03): no
 #: measurement of C8 is reused
-MEASUREMENT_REVISION = "C9"
+#: C10 (L21): squares, products and ratios of complex64 coefficients are formed after promotion to
+#: complex128 (AC-02): the float32 measurements of C9 differ by their rounding and are remeasured
+MEASUREMENT_REVISION = "C10"
+
+
+def require_engine_precision(engine, config) -> None:
+    """AC-23 (L21): the engine that computes the coefficients must have the precision of the measurement
+    configuration, whose unit roundoff gives the declared precision bound. The same guard for offline analysis,
+    interior analysis, every :class:`Resolution` and the streaming analyzer; it is raised before any frame."""
+    declared = getattr(engine, "dtype", None)
+    if declared is None or np.dtype(declared) != np.dtype(config.precision):
+        raise ValueError("Engine precision differs from the measurement precision")
 
 
 def _dirichlet(x: np.ndarray, size: int, sample_rate: int) -> np.ndarray:
@@ -723,6 +734,7 @@ class Resolution:
         (streaming); otherwise the whole record. ``record_start``: first sample that exists (a stream
         restarted after lost audio): windows reaching before it are ``TRUNCATED``. ``quantization``: the
         verified state of the original quantization (:func:`verify_quantization`; default NOT_PROVIDED)."""
+        require_engine_precision(engine, config)   # AC-23 (L21): before any coefficient is computed
         self.spec, self.sample_rate, self.config = spec, sample_rate, config
         self.quantization = dict(quantization) if quantization is not None else dict(NOT_PROVIDED_QUANTIZATION)
         self.record_start = int(record_start)
@@ -780,9 +792,19 @@ class Resolution:
     def bin_hz(self) -> float:
         return self.sample_rate / self.spec.size
 
+    # AC-02 (L21): the coefficients of a float32 engine are complex64; every square, product and ratio of
+    # coefficients is formed after an exact promotion to complex128, so an amplitude representable in float32
+    # neither underflows (|X| ~ 1e-26 -> |X|^2 below the smallest float32 subnormal) nor overflows (|X| above
+    # ~1.8e19) before the float64 result. The FFT keeps its float32 rounding (the declared precision bound);
+    # with a float64 engine the promotion is a no-op and the values are unchanged bit for bit.
+    @cached_property
+    def _X64(self) -> np.ndarray:
+        return np.asarray(self.X).astype(np.complex128, copy=False)
+
     @cached_property
     def power(self) -> np.ndarray:
-        return (self.X.real ** 2 + self.X.imag ** 2).astype(np.float64)
+        X = self._X64
+        return X.real ** 2 + X.imag ** 2
 
     @cached_property
     def _valid(self) -> np.ndarray:
@@ -792,14 +814,14 @@ class Resolution:
     def frequency(self) -> np.ndarray:
         """Reassigned instantaneous frequency (Hz); NaN where ``X_h`` vanishes."""
         with np.errstate(divide="ignore", invalid="ignore"):
-            ratio = self.Xd / self.X
+            ratio = np.asarray(self.Xd).astype(np.complex128, copy=False) / self._X64
         values = self.frequencies[None, :] - ratio.imag / (2 * np.pi)
         return np.where(self._valid, values, np.nan)
 
     @cached_property
     def frequency_lag(self) -> np.ndarray:
         """Instantaneous frequency from the one-sample phase advance (Hz, in [0, sr))."""
-        angle = np.angle(self.X * np.conj(self.Xp))
+        angle = np.angle(self._X64 * np.conj(np.asarray(self.Xp).astype(np.complex128, copy=False)))
         values = np.mod(angle, 2 * np.pi) * self.sample_rate / (2 * np.pi)
         values = np.where(values > self.sample_rate / 2, values - self.sample_rate, values)
         return np.where(self._valid, values, np.nan)
@@ -808,7 +830,7 @@ class Resolution:
     def time_shift(self) -> np.ndarray:
         """Reassigned time minus frame anchor (seconds) -- the frame's energy centroid offset."""
         with np.errstate(divide="ignore", invalid="ignore"):
-            values = (self.Xt / self.X).real
+            values = (np.asarray(self.Xt).astype(np.complex128, copy=False) / self._X64).real
         # the time-weighted taper is referred to the anchor (tau = (n - offset) / sr), so Re(X_th / X_h) is
         # already the centroid relative to the anchor (2.6.2/C1 added the centre offset a second time, which
         # put every causal centroid half a window away and flagged every causal peak NONSTATIONARY)
@@ -1180,8 +1202,7 @@ def analyze(samples: np.ndarray, sample_rate: int, config: MeasureConfig | None 
     verified = verify_quantization(quantization, samples)
     config = config or MeasureConfig()
     engine = engine or SpectralEngine("cpu", precision=config.precision)
-    if engine.dtype != np.dtype(config.precision):
-        raise ValueError("Engine precision differs from the measurement precision")
+    require_engine_precision(engine, config)
     resolutions, timings = [], {}
     for spec in config.specs(sample_rate):
         started = perf_counter()
@@ -1216,8 +1237,7 @@ def analyze_interior(samples: np.ndarray, sample_rate: int, config: MeasureConfi
 
     config = config or MeasureConfig()
     engine = engine or SpectralEngine("cpu", precision=config.precision)
-    if engine.dtype != np.dtype(config.precision):
-        raise ValueError("Engine precision differs from the measurement precision")
+    require_engine_precision(engine, config)
     mono = np.asarray(samples, dtype=np.float64)
     resolutions, timings = [], {}
     for spec in config.specs(sample_rate):

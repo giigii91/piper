@@ -57,7 +57,8 @@ import numpy as np
 
 from . import crossres
 from .fourier import SpectralEngine, window_values
-from .measurement import LOBE_HALF_WIDTH, UNRESOLVED, Analysis, MeasureConfig, Peaks, Resolution, window_response
+from .measurement import (LOBE_HALF_WIDTH, UNRESOLVED, Analysis, MeasureConfig, Peaks, Resolution,
+                          require_engine_precision, window_response)
 from .tracking import (MIN_RELATION_POINTS, FrameStore, RegionLinker, _crossing, causal_fit_point, centre_shift,
                        evidence_mask, fit_half_width, local_valid, make_tracker, model_parameters, region_frame,
                        region_summary, transient_at)
@@ -1021,6 +1022,9 @@ class StreamAnalyzer:
             raise ValueError("history must be 'full' or 'bounded'")
         self.sample_rate, self.config = sample_rate, config
         self.engine = engine or SpectralEngine("cpu", precision=config.precision)
+        # AC-23 (L21): the same guard as offline, before the first chunk; the precision bound of every frame
+        # comes from ``config.precision``, so an engine of another precision is refused, never used
+        require_engine_precision(self.engine, config)
         self.specs = config.specs(sample_rate)
         self.keep = history == "full"
         self.latency_samples = [spec.size - 1 for spec in self.specs]

@@ -173,23 +173,80 @@ def _stable_rows(rows: list[dict]) -> tuple[list[int], dict]:
     return list(range(len(rows))), keep
 
 
-def _verdict(n: int, sd: float, se: float) -> str:
-    if se == 0:
-        return "CONSISTENT" if sd == 0 else "UNDERESTIMATED"
-    stat = (n - 1) * sd ** 2 / se ** 2
-    if stat > chi2.ppf(1 - ALPHA, n - 1):
+_LN2 = math.log(2.0)
+
+
+def _rms(values: np.ndarray) -> float:
+    """Root mean square without squaring underflow or overflow (AC-34, L21): ``m sqrt(mean((x / m)^2))`` with
+    ``m = max |x|``; the same value as ``sqrt(mean(x^2))`` whenever that is representable."""
+    values = np.abs(np.asarray(values, dtype=np.float64))
+    top = float(np.max(values)) if values.size else 0.0
+    if top == 0.0 or not math.isfinite(top):
+        return top
+    return top * float(np.sqrt(np.mean((values / top) ** 2)))
+
+
+def _chi_square_verdict(log_stat: float, df: int) -> str | None:
+    """Verdict of a chi-square statistic given by its natural logarithm (``-inf`` for an exact zero). A NaN
+    statistic gives no verdict (``None``), never CONSISTENT: an undefined comparison is not a measured agreement."""
+    if math.isnan(log_stat) or df < 1:
+        return None
+    if log_stat > math.log(chi2.ppf(1 - ALPHA, df)):
         return "UNDERESTIMATED"
-    if stat < chi2.ppf(ALPHA, n - 1):
+    if log_stat < math.log(chi2.ppf(ALPHA, df)):
         return "OVERESTIMATED"
+    if not math.isfinite(log_stat):    # unreachable: +inf is above and -inf below every quantile
+        return None
     return "CONSISTENT"
 
 
-def _verdict_each(values: np.ndarray, se: np.ndarray) -> str:
+def _log_residuals(values: np.ndarray, se: np.ndarray, centre: float | None) -> float:
+    """``ln sum(((x_i - c) / se_i)^2)`` (``se_i > 0``), with ``c`` the inverse-variance mean when ``centre`` is
+    None. AC-34 (L21): values are scaled by a power of two (exact), the weights are relative to the smallest SE
+    (in (0, 1], their sum at least 1) and every term is summed in the log domain, so no square, inverse weight,
+    centre or ratio overflows, underflows to 0 or becomes inf / inf. ``-inf`` only for exactly equal values."""
+    points = values if centre is None else np.append(values, centre)
+    top = float(np.max(np.abs(points)))
+    if top == 0.0:
+        return -math.inf
+    exponent = int(np.frexp(top)[1])
+    scaled = np.ldexp(values, -exponent)                     # |scaled| <= 1, exact
+    log_se = np.log(se)
+    # an underflow here is only of a relative weight or term below 2^-1074 of a sum that is at least 1 (its exact
+    # limit 0 is the representable answer); log(0) of an exactly zero residual is -inf by definition
+    with np.errstate(under="ignore", divide="ignore"):
+        if centre is None:
+            weights = np.exp(-2.0 * (log_se - float(np.min(log_se))))
+            centre_scaled = float(np.sum(weights * scaled) / np.sum(weights))
+        else:
+            centre_scaled = float(np.ldexp(centre, -exponent))
+        terms = 2.0 * (np.log(np.abs(scaled - centre_scaled)) - log_se) + 2.0 * exponent * _LN2
+        if np.isnan(terms).any():
+            return math.nan
+        finite = terms[np.isfinite(terms)]
+        if not finite.size:
+            return -math.inf
+        top_term = float(np.max(finite))
+        return top_term + math.log(float(np.sum(np.exp(finite - top_term))))
+
+
+def _verdict(n: int, sd: float, se: float) -> str | None:
+    if n < 2 or not (math.isfinite(sd) and math.isfinite(se)):
+        return None   # no degrees of freedom or an undefined spread: no verdict (never CONSISTENT by default)
+    if se == 0:
+        return "CONSISTENT" if sd == 0 else "UNDERESTIMATED"
+    # AC-34 (L21): (n - 1) sd^2 / se^2 compared in the log domain (se = 1e-200 squares to 0 in float64)
+    log_stat = -math.inf if sd == 0 else math.log(n - 1) + 2.0 * (math.log(abs(sd)) - math.log(abs(se)))
+    return _chi_square_verdict(log_stat, n - 1)
+
+
+def _verdict_each(values: np.ndarray, se: np.ndarray) -> str | None:
     """The same chi-square test with one predicted SE per realisation (heteroscedastic): the statistic is
     sum(((x_i - x_w) / se_i)^2) with x_w the inverse-variance mean, chi-square with n - 1 degrees of freedom
     if every se_i is right. With equal SEs it is exactly :func:`_verdict` (no relaxation): a realisation
-    whose own measurement is poorer is compared with its own SE instead of the pooled one."""
-    values, se = np.asarray(values, dtype=np.float64), np.asarray(se, dtype=np.float64)
+    whose own measurement is poorer is compared with its own SE instead of the pooled one. The statistic is
+    computed by :func:`_log_residuals` (AC-34): finite for every finite input, whatever the scale of the SEs."""
+    values, se = np.asarray(values, dtype=np.float64), np.abs(np.asarray(se, dtype=np.float64))
     known = np.isfinite(se) & np.isfinite(values)
     values, se = values[known], se[known]
     if len(values) < 2:
@@ -202,16 +259,8 @@ def _verdict_each(values: np.ndarray, se: np.ndarray) -> str:
         centre, df = float(values[zero][0]), int((~zero).sum())
         if df == 0:
             return "CONSISTENT"
-        values, se = values[~zero], se[~zero]
-    else:
-        w = 1.0 / se ** 2
-        centre, df = float(np.sum(w * values) / np.sum(w)), len(values) - 1
-    stat = float(np.sum(((values - centre) / se) ** 2))
-    if stat > chi2.ppf(1 - ALPHA, df):
-        return "UNDERESTIMATED"
-    if stat < chi2.ppf(ALPHA, df):
-        return "OVERESTIMATED"
-    return "CONSISTENT"
+        return _chi_square_verdict(_log_residuals(values[~zero], se[~zero], centre), df)
+    return _chi_square_verdict(_log_residuals(values, se, None), len(values) - 1)
 
 
 def _summarise(items: list[dict]) -> dict:
@@ -288,7 +337,7 @@ def perturbation_sensitivity(sr: int = 16000, seconds: float = 0.3, resolutions=
                 se_v, se_p = columns[se_feature]
                 both = present & se_p
                 if both.sum() >= realizations - 2:
-                    se = float(np.sqrt(np.mean((se_v[both] * factor) ** 2)))
+                    se = _rms(se_v[both] * factor)   # AC-34: no underflow of se^2
                     item.update({"se": se, "ratio": sd / se if se > 0 else (0.0 if sd == 0 else math.inf),
                                  "verdict": _verdict_each(values[both], se_v[both] * factor)})
             if status in ("DISCRETE", "BOUNDED"):
@@ -331,7 +380,7 @@ def perturbation_sensitivity(sr: int = 16000, seconds: float = 0.3, resolutions=
             item = {"family": f"relation:{relation['family']}", "status": "PROPAGATED" if known else "UNDETERMINED",
                     "sd": sd}
             if known:
-                se = float(np.sqrt(np.mean(extra["se"][present] ** 2)))
+                se = _rms(extra["se"][present])   # AC-34: no underflow of se^2
                 item.update({"se": se, "ratio": sd / se if se > 0 else (0.0 if sd == 0 else math.inf),
                              "verdict": _verdict_each(values[present], extra["se"][present]), "dependent_inputs": bool(extra["dependent_inputs"])})
             relation_items.append(item)
