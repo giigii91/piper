@@ -92,8 +92,11 @@ from functools import lru_cache
 import numpy as np
 
 #: D9-L22: the exported time of a derivative is the centre its fit evaluates it at (AC-27); the ratio of two
-#: frequency slopes is formed on their common frames only, with the cross-covariance bound (AC-06)
-TRAJECTORY_REVISION = "D9-L22"
+#: frequency slopes is formed on their common frames only, with the cross-covariance bound (AC-06). D9-L23: the
+#: Hausman test of the degree compares the two estimators on one covariance and the same jackknife replicates
+#: (AC-25), a missing higher degree no longer hides an adequate lower one (AC-26), every indexed segment exports
+#: the bound of its stability (AC-32)
+TRAJECTORY_REVISION = "D9-L23"
 #: points used by the GLS fits: a quarter of a window apart
 GLS_STRIDE = 0.25
 #: grid of the window autocorrelations (lag as a fraction of the window)
@@ -215,12 +218,20 @@ def _design(times, sd, frames, *, hop_s, window_s, window, kind):
     return {"pick": pick, "t": t, "L": L, "M": whitened, "P": Linv.T @ Linv, "n_eff": float(ones @ ones)}
 
 
+def _jackknife_variance(replicates: np.ndarray) -> np.ndarray:
+    """Delete-one jackknife variance ``(n - 1) / n * sum_i (x_i - mean)^2`` of the replicates (rows)."""
+    n = len(replicates)
+    return (n - 1) / n * np.sum((replicates - replicates.mean(axis=0)) ** 2, axis=0)
+
+
 def _jackknife(t: np.ndarray, X: np.ndarray, y: np.ndarray, P: np.ndarray, beta: np.ndarray, C: np.ndarray,
                centre: float, half: float, p: int) -> np.ndarray | None:
-    """Delete-one jackknife variances of the value and of the derivatives 1 ... p - 1 at the centre of the
-    span (D9): exact leave-one-out GLS (dummy-variable identity ``beta_-i = beta - C X'P e_i (e_i'P r) /
-    (e_i'P e_i - e_i'P X C X'P e_i)``), each derivative of the refitted polynomial taken at the centre of the
-    *remaining* points (a different selection of frames moves the span). None when a deletion leaves no fit."""
+    """Delete-one jackknife *replicates* (n x p: row i = the value and the derivatives 1 ... p - 1 with point i
+    left out) at the centre of the span (D9): exact leave-one-out GLS (dummy-variable identity ``beta_-i = beta
+    - C X'P e_i (e_i'P r) / (e_i'P e_i - e_i'P X C X'P e_i)``), each derivative of the refitted polynomial taken
+    at the centre of the *remaining* points (a different selection of frames moves the span). None when a
+    deletion leaves no fit. AC-25 (L23): the replicates are kept (not only their variance) so that two degrees
+    fitted on the same points are compared on the *same* deletions (:func:`hausman_contrast`)."""
     n = len(t)
     PX = P @ X
     A = C @ PX.T                                         # column i: C X'P e_i
@@ -239,8 +250,7 @@ def _jackknife(t: np.ndarray, X: np.ndarray, y: np.ndarray, P: np.ndarray, beta:
         for j in range(k, p):
             acc += betas[:, j] * (math.factorial(j) / math.factorial(j - k) / math.factorial(k)) * tau ** (j - k)
         out[:, k] = acc * scale
-    mean = out.mean(axis=0)
-    return (n - 1) / n * np.sum((out - mean) ** 2, axis=0)
+    return out
 
 
 def gls_fits(times, values, sd, frames, *, hop_s: float, window_s: float, window: str = "blackman-harris",
@@ -263,6 +273,9 @@ def gls_fits(times, values, sd, frames, *, hop_s: float, window_s: float, window
     out = {"n_eff": base["n_eff"], "points": int(len(y)), "centre": centre}
     if not np.all(np.isfinite(y)):
         return out
+    # AC-25 (L23): the whitened admissible covariances, shared by every degree (internal: underscore keys are
+    # never features; they let :func:`hausman_contrast` compare two degrees under one covariance)
+    out["_M"] = base["M"]
     tau = (t - centre) / half
     yw = solve_triangular(L, y, lower=True)
     n = len(t)
@@ -287,7 +300,8 @@ def gls_fits(times, values, sd, frames, *, hop_s: float, window_s: float, window
         expected = max(float(np.trace(Q @ M)) for M in base["M"])
         chi2 = float(resid @ resid) / expected if expected > 0 else math.inf
         var = np.max([np.diag(cov0 @ Xw.T @ M @ Xw @ cov0) for M in base["M"]], axis=0) * max(1.0, chi2)
-        jack = _jackknife(t, X, y, base["P"], beta, cov0, centre, half, p) if n >= p + 3 else None
+        replicates = _jackknife(t, X, y, base["P"], beta, cov0, centre, half, p) if n >= p + 3 else None
+        jack = _jackknife_variance(replicates) if replicates is not None else None
         scales = np.array([1.0] + [math.factorial(k) / half ** k for k in range(1, p)])
         model = np.maximum(var, 0.0) * scales ** 2
         total = model if jack is None else np.maximum(model, jack)
@@ -295,7 +309,10 @@ def gls_fits(times, values, sd, frames, *, hop_s: float, window_s: float, window
         fit = {"chi2": chi2, "df": df, "degree": degree, "adequate": bool(fit_adequate), "level": float(beta[0]),
                "level_se": float(math.sqrt(total[0])),
                "selection_dominant": bool(jack is not None and np.any(jack > model)),
-               "jackknife": jack is not None}
+               "jackknife": jack is not None,
+               # AC-25 (L23): row k = the weights of the k-th derivative on the whitened data (value k = 0), so
+               # d_k = _w[k] @ L^-1 y; and the jackknife replicates (n x p) or None
+               "_w": (cov0 @ Xw.T) * scales[:, None], "_reps": replicates}
         for k in range(1, p):
             fit[f"d{k}"] = float(beta[k] * scales[k])
             fit[f"d{k}_se"] = float(math.sqrt(total[k]))
@@ -310,7 +327,8 @@ def gls(times, values, sd, frames, *, hop_s: float, window_s: float, window: str
                     degrees=(degree,))
     if degree not in fits:
         return None
-    return {"n_eff": fits["n_eff"], "points": fits["points"], **fits[degree]}
+    return {"n_eff": fits["n_eff"], "points": fits["points"],
+            **{key: value for key, value in fits[degree].items() if not key.startswith("_")}}
 
 
 @lru_cache(maxsize=4096)
@@ -329,34 +347,86 @@ def f_limit(q: int, df: int) -> float:
     return float(f.ppf(1 - ADEQUACY_ALPHA, q, df)) if df >= 1 else math.inf
 
 
+def hausman_contrast(fits: dict, m: int, k: int) -> dict | None:
+    """AC-25 (L23): the contrast ``d_k(m + 2) - d_k(m)`` of two GLS polynomials fitted on the *same* points
+    (:func:`gls_fits`) and its variance, computed from the contrast itself, never from the two separate standard
+    errors. Both estimators are linear in the same whitened data, ``d_k = w @ L^-1 y``, so the contrast has the
+    weights ``g = w(m + 2) - w(m)`` and, under every admissible covariance ``M_j`` (:func:`correlation_family`),
+    the variance ``g' M_j g`` -- the cross term ``-2 Cov`` included, and the same covariance for both estimators
+    (``per_model``). The largest is kept (the worst admissible model, as for every GLS standard error) and is
+    inflated by the reduced chi-square of the *higher* degree only: under the hypothesis tested (the excess
+    scatter does not move the derivative) the residual scale of degree m + 2 estimates the unmodelled noise for
+    both estimators, whereas that of degree m also contains the motion being tested, so inflating by it would
+    widen the test as much as the motion is large (the decision would not depend on the size of the motion).
+    ``variance`` (the one the decision uses) is this variance under the tested hypothesis. When both degrees have
+    jackknife replicates, the contrast of the replicates on the *same* deletions gives the jackknife variance of
+    the contrast (``jackknife``), reported as evidence but **not** used as a floor: the lower degree is
+    inadequate whenever this test is reached, and under the alternative its deletion replicates move with the
+    bias of the lower polynomial, so the jackknife grows in proportion to the motion being tested (a floor would
+    again make the verdict independent of the size of the motion, and accept a biased derivative whose standard
+    error does not cover the truth). An error of the test without the floor rejects a stable derivative -- the
+    conservative direction: a higher degree with its own standard error, or no derivative -- never a biased one
+    accepted. None when either degree is missing or the scale is not finite. The identity ``Var = Var(m + 2) -
+    Var(m)`` of nested GLS holds only for the working covariance with no inflation and no jackknife; there this
+    variance equals it."""
+    fit, higher = fits.get(m), fits.get(m + 2)
+    if fit is None or higher is None or f"d{k}" not in higher or f"d{k}" not in fit:
+        return None
+    if "_w" not in fit or "_w" not in higher or "_M" not in fits:
+        return None
+    g = higher["_w"][k] - fit["_w"][k]
+    per_model = [float(g @ M @ g) for M in fits["_M"]]
+    inflation = max(1.0, float(higher["chi2"]))
+    if not math.isfinite(inflation):
+        return None
+    model = max(per_model) * inflation
+    jack = None
+    if fit["_reps"] is not None and higher["_reps"] is not None:
+        jack = float(_jackknife_variance(higher["_reps"][:, k] - fit["_reps"][:, k]))
+    return {"diff": float(higher[f"d{k}"] - fit[f"d{k}"]), "per_model": per_model, "inflation": inflation,
+            "model": model, "jackknife": jack, "variance": model}
+
+
 def _stable_derivative(fits: dict, m: int, k: int) -> bool | None:
     """Whether the k-th derivative of the degree-m polynomial is unchanged by the residual structure: it agrees
     with the derivative of the degree m + 2 polynomial (two more coefficients, so odd and even shapes are both
-    seen) within twice the standard deviation of their difference (Hausman: nested GLS estimates, var(diff) =
-    var(m + 2) - var(m)). None when the higher degree cannot be fitted (not decidable)."""
-    fit = fits.get(m)
-    higher = fits.get(m + 2)
-    if fit is None or higher is None or f"d{k}" not in higher:
+    seen) within twice the standard deviation of their difference (Hausman; AC-25, L23: the variance of the
+    contrast itself under a common covariance and on common jackknife replicates, :func:`hausman_contrast`).
+    None when the higher degree cannot be fitted (not decidable)."""
+    contrast = hausman_contrast(fits, m, k)
+    if contrast is None:
         return None
-    spread = math.sqrt(abs(higher[f"d{k}_se"] ** 2 - fit[f"d{k}_se"] ** 2))
-    return bool(abs(higher[f"d{k}"] - fit[f"d{k}"]) <= 2 * spread)
+    return bool(abs(contrast["diff"]) <= 2 * math.sqrt(contrast["variance"]))
 
 
-def _polynomial_degree(fits: dict, k: int) -> tuple[int | None, int]:
-    """Degree whose polynomial gives the k-th derivative (see :func:`derivatives`) and 0, or None and the
-    reason (:data:`LIMIT_INFORMATION` / :data:`LIMIT_MODEL`)."""
+#: AC-26 (L23): why a degree was chosen for a derivative (``d{k}_rule``): its polynomial describes the trajectory
+#: (chi-square test), or the excess scatter does not move the derivative (:func:`_stable_derivative`)
+RULE_ADEQUATE, RULE_STABLE = 1, 2
+
+
+def _polynomial_degree(fits: dict, k: int) -> tuple[int | None, int, int, int]:
+    """Degree whose polynomial gives the k-th derivative (see :func:`derivatives`): ``(m, 0, rule, open)``,
+    or ``(None, reason, 0, open)`` with the reason :data:`LIMIT_INFORMATION` / :data:`LIMIT_MODEL`. ``rule``:
+    :data:`RULE_ADEQUATE` / :data:`RULE_STABLE`; ``open``: the number of lower degrees passed over because their
+    comparison with degree m + 2 was not decidable (that degree missing). AC-26 (L23): an undecidable comparison
+    no longer ends the search -- the next degree, which may be fitted and adequate, is examined; only when no
+    examined degree is chosen and some comparison was undecidable is the information insufficient
+    (:data:`LIMIT_INFORMATION`), otherwise no low polynomial follows the motion (:data:`LIMIT_MODEL`)."""
+    undecided = 0
     for m in range(k, k + EXTRA_DEGREES + 1):
         fit = fits.get(m)
         if fit is None:
-            return None, LIMIT_INFORMATION             # not enough independent information for this degree
+            return None, LIMIT_INFORMATION, 0, undecided   # not enough independent information for this degree
         if fit["adequate"]:
-            return m, 0
+            return m, 0, RULE_ADEQUATE, undecided
         stable = _stable_derivative(fits, m, k)
         if stable is None:
-            return None, LIMIT_INFORMATION             # cannot tell motion from extra noise: not decidable
+            undecided += 1                             # cannot tell motion from extra noise at this degree
+            continue
         if stable:
-            return m, 0                                # the excess scatter does not move the derivative
-    return None, LIMIT_MODEL                           # no low polynomial follows the motion over this span
+            return m, 0, RULE_STABLE, undecided        # the excess scatter does not move the derivative
+    # no low polynomial follows the motion over this span, unless a comparison could not be made
+    return None, (LIMIT_INFORMATION if undecided else LIMIT_MODEL), 0, undecided
 
 
 def derivatives(times, values, sd, frames, *, hop_s: float, window_s: float, window: str, kind: str,
@@ -370,17 +440,24 @@ def derivatives(times, values, sd, frames, *, hop_s: float, window_s: float, win
     polynomial follows) or the information for the higher degree is missing, the derivative is NaN
     (UNMEASURABLE by this estimator): no derivative is estimable from these points over this span. Also
     ``n_eff``, ``d{k}_deg`` (the degree used), ``d{k}_lim`` (0 measured, :data:`LIMIT_INFORMATION`,
-    :data:`LIMIT_MODEL`) and ``centre`` (the time every derivative refers to, see :func:`gls_fits`)."""
+    :data:`LIMIT_MODEL`) and ``centre`` (the time every derivative refers to, see :func:`gls_fits`). AC-26
+    (L23): a comparison with degree m + 2 that cannot be made (that degree missing) no longer hides a higher
+    degree that is fitted and adequate (:func:`_polynomial_degree`); the reason of the decision is kept in
+    ``d{k}_rule`` (:data:`RULE_ADEQUATE` / :data:`RULE_STABLE`, NaN when not measured) and ``d{k}_open`` (the
+    number of lower degrees passed over undecided) -- evidence of this function, not exported features."""
     fits = gls_fits(times, values, sd, frames, hop_s=hop_s, window_s=window_s, window=window, kind=kind,
                     degrees=tuple(range(1, max_order + EXTRA_DEGREES + 3)))
     out = {"n_eff": fits["n_eff"], "centre": fits.get("centre", math.nan)}
     for k in range(1, max_order + 1):
-        m, reason = _polynomial_degree(fits, k)
+        m, reason, rule, undecided = _polynomial_degree(fits, k)
         fit = fits.get(m) if m is not None else None
         out[f"d{k}"] = fit[f"d{k}"] if fit else math.nan
         out[f"d{k}_se"] = fit[f"d{k}_se"] if fit else math.nan
         out[f"d{k}_deg"] = float(m) if fit else math.nan
         out[f"d{k}_lim"] = 0.0 if fit else float(reason or LIMIT_INFORMATION)
+        # AC-26 (L23): the reason of the decision (internal evidence, not exported as a feature)
+        out[f"d{k}_rule"] = float(rule) if fit else math.nan
+        out[f"d{k}_open"] = float(undecided)
     return out
 
 
@@ -640,7 +717,7 @@ def _inflections(t: np.ndarray, v: np.ndarray, s: np.ndarray, R: np.ndarray, hal
 #: D8 adds the relation trajectories of groups of k >= 3 components (:func:`phonolab.events.group_relations`):
 #: the spacing ratios ``sr<m>_``, the level tilt across the members ``Ltilt_`` and their total level ``gL_``
 SHAPE_INDEXED = re.compile(r"^(f|L|lr_|dL_|df_|sr\d+_|Ltilt_|gL_)(max|min|inf|run|seg)(\d+)_"
-                           r"(t|t_se|v|v_se|dir|dur|dur_se|rate|rate_se|d1|d1_se|d2|d2_se|d3|d3_se|stab|lim)$")
+                           r"(t|t_se|v|v_se|dir|dur|dur_se|rate|rate_se|d1|d1_se|d2|d2_se|d3|d3_se|stab|ub|lim)$")
 _VALUE_UNITS = {"f": ("Hz", "Hz/s"), "L": ("dB", "dB/s"), "lr_": ("1", "1/s"), "dL_": ("dB", "dB/s"),
                 "df_": ("Hz", "Hz/s"), "sr_": ("1", "1/s"), "Ltilt_": ("dB/oct", "dB/s"), "gL_": ("dB", "dB/s")}
 
@@ -879,7 +956,8 @@ def indexed_segment_features(q: str, segments: list[dict], origin: float, half: 
                              max_order: int = 3) -> dict[str, float]:
     """Scalar features of :func:`measurable_segments` (names :data:`SHAPE_INDEXED`, kind ``seg``): start
     (relative to ``origin``) and duration located to half a window, derivatives with standard errors,
-    stability and the reason of an unmeasured slope (``lim``: evidence). The derivatives are those of the GLS
+    stability with its bound (``ub``, AC-32: the unit of the slope) and the reason of an unmeasured slope
+    (``lim``: evidence). The derivatives are those of the GLS
     fit of the segment, evaluated at its centre (mean time of the GLS points, :func:`gls_fits`), which is not
     exported here; ``t`` / ``dur`` locate the span only (the grammar never treats them as the time of the
     derivatives)."""
@@ -894,6 +972,9 @@ def indexed_segment_features(q: str, segments: list[dict], origin: float, half: 
             out[base + f"d{order}"] = item.get(f"d{order}", math.nan)
             out[base + f"d{order}_se"] = item.get(f"d{order}_se", math.nan)
         out[base + "stab"] = item["stab"]
+        # AC-32 (L23): the bound of each segment's stability (``stab`` = 0: the slope is compatible with zero up
+        # to ``ub = |d1| + 2 SE``, in the unit of the slope, :func:`shape_unit`); NaN with ``stab`` NaN
+        out[base + "ub"] = item["ub"]
         out[base + "lim"] = item["d1_lim"]
     return out
 
