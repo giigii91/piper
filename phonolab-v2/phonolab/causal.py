@@ -1142,10 +1142,16 @@ class StreamFrames:
         #: before the segment have no samples: nothing in them is above an infinite floor
         self.artifact_floor = np.full(count, np.inf)
         self.floor = np.full(count, np.inf)
+        # INT-06 (L19): the per-frame sample error bound and precision floor the band bound
+        # (:func:`phonolab.surfaces.band_floor_energy`) reads; infinite on the empty rows, as the artifact floor
+        self.sample_error_bound = np.full(count, np.inf)
+        self.precision_floor = np.full(count, np.inf)
         for anchors, power, resolution in rows:
             self.power[anchors // spec.hop] = power
             self.artifact_floor[anchors // spec.hop] = resolution.artifact_floor
             self.floor[anchors // spec.hop] = resolution.floor
+            self.sample_error_bound[anchors // spec.hop] = resolution.sample_error_bound
+            self.precision_floor[anchors // spec.hop] = resolution.precision_floor
         reference = rows[0][2] if rows else None
         self.window = window_values(spec, np.dtype(stream.config.precision)) if reference is None else reference.window
         self.window_sum = float(np.sum(self.window))

@@ -436,3 +436,34 @@ def test_int06_events_cached_before_l19_are_not_reused(tmp_path, monkeypatch):
     assert cache.get(current)["resolutions"][0]["band_states"][BAND] != events_module.PRESENT
     assert cache.get(old_key)["resolutions"][0]["band_states"][BAND] == events_module.PRESENT
     cache.close()
+
+
+def test_int06_band_bound_on_the_streaming_view_equals_offline():
+    """Calea în flux: evenimentele citite din vederea unui ``StreamAnalyzer`` (``analysis_view``) folosesc aceeași
+    bornă pe bandă ca analiza offline cauzală (borna pe eșantion și pragul de precizie pe cadru vin din aceleași
+    rezoluții); stările benzilor și coloana de prag pe cadre sunt egale."""
+    from phonolab.causal import StreamAnalyzer
+
+    n = np.arange(int(0.5 * RATE))
+    x = np.round((0.3 * np.sin(2 * np.pi * 450 * n / RATE) + 0.2 * np.sin(2 * np.pi * 1100 * n / RATE)) / DELTA) * DELTA
+    config = MeasureConfig(alignment="causal")
+    offline = analyze(x, RATE, config)
+    stream = StreamAnalyzer(RATE, config)
+    for start in range(0, len(x), 400):
+        stream.push(x[start:start + 400])
+    stream.finish()
+    view = stream.analysis_view()
+    a = events_module.segment_events(offline, describe(offline), 0.1, 0.4, "context")
+    b = events_module.segment_events(view, stream.describe(), 0.1, 0.4, "context")
+    compared = 0
+    for ra, rb, res_a, res_b in zip(a["resolutions"], b["resolutions"], offline.resolutions, view.resolutions):
+        assert np.array_equal(ra["band_states"], rb["band_states"])
+        compared += int(np.sum(ra["band_states"] == events_module.PRESENT))
+        fa = select_frames(res_a, 0.1, 0.4, "context")
+        fb = select_frames(res_b, 0.1, 0.4, "context")
+        assert np.array_equal(fa, fb) and len(fa) > 0
+        ba = events_module.band_frame_energies(res_a, fa)["floor"]
+        bb = events_module.band_frame_energies(res_b, fb)["floor"]
+        assert np.array_equal(np.isnan(ba), np.isnan(bb))
+        assert np.allclose(ba[~np.isnan(ba)], bb[~np.isnan(bb)], rtol=1e-12, atol=0)
+    assert compared > 0
